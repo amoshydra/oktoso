@@ -10,6 +10,7 @@ export const zAnswerChoice = z.object({
   id: z.string(),
   label: z.string().max(80),
   text: z.string(),
+  description: z.string().optional(),
   kind: zAnswerChoiceKind.default("choice"),
   source: zAnswerChoiceSource.default("explicit"),
   requiresConfirmation: z.boolean().optional(),

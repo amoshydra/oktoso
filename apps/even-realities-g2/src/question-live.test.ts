@@ -56,6 +56,8 @@ describe("live question refresh", () => {
       "answer-confirm",
       "answer-suggestions",
       "answer-stale",
+      "answer-review",
+      "answer-review-text",
       "batch",
       "batch-review",
     ]) {
