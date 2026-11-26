@@ -43,7 +43,12 @@ identify which container was hit. The spike confirmed that a four-container page
 (header, summary, list, footer hint) rebuilds when only the list captures, and a
 six-item list scrolls and selects beyond the visible four rows.
 
-A choice opens `REVIEW`; only its `Send` row sends. Destructive choices open a `CONFIRM` screen first;
+A choice opens `REVIEW`; only its `Send` row sends. `REVIEW` shows the choice's
+description (or full text) in a two-line summary and offers `› Read full text…`
+when it wraps past two lines. When the question itself wraps past two lines,
+`ANSWER` leads with `› Read question…`. Both open a seven-line scrollable
+read-only surface (`Swipe read · Back ×2 · 1-7/N`) where taps never send.
+Destructive choices open a `CONFIRM` screen first;
 sensitive questions add a text warning but still send normally. Free text hands
 off to the phone card, which puts the existing composer into answer mode. A
 multi-question prompt opens the same screen with `› Answer N questions` (one
@@ -297,8 +302,10 @@ was.
 | State | Purpose | Layout |
 |---|---|---|
 | `chat` | Read transcript. Footer advertises a pending question. | Existing six-line chat, text containers. |
-| `answer` | Choose or start a free-form answer. | Header, summary, one list (choices + action rows), footer hint. List is the only capture. |
-| `batch` | Answer one question of a multi-question prompt. | Same layout as `answer`; header `ANSWER · Q1/N`, question summary, numbered choices + `Type answer` / `Speak answer` / `Suggested answers` / `Answer on phone` / `Back`. |
+| `answer` | Choose or start a free-form answer. | Header, summary, one list (optional `› Read question…` + choices + action rows), footer hint. List is the only capture. |
+| `answer-review` | Review a single choice or suggestion before sending. | Header `REVIEW · <label>`, two-line summary of the choice description or full text, list `› Send`, optional `› Read full text…`, `› Back`. |
+| `answer-review-text` | Read an overflowing question or choice description. | Header `QUESTION` or `READ · <label>`, seven-line scrollable read-only text body, footer `Swipe read · Back ×2 · 1-7/N`. Taps never send. |
+| `batch` | Answer one question of a multi-question prompt. | Same layout as `answer`; header `ANSWER · Q1/N`, question summary, optional `› Read question…`, numbered choices + `Type answer` / `Speak answer` / `Suggested answers` / `Answer on phone` / `Back`. |
 | `batch-review` | Review every batch answer and send them together. | Header `REVIEW · N answers`, one numbered answer row per question, `Send all` / `Back`. |
 | `suggested` | Pick a model-written candidate answer. | Header, question summary, one list of 2–3 suggestions, footer hint. Back → `ANSWER`. |
 | `confirm` | Review a destructive answer. | Header, summary, list `Send`/`Cancel`, footer hint. |
@@ -331,7 +338,12 @@ They are entered from chat and always return to chat or `answer`.
 | `chat` question | Tap body | `answer` | No send. Question captured with revision. |
 | `chat` question | Scroll | `chat` | Reading only. |
 | `chat` any | Double tap | origin | Existing back. |
-| `answer` | Tap choice row | `sending` | Unless `requiresConfirmation`. |
+| `answer` | Tap `Read question…` row | `answer-review-text` | Present when the question wraps past two lines; opens the read-only `QUESTION` reader. |
+| `answer` | Tap choice row | `answer-review` | Unless `requiresConfirmation`. Shows description/text with `Send`, optional `Read full text…`, and `Back`. |
+| `answer-review` | Tap `Send` | `sending` | Sends the choice's `text` (or suggestion text). |
+| `answer-review` | Tap `Read full text…` | `answer-review-text` | Present when the review text wraps past two lines; opens `READ · <label>`. |
+| `answer-review-text` | Scroll | `answer-review-text` | Scrolls the seven-line reader window; taps never send. |
+| `answer-review-text` | Double tap / back | `answer-review` / `answer` / `batch` | Returns to the screen that opened the reader. |
 | `answer` | Tap confirm choice row | `confirm` | Exact text + consequence shown. |
 | `answer` | Tap `Type answer` row | `type` | Focus phone composer. |
 | `answer` | Tap `Answer N questions` row | `batch` | Multiple questions; opens Q1 on the glass. |
@@ -1178,6 +1190,7 @@ export interface AnswerChoice {
   id: string;
   label: string;                 // glass label, <= 52 chars
   text: string;                  // exact text sent; never truncated
+  description?: string;          // optional detail/rationale shown on REVIEW and READ
   kind: "choice" | "boolean" | "suggestion";
   source: "explicit" | "heuristic" | "model";
   requiresConfirmation?: boolean;
