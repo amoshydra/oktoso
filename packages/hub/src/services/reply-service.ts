@@ -63,6 +63,7 @@ interface MomentContext {
   lastUser: string;
   lastAssistantTail: string;
   running?: string;
+  activity?: string[];
   evidence: string;
   latestTurn?: "user" | "assistant";
   recommendation?: string;
@@ -240,6 +241,7 @@ Rules:
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
+- When choice_details or activity is present, use those tradeoffs, edited files, commands, and errors to ground answer, opposite, verify, and next.
 - Answer the assistant's own question; never repeat it back as a suggestion.
 - Keep every field a distinct intent. Never reword another field, and never restate the same object with a different verb: "Switch to the mirror" and "Execute the pull using the mirror" are one chip.
 - Never name a file, version, PR, or option that is not in MOMENT. If unsure, describe the action without naming it.
@@ -294,6 +296,7 @@ const ANSWER_SYSTEM_PROMPT = `Write 2-3 short answers the user can send to the a
 Rules:
 - Each answer is what the user would type, never a description of the answer.
 - Use the question's choices when they fit; never invent a new option.
+- Respect user_goal, constraints, and recommendation when present; never contradict a constraint or propose something already in done.
 - Prefer concrete and distinct answers.
 - At most 46 characters and eight words each. Plain text, no quotes, no numbering.
 - Return only a JSON object with an "answers" array of strings.`;
@@ -414,7 +417,10 @@ export class ReplyService {
         : {}),
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
     });
-    const context = buildMomentPrompt(momentContext);
+    const context =
+      mode === "answer" && question
+        ? buildAnswerPrompt(question, momentContext, messages)
+        : buildMomentPrompt(momentContext);
 
     const digest = createHash("sha256")
       .update(context)
@@ -473,7 +479,12 @@ export class ReplyService {
     }
 
     if (mode === "answer") {
-      const generation = await this.answers(messages, config, question);
+      const generation = await this.answers(
+        messages,
+        config,
+        question,
+        momentContext,
+      );
       const value: ReplyOptions = {
         data: generation.options,
         generatedAt: Date.now(),
@@ -571,7 +582,10 @@ export class ReplyService {
         : {}),
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
     });
-    const context = buildMomentPrompt(momentContext);
+    const context =
+      mode === "answer" && question
+        ? buildAnswerPrompt(question, momentContext, messages)
+        : buildMomentPrompt(momentContext);
     const moment = momentContext.moment;
     const systemPrompt =
       mode === "reply"
@@ -609,7 +623,12 @@ export class ReplyService {
     }
 
     if (mode === "answer") {
-      const generation = await this.answers(messages, config, question);
+      const generation = await this.answers(
+        messages,
+        config,
+        question,
+        momentContext,
+      );
       return {
         sessionRef: ref,
         ...(session?.title ? { sessionTitle: session.title } : {}),
@@ -917,6 +936,7 @@ export class ReplyService {
     messages: Message[],
     config: AssistantConfig,
     question: ReplyAuditQuestion | undefined,
+    momentContext: MomentContext,
   ): Promise<ChoiceGeneration> {
     if (!question || !replyModelReady(config)) {
       return { options: [], raw: "", reasoning: "" };
@@ -926,15 +946,24 @@ export class ReplyService {
         config,
         [
           { role: "system", content: ANSWER_SYSTEM_PROMPT },
-          { role: "user", content: buildAnswerPrompt(question, messages) },
+          {
+            role: "user",
+            content: buildAnswerPrompt(question, momentContext, messages),
+          },
         ],
         { maxTokens: 240, schema: ANSWER_SCHEMA },
       );
       const seen = new Set<string>();
       const options: ReplyOption[] = [];
       for (const raw of normalizeSuggestions(result.content)) {
-        const answer = raw.replace(/\s+/g, " ").trim();
+        const answer = cleanSuggestion(raw);
         if (!answer || answer.length > MAX_ANSWER_CHARS) continue;
+        const words = answer.split(/\s+/).filter(Boolean).length;
+        if (words > COMPACT_LIMITS.maxWords) continue;
+        if (violatesConstraints(answer, momentContext.moment.constraints)) {
+          continue;
+        }
+        if (UNSAFE_TEXT.test(answer) || UNSAFE_TEXT_ALT.test(answer)) continue;
         const key = answer.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
@@ -1337,6 +1366,7 @@ function buildMomentContext(input: {
       ? "medium"
       : "high";
   const evidence = buildEvidence(messages);
+  const activity = recentActivity(messages);
   const moment: ReplyMoment = {
     state,
     kind,
@@ -1353,6 +1383,7 @@ function buildMomentContext(input: {
     lastUser: clip(lastUser, MAX_REQUEST_CHARS),
     lastAssistantTail,
     ...(isRunning ? { running: runningSummary(messages) } : {}),
+    ...(activity.length > 0 ? { activity } : {}),
     evidence,
     ...(latestTurn ? { latestTurn } : {}),
     ...(recommendation ? { recommendation } : {}),
@@ -1361,6 +1392,7 @@ function buildMomentContext(input: {
 
 function buildAnswerPrompt(
   question: ReplyAuditQuestion,
+  context: MomentContext,
   messages: Message[],
 ): string {
   const recent = messages
@@ -1369,6 +1401,7 @@ function buildAnswerPrompt(
     .map((message) => `${message.role}: ${clip(messageText(message), 300)}`);
   return [
     "question:",
+    ...(question.header ? [`  header: ${question.header}`] : []),
     `  text: ${question.text}`,
     ...(question.choices.length > 0
       ? [
@@ -1380,6 +1413,22 @@ function buildAnswerPrompt(
           ),
         ]
       : []),
+    `user_goal: ${context.userGoal || "(unknown)"}`,
+    ...(context.moment.constraints.length > 0
+      ? [
+          "constraints:",
+          ...context.moment.constraints.map((item) => `  - ${item}`),
+        ]
+      : []),
+    ...(context.recommendation
+      ? [`recommendation: ${context.recommendation}`]
+      : []),
+    ...(context.moment.done.length > 0
+      ? ["done:", ...context.moment.done.map((item) => `  - ${item}`)]
+      : []),
+    ...(context.activity && context.activity.length > 0
+      ? ["activity:", ...context.activity.map((item) => `  - ${item}`)]
+      : []),
     "recent messages:",
     ...recent.map((line) => `  ${line}`),
   ].join("\n");
@@ -1387,6 +1436,9 @@ function buildAnswerPrompt(
 
 function buildMomentPrompt(context: MomentContext): string {
   const moment = context.moment;
+  const choiceDetails = (context.question?.choices ?? []).filter((choice) =>
+    Boolean(choice.description?.trim()),
+  );
   const lines = [
     "moment:",
     `  state: ${moment.state}`,
@@ -1394,6 +1446,15 @@ function buildMomentPrompt(context: MomentContext): string {
     ...(moment.pending ? [`  pending: ${moment.pending}`] : []),
     ...(moment.choices.length > 0
       ? [`  choices: ${JSON.stringify(moment.choices)}`]
+      : []),
+    ...(choiceDetails.length > 0
+      ? [
+          "  choice_details:",
+          ...choiceDetails.map(
+            (choice) =>
+              `    - ${choice.label}: ${clip(choice.description ?? "", 160)}`,
+          ),
+        ]
       : []),
     ...(moment.done.length > 0
       ? ["  done:", ...moment.done.map((item) => `    - ${item}`)]
@@ -1409,11 +1470,95 @@ function buildMomentPrompt(context: MomentContext): string {
     `  last_user: ${context.lastUser || "(none)"}`,
     `  last_assistant_tail: ${context.lastAssistantTail || "(none)"}`,
     ...(context.running ? [`  running: ${context.running}`] : []),
+    ...(context.activity && context.activity.length > 0
+      ? ["  activity:", ...context.activity.map((item) => `    - ${item}`)]
+      : []),
   ];
   if (context.evidence) {
     lines.push("  evidence:", context.evidence);
   }
   return lines.join("\n");
+}
+
+function recentActivity(messages: Message[]): string[] {
+  const edited: string[] = [];
+  const commands: string[] = [];
+  const failures: string[] = [];
+
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts) {
+      if (part.type === "shell") {
+        if (part.status === "running") continue;
+        const command = part.command.replace(/\s+/g, " ").trim();
+        if (!command || INTERNAL_RUNNING.test(command)) continue;
+        const failed =
+          part.status === "error" ||
+          part.status === "failed" ||
+          (typeof part.exit === "number" && part.exit !== 0);
+        if (failed) {
+          const output = (part.output ?? "").replace(/\s+/g, " ").trim();
+          const exit =
+            typeof part.exit === "number" ? ` (exit ${part.exit})` : "";
+          failures.push(
+            `failed: shell ${clip(command, 60)}${exit}${output ? ` — ${clip(output.slice(-140), 120)}` : ""}`,
+          );
+        } else {
+          commands.push(clip(command, 80));
+        }
+        continue;
+      }
+      if (part.type !== "tool" || part.name === "question") continue;
+      if (part.status === "running" || part.status === "pending") continue;
+      const input = (part.input ?? {}) as Record<string, unknown>;
+      const path =
+        typeof input.path === "string"
+          ? input.path
+          : typeof input.filePath === "string"
+            ? input.filePath
+            : typeof input.file === "string"
+              ? input.file
+              : undefined;
+      if (path && ["write", "edit", "patch", "multiedit"].includes(part.name)) {
+        edited.push(clip(path, 120));
+      }
+      const command =
+        typeof input.command === "string"
+          ? input.command.replace(/\s+/g, " ").trim()
+          : undefined;
+      if (
+        command &&
+        (part.name === "shell" || part.name === "bash") &&
+        !INTERNAL_RUNNING.test(command) &&
+        part.status !== "error"
+      ) {
+        commands.push(clip(command, 80));
+      }
+      if (part.status === "error") {
+        const output =
+          typeof part.output === "string"
+            ? part.output.replace(/\s+/g, " ").trim()
+            : "";
+        failures.push(
+          `failed: ${part.name}${command ? ` ${clip(command, 50)}` : path ? ` ${clip(path, 50)}` : ""}${output ? ` — ${clip(output.slice(-140), 120)}` : ""}`,
+        );
+      }
+    }
+  }
+
+  const lines: string[] = [];
+  const uniqueEdited = unique(edited).slice(-4);
+  if (uniqueEdited.length > 0) {
+    lines.push(`edited: ${uniqueEdited.join(", ")}`);
+  }
+  const uniqueCommands = unique(commands).slice(-2);
+  if (uniqueCommands.length > 0) {
+    lines.push(`ran: ${uniqueCommands.join("; ")}`);
+  }
+  for (const failure of unique(failures).slice(-2)) {
+    lines.push(failure);
+  }
+  return lines;
 }
 
 function buildEvidence(messages: Message[]): string {
@@ -1805,6 +1950,17 @@ function violatesConstraints(
   for (const constraint of negative) {
     const constraintTokens = tokenSet(constraint);
     if (constraintTokens.size === 0) continue;
+    const verbMatch = constraint.match(
+      /\b(?:do not|don't|never|must not|should not)\s+([a-z0-9._/-]+)/i,
+    );
+    const forbiddenVerb = verbMatch?.[1]?.toLowerCase();
+    if (
+      forbiddenVerb &&
+      constraintTokens.has(forbiddenVerb) &&
+      !tokens.has(forbiddenVerb)
+    ) {
+      continue;
+    }
     let overlap = 0;
     for (const token of constraintTokens) {
       if (tokens.has(token)) overlap += 1;
