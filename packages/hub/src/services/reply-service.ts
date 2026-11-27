@@ -2267,12 +2267,15 @@ export function replyAuditQuestion(
 ): ReplyAuditQuestion {
   return {
     text: question.text,
-    choices: question.choices.map((choice) => ({
-      label: choice.label,
-      ...(choice.text && choice.text !== choice.label
-        ? { description: choice.text }
-        : {}),
-    })),
+    choices: question.choices.map((choice) => {
+      const description =
+        choice.description ??
+        (choice.text && choice.text !== choice.label ? choice.text : undefined);
+      return {
+        label: choice.label,
+        ...(description ? { description } : {}),
+      };
+    }),
   };
 }
 

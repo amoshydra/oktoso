@@ -71,6 +71,8 @@ describe("QuestionService provider tool questions", () => {
       "MetaHuman spike",
       "In-house pass",
     ]);
+    expect(prompt?.questions[0].choices[0]?.description).toBe("Best quality");
+    expect(prompt?.questions[0].choices[1]?.description).toBeUndefined();
     expect(prompt?.messageId).toBe("m2");
   });
 

@@ -52,15 +52,19 @@ import {
   buildAnswerRows,
   buildAnswerSummary,
   buildBatchAnswerMetadata,
-  actionRow,
   buildBatchQuestionRows,
   buildBatchReviewRows,
+  buildReaderView,
+  buildReviewRows,
+  buildReviewSummary,
+  choiceReviewText,
   composeBatchAnswer,
   firstMissingBatchAnswer,
   replyModelConfigured,
   suggestionQuestionId,
   type AnswerRow,
   type BatchAnswerDraft,
+  type ReaderView,
   type SuggestionTarget,
 } from "./answer-model";
 import { glassInput, type GlassInput } from "./input";
@@ -218,8 +222,13 @@ interface AppState {
   pendingAnswerChoice?: AnswerChoice;
   reviewChoice?: AnswerChoice;
   reviewText?: string;
+  reviewSendText?: string;
   reviewLabel?: string;
   reviewFrom: "answer" | "suggestions";
+  readerHeader?: string;
+  readerText?: string;
+  readerOffset: number;
+  readerReturnScreen: Screen;
   notice?: string;
   failure?: FailureInfo;
   failureReturnScreen: Screen;
@@ -291,8 +300,13 @@ const state: AppState = {
   pendingAnswerChoice: undefined,
   reviewChoice: undefined,
   reviewText: undefined,
+  reviewSendText: undefined,
   reviewLabel: undefined,
   reviewFrom: "answer",
+  readerHeader: undefined,
+  readerText: undefined,
+  readerOffset: 0,
+  readerReturnScreen: "answer-review",
   failureReturnScreen: "home",
   voiceReturnScreen: "chat",
   interruptReturnScreen: "chat",
@@ -1127,7 +1141,9 @@ async function performBatchRow(index: number): Promise<void> {
   }
   if (row.kind !== "action") return;
 
-  if (row.action === "type") {
+  if (row.action === "question") {
+    openReader("QUESTION", question.text, "batch");
+  } else if (row.action === "type") {
     openTypeAnswer();
   } else if (row.action === "voice") {
     state.voicePurpose = "batch";
@@ -2372,6 +2388,15 @@ async function openChat(
   state.messageKeyText = undefined;
   state.messageBusy = false;
   state.pendingAnswerChoice = undefined;
+  state.reviewChoice = undefined;
+  state.reviewText = undefined;
+  state.reviewSendText = undefined;
+  state.reviewLabel = undefined;
+  state.reviewFrom = "answer";
+  state.readerHeader = undefined;
+  state.readerText = undefined;
+  state.readerOffset = 0;
+  state.readerReturnScreen = "answer-review";
   state.suggestions = [];
   state.suggestionLoading = false;
   state.suggestionError = undefined;
@@ -2662,40 +2687,76 @@ async function openAttentionByID(id: string | undefined): Promise<void> {
 function openAnswerReview(input: {
   choice?: AnswerChoice;
   text: string;
+  sendText?: string;
   label: string;
   from: "answer" | "suggestions";
 }): void {
   state.reviewChoice = input.choice;
   state.reviewText = input.text;
+  state.reviewSendText = input.sendText ?? input.text;
   state.reviewLabel = input.label;
   state.reviewFrom = input.from;
   state.screen = "answer-review";
   render();
 }
 
+function openReader(
+  header: string,
+  text: string,
+  returnScreen: Screen,
+): void {
+  state.readerHeader = header;
+  state.readerText = text;
+  state.readerOffset = 0;
+  state.readerReturnScreen = returnScreen;
+  state.screen = "answer-review-text";
+  render();
+}
+
+function readerView(): ReaderView {
+  const view = buildReaderView(
+    state.readerHeader ?? "READ",
+    state.readerText ?? state.reviewText ?? "",
+    state.readerOffset,
+  );
+  state.readerOffset = view.offset;
+  return view;
+}
+
+function moveReaderLine(delta: number): void {
+  if (state.screen !== "answer-review-text") return;
+  const view = buildReaderView(
+    state.readerHeader ?? "READ",
+    state.readerText ?? state.reviewText ?? "",
+    state.readerOffset + delta,
+  );
+  if (view.offset === state.readerOffset) return;
+  state.readerOffset = view.offset;
+  render();
+}
+
 function performAnswerReviewRow(index: number): void {
-  const text = state.reviewText ?? "";
+  const sendText = state.reviewSendText ?? state.reviewText ?? "";
   const rows = reviewRows();
   const row = rows[index];
   if (!row) return;
   if (row.kind === "action" && row.action === "send") {
-    void sendAnswer(text, "glass", state.reviewChoice);
+    void sendAnswer(sendText, "glass", state.reviewChoice);
     return;
   }
   if (row.kind === "action" && row.action === "read") {
-    state.screen = "answer-review-text";
-    render();
+    openReader(
+      `READ · ${clampLine(state.reviewLabel ?? "answer", 36)}`,
+      state.reviewText ?? "",
+      "answer-review",
+    );
     return;
   }
   back();
 }
 
 function reviewRows(): AnswerRow[] {
-  const lines = wrapText(state.reviewText ?? "", 54, 1000);
-  const rows: AnswerRow[] = [actionRow("send", "Send")];
-  if (lines.length > 2) rows.push(actionRow("read", "Read full text…"));
-  rows.push(actionRow("back", "Back"));
-  return rows;
+  return buildReviewRows(state.reviewText ?? "");
 }
 
 async function performAnswerRow(index: number): Promise<void> {
@@ -2761,7 +2822,8 @@ async function performAnswerRow(index: number): Promise<void> {
     } else {
       openAnswerReview({
         choice: row.choice,
-        text: row.choice.text,
+        text: choiceReviewText(row.choice),
+        sendText: row.choice.text,
         label: row.choice.label,
         from: "answer",
       });
@@ -2771,7 +2833,10 @@ async function performAnswerRow(index: number): Promise<void> {
 
   if (row.kind !== "action") return;
 
-  if (row.action === "batch") {
+  if (row.action === "question") {
+    const question = activeQuestion();
+    if (question) openReader("QUESTION", question.text, "answer");
+  } else if (row.action === "batch") {
     startBatch();
   } else if (row.action === "back") {
     back();
@@ -2892,6 +2957,8 @@ function updatePhoneQuestion(): void {
       "answer-type",
       "answer-sent",
       "answer-confirm",
+      "answer-review",
+      "answer-review-text",
       "batch",
       "batch-review",
     ].includes(state.screen);
@@ -2932,6 +2999,7 @@ function updatePhoneQuestion(): void {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = choice.text;
+      if (choice.description) button.title = choice.description;
       button.disabled = state.answerBusy;
       button.addEventListener("click", () => {
         void sendAnswer(choice.text, "phone", choice);
@@ -4205,7 +4273,7 @@ function back(): void {
     return;
   }
   if (state.screen === "answer-review-text") {
-    state.screen = "answer-review";
+    state.screen = state.readerReturnScreen;
     render();
     return;
   }
@@ -4569,7 +4637,6 @@ function handleTextClick(): void {
     return;
   }
   if (state.screen === "answer-review-text") {
-    back();
     return;
   }
   if (state.screen === "answer-type") {
@@ -4628,6 +4695,8 @@ async function processEvents(): Promise<void> {
     } else if (input?.type === "scroll") {
       if (state.screen === "chat") {
         scrollChat(input.direction);
+      } else if (state.screen === "answer-review-text") {
+        moveReaderLine(input.direction);
       } else if (mirrorActive) {
         moveMirror(input.direction);
       }
@@ -4637,6 +4706,8 @@ async function processEvents(): Promise<void> {
         else moveMirror(input.direction);
       } else if (state.screen === "chat") {
         scrollChat(input.direction);
+      } else if (state.screen === "answer-review-text") {
+        moveReaderLine(input.direction);
       }
     } else if (input?.type === "list-click") {
       handleListClick(input.index);
@@ -4946,26 +5017,20 @@ function render(): void {
     return;
   }
   if (state.screen === "answer-review") {
-    const text = state.reviewText ?? "";
-    const lines = wrapText(text, 54, 1000);
-    const body = lines.slice(0, 2);
-    if (lines.length > 2) {
-      const last = body[1] ?? "";
-      body[1] = last.length < 53 ? `${last}…` : `${last.slice(0, 52)}…`;
-    }
+    const body = buildReviewSummary(state.reviewText ?? "");
     const header = clampLine(`REVIEW · ${state.reviewLabel ?? "answer"}`, 40);
     const items = reviewRows().map((row) => row.label);
-    if (setPreview(header, body.join("\n"), "Tap send · Back ×2", items)) {
+    if (setPreview(header, body, "Tap send · Back ×2", items)) {
       void showPage(
-        listPage(header, items, "Tap send · Back ×2", body.join("\n")),
+        listPage(header, items, "Tap send · Back ×2", body),
       );
     }
     return;
   }
   if (state.screen === "answer-review-text") {
-    const body = wrapText(state.reviewText ?? "", 54, 7).join("\n");
-    if (setPreview("REVIEW · full text", body, "Back ×2")) {
-      void showPage(textPage(body, "Back ×2", "REVIEW · full text"));
+    const view = readerView();
+    if (setPreview(view.header, view.body, view.footer)) {
+      void showPage(textPage(view.body, view.footer, view.header));
     }
     return;
   }
@@ -5469,6 +5534,11 @@ function simulate(action: "up" | "down" | "click" | "double"): void {
     if (action === "up") moveChatLine(-1);
     else if (action === "down") moveChatLine(1);
     else handleTextClick();
+    return;
+  }
+  if (state.screen === "answer-review-text") {
+    if (action === "up") moveReaderLine(-1);
+    else if (action === "down") moveReaderLine(1);
     return;
   }
   if (state.screen === "answer-type" || state.screen === "answer-sent") {

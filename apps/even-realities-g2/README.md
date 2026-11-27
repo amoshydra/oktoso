@@ -89,9 +89,12 @@ longer replies, and phone-side question forms.
   renders every row with the same chrome, so the prefix is the whole
   distinction. Options are numbers; actions are chevrons.
 - **Single choice review** — choosing a numbered answer opens `REVIEW`, never
-  sends it. `› Send` is the only send gesture; `› Read full text…` opens the
-  full answer read-only; `Back` returns. Every single answer therefore takes
-  two taps, like a batch.
+  sends it. `REVIEW` shows the choice's description (or full answer text) in a
+  two-line summary; `› Send` is the only send gesture; `› Read full text…`
+  (shown when the text wraps past two lines) and `› Read question…` (shown on
+  `ANSWER` when the question wraps past two lines) open a seven-line scrollable
+  read-only reader (`Swipe read · Back ×2 · 1-7/N`) where taps never send;
+  `Back` returns. Every single answer therefore takes two taps, like a batch.
 - **Chat** — six-line viewport, compact prioritized footer with line/message
   position, agent activity, stream state, and `? Answer` / `Tap reply`; SSE
   updates, read markers, and incremental message streaming. The pending

@@ -47,6 +47,7 @@ function toolQuestionPrompt(
         ? `${choice.label.slice(0, 79)}…`
         : choice.label,
     text: choice.label,
+    ...(choice.description ? { description: choice.description } : {}),
     kind: "choice",
     source: "explicit",
     ...(risks[index]?.destructive
@@ -56,7 +57,7 @@ function toolQuestionPrompt(
   }));
   const revision = createHash("sha256")
     .update(
-      `${latest.id}:${tool.text}:${choices.map((choice) => choice.text).join("|")}`,
+      `${latest.id}:${tool.text}:${choices.map((choice) => `${choice.text}:${choice.description ?? ""}`).join("|")}`,
     )
     .digest("hex")
     .slice(0, 12);

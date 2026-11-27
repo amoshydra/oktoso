@@ -1035,4 +1035,124 @@ describe("G2 hosted app", () => {
       source: "boolean",
     });
   });
+
+  it("reads an overflowing question and a long choice description before sending", async () => {
+    const longQuestion =
+      "Which migration strategy should we use for the session index, given that the table is large and the deploy cannot take a write lock for more than a few seconds? The previous attempt stalled because the backfill held a lock for eleven minutes, and the rollback path was never tested.";
+    const longDescription = [
+      "Yes, take the MetaHuman spike. Best visual quality, but three days of setup,",
+      "a heavier build, and a dependency on the Epic toolchain the team has not used before.",
+      "It also needs a Windows machine for the first bake, a separate CI runner with a GPU,",
+      "and a licensing review that has to happen before any code lands.",
+      "The team has no prior experience with it, so the first week is realistically a training week.",
+      "The renderer also changes how we author materials, which ripples into the art pipeline and the review process.",
+    ].join(" ");
+
+    await requirePage().route(
+      "**/api/v1/sessions/*/question",
+      async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              sessionRef: "desktop-opencode:ses_index",
+              messageId: "msg_long",
+              revision: "msg_long:1",
+              askedAt: 1,
+              generatedAt: 1,
+              questions: [
+                {
+                  id: "msg_long:q0",
+                  text: longQuestion,
+                  kind: "choice",
+                  choices: [
+                    {
+                      id: "c0",
+                      label: "MetaHuman spike",
+                      text: "MetaHuman spike",
+                      description: longDescription,
+                      kind: "choice",
+                      source: "explicit",
+                    },
+                    {
+                      id: "c1",
+                      label: "In-house pass",
+                      text: "In-house pass",
+                      kind: "choice",
+                      source: "explicit",
+                    },
+                  ],
+                  allowsFreeText: true,
+                  allowsVoice: false,
+                  multiSelect: false,
+                  risk: "normal",
+                  confidence: "high",
+                  source: "explicit",
+                },
+              ],
+            },
+          }),
+        });
+      },
+    );
+    let sentText = "";
+    await requirePage().route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      sentText = route.request().postDataJSON()?.text ?? "";
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    await openSession(/Refactor session index/);
+    await previewMatches(/\? Answer/);
+    await textTap();
+    await previewMatches(/ANSWER/);
+    expect((await listLabels()).slice(0, 3)).toEqual([
+      "› Read question…",
+      "1 MetaHuman spike",
+      "2 In-house pass",
+    ]);
+
+    await tapRowMatching(/^› Read question…$/);
+    const questionReader = await previewMatches(/QUESTION/);
+    expect(questionReader).toContain("Swipe read · Back ×2 · 1-");
+    await textTap();
+    expect(await preview()).toContain("QUESTION");
+    expect(sentText).toBe("");
+
+    await doubleTap();
+    await previewMatches(/ANSWER/);
+    await tapRowMatching(/^1 MetaHuman spike$/);
+
+    const review = await previewMatches(/REVIEW · MetaHuman spike/);
+    expect(review).toContain("Best visual quality");
+    expect(await listLabels()).toEqual([
+      "› Send",
+      "› Read full text…",
+      "› Back",
+    ]);
+
+    await tapRowMatching(/^› Read full text…$/);
+    const choiceReader = await previewMatches(/READ · MetaHuman spike/);
+    expect(choiceReader).toContain("Swipe read · Back ×2 · 1-7/");
+    await send({ textEvent: { eventType: 2, eventSource: 0 } });
+    await previewMatches(/Swipe read · Back ×2 · 2-8\//);
+
+    await doubleTap();
+    await previewMatches(/REVIEW · MetaHuman spike/);
+    await tapRowMatching(/^› Send$/);
+    await previewMatches(/SENT/);
+    expect(sentText).toBe("MetaHuman spike");
+  });
 });

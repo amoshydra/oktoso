@@ -8,6 +8,7 @@ import type {
 import { clampLine, wrapText } from "@amoshydra/oktoso-wearable-core";
 
 export type AnswerAction =
+  | "question"
   | "type"
   | "voice"
   | "suggested"
@@ -20,6 +21,16 @@ export type AnswerAction =
   | "send"
   | "cancel"
   | "back";
+
+export const READER_VISIBLE_LINES = 7;
+
+export interface ReaderView {
+  header: string;
+  body: string;
+  footer: string;
+  offset: number;
+  total: number;
+}
 
 export type AnswerRow =
   | { kind: "choice"; label: string; choice: AnswerChoice }
@@ -89,6 +100,64 @@ export function actionRow(action: AnswerAction, label: string): AnswerRow {
   return { kind: "action", action, label: clampLine(`${ACTION_PREFIX}${label}`, 54) };
 }
 
+export function questionOverflows(questionText: string): boolean {
+  return wrapText(questionText, 54, 1000).length > 2;
+}
+
+/**
+ * The detail text shown on the REVIEW and READ screens for a choice. A tool
+ * option's description wins over the short label; otherwise the full answer
+ * text is shown.
+ */
+export function choiceReviewText(choice: AnswerChoice): string {
+  return (
+    choice.description?.trim() || choice.text.trim() || choice.label.trim()
+  );
+}
+
+export function buildReviewSummary(text: string): string {
+  const lines = wrapText(text, 54, 1000);
+  const body = lines.slice(0, 2);
+  if (lines.length > 2) {
+    const last = body[1] ?? "";
+    body[1] = last.length < 53 ? `${last}…` : `${last.slice(0, 52)}…`;
+  }
+  return body.join("\n");
+}
+
+export function buildReviewRows(text: string): AnswerRow[] {
+  const lines = wrapText(text, 54, 1000);
+  const rows: AnswerRow[] = [actionRow("send", "Send")];
+  if (lines.length > 2) rows.push(actionRow("read", "Read full text…"));
+  rows.push(actionRow("back", "Back"));
+  return rows;
+}
+
+export function buildReaderView(
+  header: string,
+  text: string,
+  offset = 0,
+): ReaderView {
+  const lines = wrapText(text, 54, 1000);
+  const total = lines.length;
+  const maxOffset = Math.max(0, total - READER_VISIBLE_LINES);
+  const clampedOffset = Math.min(Math.max(0, offset), maxOffset);
+  const visible = lines.slice(
+    clampedOffset,
+    clampedOffset + READER_VISIBLE_LINES,
+  );
+  const first = total === 0 ? 0 : clampedOffset + 1;
+  const last = Math.min(total, clampedOffset + READER_VISIBLE_LINES);
+  const counter = `${first}-${last}/${total}`;
+  return {
+    header: clampLine(header, 40),
+    body: visible.join("\n"),
+    footer: `Swipe read · Back ×2 · ${counter}`,
+    offset: clampedOffset,
+    total,
+  };
+}
+
 export function buildAnswerRows(
   question: PendingQuestion,
   prompt: QuestionPrompt,
@@ -113,6 +182,9 @@ export function buildAnswerRows(
     ];
   }
 
+  const questionRow: AnswerRow | undefined = questionOverflows(question.text)
+    ? actionRow("question", "Read question…")
+    : undefined;
   const choices: AnswerRow[] = question.choices
     .filter((choice) => !isFreeAnswerSentinel(choice))
     .slice(0, 6)
@@ -138,7 +210,9 @@ export function buildAnswerRows(
     ? actionRow("suggested", "Suggested answers")
     : undefined;
 
-  const rows: AnswerRow[] = [...choices];
+  const rows: AnswerRow[] = [];
+  if (questionRow) rows.push(questionRow);
+  rows.push(...choices);
   if (choices.length === 0) {
     // Free-form: voice is the fastest path, and no choice sits under the first
     // tap, so it is safe to lead with it.
@@ -177,7 +251,11 @@ export function buildBatchQuestionRows(
       choice,
     }));
 
-  const rows: AnswerRow[] = [...choices];
+  const rows: AnswerRow[] = [];
+  if (questionOverflows(question.text)) {
+    rows.push(actionRow("question", "Read question…"));
+  }
+  rows.push(...choices);
   const sentinel = question.choices.some(isFreeAnswerSentinel);
   if (question.allowsFreeText || sentinel) {
     rows.push(actionRow("type", "Type answer"));
