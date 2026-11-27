@@ -158,6 +158,92 @@ const FIXTURES: Fixture[] = [
       text("user", "No — that's not it. The drawer remounts, not the list.", 2),
     ],
   },
+  {
+    name: "question-tool-with-descriptions",
+    note: "Agent asks a structured tool question where choice descriptions carry tradeoffs.",
+    session: session({ title: "Session token storage" }),
+    messages: [
+      text(
+        "user",
+        "Migrate web auth from localStorage to cookies. Do not break paired G2 sessions.",
+        0,
+      ),
+      {
+        id: "m_question_tool",
+        sessionRef: "desktop-opencode:ses_fixture",
+        role: "assistant",
+        parts: [
+          {
+            type: "text",
+            text: "I inspected the auth middleware in auth-service.ts. We need to choose how the browser token is persisted.",
+          },
+          {
+            type: "tool",
+            id: "t_q1",
+            name: "question",
+            status: "running",
+            input: {
+              questions: [
+                {
+                  header: "Cookie mode",
+                  question: "How should browser sessions store the auth token?",
+                  options: [
+                    {
+                      label: "HttpOnly cookie (Recommended)",
+                      description:
+                        "Set an HttpOnly SameSite=Lax cookie on /api/v1/pair and keep Bearer headers for G2.",
+                    },
+                    {
+                      label: "Dual storage",
+                      description:
+                        "Write both localStorage and an HttpOnly cookie during a one-release transition.",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        createdAt: NOW + 1,
+      },
+    ],
+  },
+  {
+    name: "tool-activity-and-failure",
+    note: "Agent edited files and ran a test command that failed in tool parts.",
+    session: session({ title: "JWT clock skew fix" }),
+    messages: [
+      text("user", "Fix the JWT expiry race in src/auth/jwt.ts.", 0),
+      {
+        id: "m_activity",
+        sessionRef: "desktop-opencode:ses_fixture",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool",
+            id: "t_edit",
+            name: "edit",
+            status: "completed",
+            input: { path: "src/auth/jwt.ts" },
+          },
+          {
+            type: "shell",
+            id: "s_test",
+            command: "pnpm test src/auth/jwt.test.ts",
+            status: "error",
+            background: false,
+            exit: 1,
+            output: "FAIL src/auth/jwt.test.ts: expected 401 to equal 200",
+          },
+          {
+            type: "text",
+            text: "The test suite failed on clock skew in src/auth/jwt.test.ts. Should I add a 5-second leeway or mock the timer in the test?",
+          },
+        ],
+        createdAt: NOW + 1,
+      },
+    ],
+  },
 ];
 
 async function readReplyConfig(): Promise<AssistantConfig["reply"]> {
@@ -201,10 +287,13 @@ function fakeSettings(reply: AssistantConfig["reply"]): AssistantSettingsService
 
 function fakeSessions(fixture: Fixture): SessionService {
   return {
-    messages: async () => ({
-      data: structuredClone(fixture.messages),
-      cursor: { next: null, previous: null },
-    }),
+    messages: async (_ref: string, query?: { order?: "asc" | "desc" }) => {
+      const cloned = structuredClone(fixture.messages);
+      return {
+        data: query?.order === "desc" ? cloned.reverse() : cloned,
+        cursor: { next: null, previous: null },
+      };
+    },
     cachedSession: () => fixture.session,
   } as unknown as SessionService;
 }

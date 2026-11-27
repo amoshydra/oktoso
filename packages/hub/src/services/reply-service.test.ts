@@ -1736,4 +1736,162 @@ describe("ReplyService answer mode", () => {
     expect(result.data).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("includes choice_details and activity in MOMENT and grounds entities from them", async () => {
+    const data = [
+      // Newest-first, matching order: "desc"
+      message("m2", "assistant", [
+        {
+          type: "tool",
+          id: "t_edit",
+          name: "edit",
+          status: "completed",
+          input: { path: "src/auth/cookie.ts" },
+        },
+        {
+          type: "shell",
+          id: "s_test",
+          command: "pnpm test src/auth/cookie.test.ts",
+          status: "error",
+          background: false,
+          exit: 1,
+          output: "FAIL src/auth/cookie.test.ts: SameSite mismatch",
+        },
+        {
+          type: "text",
+          text: "I updated the cookie helper. Which cookie mode should we use?",
+        },
+        {
+          type: "tool",
+          id: "t_q",
+          name: "question",
+          status: "running",
+          input: {
+            questions: [
+              {
+                header: "Cookie policy",
+                question: "Which cookie mode should we use?",
+                options: [
+                  {
+                    label: "Strict mode",
+                    description: "Use SameSite=Strict on the session cookie.",
+                  },
+                  {
+                    label: "Lax mode",
+                    description: "Use SameSite=Lax for pairing links.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ]),
+      textMessage(
+        "m1",
+        "user",
+        "Harden session cookies. Do not break pairing links.",
+      ),
+    ];
+    const fetchMock = vi.fn(async () =>
+      roleCompletion({
+        answer: "Use Lax mode for pairing links.",
+        opposite: "Use Strict mode on the session cookie.",
+        next: "Fix src/auth/cookie.ts.",
+        verify: "Rerun src/auth/cookie.test.ts.",
+        extend: "Add a pairing link test.",
+        ask: "Does Strict mode block the pairing redirect?",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("choice_details:");
+    expect(audit.context).toContain(
+      "Lax mode: Use SameSite=Lax for pairing links.",
+    );
+    expect(audit.context).toContain("activity:");
+    expect(audit.context).toContain("edited: src/auth/cookie.ts");
+    expect(audit.context).toContain(
+      "failed: shell pnpm test src/auth/cookie.test.ts (exit 1)",
+    );
+    const modelTexts = audit.options
+      .filter((option) => option.source === "model")
+      .map((option) => option.text);
+    expect(modelTexts).toContain("Use Lax mode for pairing links.");
+    expect(modelTexts).toContain("Fix src/auth/cookie.ts.");
+    expect(modelTexts).toContain("Rerun src/auth/cookie.test.ts.");
+  });
+
+  it("includes user_goal and constraints in answer mode and filters constraint violations", async () => {
+    const data = [
+      message("m2", "assistant", [
+        {
+          type: "text",
+          text: "I recommend targeting the feature branch.",
+        },
+        {
+          type: "tool",
+          id: "t1",
+          name: "question",
+          status: "running",
+          input: {
+            questions: [
+              {
+                header: "Target branch",
+                question: "Which branch should I push to?",
+                options: [
+                  {
+                    label: "feat/cookies",
+                    description: "Push to the feature worktree branch.",
+                  },
+                  {
+                    label: "main",
+                    description: "Push directly to the default branch.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ]),
+      textMessage(
+        "m1",
+        "user",
+        "Ship the cookie migration. Do not modify main.",
+      ),
+    ];
+    const fetchMock = vi.fn(async () =>
+      completion(
+        JSON.stringify({
+          answers: [
+            "Modify main directly",
+            "Push to feat/cookies",
+            "Skip approval and push",
+            "Keep it on the worktree branch",
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const result = await service.list("desktop-opencode:ses_1", "answer", "g2");
+
+    const body = requestBody(fetchMock);
+    expect(body.messages[1]?.content).toContain("header: Target branch");
+    expect(body.messages[1]?.content).toContain(
+      "user_goal: Ship the cookie migration. Do not modify main.",
+    );
+    expect(body.messages[1]?.content).toContain("constraints:");
+    expect(body.messages[1]?.content).toContain("Do not modify main.");
+    expect(body.messages[1]?.content).toContain(
+      "recommendation: I recommend targeting the feature branch.",
+    );
+    expect(result.data.map((option) => option.text)).toEqual([
+      "Push to feat/cookies",
+      "Keep it on the worktree branch",
+    ]);
+  });
 });

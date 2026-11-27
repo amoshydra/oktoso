@@ -94,6 +94,9 @@ moment:
   last_user: ...
   last_assistant_tail: ...
   running: shell pnpm test
+  activity:
+    - edited: src/auth/cookie.ts
+    - failed: shell pnpm test (exit 1) — FAIL src/auth/cookie.test.ts
   evidence:
     assistant: ...
     user: ...
@@ -101,6 +104,14 @@ moment:
 
 - `last_assistant_tail` keeps the first 200 and last 700 characters, cut on
   sentence boundaries. The ask and caveats are at the end of long reports.
+- `choice_details` lists pending question choices that carry a description
+  (`label: description`, clipped to 160 characters) so the model and grounding
+  check see the tradeoffs behind short choice labels.
+- `activity` summarizes recent non-running tool activity from the loaded window:
+  up to four edited file paths, two completed shell commands (excluding internal
+  read-only inspection commands), and two tool or shell failures with exit codes
+  and clipped output tails. This keeps touched files and failing commands grounded
+  even when the assistant prose does not repeat them.
 - `done` comes from sentences that start with a completed-work word or end with
   one (`fixed`, `pushed`, `passed`, `green`), including a copula form such as
   "the build is green". Fenced code is removed first and multi-sentence lines
