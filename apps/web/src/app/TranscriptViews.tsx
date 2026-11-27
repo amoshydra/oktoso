@@ -1,0 +1,2346 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import type {
+  BranchPoint,
+  Handoff,
+  Message,
+  MessagePart,
+  Provider,
+  Session,
+  SessionLineage,
+} from "@amoshydra/oktoso-contracts";
+import type { HubClient } from "@amoshydra/oktoso-client";
+import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
+import { itemsFromChatSteps } from "./activity-model";
+import {
+  compactionPart,
+  messageSegments,
+  shellPart,
+  stepsFromMessages,
+  stepsFromParts,
+  subagentRef,
+  type ActivityStep,
+  type StepStatus,
+} from "./activity";
+import { messageCopyText } from "./chat-actions";
+import { copyTextToClipboard } from "./clipboard";
+import { downloadAttachment, saveBlob } from "./download";
+import { trapTabKey } from "./focus";
+import { Icon } from "./Icon";
+import { QuestionAnswerCard } from "./InboxView";
+import { Markdown } from "./Markdown";
+import { formatBytes, formatChars, formatDuration } from "./metrics";
+import { optimisticSend } from "./optimistic";
+import { answeredQuestions } from "./question-answer";
+import { TicketMedia } from "./TicketMedia";
+import {
+  collectToolImages,
+  sanitizeToolOutput,
+  toolOutputText,
+} from "./tool-images";
+import {
+  resolveSessionResource,
+  sessionFileTarget,
+  type ResourceContext,
+  type SessionFileTarget,
+} from "./urls";
+import {
+  dateLabel,
+  Detail,
+  formatDateTime,
+  formatJson,
+  formatTime,
+  formatTokenSummary,
+  providerErrorMessage,
+  providerLabel,
+  safeExternalURL,
+  statusLabel,
+} from "./app-helpers";
+
+export interface BackgroundItem {
+  key: string;
+  kind: "shell" | "subagent";
+  label: string;
+  detail: string;
+  status: "running";
+  meta: string;
+  childRef?: string;
+}
+
+export type TranscriptItem =
+  | { kind: "message"; message: Message }
+  | {
+      kind: "activity";
+      messages: Message[];
+      key: string;
+      steps: ActivityStep[];
+    }
+  | { kind: "compaction"; message: Message; key: string }
+  | { kind: "shell"; message: Message; key: string }
+  | { kind: "handoff"; handoff: Handoff; key: string }
+  | { kind: "date"; at: number; key: string };
+
+export function HandoffCard(props: {
+  handoff: Handoff;
+  draft: string;
+  busy: boolean;
+  onChange: (value: string) => void;
+  onSend: () => void;
+  onCancel: () => void;
+}) {
+  const { handoff } = props;
+  const [expanded, setExpanded] = useState(false);
+  const failed = handoff.status === "failed";
+  const sent = handoff.status === "sent";
+  const sending = handoff.status === "sending";
+  const longMessage = sent && handoff.message.length > 800;
+  return (
+    <section
+      className="handoff-card"
+      data-status={handoff.status}
+      aria-label={
+        sent
+          ? `Handoff to ${handoff.targetTitle}, sent`
+          : `Handoff to ${handoff.targetTitle}`
+      }
+    >
+      <div className="attention-top">
+        <span className="type-badge handoff">Handoff</span>
+        <span className="attention-provider">From this session</span>
+        <span className={`handoff-status ${handoff.status}`}>
+          {sent ? "Sent" : failed ? "Failed" : sending ? "Sending" : "Pending"}
+        </span>
+      </div>
+      <div className="handoff-target-title">To {handoff.targetTitle}</div>
+      <p className="handoff-meta">
+        {handoff.targetProject ?? handoff.targetProviderID} ·{" "}
+        {handoff.targetRef}
+      </p>
+      {sent ? (
+        <>
+          <p
+            className={`handoff-message-read${longMessage && !expanded ? " clamped" : ""}`}
+          >
+            {handoff.message}
+          </p>
+          {longMessage ? (
+            <button
+              className="text-button handoff-message-toggle"
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? "Show less" : "Show full message"}
+            </button>
+          ) : null}
+        </>
+      ) : (
+        <textarea
+          className="handoff-message"
+          value={props.draft}
+          rows={3}
+          aria-label={`Handoff message to ${handoff.targetTitle}`}
+          disabled={sending}
+          onChange={(event) => props.onChange(event.currentTarget.value)}
+        />
+      )}
+      {handoff.reason ? (
+        <p className="handoff-reason">Why: {handoff.reason}</p>
+      ) : null}
+      {handoff.evidence ? (
+        <p className="handoff-evidence">Evidence: {handoff.evidence}</p>
+      ) : null}
+      {failed && handoff.error ? (
+        <p className="handoff-error" role="alert">
+          {handoff.error}
+        </p>
+      ) : null}
+      {sent ? (
+        <>
+          <p className="handoff-sent-time">
+            Sent {formatDateTime(handoff.sentAt ?? handoff.updatedAt)}
+          </p>
+          {handoff.receiptQueuedAt ? (
+            <p className="handoff-receipt-note">
+              Session receipt queued for its next turn.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <div className="handoff-actions">
+          <button
+            className="btn primary small"
+            type="button"
+            disabled={
+              props.busy || sending || props.draft.trim().length === 0
+            }
+            onClick={props.onSend}
+          >
+            {props.busy || sending
+              ? "Sending…"
+              : failed
+                ? "Retry handoff"
+                : "Send handoff"}
+          </button>
+          <button
+            className="btn small"
+            type="button"
+            disabled={props.busy || sending}
+            onClick={props.onCancel}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function transcriptItemAt(item: TranscriptItem): number {
+  switch (item.kind) {
+    case "date":
+      return item.at;
+    case "message":
+      return item.message.createdAt;
+    case "activity":
+      return item.messages[0]?.createdAt ?? 0;
+    case "compaction":
+    case "shell":
+      return item.message.createdAt;
+    case "handoff":
+      return (
+        item.handoff.sentAt ??
+        item.handoff.updatedAt ??
+        item.handoff.createdAt
+      );
+  }
+}
+
+/**
+ * Merge sent handoff receipts into the transcript by time.
+ *
+ * The provider transcript stays authoritative; a hub-owned receipt sits where
+ * its send happened. Pending and failed handoffs are not merged: they stay at
+ * the end as actionable cards. Date separators are rebuilt so a receipt on a
+ * day with no provider message still gets one.
+ */
+export function mergeHandoffs(
+  items: TranscriptItem[],
+  handoffs: Handoff[],
+): TranscriptItem[] {
+  if (handoffs.length === 0) return items;
+  const entries: Array<{ at: number; item: TranscriptItem; order: number }> =
+    [];
+  items.forEach((item, index) => {
+    if (item.kind === "date") return;
+    entries.push({ at: transcriptItemAt(item), item, order: index });
+  });
+  handoffs.forEach((handoff, index) => {
+    entries.push({
+      at: handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt,
+      item: { kind: "handoff", handoff, key: `handoff:${handoff.id}` },
+      order: items.length + index,
+    });
+  });
+  entries.sort((left, right) => left.at - right.at || left.order - right.order);
+  const merged: TranscriptItem[] = [];
+  let lastDay = "";
+  for (const entry of entries) {
+    const day = new Date(entry.at).toDateString();
+    if (day !== lastDay) {
+      merged.push({ kind: "date", at: entry.at, key: `date:${day}` });
+      lastDay = day;
+    }
+    merged.push(entry.item);
+  }
+  return merged;
+}
+
+export function groupTranscript(messages: Message[]): TranscriptItem[] {
+  const items: TranscriptItem[] = [];
+  let activity: Message[] = [];
+  let lastDay = "";
+  const push = (item: TranscriptItem, at: number) => {
+    const day = new Date(at).toDateString();
+    if (day !== lastDay) {
+      items.push({ kind: "date", at, key: `date:${day}` });
+      lastDay = day;
+    }
+    items.push(item);
+  };
+  const flush = () => {
+    if (activity.length === 0) return;
+    push(
+      {
+        kind: "activity",
+        messages: activity,
+        steps: stepsFromMessages(activity),
+        // Keep the disclosure mounted while new activity appends to the group.
+        // Including the last message ID remounts and collapses it on every update.
+        key: `activity:${activity[0]!.id}`,
+      },
+      activity[0]!.createdAt,
+    );
+    activity = [];
+  };
+  for (const message of messages) {
+    if (compactionPart(message)) {
+      flush();
+      push(
+        {
+          kind: "compaction",
+          message,
+          key: `compaction:${message.id}`,
+        },
+        message.createdAt,
+      );
+    } else if (shellPart(message)) {
+      flush();
+      push(
+        { kind: "shell", message, key: `shell:${message.id}` },
+        message.createdAt,
+      );
+    } else if (isActivityMessage(message)) {
+      activity.push(message);
+    } else {
+      flush();
+      push({ kind: "message", message }, message.createdAt);
+    }
+  }
+  flush();
+  return items;
+}
+
+export function isActivityMessage(message: Message): boolean {
+  return (
+    message.role === "assistant" &&
+    !message.metadata?.error &&
+    message.parts.length > 0 &&
+    message.parts.every((part) => {
+      if (part.type === "tool" && answeredQuestions(part)) return false;
+      return (
+        part.type === "reasoning" ||
+        part.type === "tool" ||
+        part.type === "unknown"
+      );
+    })
+  );
+}
+
+export function CopyMessageButton(props: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const reset = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState("idle"), 2_000);
+  };
+
+  const copy = async () => {
+    const copied = await copyTextToClipboard(props.text);
+    setState(copied ? "copied" : "error");
+    reset();
+  };
+
+  return (
+    <>
+      <button
+        className="message-action"
+        type="button"
+        data-copied={state === "copied" ? "true" : undefined}
+        onClick={() => void copy()}
+      >
+        {state === "copied"
+          ? "Copied"
+          : state === "error"
+            ? "Copy failed"
+            : "Copy"}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {state === "copied"
+          ? "Copied to clipboard"
+          : state === "error"
+            ? "Copy failed"
+            : ""}
+      </span>
+    </>
+  );
+}
+
+export function BranchPicker(props: {
+  point: BranchPoint;
+  busy: boolean;
+  onSwitch: (siblingId: string) => void;
+}) {
+  const { point } = props;
+  return (
+    <div
+      className="message-branch"
+      role="group"
+      aria-label={`Response ${point.index + 1} of ${point.count}`}
+    >
+      <button
+        className="message-branch-button"
+        type="button"
+        aria-label="Previous response"
+        disabled={props.busy || point.index <= 0}
+        onClick={() => {
+          const sibling = point.siblingIds[point.index - 1];
+          if (sibling) props.onSwitch(sibling);
+        }}
+      >
+        <Icon name="chevron-left" size={16} />
+      </button>
+      <span className="message-branch-count" aria-hidden="true">
+        {point.index + 1} / {point.count}
+      </span>
+      <span className="sr-only">
+        Response {point.index + 1} of {point.count}
+      </span>
+      <button
+        className="message-branch-button"
+        type="button"
+        aria-label="Next response"
+        disabled={props.busy || point.index >= point.count - 1}
+        onClick={() => {
+          const sibling = point.siblingIds[point.index + 1];
+          if (sibling) props.onSwitch(sibling);
+        }}
+      >
+        <Icon name="chevron-right" size={16} />
+      </button>
+    </div>
+  );
+}
+
+export function TranscriptMessage(props: {
+  message: Message;
+  focused?: boolean;
+  client: HubClient;
+  resource: ResourceContext;
+  branchPoint?: BranchPoint;
+  branchBusy?: boolean;
+  onSwitchBranch?: (point: BranchPoint, siblingId: string) => void;
+  canRetry?: boolean;
+  retryBusy?: boolean;
+  onRetry?: (messageId: string) => void;
+  onRetryOptimistic?: (message: Message) => void;
+  onDiscardOptimistic?: (message: Message) => void;
+  canContinue?: boolean;
+  continueBusy?: boolean;
+  onContinue?: (messageId: string) => void;
+  canEdit?: boolean;
+  onEdit?: (message: Message) => void;
+  editing?: boolean;
+  editText?: string;
+  editBusy?: boolean;
+  editError?: string;
+  editDraftStatus?: string;
+  onEditTextChange?: (value: string) => void;
+  onSaveEdit?: () => void;
+  onCancelEdit?: () => void;
+  suppressError?: boolean;
+  onPreviewFile?: (path: string) => void;
+  onOpenSession?: (ref: string) => void;
+  onStepOpenChange?: (open: boolean) => void;
+  subagentStatus?: Record<string, Session["status"] | "unknown">;
+}) {
+  const message = props.message;
+  // Keep the provider's part order. A final answer is normally emitted after
+  // its reasoning and tools, so moving every step to the bottom put the
+  // reasoning below the answer it produced.
+  const segments = useMemo(
+    () => messageSegments(message.parts),
+    [message.parts],
+  );
+  const send = optimisticSend(message);
+  const copyText =
+    message.role === "assistant" && !message.streaming
+      ? messageCopyText(message)
+      : "";
+  const editCopy = message.role === "user" ? messageCopyText(message) : "";
+  const showEdit = Boolean(
+    props.canEdit && editCopy && !send && !props.editing,
+  );
+  return (
+    <article
+      id={`message-${message.id}`}
+      className={`chat-message ${message.role}${props.focused ? " is-focused" : ""}`}
+    >
+      <div className="chat-message-role">
+        <span>{message.role === "user" ? "You" : "Agent"}</span>
+        <time dateTime={new Date(message.createdAt).toISOString()}>
+          {formatTime(message.createdAt)}
+        </time>
+        {message.streaming ? (
+          <span className="streaming-label">streaming</span>
+        ) : null}
+      </div>
+      <div className="chat-message-parts">
+        {props.editing ? (
+          <div className="message-edit">
+            <textarea
+              aria-label="Edit message"
+              value={props.editText ?? ""}
+              onChange={(event) =>
+                props.onEditTextChange?.(event.currentTarget.value)
+              }
+              rows={4}
+              autoFocus
+              disabled={props.editBusy}
+            />
+            <p className="message-edit-note">
+              Saves to a new forked session. Attachments are not carried over.
+            </p>
+            {props.editDraftStatus ? (
+              <p className="form-note" role="status">
+                {props.editDraftStatus}
+              </p>
+            ) : null}
+            {props.editError ? (
+              <div className="form-error" role="alert">
+                {props.editError}
+              </div>
+            ) : null}
+            <div className="message-edit-actions">
+              <button
+                className="btn small"
+                type="button"
+                disabled={props.editBusy}
+                onClick={props.onCancelEdit}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn primary small"
+                type="button"
+                disabled={props.editBusy || !props.editText?.trim()}
+                onClick={props.onSaveEdit}
+              >
+                {props.editBusy ? "Forking…" : "Save & fork"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {message.metadata?.error && !props.suppressError ? (
+              <div className="message-error" role="alert">
+                <span className="message-error-label">Provider error</span>
+                <p>{providerErrorMessage(message.metadata.error)}</p>
+                <div className="message-error-actions">
+                  {props.canRetry ? (
+                    <button
+                      className="btn small"
+                      type="button"
+                      disabled={props.retryBusy}
+                      onClick={() => props.onRetry?.(message.id)}
+                    >
+                      {props.retryBusy ? "Retrying…" : "Retry turn"}
+                    </button>
+                  ) : null}
+                  {props.canContinue ? (
+                    <button
+                      className="btn small secondary"
+                      type="button"
+                      disabled={props.continueBusy}
+                      onClick={() => props.onContinue?.(message.id)}
+                    >
+                      {props.continueBusy ? "Sending…" : "Continue"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            {message.parts.length === 0 && !message.metadata?.error ? (
+              <div className="message-empty">No content</div>
+            ) : message.parts.length === 0 && props.suppressError ? (
+              <div className="message-empty">
+                Provider error reported below.
+              </div>
+            ) : (
+              <>
+                {segments.map((segment, segmentIndex) =>
+                  segment.kind === "content" ? (
+                    segment.parts.map((part, index) => (
+                      <MessagePartView
+                        part={part}
+                        key={`content:${segmentIndex}:${index}`}
+                        client={props.client}
+                        resource={props.resource}
+                        onPreviewFile={props.onPreviewFile}
+                      />
+                    ))
+                  ) : (
+                    <ActivityTiles
+                      key={`steps:${segment.start}`}
+                      steps={stepsFromParts(
+                        segment.parts,
+                        `${message.id}:${segment.start}:`,
+                      )}
+                      client={props.client}
+                      resource={props.resource}
+                      onPreviewFile={props.onPreviewFile}
+                      onOpenSession={props.onOpenSession}
+                      onStepOpenChange={props.onStepOpenChange}
+                      subagentStatus={props.subagentStatus}
+                      header={{ label: "Agent activity" }}
+                    />
+                  ),
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {send?.status === "queued" ? (
+        <div className="message-send-state queued" role="status">
+          <span>Queued. Sends when the hub is reachable.</span>
+          <div className="message-send-actions">
+            <button
+              className="message-action"
+              type="button"
+              onClick={() => props.onDiscardOptimistic?.(message)}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {send?.status === "sending" ? (
+        <div className="message-send-state" role="status">
+          <span>Sending…</span>
+        </div>
+      ) : null}
+      {send?.status === "failed" ? (
+        <div className="message-send-state error" role="alert">
+          <span>Not sent. {send.error}</span>
+          <div className="message-send-actions">
+            <button
+              className="message-action"
+              type="button"
+              onClick={() => props.onRetryOptimistic?.(message)}
+            >
+              Retry
+            </button>
+            <button
+              className="message-action"
+              type="button"
+              onClick={() => props.onDiscardOptimistic?.(message)}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {!props.editing &&
+      (copyText || props.branchPoint || props.canRetry || showEdit) ? (
+        <div className="chat-message-actions">
+          <div className="chat-message-actions-left">
+            {props.branchPoint && props.onSwitchBranch ? (
+              <BranchPicker
+                point={props.branchPoint}
+                busy={Boolean(props.branchBusy)}
+                onSwitch={(siblingId) =>
+                  props.onSwitchBranch?.(props.branchPoint!, siblingId)
+                }
+              />
+            ) : null}
+          </div>
+          <div className="chat-message-actions-right">
+            {showEdit ? (
+              <button
+                className="message-action"
+                type="button"
+                aria-label="Edit message and fork the session"
+                onClick={() => props.onEdit?.(message)}
+              >
+                Edit & fork
+              </button>
+            ) : null}
+            {props.canRetry && copyText ? (
+              <button
+                className="message-action"
+                type="button"
+                disabled={props.retryBusy}
+                onClick={() => props.onRetry?.(message.id)}
+              >
+                {props.retryBusy ? "Retrying…" : "Retry"}
+              </button>
+            ) : null}
+            {copyText ? <CopyMessageButton text={copyText} /> : null}
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function stepStatusLabel(status: StepStatus): string {
+  return status === "error"
+    ? "error"
+    : status === "running"
+      ? "running"
+      : "completed";
+}
+
+function inputText(input: unknown, keys: string[]): string | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const record = input as Record<string, unknown>;
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string") return value;
+  }
+  return undefined;
+}
+
+function stepSubtitle(step: ActivityStep): string {
+  const part = step.part;
+  if (part.type === "reasoning") {
+    return `${part.text.length.toLocaleString()} characters`;
+  }
+  const metadata = part.metadata ?? {};
+  switch (step.kind) {
+    case "shell":
+      return inputText(part.input, ["command"]) ?? "";
+    case "execute":
+      return inputText(part.input, ["language"]) ?? "code";
+    case "read":
+    case "write":
+      return inputText(part.input, ["filePath", "path"]) ?? "";
+    case "search":
+      return inputText(part.input, ["pattern", "query"]) ?? "";
+    case "fetch":
+      return inputText(part.input, ["url"]) ?? "";
+    case "subagent": {
+      const agent = inputText(part.input, ["agent", "description"]) ?? "";
+      const sessionID =
+        typeof metadata.sessionID === "string" ? metadata.sessionID : "";
+      return [agent, sessionID].filter(Boolean).join(" · ");
+    }
+    case "image":
+      return inputText(part.input, ["filePath", "path"]) ?? "";
+    default:
+      return step.metric ?? "";
+  }
+}
+
+/**
+ * The chat's adapter for the shared activity grid.
+ *
+ * Provider parts are resolved here - subagent status comes from the session
+ * list - and then handed to the one renderer as the common view model.
+ */
+export function ActivityTiles(props: {
+  steps: ActivityStep[];
+  client: HubClient;
+  resource: ResourceContext;
+  onPreviewFile?: (path: string) => void;
+  onOpenSession?: (ref: string) => void;
+  onStepOpenChange?: (open: boolean) => void;
+  subagentStatus?: Record<string, Session["status"] | "unknown">;
+  header?: { label: string; at?: number };
+}) {
+  const resolved = useMemo(
+    () =>
+      props.steps.map((step) => {
+        if (step.kind !== "subagent" || step.part.type !== "tool") return step;
+        const ref = subagentRef(step.part, props.resource.providerID);
+        const status = ref ? props.subagentStatus?.[ref] : undefined;
+        return {
+          ...step,
+          status:
+            status === "running"
+              ? ("running" as const)
+              : status === "error"
+                ? ("error" as const)
+                : ("completed" as const),
+        };
+      }),
+    [props.steps, props.subagentStatus, props.resource.providerID],
+  );
+  const items = useMemo(() => itemsFromChatSteps(resolved), [resolved]);
+
+  return (
+    <ActivityGrid
+      items={items}
+      label={props.header?.label ?? "Steps"}
+      {...(props.header?.at !== undefined
+        ? { time: formatTime(props.header.at) }
+        : {})}
+      {...(props.onStepOpenChange
+        ? { onStepOpenChange: props.onStepOpenChange }
+        : {})}
+      renderDetail={({ item, index, total, onClose, onPrev, onNext }) => (
+        <StepPanel
+          step={item.data!}
+          index={index}
+          total={total}
+          client={props.client}
+          resource={props.resource}
+          {...(props.onPreviewFile
+            ? { onPreviewFile: props.onPreviewFile }
+            : {})}
+          {...(props.onOpenSession
+            ? { onOpenSession: props.onOpenSession }
+            : {})}
+          onClose={onClose}
+          onPrev={() => onPrev?.()}
+          onNext={() => onNext?.()}
+        />
+      )}
+    />
+  );
+}
+
+function StepPanel(props: {
+  step: ActivityStep;
+  index: number;
+  total: number;
+  client: HubClient;
+  resource: ResourceContext;
+  onPreviewFile?: (path: string) => void;
+  onOpenSession?: (ref: string) => void;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const ref = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // Let the transcript finish its own anchoring pass, then bring the step
+    // fully into view.
+    const timer = window.setTimeout(() => {
+      ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [props.step.key]);
+
+  return (
+    <section
+      className="activity-step"
+      aria-label={`${props.step.label} step`}
+      ref={ref}
+    >
+      <header className="activity-step-head">
+        <span className={`tool-status ${props.step.status}`}>
+          {stepStatusLabel(props.step.status)}
+        </span>
+        <span className="activity-step-title">{props.step.label}</span>
+        <span className="activity-step-subtitle">
+          {stepSubtitle(props.step)}
+        </span>
+        {props.step.startedAt !== undefined ? (
+          <time
+            className="activity-step-time"
+            dateTime={new Date(props.step.startedAt).toISOString()}
+          >
+            {formatTime(props.step.startedAt)}
+          </time>
+        ) : null}
+        <button
+          className="icon-btn activity-step-close"
+          type="button"
+          aria-label="Close step"
+          onClick={props.onClose}
+        >
+          <Icon name="x" size={14} />
+        </button>
+      </header>
+      <div className="activity-step-body">
+        <StepBody
+          step={props.step}
+          client={props.client}
+          resource={props.resource}
+          onPreviewFile={props.onPreviewFile}
+          onOpenSession={props.onOpenSession}
+        />
+      </div>
+      <footer className="activity-step-foot">
+        <span className="activity-step-hint">
+          Arrow keys move between tiles · Esc closes
+        </span>
+        <span className="activity-step-nav">
+          <button
+            className="btn small"
+            type="button"
+            disabled={props.index === 0}
+            onClick={props.onPrev}
+          >
+            Previous
+          </button>
+          <button
+            className="btn small"
+            type="button"
+            disabled={props.index === props.total - 1}
+            onClick={props.onNext}
+          >
+            Next
+          </button>
+        </span>
+      </footer>
+    </section>
+  );
+}
+
+function StepBlock(props: {
+  label: string;
+  aside?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="activity-block">
+      <span className="activity-block-label">
+        {props.label}
+        {props.aside ? (
+          <span className="activity-block-aside">{props.aside}</span>
+        ) : null}
+      </span>
+      {props.children}
+    </div>
+  );
+}
+
+function StepOutputImages(props: {
+  output: unknown;
+  client: HubClient;
+  resource: ResourceContext;
+}) {
+  const images = collectToolImages(props.output);
+  if (images.length === 0) return null;
+  return (
+    <div className="activity-step-images">
+      {images.map((image, index) => {
+        const resolved = resolveSessionResource(
+          image.url,
+          props.resource,
+          "image",
+        );
+        return (
+          <figure
+            className="message-attachment"
+            key={`${image.url.slice(0, 48)}-${index}`}
+          >
+            <AttachmentImage
+              client={props.client}
+              providerID={props.resource.providerID}
+              url={resolved.url ?? image.url}
+              viaProxy={resolved.attachment}
+              name={image.name}
+            />
+            <figcaption>
+              <span className="message-file-name">{image.name}</span>
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
+function StepBody(props: {
+  step: ActivityStep;
+  client: HubClient;
+  resource: ResourceContext;
+  onPreviewFile?: (path: string) => void;
+  onOpenSession?: (ref: string) => void;
+}) {
+  const { step } = props;
+  const part = step.part;
+
+  if (part.type === "reasoning") {
+    return (
+      <div className="activity-step-markdown">
+        <Markdown
+          text={part.text}
+          client={props.client}
+          resource={props.resource}
+          headingOffset={1}
+          onPreviewFile={props.onPreviewFile}
+        />
+      </div>
+    );
+  }
+
+  const metadata = part.metadata ?? {};
+  const outputText = toolOutputText(part.output);
+
+  switch (step.kind) {
+    case "shell": {
+      const command = inputText(part.input, ["command"]);
+      const exit =
+        typeof metadata.exit === "number" ? metadata.exit : undefined;
+      return (
+        <>
+          {command ? (
+            <StepBlock label="Command">
+              <pre className="activity-code">{`$ ${command}`}</pre>
+            </StepBlock>
+          ) : null}
+          {outputText ? (
+            <StepBlock
+              label="Output"
+              aside={exit !== undefined ? `exit ${exit}` : undefined}
+            >
+              <pre className="activity-code">{outputText}</pre>
+            </StepBlock>
+          ) : null}
+        </>
+      );
+    }
+    case "execute": {
+      const code = inputText(part.input, ["code"]);
+      const language = inputText(part.input, ["language"]);
+      return (
+        <>
+          {code ? (
+            <StepBlock label="Code" aside={language}>
+              <pre className="activity-code">{code}</pre>
+            </StepBlock>
+          ) : null}
+          {outputText ? (
+            <StepBlock label="Output">
+              <pre className="activity-code">{outputText}</pre>
+            </StepBlock>
+          ) : null}
+        </>
+      );
+    }
+    case "write": {
+      const path = inputText(part.input, ["filePath", "path", "file"]);
+      const content = inputText(part.input, ["content", "text", "body"]);
+      if (!path || content === undefined) break;
+      const name = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+      const bytes = new TextEncoder().encode(content).byteLength;
+      const markdown = /\.(?:md|markdown|mdx)$/i.test(path);
+      return (
+        <>
+          <div className="activity-file-head">
+            <span className="activity-file-name">{name}</span>
+            <span className="activity-file-size">{formatBytes(bytes)}</span>
+          </div>
+          {path === name ? null : (
+            <span className="activity-file-path">{path}</span>
+          )}
+          {markdown ? (
+            <div className="activity-step-markdown">
+              <Markdown
+                text={content}
+                client={props.client}
+                resource={props.resource}
+                headingOffset={1}
+                onPreviewFile={props.onPreviewFile}
+              />
+            </div>
+          ) : (
+            <pre className="activity-code">{content}</pre>
+          )}
+        </>
+      );
+    }
+    case "read": {
+      const path = inputText(part.input, ["filePath", "path", "file"]);
+      return (
+        <>
+          {path ? (
+            <StepBlock label="File">
+              <pre className="activity-code">{path}</pre>
+            </StepBlock>
+          ) : null}
+          {/* A read of an image returns the bytes in the tool output, even when
+              the path sits outside the session directory. Show them here; the
+              path preview would be jailed and fail. */}
+          <StepOutputImages
+            output={part.output}
+            client={props.client}
+            resource={props.resource}
+          />
+          {outputText ? (
+            <StepBlock label="Content">
+              <pre className="activity-code">{outputText}</pre>
+            </StepBlock>
+          ) : null}
+        </>
+      );
+    }
+    case "search": {
+      const query = inputText(part.input, ["pattern", "query"]);
+      return (
+        <>
+          {query ? (
+            <StepBlock label="Query">
+              <pre className="activity-code">{query}</pre>
+            </StepBlock>
+          ) : null}
+          {outputText ? (
+            <StepBlock label="Result">
+              <pre className="activity-code">{outputText}</pre>
+            </StepBlock>
+          ) : null}
+        </>
+      );
+    }
+    case "fetch": {
+      const url = inputText(part.input, ["url", "query"]);
+      return (
+        <>
+          {url ? (
+            <StepBlock label="Request">
+              <pre className="activity-code">{url}</pre>
+            </StepBlock>
+          ) : null}
+          {outputText ? (
+            <StepBlock label="Response">
+              <pre className="activity-code">{outputText}</pre>
+            </StepBlock>
+          ) : null}
+        </>
+      );
+    }
+    case "subagent": {
+      const agent = inputText(part.input, ["agent"]);
+      const description = inputText(part.input, ["description"]);
+      const prompt = inputText(part.input, ["prompt"]);
+      const background =
+        part.input && typeof part.input === "object"
+          ? Boolean((part.input as Record<string, unknown>).background)
+          : false;
+      const sessionID =
+        typeof metadata.sessionID === "string" ? metadata.sessionID : undefined;
+      const childRef =
+        sessionID && props.resource.providerID
+          ? `${props.resource.providerID}:${sessionID}`
+          : undefined;
+      return (
+        <>
+          <StepBlock
+            label="Agent"
+            aside={background ? "background" : undefined}
+          >
+            <pre className="activity-code">{agent ?? "subagent"}</pre>
+          </StepBlock>
+          {description ? (
+            <StepBlock label="Task">
+              <div className="activity-step-markdown">
+                <Markdown
+                  text={description}
+                  client={props.client}
+                  resource={props.resource}
+                  headingOffset={1}
+                />
+              </div>
+            </StepBlock>
+          ) : null}
+          {prompt ? (
+            <StepBlock label="Prompt">
+              <pre className="activity-code">{prompt}</pre>
+            </StepBlock>
+          ) : null}
+          {sessionID ? (
+            <StepBlock label="Child session">
+              <pre className="activity-code">{sessionID}</pre>
+            </StepBlock>
+          ) : null}
+          {childRef && props.onOpenSession ? (
+            <button
+              className="btn small activity-step-open"
+              type="button"
+              onClick={() => props.onOpenSession?.(childRef)}
+            >
+              Open session
+            </button>
+          ) : null}
+        </>
+      );
+    }
+    default:
+      break;
+  }
+
+  return (
+    <>
+      {part.input !== undefined ? (
+        <StepBlock label="Input">
+          <pre className="activity-code">{formatJson(part.input)}</pre>
+        </StepBlock>
+      ) : null}
+      <StepOutputImages
+        output={part.output}
+        client={props.client}
+        resource={props.resource}
+      />
+      {part.output !== undefined ? (
+        <StepBlock label="Output">
+          <pre className="activity-code">
+            {outputText ?? formatJson(sanitizeToolOutput(part.output))}
+          </pre>
+        </StepBlock>
+      ) : null}
+    </>
+  );
+}
+
+export function CompactionRow(props: {
+  message: Message;
+  client: HubClient;
+  resource: ResourceContext;
+}) {
+  const part = compactionPart(props.message);
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [retryError, setRetryError] = useState<string | undefined>(undefined);
+  if (!part) return null;
+
+  const tokensIn = part.tokens?.input;
+  const running =
+    part.status === "running" ||
+    part.status === "pending" ||
+    part.status === "streaming";
+  const failed = part.status === "failed" || part.error !== undefined;
+  const retryable = failed && part.retryable === true;
+  const meta = running
+    ? `${part.reason} · in progress`
+    : failed
+      ? `${part.reason} · ${part.error ?? "Compaction failed"}`
+      : [
+          part.reason,
+          tokensIn !== undefined
+            ? `${tokensIn.toLocaleString()} tokens in`
+            : undefined,
+          `${formatChars(part.summary.length)} summary`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+  const retry = async () => {
+    setWorking(true);
+    setRetryError(undefined);
+    try {
+      await props.client.compactSession(props.message.sessionRef);
+    } catch (error) {
+      setRetryError(
+        error instanceof Error ? error.message : "Unable to retry compaction",
+      );
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <section
+      className={`chat-compaction${running ? " running" : ""}${
+        failed ? " failed" : ""
+      }`}
+      {...(running || failed ? { "aria-live": "polite" } : {})}
+    >
+      <div className="chat-compaction-row">
+        <span className="chat-compaction-icon" aria-hidden="true">
+          <Icon name="layers" size={16} />
+        </span>
+        <span className="chat-compaction-title">
+          {running
+            ? "Compacting context…"
+            : failed
+              ? retryable
+                ? "Compaction failed"
+                : "Nothing to compact"
+              : "Context compacted"}
+        </span>
+        <span className="chat-compaction-meta">{meta}</span>
+        {retryable ? (
+          <button
+            className="text-button chat-compaction-action"
+            type="button"
+            disabled={working}
+            onClick={() => void retry()}
+          >
+            {working ? "Retrying…" : "Retry"}
+          </button>
+        ) : null}
+        {!running && !failed ? (
+          <button
+            className="text-button chat-compaction-action"
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Hide summary" : "Show summary"}
+          </button>
+        ) : null}
+      </div>
+      {retryError ? (
+        <p className="chat-compaction-error" role="alert">
+          {retryError}
+        </p>
+      ) : null}
+      {!running && !failed && open ? (
+        <div className="chat-compaction-body">
+          <Markdown
+            text={part.summary}
+            client={props.client}
+            resource={props.resource}
+            headingOffset={1}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function ShellRow(props: { message: Message }) {
+  const part = shellPart(props.message);
+  const [open, setOpen] = useState(false);
+  if (!part) return null;
+
+  const running = part.status === "running";
+  const exit = part.exit;
+  const failed = !running && exit !== undefined && exit !== 0;
+  const status = running
+    ? "running"
+    : exit !== undefined
+      ? `exit ${exit}`
+      : part.status;
+  const duration =
+    part.startedAt !== undefined
+      ? formatDuration(
+          (part.completedAt ?? (running ? Date.now() : part.startedAt)) -
+            part.startedAt,
+        )
+      : undefined;
+  const output = part.output ?? "";
+
+  return (
+    <section className="shell-run">
+      <div className="shell-run-row">
+        <span className="shell-run-icon" aria-hidden="true">
+          <Icon name="terminal" size={16} />
+        </span>
+        <span className="shell-run-title">
+          {part.background ? "Background shell" : "Shell"}
+        </span>
+        <code className="shell-run-command">{part.command}</code>
+        <span
+          className={`shell-run-status ${running ? "running" : failed ? "error" : ""}`}
+        >
+          {status}
+        </span>
+        {duration ? <span className="shell-run-time">{duration}</span> : null}
+        {output ? (
+          <button
+            className="text-button shell-run-toggle"
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Hide output" : "Show output"}
+          </button>
+        ) : null}
+      </div>
+      {open && output ? (
+        <pre className="shell-run-output">{output}</pre>
+      ) : null}
+    </section>
+  );
+}
+
+/** Decorative placeholders while the first transcript page loads. */
+export function TranscriptSkeleton() {
+  return (
+    <div className="transcript-skeleton" aria-hidden="true">
+      {[0, 1, 2].map((row) => (
+        <div className="skeleton-row" key={row}>
+          <span className="skeleton-role" />
+          <span
+            className="skeleton-line"
+            style={{ width: `${row === 1 ? 62 : 78}%` }}
+          />
+          <span
+            className="skeleton-line"
+            style={{ width: `${row === 2 ? 44 : 58}%` }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DateSeparator(props: { at: number }) {
+  return (
+    <div className="chat-date-separator">
+      <span>{dateLabel(props.at)}</span>
+    </div>
+  );
+}
+
+export function SessionDetails(props: {
+  client: HubClient;
+  session: Session;
+  provider: Provider | undefined;
+  markingRead: boolean;
+  interrupting: boolean;
+  background: BackgroundItem[];
+  onClose: () => void;
+  onMarkRead: () => void;
+  onInterrupt: () => void;
+  onSessionUpdated: (session: Session) => void;
+  onOpenSession: (ref: string) => void;
+}) {
+  const { session, provider } = props;
+  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState<string>();
+  const [lineage, setLineage] = useState<SessionLineage>();
+  const [exporting, setExporting] = useState<"md" | "json">();
+  const [exportError, setExportError] = useState<string>();
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(session.title);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string>();
+  const renameButtonRef = useRef<HTMLButtonElement | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const restoreOnClose = useRef(false);
+  const [overlay, setOverlay] = useState(() =>
+    window.matchMedia("(max-width: 1319px)").matches,
+  );
+  const providerUrl =
+    safeExternalURL(session.nativeUrl) ?? safeExternalURL(provider?.baseUrl);
+  const tokens = session.tokens;
+  const totalTokens =
+    tokens?.total ??
+    (tokens?.input !== undefined || tokens?.output !== undefined
+      ? (tokens.input ?? 0) + (tokens.output ?? 0)
+      : undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLineage(undefined);
+    props.client
+      .lineage(session.ref)
+      .then((next) => {
+        if (!cancelled) setLineage(next);
+      })
+      .catch(() => {
+        // Lineage is optional context; the rest of the panel stays usable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.client, session.ref]);
+
+  useEffect(() => {
+    setRenaming(false);
+    setTitleDraft(session.title);
+    setRenameError(undefined);
+  }, [session.ref, session.title]);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1319px)");
+    const onChange = () => setOverlay(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    // Restore the opener in both layouts. Above 1320px details is a column,
+    // but the X and Escape still unmount it and should return focus.
+    restoreOnClose.current = true;
+    if (window.matchMedia("(max-width: 1319px)").matches) {
+      closeRef.current?.focus();
+    }
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!overlay) return;
+    // The overlay is a modal sheet. Escape closes it; the FilePreview and
+    // composer sheets stop their own Escape before it reaches this listener.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      props.onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [overlay, props.onClose]);
+
+  useEffect(() => {
+    if (!overlay) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      // A sheet opened above details owns Tab until it closes.
+      if (document.querySelector(".file-preview, .composer-sheet")) return;
+      trapTabKey(event, asideRef.current);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [overlay]);
+
+  useEffect(() => {
+    if (overlay) return;
+    // Above 1320px details is a column, not a modal, but Escape remains a
+    // shortcut. Nested previews and composer sheets stop their own Escape
+    // before it reaches this listener.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      props.onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [overlay, props.onClose]);
+
+  const copyReference = async () => {
+    setNotice(undefined);
+    try {
+      await navigator.clipboard.writeText(session.ref);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setNotice("Could not copy the session reference.");
+    }
+  };
+
+  const downloadExport = async (format: "md" | "json") => {
+    if (exporting) return;
+    setExporting(format);
+    setExportError(undefined);
+    try {
+      const { text, filename } = await props.client.exportSession(
+        session.ref,
+        format,
+      );
+      const blob = new Blob([text], {
+        type: format === "json" ? "application/json" : "text/markdown",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (reason) {
+      setExportError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to export the session",
+      );
+    } finally {
+      setExporting(undefined);
+    }
+  };
+
+  const forkSession = async () => {
+    if (forking) return;
+    setForking(true);
+    setForkError(undefined);
+    try {
+      const forked = await props.client.forkSession(session.ref);
+      props.onOpenSession(forked.ref);
+    } catch (reason) {
+      setForkError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to fork the session.",
+      );
+    } finally {
+      setForking(false);
+    }
+  };
+
+  const startRename = () => {
+    setTitleDraft(session.title);
+    setRenameError(undefined);
+    setNotice(undefined);
+    setRenaming(true);
+  };
+
+  const cancelRename = () => {
+    setRenaming(false);
+    setTitleDraft(session.title);
+    setRenameError(undefined);
+    setNotice(undefined);
+    window.requestAnimationFrame(() => renameButtonRef.current?.focus());
+  };
+
+  const saveRename = async () => {
+    const title = titleDraft.trim();
+    if (!title || title === session.title || renameBusy) return;
+    setRenameBusy(true);
+    setRenameError(undefined);
+    setNotice(undefined);
+    try {
+      const updated = await props.client.renameSession(session.ref, title);
+      props.onSessionUpdated(updated);
+      setTitleDraft(updated.title);
+      setRenaming(false);
+      setNotice("Session renamed.");
+      window.requestAnimationFrame(() => renameButtonRef.current?.focus());
+    } catch (reason) {
+      setRenameError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to rename the session.",
+      );
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  return (
+    <aside
+      className="chat-details"
+      id="session-details"
+      role={overlay ? "dialog" : undefined}
+      aria-modal={overlay ? true : undefined}
+      aria-labelledby="session-details-title"
+      ref={asideRef}
+    >
+      <div className="chat-details-head">
+        <div className="chat-details-title" id="session-details-title">
+          Session details
+        </div>
+        <button
+          className="icon-btn"
+          type="button"
+          onClick={props.onClose}
+          aria-label="Close details"
+          ref={closeRef}
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+
+      <div className="chat-details-body">
+        {provider?.capabilities.rename ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">Name</div>
+            {renaming ? (
+              <form
+                className="session-rename-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveRename();
+                }}
+                onKeyDownCapture={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancelRename();
+                }}
+              >
+                <label className="sr-only" htmlFor="session-rename-input">
+                  Session title
+                </label>
+                <input
+                  id="session-rename-input"
+                  className="session-rename-input"
+                  value={titleDraft}
+                  maxLength={200}
+                  autoFocus
+                  disabled={renameBusy}
+                  onChange={(event) => setTitleDraft(event.currentTarget.value)}
+                />
+                <div className="session-rename-actions">
+                  <button
+                    className="btn small primary"
+                    type="submit"
+                    disabled={
+                      renameBusy ||
+                      !titleDraft.trim() ||
+                      titleDraft.trim() === session.title
+                    }
+                  >
+                    {renameBusy ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    className="btn ghost small"
+                    type="button"
+                    disabled={renameBusy}
+                    onClick={cancelRename}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {renameError ? (
+                  <span className="form-error" role="alert">
+                    {renameError}
+                  </span>
+                ) : null}
+              </form>
+            ) : (
+              <div className="session-rename-row">
+                <strong>{session.title}</strong>
+                <button
+                  className="text-button"
+                  type="button"
+                  ref={renameButtonRef}
+                  onClick={startRename}
+                >
+                  Rename
+                </button>
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        <section className="chat-details-section">
+          <div className="chat-details-label">Connection</div>
+          <Detail
+            label="Provider"
+            value={providerLabel(session.providerID)}
+            mono={false}
+          />
+          {provider?.baseUrl ? (
+            <Detail label="Endpoint" value={provider.baseUrl} />
+          ) : null}
+          <Detail label="Session reference" value={session.ref} />
+          <Detail label="Native ID" value={session.nativeID} />
+        </section>
+
+        <section className="chat-details-section">
+          <div className="chat-details-label">Working context</div>
+          {session.project ? (
+            <Detail label="Project" value={session.project} mono={false} />
+          ) : null}
+          {session.directory ? (
+            <Detail label="Directory" value={session.directory} />
+          ) : null}
+          {session.agent ? (
+            <Detail label="Agent" value={session.agent} mono={false} />
+          ) : null}
+          {session.model ? (
+            <Detail label="Model" value={session.model} />
+          ) : null}
+          {session.parentRef ? (
+            <Detail label="Parent session" value={session.parentRef} />
+          ) : null}
+        </section>
+
+        <section className="chat-details-section">
+          <div className="chat-details-label">Data</div>
+          <div className="details-links">
+            <button
+              className="text-button"
+              type="button"
+              disabled={exporting !== undefined}
+              onClick={() => void downloadExport("md")}
+            >
+              {exporting === "md" ? "Exporting…" : "Export Markdown"}
+            </button>
+            <button
+              className="text-button"
+              type="button"
+              disabled={exporting !== undefined}
+              onClick={() => void downloadExport("json")}
+            >
+              {exporting === "json" ? "Exporting…" : "Export JSON"}
+            </button>
+          </div>
+          <p className="form-note">
+            Transcript and session facts. Attachment files are listed, not
+            embedded.
+          </p>
+        </section>
+
+        {lineage && lineage.nodes.length > 1 ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">
+              Lineage
+              <span className="chat-details-count">
+                {lineage.nodes.length} session
+                {lineage.nodes.length === 1 ? "" : "s"}
+                {lineage.truncated ? " · partial" : ""}
+              </span>
+            </div>
+            <ul className="lineage-tree">
+              {lineage.nodes.map((node) => (
+                <li
+                  key={node.ref}
+                  style={{ "--depth": node.depth } as CSSProperties}
+                >
+                  <button
+                    className={`lineage-node ${node.current ? "current" : ""}`}
+                    type="button"
+                    aria-current={node.current ? "true" : undefined}
+                    title={node.ref}
+                    onClick={() => {
+                      if (!node.current) props.onOpenSession(node.ref);
+                    }}
+                  >
+                    <span className="lineage-title">{node.title}</span>
+                    <span className="lineage-meta">
+                      {node.depth === 0 ? "root" : `depth ${node.depth}`}
+                      {node.project ? ` · ${node.project}` : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="chat-details-section">
+          <div className="chat-details-label">State</div>
+          <div className="detail">
+            <span>Status</span>
+            <span className={`status-chip detail-chip ${session.status}`}>
+              <i />
+              {statusLabel(session.status)}
+            </span>
+          </div>
+          <Detail
+            label="Created"
+            value={formatDateTime(session.createdAt)}
+            mono={false}
+          />
+          <Detail
+            label="Updated"
+            value={formatDateTime(session.updatedAt)}
+            mono={false}
+          />
+        </section>
+
+        {props.background.length > 0 ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">Background</div>
+            {props.background.map((item) => (
+              <div className="background-item" key={item.key}>
+                <span className="background-item-head">
+                  <Icon
+                    name={item.kind === "subagent" ? "bot" : "terminal"}
+                    size={14}
+                  />
+                  <span>{item.label}</span>
+                  <span className="tool-status running">running</span>
+                </span>
+                <strong>{item.detail}</strong>
+                <span className="background-item-meta">{item.meta}</span>
+                {item.childRef ? (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => props.onOpenSession(item.childRef!)}
+                  >
+                    Open session
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {session.cost !== undefined || tokens ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">Usage</div>
+            {session.cost !== undefined ? (
+              <Detail
+                label="Cost"
+                value={`$${session.cost.toFixed(2)}`}
+                mono={false}
+              />
+            ) : null}
+            {totalTokens !== undefined ? (
+              <Detail
+                label="Tokens"
+                value={formatTokenSummary(tokens, totalTokens)}
+                mono={false}
+              />
+            ) : null}
+          </section>
+        ) : null}
+      </div>
+
+      <div className="chat-details-actions">
+        {providerUrl ? (
+          <a
+            className="btn small"
+            href={providerUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open in provider
+          </a>
+        ) : null}
+        <button
+          className="btn small"
+          type="button"
+          onClick={() => void copyReference()}
+        >
+          {copied ? "Copied" : "Copy reference"}
+        </button>
+        {session.parentRef ? (
+          <button
+            className="btn small"
+            type="button"
+            onClick={() => props.onOpenSession(session.parentRef!)}
+          >
+            Open parent
+          </button>
+        ) : null}
+        {provider?.capabilities.fork ? (
+          <button
+            className="btn small"
+            type="button"
+            disabled={forking}
+            onClick={() => void forkSession()}
+          >
+            {forking ? "Forking…" : "Fork session"}
+          </button>
+        ) : null}
+        <button
+          className="btn small"
+          type="button"
+          disabled={props.markingRead}
+          onClick={props.onMarkRead}
+        >
+          {props.markingRead ? "Marking…" : "Mark read"}
+        </button>
+        {session.status === "running" ? (
+          <button
+            className="btn small danger"
+            type="button"
+            disabled={props.interrupting}
+            onClick={props.onInterrupt}
+          >
+            {props.interrupting ? "Interrupting…" : "Interrupt"}
+          </button>
+        ) : null}
+        <span className="chat-details-notice" aria-live="polite">
+          {exportError ?? forkError ?? notice ?? ""}
+        </span>
+      </div>
+    </aside>
+  );
+}
+
+export function MessagePartView(props: {
+  part: MessagePart;
+  client: HubClient;
+  resource: ResourceContext;
+  onPreviewFile?: (path: string) => void;
+}) {
+  const part = props.part;
+  if (part.type === "tool") {
+    const answered = answeredQuestions(part);
+    return answered ? <QuestionAnswerCard answered={answered} /> : null;
+  }
+  if (
+    part.type === "reasoning" ||
+    part.type === "compaction" ||
+    part.type === "shell"
+  ) {
+    return null;
+  }
+  if (part.type === "text") {
+    return (
+      <Markdown
+        text={part.text}
+        client={props.client}
+        resource={props.resource}
+        headingOffset={1}
+        onPreviewFile={props.onPreviewFile}
+      />
+    );
+  }
+  if (part.type === "file") {
+    const image = resolveSessionResource(part.url, props.resource, "image");
+    const link = resolveSessionResource(part.url, props.resource, "link");
+    const dataUrl = part.url?.startsWith("data:") ? part.url : undefined;
+    const isImage =
+      Boolean(part.mimeType?.startsWith("image/")) ||
+      (!part.mimeType &&
+        /\.(?:png|jpe?g|gif|webp|avif)(?:[?#]|$)/i.test(part.url ?? ""));
+    const isVideo =
+      Boolean(part.mimeType?.startsWith("video/")) ||
+      /\.(?:mp4|m4v|webm|mov|ogv)(?:[?#]|$)/i.test(part.url ?? "");
+    const isAudio =
+      Boolean(part.mimeType?.startsWith("audio/")) ||
+      /\.(?:mp3|m4a|wav|ogg|flac)(?:[?#]|$)/i.test(part.url ?? "");
+
+    // A file inside the session directory can stream from a preview ticket:
+    // seeking asks the provider for a slice, and a 100 MB clip never becomes a
+    // hub-side buffer. The element also never needs the bearer token.
+    const sessionFile = sessionFileTarget(part.url, props.resource);
+
+    if ((isVideo || isAudio) && (dataUrl || link.url || sessionFile)) {
+      return (
+        <figure className="message-attachment">
+          <MediaPlayer
+            client={props.client}
+            providerID={props.resource.providerID}
+            url={link.url}
+            dataUrl={dataUrl}
+            viaProxy={link.attachment}
+            kind={isVideo ? "video" : "audio"}
+            {...(sessionFile ? { sessionFile } : {})}
+          />
+          <figcaption>
+            <span className="message-file-name">{part.name}</span>
+            {part.mimeType ? (
+              <span className="message-file-meta">{part.mimeType}</span>
+            ) : null}
+            {dataUrl ? (
+              <DataAttachmentButton url={dataUrl} name={part.name} />
+            ) : (
+              <AttachmentButton
+                client={props.client}
+                providerID={props.resource.providerID}
+                url={link.url}
+                viaProxy={link.attachment}
+                name={part.name}
+              />
+            )}
+          </figcaption>
+        </figure>
+      );
+    }
+
+    if (isImage && image.url) {
+      return (
+        <figure className="message-attachment">
+          <AttachmentImage
+            client={props.client}
+            providerID={props.resource.providerID}
+            url={image.url}
+            viaProxy={image.attachment}
+            name={part.name}
+          />
+          <figcaption>
+            <span className="message-file-name">{part.name}</span>
+            {part.mimeType ? (
+              <span className="message-file-meta">{part.mimeType}</span>
+            ) : null}
+            {dataUrl ? (
+              <DataAttachmentButton url={dataUrl} name={part.name} />
+            ) : (
+              <AttachmentButton
+                client={props.client}
+                providerID={props.resource.providerID}
+                url={link.url ?? image.url}
+                viaProxy={link.attachment || image.attachment}
+                name={part.name}
+              />
+            )}
+          </figcaption>
+        </figure>
+      );
+    }
+
+    return (
+      <div className="message-file">
+        <span className="message-file-name">{part.name}</span>
+        {part.mimeType ? (
+          <span className="message-file-meta">{part.mimeType}</span>
+        ) : null}
+        {dataUrl ? (
+          <DataAttachmentButton url={dataUrl} name={part.name} />
+        ) : (
+          <AttachmentButton
+            client={props.client}
+            providerID={props.resource.providerID}
+            url={link.url}
+            viaProxy={link.attachment}
+            name={part.name}
+          />
+        )}
+      </div>
+    );
+  }
+  return (
+    <details className="message-aux message-unknown">
+      <summary>
+        <span className="message-aux-label">Unsupported content</span>
+        <span className="message-aux-chevron" aria-hidden="true">
+          <Icon name="chevron-right" size={14} />
+        </span>
+      </summary>
+      <div className="message-aux-body">
+        <pre>{formatJson(part.raw)}</pre>
+      </div>
+    </details>
+  );
+}
+
+async function downloadDataUrl(url: string, name: string): Promise<void> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Unable to read the attachment");
+  saveBlob(await response.blob(), name);
+}
+
+/**
+ * A video or audio file part.
+ *
+ * A session file plays through a preview ticket (see `TicketMedia`), so a
+ * 100 MB clip is streamed instead of fetched as a blob. Data URLs need no round
+ * trip, and any other provider file keeps the authenticated blob path.
+ */
+function MediaPlayer(props: {
+  client: HubClient;
+  providerID?: string;
+  url?: string;
+  dataUrl?: string;
+  viaProxy: boolean;
+  kind: "video" | "audio";
+  sessionFile?: SessionFileTarget;
+}) {
+  const [src, setSrc] = useState<string | undefined>(props.dataUrl);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (props.sessionFile) return;
+    if (props.dataUrl) {
+      setSrc(props.dataUrl);
+      setFailed(false);
+      return;
+    }
+    if (!props.url) {
+      setSrc(undefined);
+      return;
+    }
+    if (!props.viaProxy) {
+      setSrc(props.url);
+      setFailed(false);
+      return;
+    }
+    if (!props.providerID) {
+      setFailed(true);
+      return;
+    }
+
+    let cancelled = false;
+    let objectURL: string | undefined;
+    setSrc(undefined);
+    setFailed(false);
+    void props.client
+      .attachment(props.providerID, props.url)
+      .then((blob) => {
+        if (cancelled) return;
+        objectURL = URL.createObjectURL(blob);
+        setSrc(objectURL);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectURL) URL.revokeObjectURL(objectURL);
+    };
+  }, [
+    props.client,
+    props.dataUrl,
+    props.providerID,
+    props.url,
+    props.viaProxy,
+    props.sessionFile,
+  ]);
+
+  if (props.sessionFile) {
+    return (
+      <TicketMedia
+        client={props.client}
+        sessionRef={props.sessionFile.ref}
+        path={props.sessionFile.path}
+        kind={props.kind}
+        className={`message-attachment-${props.kind}`}
+      />
+    );
+  }
+
+  if (failed) {
+    return (
+      <div className="message-file-meta" role="alert">
+        This media could not be loaded.
+      </div>
+    );
+  }
+  if (!src) {
+    return <div className="message-file-meta">Loading media…</div>;
+  }
+
+  return props.kind === "video" ? (
+    <video
+      className="message-attachment-video"
+      src={src}
+      controls
+      playsInline
+      preload="metadata"
+    />
+  ) : (
+    <audio
+      className="message-attachment-audio"
+      src={src}
+      controls
+      preload="metadata"
+    />
+  );
+}
+
+export function AttachmentImage(props: {
+  client: HubClient;
+  providerID?: string;
+  url: string;
+  viaProxy: boolean;
+  name: string;
+}) {
+  const [source, setSource] = useState<string | undefined>(
+    props.viaProxy ? undefined : props.url,
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!props.viaProxy) {
+      setSource(props.url);
+      setFailed(false);
+      return;
+    }
+    if (!props.providerID) {
+      setFailed(true);
+      return;
+    }
+
+    let cancelled = false;
+    let objectURL: string | undefined;
+    setSource(undefined);
+    setFailed(false);
+
+    void props.client
+      .attachment(props.providerID, props.url)
+      .then((blob) => {
+        if (cancelled) return;
+        objectURL = URL.createObjectURL(blob);
+        setSource(objectURL);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectURL) URL.revokeObjectURL(objectURL);
+    };
+  }, [props.client, props.providerID, props.url, props.viaProxy]);
+
+  if (failed) {
+    return <span className="message-image-missing">{props.name}</span>;
+  }
+  if (!source) {
+    return <span className="message-image-loading">Loading image…</span>;
+  }
+  return (
+    <img
+      src={source}
+      alt={props.name}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function DataAttachmentButton(props: { url: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const open = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await downloadDataUrl(props.url, props.name);
+    } catch {
+      setError("Unable to open the attachment");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span className="message-file-action">
+      <button
+        className="message-file-open"
+        type="button"
+        disabled={busy}
+        aria-label={`Open ${props.name}`}
+        onClick={() => void open()}
+      >
+        {busy ? "Opening…" : "Open"}
+      </button>
+      {error ? <span className="message-file-error">{error}</span> : null}
+    </span>
+  );
+}
+
+function AttachmentButton(props: {
+  client: HubClient;
+  providerID?: string;
+  url?: string;
+  viaProxy: boolean;
+  name: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const url = props.url;
+  const providerID = props.providerID;
+
+  if (!url) return null;
+
+  const open = async () => {
+    if (!props.viaProxy) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (!providerID) {
+      setError("This provider cannot open the attachment");
+      return;
+    }
+
+    setBusy(true);
+    setError(undefined);
+    try {
+      await downloadAttachment(props.client, providerID, url, props.name);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to open the attachment",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span className="message-file-action">
+      <button
+        className="message-file-open"
+        type="button"
+        disabled={busy}
+        aria-label={`Open ${props.name}`}
+        onClick={() => void open()}
+      >
+        {busy ? "Opening…" : "Open"}
+      </button>
+      {error ? <span className="message-file-error">{error}</span> : null}
+    </span>
+  );
+}
