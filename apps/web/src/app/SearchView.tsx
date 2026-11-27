@@ -375,7 +375,7 @@ export function SearchView(props: {
         </div>
       ) : null}
 
-      {messages ? !trimmed : !trimmed && !hasFilters ? (
+      {(messages ? !trimmed : !trimmed && !hasFilters) ? (
         <div className="empty">{emptyPrompt}</div>
       ) : (loading || checking) && (messages ? hits : sessions).length === 0 ? (
         <div className="empty">
