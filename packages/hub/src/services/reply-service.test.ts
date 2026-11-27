@@ -1806,6 +1806,9 @@ describe("ReplyService answer mode", () => {
     expect(audit.context).toContain(
       "Lax mode: Use SameSite=Lax for pairing links.",
     );
+    // One representation: a label-only list would let the model anchor on
+    // "Strict mode" and skip the tradeoff.
+    expect(audit.context).not.toContain("  choices:");
     expect(audit.context).toContain("activity:");
     expect(audit.context).toContain("edited: src/auth/cookie.ts");
     expect(audit.context).toContain(

@@ -1430,9 +1430,10 @@ function buildMomentPrompt(context: MomentContext): string {
     `  state: ${moment.state}`,
     `  kind: ${moment.kind}`,
     ...(moment.pending ? [`  pending: ${moment.pending}`] : []),
-    ...(moment.choices.length > 0
-      ? [`  choices: ${JSON.stringify(moment.choices)}`]
-      : []),
+    // One representation, not two: when a choice has a description, the
+    // label-only list competes with the tradeoff and the model anchors on the
+    // label. Answer mode has always shown the description inline and picks the
+    // compliant option; reply mode should see the same thing.
     ...(choiceDetails.length > 0
       ? [
           "  choice_details:",
@@ -1441,7 +1442,9 @@ function buildMomentPrompt(context: MomentContext): string {
               `    - ${choice.label}: ${clip(choice.description ?? "", 160)}`,
           ),
         ]
-      : []),
+      : moment.choices.length > 0
+        ? [`  choices: ${JSON.stringify(moment.choices)}`]
+        : []),
     ...(moment.done.length > 0
       ? ["  done:", ...moment.done.map((item) => `    - ${item}`)]
       : []),

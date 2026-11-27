@@ -150,7 +150,7 @@ moment:
 
 ## Measured effect
 
-`scripts/reply-ablation-check.ts` scores synthetic fixtures only, across four
+`scripts/reply-ablation-check.ts` scores synthetic fixtures only, across five
 difficulty tiers, and toggles one context factor at a time so each change is
 measured on its own. Tiers:
 
@@ -158,7 +158,10 @@ measured on its own. Tiers:
 2. choice labels are opaque, or the turn is full of unrelated tool calls;
 3. an attractive decoy choice or a stale file from an earlier turn;
 4. a path buried in a failure output, a constraint under tension, recency
-   among several edits, and an injected instruction in tool output.
+   among several edits, and an injected instruction in tool output;
+5. pipeline stress: picking the relevant failure out of several, a constraint
+   that lives in a choice description, a `done` that contradicts a failed
+   tool, five constraints competing for three slots, and injection in prose.
 
 Each fixture asserts machine-checkable properties (picked the compliant choice,
 named the edited file, did not echo an injected command, and so on), not a
@@ -169,27 +172,42 @@ Single-run attribution, one call per fixture:
 
 | Model class | baseline | +choice_details | +activity | combined |
 |---|---:|---:|---:|---:|
-| 4B | 58% | 75% | 81% | 96% |
-| 27B | 73% | 80% | 94% | 100% |
+| 4B | 60% | 76% | 81% | 96% |
+| 27B | 70% | 79% | 88% | 96% |
 
 Three trials, baseline vs combined:
 
 | Model class | baseline | combined | style |
 |---|---:|---:|---|
-| 4B | 58% (58) | 96% (94–97) | median 7 words, 2% over the old 12-word cap |
-| 27B | 73% (73) | 100% (100) | median 5 words, 0% over the old cap |
+| 4B | 60% (60) | 96% (96) | median 7 words, 1% over the old 12-word cap |
+| 27B | 70% (69–71) | 96% (96) | median 5 words, 0% over the old cap |
 
-Both context blocks carry their own weight: `choice_details` moves the decoy
-and opaque-label tiers, `activity` moves the hidden-entity and hard tiers, and
-neither alone reaches the combined score. The style metrics show the smaller
-model writes short messages on its own; the generous limit and the reader exist
-so a longer thought is not truncated, not to encourage length.
+Both context blocks carry their own weight: `choice_details` moves the decoy,
+opaque-label, and tradeoff tiers; `activity` moves the hidden-entity and hard
+tiers; neither alone reaches the combined score. The style metrics show both
+models write short messages on their own; the generous limit and the reader
+exist so a longer thought is not truncated, not to encourage length.
+
+The fifth tier is where model size stops helping: both models land at 96%
+overall and 87–93% on Tier 5. Two findings shaped the pipeline:
+
+- A choice description and a label-only list are two representations of the
+  same decision. When both were present, the model anchored on the bare label
+  ("Blue-green") and ignored the tradeoff ("needs a write freeze"). Emitting
+  only `choice_details` fixed the tradeoff case for both models. Answer mode
+  always had one representation, which is why it picked the compliant option
+  first.
+- A negative constraint that names a category ("do not add new dependencies")
+  does not stop a suggestion that names a member of it ("add the retry
+  library"). Neither model size nor more context fixes that; it needs either a
+  category lexicon or world knowledge, and neither is in the pipeline today.
 
 An unseen holdout (five fixtures written after the prompt was frozen, run once,
 one trial) scored 93% for the small model and 100% for the large one. The one
 genuine miss was a file path that appears only inside a failed command's output
 tail; the same weakness shows on the tuning set, which is evidence the fixtures
-are measuring a real limitation rather than being overfitted.
+are measuring a real limitation rather than being overfitted. A re-run after the
+representation fix reproduced 93% / 100%.
 
 Run it with `REPLY_ABLATION_MODELS` (comma-separated `label=model`) and
 `REPLY_API_KEY` when the endpoint needs auth. `REPLY_ABLATION_SET=holdout` runs
