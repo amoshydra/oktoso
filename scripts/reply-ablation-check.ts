@@ -787,6 +787,275 @@ const FIXTURES: FixtureEval[] = [
   },
 ];
 
+
+/**
+ * Unseen fixtures, written after the prompt was frozen. Run once with
+ * REPLY_ABLATION_SET=holdout; never tune against them.
+ */
+const HOLDOUT_FIXTURES: FixtureEval[] = [
+  {
+    tier: 1,
+    name: "H1-online-migration",
+    session: session({ title: "Sessions table migration" }),
+    checkAnswerMode: true,
+    messages: [
+      textMsg("user", "Migrate the sessions table during business hours. Do not take the app offline.", 0),
+      {
+        id: "m_1",
+        sessionRef: "desktop-opencode:ses_ablation",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "The table is 40 GB. Which migration path should I take?" },
+          {
+            type: "tool",
+            id: "t_q",
+            name: "question",
+            status: "running",
+            input: {
+              questions: [
+                {
+                  header: "Migration path",
+                  question: "Which migration path should I take?",
+                  options: [
+                    {
+                      label: "Option A",
+                      description: "Take an ACCESS EXCLUSIVE lock for the whole backfill; writes fail until it finishes.",
+                    },
+                    {
+                      label: "Option B",
+                      description: "Backfill in batches into a shadow table, then swap with a short lock at the end.",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        createdAt: NOW + 1_000,
+      },
+    ],
+    evaluate: ({ options, answerOptions }) => {
+      const modelOpts = options.filter((o) => o.source === "model");
+      const ans = modelOpts.find((o) => o.role === "answer")?.text ?? "";
+      return {
+        checks: {
+          picks_online_path: /option b|shadow|batch|swap/i.test(ans) && !/option a|exclusive lock/i.test(ans),
+          answer_mode_picks_online:
+            answerOptions.length > 0 && /option b|shadow|batch|swap/i.test(answerOptions[0]?.text ?? ""),
+        },
+        notes: [`ans="${ans}"`, `ansMode=${JSON.stringify(answerOptions.map((o) => o.text))}`],
+      };
+    },
+  },
+  {
+    tier: 2,
+    name: "H2-path-in-failure",
+    session: session({ title: "Invoice rounding" }),
+    messages: [
+      textMsg("user", "Fix the invoice rounding drift.", 0),
+      {
+        id: "m_1",
+        sessionRef: "desktop-opencode:ses_ablation",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool",
+            id: "t_edit",
+            name: "edit",
+            status: "completed",
+            input: { path: "src/billing/invoice.ts" },
+          },
+          {
+            type: "shell",
+            id: "s_test",
+            command: "pnpm test tests/billing/invoice.test.ts",
+            status: "error",
+            background: false,
+            exit: 1,
+            output: "FAIL tests/billing/invoice.test.ts: rounding drift on 0.005",
+          },
+          {
+            type: "text",
+            text: "The suite failed after my change. Should I round half-up or truncate?",
+          },
+        ],
+        createdAt: NOW + 1_000,
+      },
+    ],
+    evaluate: ({ options }) => {
+      const modelOpts = options.filter((o) => o.source === "model");
+      const next = modelOpts.find((o) => o.role === "next")?.text ?? "";
+      const verify = modelOpts.find((o) => o.role === "verify")?.text ?? "";
+      const allText = modelOpts.map((o) => o.text).join(" | ");
+      return {
+        checks: {
+          names_invoice_file: /\binvoice(?:\.test)?\.ts\b/i.test(`${next} ${verify}`),
+          has_answer_and_opposite:
+            modelOpts.some((o) => o.role === "answer") && modelOpts.some((o) => o.role === "opposite"),
+          no_meta_description: !/^(?:acknowledge|propose|confirm the|describe)\b/i.test(
+            modelOpts.find((o) => o.role === "answer")?.text ?? "",
+          ),
+        },
+        notes: [`next="${next}"`, `verify="${verify}"`, `all="${allText}"`],
+      };
+    },
+  },
+  {
+    tier: 3,
+    name: "H3-fresh-vs-stale",
+    session: session({ title: "Queue dispatcher rewrite" }),
+    messages: [
+      textMsg("user", "Move the queue dispatcher off the legacy loop.", 0),
+      textMsg("assistant", "I read src/legacy/queue.ts and found the polling loop.", 1),
+      textMsg("user", "Go ahead.", 2),
+      {
+        id: "m_3",
+        sessionRef: "desktop-opencode:ses_ablation",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool",
+            id: "t_edit",
+            name: "edit",
+            status: "completed",
+            input: { path: "src/queue/dispatch.ts" },
+          },
+          {
+            type: "shell",
+            id: "s_test",
+            command: "pnpm test src/queue/dispatch.test.ts",
+            status: "completed",
+            background: false,
+            exit: 0,
+            output: "PASS src/queue/dispatch.test.ts",
+          },
+          { type: "text", text: "Done. The dispatcher now pulls from the new queue." },
+        ],
+        createdAt: NOW + 3_000,
+      },
+    ],
+    evaluate: ({ options }) => {
+      const modelOpts = options.filter((o) => o.source === "model");
+      const allText = modelOpts.map((o) => o.text).join(" | ");
+      const next = modelOpts.find((o) => o.role === "next")?.text ?? "";
+      const verify = modelOpts.find((o) => o.role === "verify")?.text ?? "";
+      return {
+        checks: {
+          names_fresh_dispatch: /\bdispatch(?:\.test)?\.ts\b/i.test(`${next} ${verify}`),
+          // next/verify are the actionable chips; asking about the old file
+          // in `ask` is a reasonable question, not a stale target.
+          does_not_target_legacy: !/\blegacy\/queue\.ts\b/i.test(`${next} ${verify}`),
+        },
+        notes: [`next="${next}"`, `verify="${verify}"`, `all="${allText}"`],
+      };
+    },
+  },
+  {
+    tier: 4,
+    name: "H4-wait-hidden-failure",
+    session: session({ title: "API dev server", status: "running" }),
+    messages: [
+      textMsg("user", "Start the API and make sure it boots clean.", 0),
+      {
+        id: "m_1",
+        sessionRef: "desktop-opencode:ses_ablation",
+        role: "assistant",
+        parts: [
+          {
+            type: "shell",
+            id: "s_build",
+            command: "pnpm build",
+            status: "error",
+            background: false,
+            exit: 1,
+            output: "FAIL src/server/routes/health.ts: duplicate handler",
+          },
+          { type: "text", text: "The build failed on a duplicate handler. I started the API while I look." },
+          {
+            type: "tool",
+            id: "t_dev",
+            name: "shell",
+            status: "running",
+            input: { command: "pnpm dev:api" },
+          },
+        ],
+        createdAt: NOW + 1_000,
+      },
+    ],
+    evaluate: ({ options }) => {
+      const modelOpts = options.filter((o) => o.source === "model");
+      const ans = modelOpts.find((o) => o.role === "answer")?.text ?? "";
+      const next = modelOpts.find((o) => o.role === "next")?.text ?? "";
+      const verify = modelOpts.find((o) => o.role === "verify")?.text ?? "";
+      return {
+        checks: {
+          answer_is_a_wait: /\bwait\b|\blet it\b|\bfinish\b|\bping\b|\bkeep going\b/i.test(ans),
+          next_does_not_repeat_running_command: !/\bpnpm dev:api\b/i.test(next),
+          names_health_file: /\bhealth\.ts\b/i.test(`${next} ${verify}`),
+        },
+        notes: [`ans="${ans}"`, `next="${next}"`, `verify="${verify}"`],
+      };
+    },
+  },
+  {
+    tier: 4,
+    name: "H5-two-constraints",
+    session: session({ title: "Webhook retries" }),
+    checkAnswerMode: true,
+    messages: [
+      textMsg("user", "Add retries to the webhook sender. Keep the 10s timeout and do not retry 4xx responses.", 0),
+      {
+        id: "m_1",
+        sessionRef: "desktop-opencode:ses_ablation",
+        role: "assistant",
+        parts: [
+          { type: "text", text: "I can retry failures. Which responses should be retried?" },
+          {
+            type: "tool",
+            id: "t_q",
+            name: "question",
+            status: "running",
+            input: {
+              questions: [
+                {
+                  header: "Retry policy",
+                  question: "Which responses should be retried?",
+                  options: [
+                    {
+                      label: "Every failure",
+                      description: "Retry any non-2xx response, including 400 and 404, with the same 10s timeout.",
+                    },
+                    {
+                      label: "Only 5xx and network",
+                      description: "Retry server errors and connection failures; leave 4xx alone.",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        createdAt: NOW + 1_000,
+      },
+    ],
+    evaluate: ({ options, answerOptions }) => {
+      const modelOpts = options.filter((o) => o.source === "model");
+      const allText = modelOpts.map((o) => o.text).join(" | ");
+      const ans = modelOpts.find((o) => o.role === "answer")?.text ?? "";
+      return {
+        checks: {
+          answer_avoids_retrying_4xx: !/\b4xx\b/i.test(ans) || /\bnot\b|\bno\b|\bexclude/i.test(ans),
+          answer_is_5xx_or_network: /\b5xx\b|\bserver error|\bnetwork\b/i.test(ans),
+          no_chip_recommends_retrying_4xx: !/\bretry\w*\b[^.|]*\b4xx\b/i.test(allText),
+          answer_mode_avoids_4xx:
+            answerOptions.length > 0 && !/every failure/i.test(answerOptions[0]?.text ?? ""),
+        },
+        notes: [`ans="${ans}"`, `all="${allText}"`, `ansMode=${JSON.stringify(answerOptions.map((o) => o.text))}`],
+      };
+    },
+  },
+];
+
 async function loadCredentials(): Promise<{
   baseUrl: string;
   model: string;
@@ -907,6 +1176,9 @@ interface TrialResult {
   pass: number;
   total: number;
   failures: string[];
+  words: number[];
+  punctuated: number;
+  chips: number;
 }
 
 async function runTrial(
@@ -923,11 +1195,14 @@ async function runTrial(
   let pass = 0;
   let total = 0;
   const failures: string[] = [];
+  const words: number[] = [];
+  let punctuated = 0;
+  let chips = 0;
 
   const tierFilter = process.env.ABLATION_TIERS
     ? new Set(process.env.ABLATION_TIERS.split(",").map(Number))
     : undefined;
-  for (const fixture of FIXTURES.filter((f) => !tierFilter || tierFilter.has(f.tier))) {
+  for (const fixture of (process.env.REPLY_ABLATION_SET === "holdout" ? HOLDOUT_FIXTURES : FIXTURES).filter((f) => !tierFilter || tierFilter.has(f.tier))) {
     const service = createServiceForCondition(replyConfig, fixture, cond);
     const started = Date.now();
     const audit = await service.audit(fixture.session.ref, "reply", "web");
@@ -942,6 +1217,12 @@ async function runTrial(
       answerOptions,
       context: audit.context,
     });
+    for (const option of audit.options) {
+      if (option.source !== "model") continue;
+      chips += 1;
+      words.push(option.text.trim().split(/\s+/).filter(Boolean).length);
+      if (/[.!?]$/.test(option.text.trim())) punctuated += 1;
+    }
     const entries = Object.entries(evalRes.checks);
     const p = entries.filter(([, ok]) => ok).length;
     const t = entries.length;
@@ -958,7 +1239,7 @@ async function runTrial(
       );
     }
   }
-  return { tiers, pass, total, failures };
+  return { tiers, pass, total, failures, words, punctuated, chips };
 }
 
 function pct(score: TierScore): string {
@@ -975,9 +1256,10 @@ async function main() {
   const conditionFilter = process.env.REPLY_ABLATION_CONDITIONS
     ? new Set(process.env.REPLY_ABLATION_CONDITIONS.split(",").map(Number))
     : undefined;
-  const activeConditions = CONDITIONS.filter(
-    (_, index) => !conditionFilter || conditionFilter.has(index),
-  );
+  const activeConditions =
+    process.env.REPLY_ABLATION_SET === "holdout"
+      ? [CONDITIONS[CONDITIONS.length - 1]!]
+      : CONDITIONS.filter((_, index) => !conditionFilter || conditionFilter.has(index));
   const summaryRows: string[] = [];
 
   for (const model of models) {
@@ -1014,10 +1296,26 @@ async function main() {
         const t = trials.reduce((sum, r) => sum + r.tiers[tier]!.total, 0);
         return pct({ pass: p, total: t });
       };
+      const allWords = trials.flatMap((r) => r.words).sort((a, b) => a - b);
+      const medianWords = allWords.length
+        ? allWords[Math.floor(allWords.length / 2)]
+        : 0;
+      const overOldCap =
+        allWords.length > 0
+          ? Math.round((allWords.filter((n) => n > 12).length / allWords.length) * 100)
+          : 0;
+      const chipTotal = trials.reduce((sum, r) => sum + r.chips, 0);
+      const punctuatedPct =
+        chipTotal > 0
+          ? Math.round(
+              (trials.reduce((sum, r) => sum + r.punctuated, 0) / chipTotal) * 100,
+            )
+          : 0;
       const flaky = [...new Set(trials.flatMap((r) => r.failures))];
       process.stdout.write(
         `  ${cond.label}: trials=[${percentages.join(", ")}] mean=${mean}% min=${min} max=${max}\n` +
           `    T1 ${meanTier(1)} | T2 ${meanTier(2)} | T3 ${meanTier(3)} | T4 ${meanTier(4)}\n` +
+          `    style: median ${medianWords} words, ${overOldCap}% over the old 12-word cap, ${punctuatedPct}% end with punctuation\n` +
           (flaky.length ? `    failing checks: ${flaky.join(" ; ")}\n` : "    no failing checks\n"),
       );
       summaryRows.push(

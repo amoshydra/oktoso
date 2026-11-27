@@ -93,11 +93,6 @@ const MIN_GOAL_WORDS = 4;
 const ACKNOWLEDGEMENT =
   /^(?:yes|yeah|yep|yup|ok|okay|sure|continue|proceed|go ahead|do it|please do|sounds good|looks good|lgtm|ship it|thanks|thank you|perfect|great)(?:\s+please)?[.!]*$/i;
 const MAX_CONSTRAINT_CHARS = 200;
-const MAX_SUGGESTION_CHARS = 80;
-const MAX_ROLE_WORDS = 12;
-const MIN_ROLE_WORDS = 2;
-const COMPACT_SUGGESTION_CHARS = 46;
-const COMPACT_ROLE_WORDS = 8;
 
 export type ReplySurface = "web" | "g2";
 
@@ -107,20 +102,15 @@ interface LintLimits {
   maxChars: number;
 }
 
-const WEB_LIMITS: LintLimits = {
-  minWords: MIN_ROLE_WORDS,
-  maxWords: MAX_ROLE_WORDS,
-  maxChars: MAX_SUGGESTION_CHARS,
-};
-
-const COMPACT_LIMITS: LintLimits = {
-  minWords: MIN_ROLE_WORDS,
-  maxWords: COMPACT_ROLE_WORDS,
-  maxChars: COMPACT_SUGGESTION_CHARS,
+/** Every surface renders through the review/reader now, so one limit set. */
+const ROLE_LIMITS: LintLimits = {
+  minWords: 1,
+  maxWords: 20,
+  maxChars: 160,
 };
 const MAX_CHOICES = 5;
 const MAX_ANSWER_SUGGESTIONS = 3;
-const MAX_ANSWER_CHARS = 46;
+const MAX_ANSWER_CHARS = 160;
 
 const COURTESY =
   /^(anything else|does (that|this) make sense|any questions|all good|sound good|thoughts|let me know|thanks|thank you|cheers)\b/i;
@@ -251,7 +241,7 @@ Rules:
 - Never contradict a constraint.
 - Never bypass an approval, permission, or safety check.
 - Ground every message in a real entity from MOMENT. No invented files, versions, or options, and never copy words from the style examples below.
-- 2-10 words. Plain text. Write what you would type, not a specification. Answer and opposite are statements; ask and extend may be questions. No quotes, no numbering, no meta commentary, and no "Acknowledge / Propose / Confirm the ...".
+- Write like a person texting: one sentence, usually 2-12 words and up to 20 when the thought needs it. Plain text; punctuation is fine. Answer and opposite are statements; ask and extend may be questions. No quotes, no numbering, no meta commentary, and no "Acknowledge / Propose / Confirm the ...".
 - For a finished fix, bad: "Acknowledge the successful fix and delivery." Good: "Thanks, looks good." / "Show me the diff." / "Rerun <file>."
 Style examples (shapes only — never copy these nouns; use MOMENT entities):
 - approval: "Go ahead and merge it." / "Hold off until the checks pass." / "Run the integration tests first." / "Check the diff." / "Add a changelog note." / "Should I tag the release?"
@@ -743,7 +733,7 @@ export class ReplyService {
     };
     linted: ReturnType<typeof buildRoleOptions>;
   }> {
-    const limits = surface === "g2" ? COMPACT_LIMITS : WEB_LIMITS;
+    const limits = ROLE_LIMITS;
     const generation = await this.modelRoles(context, config, surface);
     let linted = buildRoleOptions(generation.roles, moment, context, lint, limits);
     const draftFields = ALL_ROLES.filter(
@@ -962,7 +952,7 @@ export class ReplyService {
         const answer = cleanSuggestion(raw);
         if (!answer || answer.length > MAX_ANSWER_CHARS) continue;
         const words = answer.split(/\s+/).filter(Boolean).length;
-        if (words > COMPACT_LIMITS.maxWords) continue;
+        if (words > ROLE_LIMITS.maxWords) continue;
         if (violatesConstraints(answer, momentContext.moment.constraints)) {
           continue;
         }
@@ -1097,15 +1087,8 @@ export class ReplyService {
   }
 }
 
-function replySystemPrompt(surface: ReplySurface): string {
-  if (surface !== "g2") return REPLY_SYSTEM_PROMPT;
-  return REPLY_SYSTEM_PROMPT.replace(
-    "- 2-10 words. Plain text.",
-    "- 2-8 words and at most 46 characters. Plain text.",
-  ).replace(
-    "Return only JSON.",
-    "- Keep every message at most 46 characters. No paths, URLs, or code.\nReturn only JSON.",
-  );
+function replySystemPrompt(_surface: ReplySurface): string {
+  return REPLY_SYSTEM_PROMPT;
 }
 
 function replyModelReady(config: AssistantConfig): boolean {
@@ -1764,7 +1747,7 @@ function buildRoleOptions(
   moment: ReplyMoment,
   grounding: string,
   lint: LintContext = {},
-  limits: LintLimits = WEB_LIMITS,
+  limits: LintLimits = ROLE_LIMITS,
 ): {
   options: ReplyOption[];
   rejected: ReplyRejected[];
@@ -1857,7 +1840,7 @@ function lintSuggestion(
   moment: ReplyMoment,
   grounding: string,
   lint: LintContext = {},
-  limits: LintLimits = WEB_LIMITS,
+  limits: LintLimits = ROLE_LIMITS,
 ): string | undefined {
   const text = raw.trim();
   if (!text) return role === "ask" ? undefined : "empty";

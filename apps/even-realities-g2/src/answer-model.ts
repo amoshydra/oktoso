@@ -100,8 +100,16 @@ export function actionRow(action: AnswerAction, label: string): AnswerRow {
   return { kind: "action", action, label: clampLine(`${ACTION_PREFIX}${label}`, 54) };
 }
 
+/**
+ * True when a text needs the two-line summary plus the reader. Questions and
+ * reply suggestions share the row grammar, so they share this check too.
+ */
+export function textOverflows(text: string): boolean {
+  return wrapText(text, 54, 1000).length > 2;
+}
+
 export function questionOverflows(questionText: string): boolean {
-  return wrapText(questionText, 54, 1000).length > 2;
+  return textOverflows(questionText);
 }
 
 /**
