@@ -1312,7 +1312,7 @@ describe("ReplyService G2 reply usability", () => {
     expect(audit.rejected.some((item) => item.text === "Done.")).toBe(false);
   });
 
-  it("applies the G2 compact length limit", async () => {
+  it("keeps long G2 suggestions for the reader and rejects only the hard cap", async () => {
     const data = [
       textMessage("m1", "user", "Fix the docker pull failure"),
       textMessage(
@@ -1321,7 +1321,8 @@ describe("ReplyService G2 reply usability", () => {
         "The pull failed. Should I switch to the mirror?",
       ),
     ];
-    const longNext = "Run the configured mirror pull command again now.";
+    const longNext =
+      "Document the registry fallback in the deployment runbook and note the digest check.";
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -1339,15 +1340,9 @@ describe("ReplyService G2 reply usability", () => {
     const service = new ReplyService(settings(), sessions(data), logger);
     const audit = await service.audit("desktop-opencode:ses_1", "reply", "g2");
 
-    expect(audit.systemPrompt).toContain("at most 46 characters");
-    expect(
-      audit.rejected.some(
-        (item) => item.role === "next" && item.reason === "too long",
-      ),
-    ).toBe(true);
-    expect(
-      audit.options.some((option) => option.text === longNext),
-    ).toBe(false);
+    // The prompt is surface-neutral now; the G2 reader shows long text.
+    expect(audit.systemPrompt).not.toContain("at most 46 characters");
+    expect(audit.options.some((option) => option.text === longNext)).toBe(true);
   });
 
   it("adds a usable acknowledgement when the model writes meta for done", async () => {
@@ -1680,14 +1675,14 @@ describe("ReplyService answer mode", () => {
     expect(body.messages[1]?.content).toContain("user: Fix the pull");
   });
 
-  it("drops long and duplicate answers and keeps at most three", async () => {
+  it("drops over-cap and duplicate answers and keeps at most three", async () => {
     const fetchMock = vi.fn(async () =>
       completion(
         JSON.stringify({
           answers: [
             "Use the mirror",
             "use the mirror",
-            "A very long answer that is definitely over the forty six character limit",
+            "A very long answer that keeps going well past the one hundred and sixty character cap so the filter has to drop it before it reaches the glass A very long answer that keeps going well past the one hundred and sixty character cap so the filter has to drop it before it reaches the glass",
             "Retry the pull",
             "Check the logs",
             "Rerun the build",

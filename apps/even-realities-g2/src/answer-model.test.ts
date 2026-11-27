@@ -21,6 +21,7 @@ import {
   firstMissingBatchAnswer,
   isFreeAnswerSentinel,
   questionOverflows,
+  textOverflows,
   replyModelConfigured,
   suggestionQuestionId,
 } from "./answer-model";
@@ -383,6 +384,16 @@ describe("G2 answer model", () => {
     expect(summary.split("\n")).toHaveLength(2);
     expect(summary).toContain("Which branch");
     expect(summary).toContain("migration");
+  });
+
+  it("treats a long reply suggestion as review-worthy", () => {
+    expect(textOverflows("Wait one more day.")).toBe(false);
+    expect(
+      textOverflows(
+        "Roll the migration out to the cookie path in staging, confirm the pairing redirect still works, then promote it to production after the checks pass and the digest is verified.",
+      ),
+    ).toBe(true);
+    expect(textOverflows("")).toBe(false);
   });
 
   it("builds answer metadata for a choice", () => {

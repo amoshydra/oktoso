@@ -62,6 +62,7 @@ import {
   firstMissingBatchAnswer,
   replyModelConfigured,
   suggestionQuestionId,
+  textOverflows,
   type AnswerRow,
   type BatchAnswerDraft,
   type ReaderView,
@@ -224,7 +225,9 @@ interface AppState {
   reviewText?: string;
   reviewSendText?: string;
   reviewLabel?: string;
-  reviewFrom: "answer" | "suggestions";
+  /** Set only when the review is a long reply suggestion. */
+  reviewReplyOption?: ReplyOption;
+  reviewFrom: "answer" | "suggestions" | "reply";
   readerHeader?: string;
   readerText?: string;
   readerOffset: number;
@@ -303,6 +306,7 @@ const state: AppState = {
   reviewSendText: undefined,
   reviewLabel: undefined,
   reviewFrom: "answer",
+  reviewReplyOption: undefined,
   readerHeader: undefined,
   readerText: undefined,
   readerOffset: 0,
@@ -2696,6 +2700,24 @@ function openAnswerReview(input: {
   state.reviewSendText = input.sendText ?? input.text;
   state.reviewLabel = input.label;
   state.reviewFrom = input.from;
+  state.reviewReplyOption = undefined;
+  state.screen = "answer-review";
+  render();
+}
+
+/**
+ * A reply suggestion long enough to need the reader opens REVIEW first: one
+ * tap reads it, the Send row sends it. Short suggestions keep the one-tap
+ * send.
+ */
+function openReplyReview(option: ReplyOption): void {
+  state.reviewChoice = undefined;
+  state.reviewText = option.text;
+  state.reviewSendText = option.text;
+  state.reviewLabel = option.label;
+  state.reviewFrom = "reply";
+  state.reviewReplyOption = option;
+  state.readerReturnScreen = "answer-review";
   state.screen = "answer-review";
   render();
 }
@@ -2741,6 +2763,12 @@ function performAnswerReviewRow(index: number): void {
   const row = rows[index];
   if (!row) return;
   if (row.kind === "action" && row.action === "send") {
+    if (state.reviewFrom === "reply") {
+      const option = state.reviewReplyOption;
+      state.reviewReplyOption = undefined;
+      if (option) void executeReply(option);
+      return;
+    }
     void sendAnswer(sendText, "glass", state.reviewChoice);
     return;
   }
@@ -3716,6 +3744,10 @@ async function performReply(index: number): Promise<void> {
   }
   const option = view.options[optionIndex];
   if (!option) return;
+  if (option.text.trim().length > 0 && textOverflows(option.text)) {
+    openReplyReview(option);
+    return;
+  }
   await executeReply(option);
 }
 
@@ -4268,7 +4300,13 @@ function back(): void {
     return;
   }
   if (state.screen === "answer-review") {
-    state.screen = state.reviewFrom === "suggestions" ? "answer-suggestions" : "answer";
+    if (state.reviewFrom === "reply") {
+      state.reviewReplyOption = undefined;
+      state.screen = "reply";
+    } else {
+      state.screen =
+        state.reviewFrom === "suggestions" ? "answer-suggestions" : "answer";
+    }
     render();
     return;
   }

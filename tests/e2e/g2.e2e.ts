@@ -591,6 +591,81 @@ describe("G2 hosted app", () => {
     ).toBe(false);
   });
 
+  it("reads a long reply suggestion before sending it", async () => {
+    const longText =
+      "Roll the migration out to the cookie path in staging, confirm the pairing redirect still works, then promote it to production after the checks pass and the digest is verified.";
+    let sentText = "";
+    await requirePage().route("**/reply-options**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("mode") === "answer") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [
+            {
+              id: "reply-0",
+              label: "Full rollout plan",
+              text: longText,
+              source: "model",
+              action: "send",
+            },
+            {
+              id: "reply-1",
+              label: "Wait one more day.",
+              text: "Wait one more day.",
+              source: "model",
+              action: "send",
+            },
+          ],
+          generatedAt: 1,
+          mode: "reply",
+        }),
+      });
+    });
+    await requirePage().route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      sentText = route.request().postDataJSON()?.text ?? "";
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    await openSession(/Refactor session index/);
+    await previewMatches(/Tap reply/);
+    await textTap();
+    await previewMatches(/REPLY/);
+    expect(await listLabels()).toContain("Full rollout plan");
+
+    // A short suggestion still sends in one tap; the long one opens REVIEW.
+    await tapRowMatching(/^Full rollout plan$/);
+    const review = await previewMatches(/REVIEW · Full rollout plan/);
+    expect(review).toContain("Tap send");
+    expect(await listLabels()).toContain("› Read full text…");
+    expect(sentText).toBe("");
+
+    await tapRowMatching(/^› Read full text…$/);
+    const reader = await previewMatches(/READ · Full rollout plan/);
+    expect(reader).toContain("Swipe read");
+    await textTap();
+    expect(sentText).toBe("");
+
+    // One back returns to REVIEW; the reader never sends.
+    await doubleTap();
+    await previewMatches(/REVIEW · Full rollout plan/);
+    await tapRowMatching(/^› Send$/);
+    await previewMatches(/Refactor session index/);
+    expect(sentText).toBe(longText);
+  });
+
   it("opens the answer screen before a stale turn failure", async () => {
     // The Rust session ends in an error and a question. The question wins the
     // tap; the failure stays reachable from the answer screen.

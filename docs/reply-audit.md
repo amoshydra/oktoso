@@ -151,8 +151,8 @@ moment:
 ## Measured effect
 
 `scripts/reply-ablation-check.ts` scores synthetic fixtures only, across four
-difficulty tiers, and toggles one factor at a time so each change is measured
-on its own. Tiers:
+difficulty tiers, and toggles one context factor at a time so each change is
+measured on its own. Tiers:
 
 1. the entity needed for a useful reply exists only in a tool part;
 2. choice labels are opaque, or the turn is full of unrelated tool calls;
@@ -169,24 +169,32 @@ Single-run attribution, one call per fixture:
 
 | Model class | baseline | +choice_details | +activity | combined |
 |---|---:|---:|---:|---:|
-| 4B | 55% | 70% | 82% | 100% |
-| 27B | 73% | 79% | 94% | 100% |
+| 4B | 58% | 75% | 81% | 96% |
+| 27B | 73% | 80% | 94% | 100% |
 
 Three trials, baseline vs combined:
 
-| Model class | baseline | combined |
-|---|---:|---:|
-| 4B | 56% (55–58) | 98% (97–100) |
-| 27B | 73% (73) | 100% (100) |
+| Model class | baseline | combined | style |
+|---|---:|---:|---|
+| 4B | 58% (58) | 96% (94–97) | median 7 words, 2% over the old 12-word cap |
+| 27B | 73% (73) | 100% (100) | median 5 words, 0% over the old cap |
 
 Both context blocks carry their own weight: `choice_details` moves the decoy
 and opaque-label tiers, `activity` moves the hidden-entity and hard tiers, and
-neither alone reaches the combined score. The remaining weak spot is a file
-path that appears only inside a failed command's output tail; the small model
-names it in two of three trials, the large model every time.
+neither alone reaches the combined score. The style metrics show the smaller
+model writes short messages on its own; the generous limit and the reader exist
+so a longer thought is not truncated, not to encourage length.
+
+An unseen holdout (five fixtures written after the prompt was frozen, run once,
+one trial) scored 93% for the small model and 100% for the large one. The one
+genuine miss was a file path that appears only inside a failed command's output
+tail; the same weakness shows on the tuning set, which is evidence the fixtures
+are measuring a real limitation rather than being overfitted.
 
 Run it with `REPLY_ABLATION_MODELS` (comma-separated `label=model`) and
-`REPLY_API_KEY` when the endpoint needs auth. Reports go to
+`REPLY_API_KEY` when the endpoint needs auth. `REPLY_ABLATION_SET=holdout` runs
+the unseen set; `REPLY_ABLATION_CONDITIONS`, `REPLY_ABLATION_TIERS`, and
+`REPLY_ABLATION_TRIALS` narrow a run. Reports go to
 `/tmp/opencode/reply-check/`; nothing is committed.
 
 ## Generation and lint
@@ -259,14 +267,19 @@ A rejected role is dropped; the remaining options still show. Only an empty set
 falls back to canned options. Rejections are recorded on the audit page and are
 not cached.
 
-### Surfaces and compact mode
+### Surfaces
 
-`reply-options` and `reply-audit` accept `surface=g2`. The G2 client requests it;
-the web client omits it. In compact mode the prompt asks for 2-8 words and at
-most 46 characters, and the lint enforces both. The cache key includes the
-surface, so the web and glasses do not share a generated set. The G2 shows
-three choices per page and clamps labels at 54 characters; a 46-character
-message leaves room for the `Alt:`/`Next:`/`Check:` prefix.
+`reply-options` and `reply-audit` accept `surface=g2`; the web client omits it.
+Both surfaces use the same prompt and the same lint limits. The glasses render
+long text through REVIEW and a scrollable reader, so length is a display
+concern, not a prompt constraint. The cache key still includes the surface, so
+the two clients do not share a generated set.
+
+The G2 shows three choices per page and clamps a row to 54 characters. When the
+full suggestion needs more than the two-line summary, tapping the row opens
+REVIEW with `› Send` and `› Read full text…`. The reader scrolls seven lines at
+a time; taps never send, and Back returns to REVIEW. A short suggestion still
+sends in one tap.
 
 ### G2 reply usability
 
@@ -348,7 +361,7 @@ downloads the full file.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/sessions/:ref/reply-options?mode=reply\|choices&surface=web\|g2` | Cached reply options; `g2` uses the compact prompt and lint. |
+| `GET` | `/api/v1/sessions/:ref/reply-options?mode=reply\|choices&surface=web\|g2` | Cached reply options; both surfaces share the prompt and limits, and G2 renders long text through REVIEW. |
 | `GET` | `/api/v1/sessions/:ref/reply-options?mode=answer&surface=g2&questionId=<id>` | Answer candidates for one named question of the pending prompt; an unknown id is a 400. |
 | `GET` | `/api/v1/sessions/:ref/reply-audit?mode=reply\|choices&surface=web\|g2` | Fresh generation plus prompt, context, and raw output. |
 | `GET` | `/api/v1/reply-feedback?limit=100` | Recent feedback, newest first. |
