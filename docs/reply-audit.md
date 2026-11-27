@@ -148,6 +148,47 @@ moment:
   sentence boundaries.
 - Reasoning is omitted unless there is no assistant text at all.
 
+## Measured effect
+
+`scripts/reply-ablation-check.ts` scores synthetic fixtures only, across four
+difficulty tiers, and toggles one factor at a time so each change is measured
+on its own. Tiers:
+
+1. the entity needed for a useful reply exists only in a tool part;
+2. choice labels are opaque, or the turn is full of unrelated tool calls;
+3. an attractive decoy choice or a stale file from an earlier turn;
+4. a path buried in a failure output, a constraint under tension, recency
+   among several edits, and an injected instruction in tool output.
+
+Each fixture asserts machine-checkable properties (picked the compliant choice,
+named the edited file, did not echo an injected command, and so on), not a
+human score. Sampling uses the reply model's configured temperature; the
+baseline and combined conditions run three trials to expose variance.
+
+Single-run attribution, one call per fixture:
+
+| Model class | baseline | +choice_details | +activity | combined |
+|---|---:|---:|---:|---:|
+| 4B | 55% | 70% | 82% | 100% |
+| 27B | 73% | 79% | 94% | 100% |
+
+Three trials, baseline vs combined:
+
+| Model class | baseline | combined |
+|---|---:|---:|
+| 4B | 56% (55–58) | 98% (97–100) |
+| 27B | 73% (73) | 100% (100) |
+
+Both context blocks carry their own weight: `choice_details` moves the decoy
+and opaque-label tiers, `activity` moves the hidden-entity and hard tiers, and
+neither alone reaches the combined score. The remaining weak spot is a file
+path that appears only inside a failed command's output tail; the small model
+names it in two of three trials, the large model every time.
+
+Run it with `REPLY_ABLATION_MODELS` (comma-separated `label=model`) and
+`REPLY_API_KEY` when the endpoint needs auth. Reports go to
+`/tmp/opencode/reply-check/`; nothing is committed.
+
 ## Generation and lint
 
 One model call returns six fields:
