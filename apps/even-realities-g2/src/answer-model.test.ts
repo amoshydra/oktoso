@@ -13,9 +13,14 @@ import {
   buildBatchAnswerMetadata,
   buildBatchQuestionRows,
   buildBatchReviewRows,
+  buildReaderView,
+  buildReviewRows,
+  buildReviewSummary,
+  choiceReviewText,
   composeBatchAnswer,
   firstMissingBatchAnswer,
   isFreeAnswerSentinel,
+  questionOverflows,
   replyModelConfigured,
   suggestionQuestionId,
 } from "./answer-model";
@@ -422,5 +427,84 @@ describe("G2 answer model", () => {
     expect(replyModelConfigured(view({ baseUrl: " " }))).toBe(false);
     expect(replyModelConfigured(view({ model: "" }))).toBe(false);
     expect(replyModelConfigured(undefined)).toBe(false);
+  });
+
+  it("adds Read question… when a question wraps past two lines", () => {
+    const longQuestion = question({
+      text: "Which migration strategy should we use for the session index, given that the table is large and the deploy cannot take a write lock for more than a few seconds?",
+    });
+    expect(questionOverflows(longQuestion.text)).toBe(true);
+    expect(labels(buildAnswerRows(longQuestion, prompt({ questions: [longQuestion] })))).toEqual([
+      "› Read question…",
+      "1 Yes",
+      "2 No",
+      "› Type answer",
+    ]);
+    expect(labels(buildBatchQuestionRows(longQuestion))[0]).toBe(
+      "› Read question…",
+    );
+  });
+
+  it("prefers choice description for review and falls back to full text", () => {
+    const withDescription: AnswerChoice = {
+      ...choice("c0", "MetaHuman spike"),
+      description:
+        "Best visual quality, but three days of setup and a heavier build.",
+    };
+    expect(choiceReviewText(withDescription)).toBe(
+      "Best visual quality, but three days of setup and a heavier build.",
+    );
+    const withoutDescription: AnswerChoice = {
+      ...choice("c1", "Yes, continue with the double-refresh case."),
+      label: "Yes, continue",
+    };
+    expect(choiceReviewText(withoutDescription)).toBe(
+      "Yes, continue with the double-refresh case.",
+    );
+  });
+
+  it("offers Read full text… on review only when the text overflows two lines", () => {
+    const shortText = "Yes, continue with the double-refresh case.";
+    expect(labels(buildReviewRows(shortText))).toEqual(["› Send", "› Back"]);
+    expect(buildReviewSummary(shortText)).toBe(shortText);
+
+    const longText =
+      "Yes, take the MetaHuman spike. Best visual quality, but three days of setup, a heavier build, and a dependency on the Epic toolchain the team has not used before.";
+    expect(labels(buildReviewRows(longText))).toEqual([
+      "› Send",
+      "› Read full text…",
+      "› Back",
+    ]);
+    const summaryLines = buildReviewSummary(longText).split("\n");
+    expect(summaryLines).toHaveLength(2);
+    expect(summaryLines[1]?.endsWith("…")).toBe(true);
+  });
+
+  it("builds a seven-line scrollable reader view with a line counter", () => {
+    const longText = [
+      "Yes, take the MetaHuman spike. Best visual quality, but three days of setup,",
+      "a heavier build, and a dependency on the Epic toolchain the team has not used before.",
+      "It also needs a Windows machine for the first bake, a separate CI runner with a GPU,",
+      "and a licensing review that has to happen before any code lands.",
+      "The team has no prior experience with it, so the first week is a training week.",
+      "The renderer also changes how we author materials, which ripples into the art pipeline",
+      "and the review process across every target platform.",
+    ].join(" ");
+
+    const top = buildReaderView("READ · MetaHuman spike", longText, 0);
+    expect(top.header).toBe("READ · MetaHuman spike");
+    expect(top.body.split("\n")).toHaveLength(7);
+    expect(top.total).toBeGreaterThan(7);
+    expect(top.footer).toBe(`Swipe read · Back ×2 · 1-7/${top.total}`);
+
+    const scrolled = buildReaderView("READ · MetaHuman spike", longText, 2);
+    expect(scrolled.offset).toBe(2);
+    expect(scrolled.footer).toBe(`Swipe read · Back ×2 · 3-9/${top.total}`);
+
+    const clamped = buildReaderView("READ · MetaHuman spike", longText, 999);
+    expect(clamped.offset).toBe(top.total - 7);
+    expect(clamped.footer).toBe(
+      `Swipe read · Back ×2 · ${top.total - 6}-${top.total}/${top.total}`,
+    );
   });
 });

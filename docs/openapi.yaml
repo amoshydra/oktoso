@@ -113,6 +113,16 @@ components:
               enum:
                 - owner
                 - session
+            profile:
+              type: string
+              enum:
+                - owner
+                - phone
+                - g2
+            scopes:
+              type: array
+              items:
+                type: string
             expiresAt:
               type: integer
               description: Unix epoch milliseconds for a paired session
@@ -127,6 +137,11 @@ components:
         code:
           type: string
           minLength: 1
+        profile:
+          type: string
+          enum:
+            - phone
+            - g2
         expiresIn:
           type: integer
           minimum: 0
@@ -136,6 +151,7 @@ components:
           description: Unix epoch milliseconds when the pairing code expires
       required:
         - code
+        - profile
         - expiresIn
         - expiresAt
     PairingSession:
@@ -144,6 +160,11 @@ components:
         token:
           type: string
           minLength: 1
+        profile:
+          type: string
+          enum:
+            - phone
+            - g2
         expiresAt:
           type: integer
           description: Unix epoch milliseconds when the session token expires
@@ -157,6 +178,12 @@ components:
           type: string
           minLength: 1
           description: Single-use pairing code
+        profile:
+          type: string
+          enum:
+            - phone
+            - g2
+          description: Optional self-restriction; a client may downgrade phone to g2
       required:
         - code
     SessionRefresh:
@@ -165,6 +192,11 @@ components:
         token:
           type: string
           minLength: 1
+        profile:
+          type: string
+          enum:
+            - phone
+            - g2
         expiresAt:
           type: integer
           description: Unix epoch milliseconds when the refreshed session expires
@@ -1055,6 +1087,7 @@ components:
             - send
             - answer
             - interrupt
+            - handoff
         status:
           type: string
           enum:
@@ -1072,6 +1105,25 @@ components:
           type: string
         sessionTitle:
           type: string
+        sourceTitle:
+          type: string
+        targetRef:
+          type: string
+        targetTitle:
+          type: string
+        targetProject:
+          type: string
+        targetProviderID:
+          type: string
+        reason:
+          type: string
+        evidence:
+          type: string
+        handoffID:
+          type: string
+        receiptQueuedAt:
+          type: integer
+          minimum: 0
         answers:
           type: array
           items:
@@ -1160,6 +1212,12 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
+        reason:
+          type: string
+          maxLength: 500
+        evidence:
+          type: string
+          maxLength: 500
       required:
         - decision
     AssistantThread:
@@ -1391,6 +1449,7 @@ components:
                       - send
                       - answer
                       - interrupt
+                      - handoff
                   status:
                     type: string
                     enum:
@@ -1408,6 +1467,25 @@ components:
                     type: string
                   sessionTitle:
                     type: string
+                  sourceTitle:
+                    type: string
+                  targetRef:
+                    type: string
+                  targetTitle:
+                    type: string
+                  targetProject:
+                    type: string
+                  targetProviderID:
+                    type: string
+                  reason:
+                    type: string
+                  evidence:
+                    type: string
+                  handoffID:
+                    type: string
+                  receiptQueuedAt:
+                    type: integer
+                    minimum: 0
                   answers:
                     type: array
                     items:
@@ -1526,6 +1604,36 @@ components:
                   search:
                     type: integer
                     minimum: 0
+              sources:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    ref:
+                      type: string
+                      minLength: 1
+                    title:
+                      type: string
+                      minLength: 1
+                    messageID:
+                      type: string
+                      minLength: 1
+                    createdAt:
+                      type: integer
+                      minimum: 0
+                    role:
+                      type: string
+                      enum:
+                        - user
+                        - assistant
+                        - system
+                        - tool
+                    snippet:
+                      type: string
+                  required:
+                    - ref
+                    - title
+                maxItems: 8
               activity:
                 type: array
                 items:
@@ -1820,6 +1928,7 @@ components:
                     - send
                     - answer
                     - interrupt
+                    - handoff
                 status:
                   type: string
                   enum:
@@ -1837,6 +1946,25 @@ components:
                   type: string
                 sessionTitle:
                   type: string
+                sourceTitle:
+                  type: string
+                targetRef:
+                  type: string
+                targetTitle:
+                  type: string
+                targetProject:
+                  type: string
+                targetProviderID:
+                  type: string
+                reason:
+                  type: string
+                evidence:
+                  type: string
+                handoffID:
+                  type: string
+                receiptQueuedAt:
+                  type: integer
+                  minimum: 0
                 answers:
                   type: array
                   items:
@@ -1955,6 +2083,36 @@ components:
                 search:
                   type: integer
                   minimum: 0
+            sources:
+              type: array
+              items:
+                type: object
+                properties:
+                  ref:
+                    type: string
+                    minLength: 1
+                  title:
+                    type: string
+                    minLength: 1
+                  messageID:
+                    type: string
+                    minLength: 1
+                  createdAt:
+                    type: integer
+                    minimum: 0
+                  role:
+                    type: string
+                    enum:
+                      - user
+                      - assistant
+                      - system
+                      - tool
+                  snippet:
+                    type: string
+                required:
+                  - ref
+                  - title
+              maxItems: 8
             activity:
               type: array
               items:
@@ -2177,6 +2335,7 @@ components:
                         - send
                         - answer
                         - interrupt
+                        - handoff
                     status:
                       type: string
                       enum:
@@ -2194,6 +2353,25 @@ components:
                       type: string
                     sessionTitle:
                       type: string
+                    sourceTitle:
+                      type: string
+                    targetRef:
+                      type: string
+                    targetTitle:
+                      type: string
+                    targetProject:
+                      type: string
+                    targetProviderID:
+                      type: string
+                    reason:
+                      type: string
+                    evidence:
+                      type: string
+                    handoffID:
+                      type: string
+                    receiptQueuedAt:
+                      type: integer
+                      minimum: 0
                     answers:
                       type: array
                       items:
@@ -2312,6 +2490,36 @@ components:
                     search:
                       type: integer
                       minimum: 0
+                sources:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      ref:
+                        type: string
+                        minLength: 1
+                      title:
+                        type: string
+                        minLength: 1
+                      messageID:
+                        type: string
+                        minLength: 1
+                      createdAt:
+                        type: integer
+                        minimum: 0
+                      role:
+                        type: string
+                        enum:
+                          - user
+                          - assistant
+                          - system
+                          - tool
+                      snippet:
+                        type: string
+                    required:
+                      - ref
+                      - title
+                  maxItems: 8
                 activity:
                   type: array
                   items:
@@ -2462,6 +2670,7 @@ components:
                         - send
                         - answer
                         - interrupt
+                        - handoff
                     status:
                       type: string
                       enum:
@@ -2479,6 +2688,25 @@ components:
                       type: string
                     sessionTitle:
                       type: string
+                    sourceTitle:
+                      type: string
+                    targetRef:
+                      type: string
+                    targetTitle:
+                      type: string
+                    targetProject:
+                      type: string
+                    targetProviderID:
+                      type: string
+                    reason:
+                      type: string
+                    evidence:
+                      type: string
+                    handoffID:
+                      type: string
+                    receiptQueuedAt:
+                      type: integer
+                      minimum: 0
                     answers:
                       type: array
                       items:
@@ -2597,6 +2825,36 @@ components:
                     search:
                       type: integer
                       minimum: 0
+                sources:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      ref:
+                        type: string
+                        minLength: 1
+                      title:
+                        type: string
+                        minLength: 1
+                      messageID:
+                        type: string
+                        minLength: 1
+                      createdAt:
+                        type: integer
+                        minimum: 0
+                      role:
+                        type: string
+                        enum:
+                          - user
+                          - assistant
+                          - system
+                          - tool
+                      snippet:
+                        type: string
+                    required:
+                      - ref
+                      - title
+                  maxItems: 8
                 activity:
                   type: array
                   items:
@@ -3532,6 +3790,8 @@ components:
                       type: string
                       maxLength: 80
                     text:
+                      type: string
+                    description:
                       type: string
                     kind:
                       type: string
@@ -4885,6 +5145,8 @@ components:
             - attention.created
             - attention.updated
             - attention.resolved
+            - handoff.created
+            - handoff.updated
             - automation.run
             - automation.approval
             - provider.status
@@ -9309,6 +9571,7 @@ paths:
                           - send
                           - answer
                           - interrupt
+                          - handoff
                       status:
                         type: string
                         enum:
@@ -9326,6 +9589,25 @@ paths:
                         type: string
                       sessionTitle:
                         type: string
+                      sourceTitle:
+                        type: string
+                      targetRef:
+                        type: string
+                      targetTitle:
+                        type: string
+                      targetProject:
+                        type: string
+                      targetProviderID:
+                        type: string
+                      reason:
+                        type: string
+                      evidence:
+                        type: string
+                      handoffID:
+                        type: string
+                      receiptQueuedAt:
+                        type: integer
+                        minimum: 0
                       answers:
                         type: array
                         items:
@@ -9444,6 +9726,36 @@ paths:
                       search:
                         type: integer
                         minimum: 0
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ref:
+                          type: string
+                          minLength: 1
+                        title:
+                          type: string
+                          minLength: 1
+                        messageID:
+                          type: string
+                          minLength: 1
+                        createdAt:
+                          type: integer
+                          minimum: 0
+                        role:
+                          type: string
+                          enum:
+                            - user
+                            - assistant
+                            - system
+                            - tool
+                        snippet:
+                          type: string
+                      required:
+                        - ref
+                        - title
+                    maxItems: 8
                   activity:
                     type: array
                     items:
