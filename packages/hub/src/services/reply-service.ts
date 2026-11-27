@@ -241,20 +241,23 @@ Rules:
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
-- When choice_details or activity is present, use those tradeoffs, edited files, commands, and errors to ground answer, opposite, verify, and next.
+- When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
+- activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
+- In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one.
 - Answer the assistant's own question; never repeat it back as a suggestion.
 - Keep every field a distinct intent. Never reword another field, and never restate the same object with a different verb: "Switch to the mirror" and "Execute the pull using the mirror" are one chip.
 - Never name a file, version, PR, or option that is not in MOMENT. If unsure, describe the action without naming it.
 - Never propose anything listed in done.
 - Never contradict a constraint.
 - Never bypass an approval, permission, or safety check.
-- Ground every message in a real entity from MOMENT. No invented files, versions, or options.
+- Ground every message in a real entity from MOMENT. No invented files, versions, or options, and never copy words from the style examples below.
 - 2-10 words. Plain text. Write what you would type, not a specification. Answer and opposite are statements; ask and extend may be questions. No quotes, no numbering, no meta commentary, and no "Acknowledge / Propose / Confirm the ...".
-- For a finished fix, bad: "Acknowledge the successful fix and delivery." Good: "Thanks, looks good." / "Show me the diff." / "Add a regression test for the auth race."
-Style examples (these are shapes, not content; use MOMENT entities):
+- For a finished fix, bad: "Acknowledge the successful fix and delivery." Good: "Thanks, looks good." / "Show me the diff." / "Rerun <file>."
+Style examples (shapes only — never copy these nouns; use MOMENT entities):
 - approval: "Go ahead and merge it." / "Hold off until the checks pass." / "Run the integration tests first." / "Check the diff." / "Add a changelog note." / "Should I tag the release?"
-- failure: "Use the cached 12.0.0." / "Revert the dependency bump." / "Rerun the build." / "Check the full error log." / "Pin the working version." / "Which versions are installed?"
+- failure: "Use the cached 12.0.0." / "Try the fallback route." / "Rerun <test-file>." / "Check the error output." / "Pin the working version." / "Which versions are installed?"
 - challenge: "You're right, fix the remount." / "The list refetch is still the cause." / "Check the lifecycle hooks." / "Rerun the profiler." / "Add a regression test." / "What triggers the remount?"
+- done: "Thanks, looks good." / "That's all for now." / "Show me the diff in <edited-file>." / "Rerun <test-file>." / "Add a test for <edited-file>." / "Did <edited-file> need any migration?"
 Return only JSON.`;
 
 const REPLY_SCHEMA = {
