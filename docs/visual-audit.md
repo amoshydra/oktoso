@@ -2315,6 +2315,11 @@ horizontal overflow, the three sheet fields behind the chip, the mobile menu
 labels, and the two-step undo/redo path. Dark and light themes reviewed at
 1440, 1024, 849, 390, and 320px.
 
+**Sheet controls.** The Agent/Model/Reasoning selects use `appearance: none`
+with a 16px down chevron inset 12px from the right edge and 40px of right
+padding; the text starts at 12px. Measured: right inset 12px, vertical centre
+delta 0px.
+
 **Known follow-up.** The chip shows the agent only; the model is in the header
 and the sheet. If the model needs to be visible at rest, the chip can carry
 `Agent · Model` and truncate on mobile.

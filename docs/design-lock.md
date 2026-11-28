@@ -1682,7 +1682,9 @@ radius, or color token.
   stroke 2, `aria-label`, and `title`. Icons use `--muted`, not `--faint`;
   Send is the only filled control.
 - The chip is a 36px control with 8px radius, 12px text, and 12px symmetric
-  padding; the chevron points down because the chip opens a sheet.
+  padding; the chevron points down because the chip opens a sheet. The sheet's
+  selects drop the native arrow for the same 16px chevron, inset 12px, with
+  40px of right padding so a long model name never runs under it.
 - At 1100px and below the icons collapse into `⋯` before the running actions
   can clip, and the menu shows the full text with matching icons: `Suggest a
   reply`, `Undo last turn` / `Undo one more turn`, `Attach a file`, `Dictate`.
