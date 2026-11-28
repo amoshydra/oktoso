@@ -160,6 +160,30 @@ const OPENCODE_MESSAGES: Record<string, Array<Record<string, unknown>>> = {
         },
         {
           type: "tool",
+          id: "tool_auth_edit",
+          name: "edit",
+          executed: true,
+          state: {
+            status: "completed",
+            input: {
+              filePath: "auth.ts",
+              oldString: "const token = rotate();\nreturn token;",
+              newString: "const token = rotateOnce();\nreturn token;",
+            },
+            content: [{ type: "text", text: "Edited auth.ts" }],
+            metadata: {
+              files: [
+                {
+                  path: "auth.ts",
+                  patch: "@@ -1,2 +1,2 @@\n-const token = rotate();\n+const token = rotateOnce();\n return token;",
+                },
+              ],
+            },
+          },
+          time: { created: 1_792_970_031_100, completed: 1_792_970_031_800 },
+        },
+        {
+          type: "tool",
           id: "tool_auth_4",
           name: "execute",
           executed: true,

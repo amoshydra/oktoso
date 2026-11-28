@@ -17,6 +17,7 @@ import type {
   SessionLineageNode,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { ActivityDiff } from "./ActivityDiff";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
 import {
@@ -742,6 +743,7 @@ function stepSubtitle(step: ActivityStep): string {
       return inputText(part.input, ["language"]) ?? "code";
     case "read":
     case "write":
+    case "edit":
       return inputText(part.input, ["filePath", "path"]) ?? "";
     case "search":
       return inputText(part.input, ["pattern", "query"]) ?? "";
@@ -1042,6 +1044,21 @@ function StepBody(props: {
           ) : null}
         </>
       );
+    }
+    case "edit": {
+      const path = inputText(part.input, ["filePath", "path", "file"]);
+      const oldText = inputText(part.input, ["oldString"]);
+      const newText = inputText(part.input, ["newString"]);
+      if (oldText !== undefined && newText !== undefined) {
+        return (
+          <ActivityDiff
+            path={path}
+            oldText={oldText}
+            newText={newText}
+          />
+        );
+      }
+      break;
     }
     case "write": {
       const path = inputText(part.input, ["filePath", "path", "file"]);

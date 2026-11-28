@@ -1,12 +1,13 @@
-# Design Lock — v1.86
+# Design Lock — v1.87
 
 Status: **frozen**.
 
-- Version: `design-v1.86`
-- Parent: `design-v1.85`
+- Version: `design-v1.87`
+- Parent: `design-v1.86`
 - Date: 2026-11-29
-- Git tag: `design-v1.86`
+- Git tag: `design-v1.87`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.87 scope: the agent activity edit diff viewer.
 - v1.86 scope: lineage tree hierarchy: branch/bot icons, labeled collapsed subagent groups, no depth tags, 28px subagent rows, 6px optical row gap, and lighter group rails ending in L.
 - v1.85 scope: true in-chat editing for Open WebUI with user branches.
 - v1.84 scope: activity glyphs and time ranges, plus a stable composer status hint.
@@ -1858,6 +1859,29 @@ radius, or color token.
   and route; the chat e2e edits a middle and a first Open WebUI message, checks
   the old branch through Previous message, and asserts no session navigation.
 
+## Activity edit diff (2026-11-29)
+
+- Edit steps render as a compact unified diff instead of the generic Input and
+  Output JSON. The header carries the file name/path and a `+N −M` count; each
+  row carries old and new line numbers, a `-`/`+` sign, and the line text.
+- Removed lines use a 10% danger wash and added lines a 10% success wash;
+  context stays on the surface. Long lines scroll horizontally so indentation
+  and code are not wrapped. Line numbers are relative to the edited snippet
+  because the edit payload does not include file offsets.
+- Empty old/new blocks still render as additions/removals. An identical block
+  reads `No text change.`
+- No new type role, spacing step, radius, or colour. The diff reuses 12px mono,
+  the existing success/danger tokens, and the activity step body.
+- Measured at 1440 and 390px in dark and light: a four-row diff with one
+  removed and one added line measures 216px including the step chrome, the
+  document reports no horizontal overflow, and the diff body owns any
+  horizontal scroll. The header and line numbers stay aligned.
+- Verification: `line-diff` unit tests cover context, replacement, insertion,
+  deletion, empty sides, CRLF, and line numbers. The chat e2e opens an edit
+  tile, asserts the file header and `+1 −1`, and reads the removed and added
+  lines from the rendered diff. The static prototype has no activity detail;
+  the app screenshots were reviewed at both themes and widths.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1954,3 +1978,5 @@ The `design-v1.84` activity revision was reviewed in the expanded six-step grid 
 The `design-v1.85` in-chat editing revision was reviewed at 1440 and 390px in dark and light: the inline editor is 603×165 at 1440 and 305×204 at 390, `Save & resend` is 105×32/105×44, the user branch picker reads `Message 2 of 2` with 28×28/44×44 arrows, and the transcript reports no horizontal overflow. The chat e2e edits a middle and a first Open WebUI message, switches to the old branch through Previous message, and asserts the topbar title does not change. Adapter, service, and client tests cover the route and capability gate. The full gates pass at 1,030 unit tests and 105 e2e tests, including the G2 suite.
 
 The `design-v1.86` lineage revision was reviewed at 300px in dark and light: the root row keeps `root · project`; subagents are grouped behind a 10px uppercase `SUBAGENTS n` header with a chevron, using a 12px bot icon at full stroke weight and an 11px/400 title; forks use a 14px branch icon and 12px/500 title; depth is indentation only. Subagent rows are 28px (40px on mobile), forks 32px (44px on mobile). Groups start collapsed; the group containing the current session opens. The expanded child list is inset on a lighter `--border` rail; each child draws its own rail segment, so the last segment stops at the child's center and turns right into an L. The main child rail uses the same segment rule and also ends in an L. Hover, pressed, and focus states match across all rows; the current row is not focusable; the 2px focus ring uses a 2px offset with a 6px optical row gap, leaving 2px clearance. The rebuilt hub was verified with collapsed and expanded subagent groups; the full gates pass at 1,049 unit tests and 107 e2e tests.
+
+The `design-v1.87` activity-edit revision was reviewed at 1440 and 390px in dark and light: an edit step opens a unified diff with a file header, `+N −M` counts, old/new line numbers, and one removed and one added line; the four-row diff measures 216px including the step chrome, and the document reports no horizontal overflow. Long lines scroll inside the diff body. `line-diff` unit tests cover context, replacement, insertion, deletion, empty sides, CRLF, and line numbers; the chat e2e opens the edit tile and reads the diff. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
