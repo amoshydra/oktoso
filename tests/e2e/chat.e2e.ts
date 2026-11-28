@@ -1437,6 +1437,20 @@ describe("navigation history", () => {
       .getByRole("button", { name: "Session reference copied" })
       .waitFor({ timeout: 2_000 });
 
+    const alignment = await page!.evaluate(() => {
+      const row = [...document.querySelectorAll(".chat-details .detail")].find(
+        (item) => item.querySelector("span")?.textContent === "Directory",
+      );
+      const action = row?.querySelector(".detail-move");
+      const rowRect = row?.getBoundingClientRect();
+      const actionRect = action?.getBoundingClientRect();
+      return {
+        rowRight: rowRect ? Math.round(rowRect.right) : -1,
+        actionRight: actionRect ? Math.round(actionRect.right) : -2,
+      };
+    });
+    expect(alignment.actionRight).toBe(alignment.rowRight);
+
     const target = "/home/me/oktoso-api";
     try {
       await page!.getByRole("button", { name: "Move session" }).click();

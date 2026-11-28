@@ -1069,12 +1069,14 @@ function renderDetails() {
     <div class="details-section">
       <div class="details-label">Workspace</div>
       <div class="details-value">${esc(session.project)}</div>
-      <div class="details-value mono" style="margin-top:3px">${esc(session.directory)}</div>
-      ${
-        !state.moveOpen && provider?.caps?.includes('move')
-          ? `<button class="details-move" type="button" data-move-session ${session.status === 'running' ? 'disabled title="Move waits for the current run to finish"' : ''}>Move session</button>`
-          : ''
-      }
+      <div class="details-value mono directory-row" style="margin-top:3px">
+        <span>${esc(session.directory)}</span>
+        ${
+          !state.moveOpen && provider?.caps?.includes('move')
+            ? `<button class="details-move" type="button" data-move-session ${session.status === 'running' ? 'disabled title="Move waits for the current run to finish"' : ''}>Move session</button>`
+            : ''
+        }
+      </div>
       ${
         state.moveOpen
           ? `<form class="session-move-form" id="session-move-form">

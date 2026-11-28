@@ -5668,10 +5668,11 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
 }
 
 .detail-move {
-  align-self: flex-start;
+  flex: none;
   min-height: 28px;
   padding: 0 var(--space-1);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .detail-move:disabled {
