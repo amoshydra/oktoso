@@ -2396,3 +2396,23 @@ Directory row and the `Session moved.` notice. Adapter, service, and client unit
 tests cover the move body, the returned session, and the capability refusal.
 The prototype details panel and the brand session screenshot use the same
 reference and move controls.
+
+## Move session placement (2026-11-28)
+
+**Files.** `apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/styles.css`,
+`tests/e2e/chat.e2e.ts`, `docs/prototypes/app.js`,
+`docs/prototypes/styles.css`.
+
+**What changed.** The v1.82 footer button is gone. The Directory row now ends
+with a quiet `Move session` text action; activating it replaces that row with
+the move form. The rest of the Working context section stays in place, so the
+project, directory, agent, and model remain visible around the form.
+
+**Measured.** The details column is 300px at 1440px; the Move action is 28px
+high and the form input 39px. At 390 and 320px the action is 44px, the input
+44px, and the form buttons 44px. The details panel reports zero horizontal
+overflow at 1440, 1024, 390, and 320px.
+
+**Verification.** The chat e2e clicks the Directory action, fills the form,
+moves the session, and asserts the updated Directory row and `Session moved.`
+notice. The static prototype and brand session screenshot use the same placement.

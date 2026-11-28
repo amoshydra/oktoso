@@ -8,8 +8,8 @@
   },
   "sources": {
     "docs/prototypes/index.html": "712a7ae09bea141e22a6540d49729868a4507f1177ba6d04b17a394e34f9c56d",
-    "docs/prototypes/app.js": "a561b9362055aa70f007b37442b9dfb8f91d905bf57493220d05e54bab51ac15",
-    "docs/prototypes/styles.css": "56b1a8c7789ae5eaf4f53b2960d500557befc475b9c77f2ae1d1d115fc691d58",
+    "docs/prototypes/app.js": "c2aef17d47331a4a6a590e5fcc5da12cd28816478ad2c2bac76b2700a2672faa",
+    "docs/prototypes/styles.css": "c04dac07900544c6e32618b0cdc88059dbb805b7e58773a09c1b66474495e551",
     "docs/prototypes/fonts/ibm-plex-mono-latin-400-normal.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
     "docs/prototypes/fonts/ibm-plex-mono-latin-500-normal.woff2": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22",
     "docs/prototypes/fonts/ibm-plex-mono-latin-600-normal.woff2": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83",
@@ -18,7 +18,7 @@
     "apps/web/src/app/App.tsx": "f241f816e334872a41c8489ed4be09aee086d75d3f864e266fac018d11c7342a",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
     "apps/web/src/app/markdown.ts": "1944e6d25cf87e6311e383a7d23211449c214cff32c19458d908c2c7bbde564e",
-    "apps/web/src/styles.css": "93781b625f173230d6f8d69fd08a5e9527344972a74f6ca3e4f79811083e9b3b",
+    "apps/web/src/styles.css": "3dc99e9f2d9a26566e5a142cae19fb36125f4dc262f4fbc8e6d3a25c34b96fae",
     "packages/ui/src/tokens.css": "8d5fb0250d99761e84119d7a756b5eb5571fe905aaaea7d56ce603428678d449",
     "packages/ui/src/base.css": "c2618249480b726427b61a544bab8f5ddadb2236020c2a9208b06ed548d4ccf1"
   },
@@ -29,7 +29,7 @@
       "height": 900
     },
     "docs/screenshots/session.png": {
-      "sha256": "d1565fde2b24b59d4c31e8675fd41fda2c32698eea035f8f15a43b0d746d49e9",
+      "sha256": "1266d4f47a125f01334bd1e36da30eeae321c5a222c635d4f162a442e1a09a86",
       "width": 1440,
       "height": 1100
     },

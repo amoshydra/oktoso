@@ -1,12 +1,13 @@
-# Design Lock — v1.82
+# Design Lock — v1.83
 
 Status: **frozen**.
 
-- Version: `design-v1.82`
-- Parent: `design-v1.81`
+- Version: `design-v1.83`
+- Parent: `design-v1.82`
 - Date: 2026-11-28
-- Git tag: `design-v1.82`
+- Git tag: `design-v1.83`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.83 scope: place the Move session action at the Directory field.
 - v1.82 scope: session move action and the reference copy control in Details.
 - v1.81 scope: composer balance: tools beside the chip, the model at rest, and a full-size text Send.
 - v1.80 scope: composer density: one row, context chip, and icon-only actions.
@@ -1765,6 +1766,26 @@ radius, or color token.
   body and the capability gate. The static prototype and brand session
   screenshot include the reference copy control and the Move session action.
 
+## Move session at the directory field (2026-11-28)
+
+- Supersedes the v1.82 footer placement. The Directory row carries a quiet
+  `Move session` text action under the path; activating it replaces the row with
+  the inline move form. The footer no longer carries a Move action.
+- The action keeps the Directory context visible and uses the existing quiet
+  text grammar: 11px, underline, 28px target on desktop and 44px on mobile. It is
+  disabled while the session runs with `Move waits for the current run to
+  finish`. Escape or Cancel returns focus to the action.
+- The form stays inside the Working context section, so the project, directory,
+  and agent/model rows remain around it. The transcript-stays note and the
+  absolute-path validation are unchanged.
+- No new type role, spacing step, radius, or colour.
+- Measured: the details column is 300px at 1440px; the Move action is 28px high
+  and the form input 39px. At 390 and 320px the action is 44px, the input 44px,
+  and the form buttons 44px. No horizontal overflow at any of the four widths.
+- Verification: the chat e2e opens the Directory action, moves the session, and
+  reads the updated Directory row and notice. The prototype and brand session
+  screenshot place the action under the directory instead of in the footer.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1853,3 +1874,5 @@ The `design-v1.78` band-removal revision deletes the `.chat-jump-band` wrapper a
 The `design-v1.81` composer-balance revision was reviewed in dark at 1440 (brand capture), 1200, 849, 390, 360, and 320px, and in light at 1200 and 390px; the app was measured at 1000, 900, 800, and 761px. The chip carries `Agent · Model` at rest, the secondary tools sit beside it, and Send is an 88×44 text button at every width. At 1100px and below the tools collapse into `⋯`, Stop becomes a 44px square, and a running turn drops the model; the running row reports zero overflow at 1200, 1000, 900, 849, 800, 761, 760, 390, 360, and 320px. The chat e2e asserts the chip text, tool adjacency, Send's size/text/no-icon/right anchor, the model drop, and the mobile `Steer` label. The static prototype and both brand screenshots were regenerated from the same rules. The full gates pass at 1,014 unit tests and 100 e2e tests, including the G2 suite.
 
 The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390, and 320px and in light at 1440px: the reference row carries the quiet copy control (28×28, 44×44 on mobile), the footer drops `Copy reference`, and `Move session` opens an inline absolute-path form with the current directory prefilled. The details panel reports zero horizontal overflow at all four widths; the move input is 39px on desktop and 44px on mobile. The chat e2e asserts the old copy button is absent, the control reaches its copied label, and the move updates the Directory row and `Session moved.` notice. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
+
+The `design-v1.83` move-placement revision puts `Move session` under the Directory path; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the Directory action, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.

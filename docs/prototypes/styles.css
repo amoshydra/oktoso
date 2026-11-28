@@ -1943,6 +1943,31 @@ html[data-theme="light"] .message-body pre {
   color: var(--text);
 }
 
+.details-move {
+  align-self: flex-start;
+  min-height: 28px;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.details-move:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.details-move:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
 .session-move-form {
   display: flex;
   flex-direction: column;
@@ -2535,6 +2560,10 @@ html[data-theme="light"] .message-body pre {
   }
 
   .session-move-actions .btn {
+    min-height: 44px;
+  }
+
+  .details-move {
     min-height: 44px;
   }
 
