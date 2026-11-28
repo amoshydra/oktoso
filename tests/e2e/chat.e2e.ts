@@ -1028,6 +1028,19 @@ describe("agent activity", () => {
       );
     expect(icons).toContain("brain");
     expect(icons).toContain("eye");
+    const colors = await activity
+      .locator(".activity-tile svg")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => getComputedStyle(node).color),
+      );
+    expect(new Set(colors).size).toBe(colors.length);
+    const thinkColor = await activity
+      .locator('.activity-tile[data-kind="think"] svg')
+      .evaluate((node) => getComputedStyle(node).color);
+    const editColor = await activity
+      .locator('.activity-tile[data-kind="edit"] svg')
+      .evaluate((node) => getComputedStyle(node).color);
+    expect(editColor).not.toBe(thinkColor);
 
     const editTile = activity.locator('.activity-tile[data-kind="edit"]').first();
     await editTile.click();
