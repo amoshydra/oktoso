@@ -305,14 +305,14 @@ Six frozen failures × three trials:
 | 18/18 | 15/18 | two valid paraphrases ("Apply the trailing-comma fix", "Delete src/package.json") fail the token overlap |
 
 The token metric is a lower bound; the semantic rate is the useful number.
-The alternative pass now reads "why this over X" and "X also works" prose into
-`alternate_routes`, rejects a decline or report without a repair, and makes one
-bounded repair call when a failure has no opposite. On the same six fixtures:
-answer route 6/6; opposite repair 4/6 (snapshot, build, retry, objects). Retry
-now uses "Delete the file" from the prose. Invoice and parser still return an
-empty opposite after the decline is rejected; their analysis does not name a
-second route, so the one-call repair has nothing to copy. That is the remaining
-failure-alt target.
+The alternative pass reads "why this over X" / "X also works" prose into
+`alternate_routes`, derives "Only X would..." and "never checks for X" routes,
+rejects a decline or report without a repair, and makes one bounded repair call
+when a failure has no opposite. On the six fixtures: answer route 6/6, opposite
+present 6/6, opposite repair 6/6, opposite distinct 6/6. Invoice now uses "Use
+floor/truncation"; parser uses "Handle the trailing empty segment"; retry uses
+"Delete the file". One trial; the prior run was 4/6, so model variance is the
+remaining caveat.
 
 ### Done cleanup, measured
 

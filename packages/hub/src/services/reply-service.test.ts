@@ -795,6 +795,39 @@ describe("ReplyService gate", () => {
     ).toBe("Filter the trailing empty segment.");
   });
 
+  it("derives an alternative from the failure analysis prose", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. Only a floor/truncation would yield 1. The safest fix is to change the test expectation.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Change the test expectation.",
+          opposite: "Use floor/truncation.",
+          next: "Update the test.",
+          verify: "Check test/invoice.test.js.",
+          extend: "Add a rounding test.",
+          ask: "Should the invoice round up?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("alternate_routes:");
+    expect(audit.context).toContain("Use floor/truncation");
+    expect(
+      audit.options.find((option) => option.role === "opposite")?.text,
+    ).toBe("Use floor/truncation.");
+  });
+
   it("rejects a failure answer that only reports", async () => {
     const data = [
       textMessage("m1", "user", "Fix the failing test."),
