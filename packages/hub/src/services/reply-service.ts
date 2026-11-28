@@ -250,7 +250,7 @@ Write JSON with six fields:
 - "next": a concrete next step the answer does not already take. If the answer names the action, next must touch a different artifact or be "".
 - "verify": a check that proves the result holds: tests, the diff, logs, or a rerun.
 - "extend": a small adjacent follow-up that builds on the result.
-- "ask": one question about something MOMENT leaves unspecified, or "". Never a confirmation of the answer and never an invented topic.
+- "ask": the question the user is most likely to ask next, or "". Use user_intent and the result: how to use or test it, why it behaves this way, what an entity is, or whether an approach is necessary. Never a confirmation of the answer and never an invented topic.
 
 Rules:
 - Offer only distinct, usable suggestions. Empty fields are allowed; never fill a role with an acknowledgement, a restatement, or a conversation closer. Never return all empty strings.
@@ -263,8 +263,8 @@ Rules:
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
 - When the assistant proposes a concrete next step, answer is that action, phrased as a message. Never restate the diagnosis or the result; the user already read it. opposite is a different route to the same goal, not a competing explanation.
 - When routes is present, answer is the recommended route from routes, phrased as a message; opposite is a different route from routes; next may take a third. Never invent a route.
-- The user's next message is often a question about using, understanding, or challenging the result, not the next implementation step. Read user_intent. After a delivery, the likely follow-up is how to use or test it, why it behaves this way, or what an entity is. Put that question in next or ask, not only in implementation steps.
-- In a done or delivery moment, if the result introduces a new capability or user_intent shows questions, one of the first three chips must be the question the user is most likely to ask next. Do not fill all six with plan steps.
+- The user's next message is often a question about using, understanding, or challenging the result, not the next implementation step. Read user_intent. After a delivery, the likely follow-up is how to use or test it, why it behaves this way, what an entity is, or whether an approach is necessary. Make ask that question; next may carry it on the first page instead of another plan step.
+- In a done or delivery moment, if the result introduces a new capability or user_intent shows questions, one of the first three chips must be the question the user is most likely to ask next. Do not fill all six with plan steps. Bad ask: "What's the next step?" Good ask: "How do I use this?" / "Why does it behave this way?" / "Do we need this approach?"
 - When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
 - activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
 - In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one. Do not verify a fact the last turn already measured; if activity or just_completed already proves it, verify the next change or leave it empty. Bad: "Check the proxy latency logs" after the last turn measured the proxy. Good: "Check the re-encoded file's far-seek latency."
@@ -2622,7 +2622,7 @@ function sharesContentToken(left: string, right: string): boolean {
 function lintContext(context: MomentContext): LintContext {
   return {
     ...(context.running ? { running: context.running } : {}),
-    task: `${context.userGoal} ${context.lastAssistantTail}`.trim(),
+    task: `${context.userGoal} ${context.lastAssistantTail} ${(context.userQuestions ?? []).join(" ")}`.trim(),
   };
 }
 

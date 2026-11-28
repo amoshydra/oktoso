@@ -896,6 +896,9 @@ describe("ReplyService gate", () => {
     expect(audit.context).toContain(
       "2 of the last 2 user messages contained a question.",
     );
+    expect(
+      audit.options.find((option) => option.role === "ask")?.text,
+    ).toBe("Which Sonos speaker?");
   });
 
   it("adds stance, caveats, and completed commands to a confirmation", async () => {

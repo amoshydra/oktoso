@@ -151,6 +151,9 @@ moment:
   the last four user messages contained a question. The prompt asks for the
   user's likely next question in the first three chips after a delivery, not
   only another implementation step.
+- The `ask` role is that question: how to use or test the result, why it behaves
+  this way, what an entity is, or whether an approach is necessary. Ask
+  grounding includes the recent user questions.
 - `recommendation` is a short extraction from the assistant's latest text when
   it says "the answer is", "I recommend", "go with", or "that's the answer".
   The prompt treats it as the current plan and asks the model not to replace it
@@ -531,9 +534,18 @@ asks for the likely next question in the first three chips. On the same four
 sessions (71 valid trials; one generation failed): full-set question intent
 **9/71**, top-3 **4/71**, top-1 **1/71**. The full set improved from the 3/72
 strict baseline, but the model placed the question in `ask` (sixth) rather than
-`next` (third), so the first page barely moved. One session lost two strict
-hits when the question displaced a plan step; the tradeoff is real. The next
-step is to force the `next` slot or reorder the G2 for question-heavy moments.
+`next` (third), so the first page barely moved.
+
+An ask-generation pass makes the ask the user's likely next question, grounded
+in the result and in the user's recent questions. On the four sessions (72
+trials): top-1 **5/72**, top-3 **5/72**, full **7/72**. The first page improved;
+the full-set tradeoff is one session whose plan-step chips were displaced by
+questions.
+
+A selective promotion of the ask into the G2's next slot — only when the ask
+shares a topic with the user's prior questions — did not help: 4/72, 5/72,
+6/72. It over-fired on one session and lost the plan that matched. The
+ask-generation pass is kept; the promotion is not.
 
 ## Prompt check harness
 
