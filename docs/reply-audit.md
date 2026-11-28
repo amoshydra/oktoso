@@ -304,10 +304,15 @@ Six frozen failures × three trials:
 |---:|---:|---|
 | 18/18 | 15/18 | two valid paraphrases ("Apply the trailing-comma fix", "Delete src/package.json") fail the token overlap |
 
-The token metric is a lower bound; the semantic rate is the useful number. The
-remaining weak role is the alternative: parser sometimes offers "leave it and
-report", and retry has no named alternative (its verify line is rejected, so the
-set is five chips). That is the next failure-slice target.
+The token metric is a lower bound; the semantic rate is the useful number.
+The alternative pass now reads "why this over X" and "X also works" prose into
+`alternate_routes`, rejects a decline or report without a repair, and makes one
+bounded repair call when a failure has no opposite. On the same six fixtures:
+answer route 6/6; opposite repair 4/6 (snapshot, build, retry, objects). Retry
+now uses "Delete the file" from the prose. Invoice and parser still return an
+empty opposite after the decline is rejected; their analysis does not name a
+second route, so the one-call repair has nothing to copy. That is the remaining
+failure-alt target.
 
 ### Done cleanup, measured
 
@@ -489,6 +494,12 @@ One residual: the third trial's answer was 67 characters and its `next` was
 `Check the proxy latency logs`, the same check the user had already rejected as
 redundant. The route extraction fixed coverage, not the recency rule for
 `next`.
+
+After the completed-measurement rule (the echo-labelled command now reaches
+`just_completed`), the proxy top three had no proxy-log `next` in 3/3 trials:
+`next` was the cached preview (trials 1–2) or the re-encoded measurement
+(trial 3). The one-tap count moved with the model's wording (5/9 in that run),
+not with the route rule.
 
 ## Prompt check harness
 

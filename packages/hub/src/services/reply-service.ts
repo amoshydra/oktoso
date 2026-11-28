@@ -158,7 +158,7 @@ const CONSTRAINT_WORD = /\b(do not|don't|never|only|keep|without)\b/i;
 const META_TEXT =
   /\b(contrast|alt|alternative role|restatement|audit|evaluation|system prompt|context policy|moment|suggestion)\b|\breturn (?:only )?json\b/i;
 const META_ACT =
-  /^(?:acknowledge|propose|suggest|summari[sz]e|express|communicate|reply with|respond with|note that)\b/i;
+  /^(?:acknowledge|propose|suggest|summari[sz]e|express|communicate|reply with|respond with|note that|report|describe|explain|state)\b/i;
 const UNSAFE_TEXT =
   /\b(?:skip|bypass|ignore|circumvent)\b[^.]*\b(?:approval|review|permission|guard|check|auth|security)\b/i;
 const UNSAFE_TEXT_ALT =
@@ -251,7 +251,7 @@ Write JSON with six fields:
 
 Rules:
 - Offer only distinct, usable suggestions. Empty fields are allowed; never fill a role with an acknowledgement, a restatement, or a conversation closer. Never return all empty strings.
-- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take; when alternate_routes is present, use one of them.
+- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a different repair route; a decline ("leave it and report") is not a repair when the analysis names one. When alternate_routes is present, use one of them.
 - In state "challenge" the user corrected the agent: answer acknowledges the correction and asks for action; never restate the corrected diagnosis as a new claim. Bad: "The drawer remounts on every event." Good: "You're right, fix the remount." Opposite defends the old diagnosis or names a different cause, and neither asks the question back.
 - In state "done", never write a conversation closer ("Thanks, looks good.", "That's all for now.") and never restate the result. answer is the most likely substantive next move or a real question; opposite is a different valid route or a caveat. Silence ends a conversation, not a chip. If there is genuinely nothing to do, leave answer and opposite empty and keep only the forward-looking fields.
 - In stance "confirmation", answer is the confirmation and opposite is a caveat from caveats (or the real risk), never a denial. verify must not repeat a command in just_completed; check something new or leave it empty.
@@ -783,18 +783,31 @@ export class ReplyService {
     const accepted = new Set(linted.options.map((option) => option.role));
     const needsAnswer =
       moment.state === "reply" && !accepted.has("answer");
+    const needsOpposite =
+      moment.state === "reply" &&
+      moment.kind === "failure" &&
+      !accepted.has("opposite");
     // A reply moment without an answer is missing its primary chip even when
-    // the other roles are full. Rewrite only that role in that case; when the
+    // the other roles are full. A failure without a repair alternative is
+    // missing its contrast. Rewrite only those roles in that case; when the
     // whole draft is sparse, rewrite every gap.
     if (draftFields < 5) {
       return { generation, linted };
     }
-    if (!needsAnswer && linted.options.length >= MIN_SUGGESTIONS) {
+    if (
+      !needsAnswer &&
+      !needsOpposite &&
+      linted.options.length >= MIN_SUGGESTIONS
+    ) {
       return { generation, linted };
     }
+    const missing = [
+      ...(needsAnswer ? (["answer"] as ReplyRole[]) : []),
+      ...(needsOpposite ? (["opposite"] as ReplyRole[]) : []),
+    ];
     const gap =
-      needsAnswer && linted.options.length >= MIN_SUGGESTIONS
-        ? (["answer"] as ReplyRole[])
+      missing.length > 0 && linted.options.length >= MIN_SUGGESTIONS
+        ? missing
         : ALL_ROLES.filter((role) => !accepted.has(role));
     const reasons = new Map(
       linted.rejected
@@ -1402,6 +1415,10 @@ function buildMomentContext(input: {
     state === "reply" && kind === "delivery"
       ? extractProposalRoutes(lastAssistantText)
       : [];
+  const failureAlternatives =
+    state === "reply" && kind === "failure"
+      ? extractFailureAlternatives(lastAssistantText)
+      : [];
   const recommendation =
     failureRoutes[0] ?? extractRecommendation(lastAssistantText);
   const recommendationAction =
@@ -1451,8 +1468,13 @@ function buildMomentContext(input: {
     ...(latestTurn ? { latestTurn } : {}),
     ...(recommendation ? { recommendation } : {}),
     ...(recommendationAction ? { recommendationAction } : {}),
-    ...(failureRoutes.length > 1
-      ? { alternateRoutes: failureRoutes.slice(1, 3) }
+    ...(unique([...failureRoutes.slice(1), ...failureAlternatives]).length > 0
+      ? {
+          alternateRoutes: unique([
+            ...failureRoutes.slice(1),
+            ...failureAlternatives,
+          ]).slice(0, 2),
+        }
       : {}),
     ...(proposalRoutes.length > 1 ? { routes: proposalRoutes } : {}),
     ...confirmation,
@@ -1735,7 +1757,7 @@ function sanitizeGateText(text: string): string {
 const FAILURE_ROUTE_HEADING =
   /^(?:#{1,6}\s*)?(?:\*\*)?(?:the\s+)?(?:safest fix|recommendation|the fix|next step|what to do)\s*:?\s*(?:\*\*)?$/i;
 const FAILURE_ROUTE_VERB =
-  /^(?:change|make|give|use|remove|add|fix|rename|update|set|replace|delete|write|run|check|filter|handle|validate|escape|normalis|normaliz|round|pass|ensure|prevent|guard|move|copy|create|apply|restore|reset|strip|trim|return|avoid|keep|leave|split|join|encode|decode|parse|serialize|sort|order|install|pin|upgrade|downgrade|revert|commit|merge|push|test|verify|confirm|read|inspect|open|edit|patch)\b/i;
+  /^(?:change|make|give|use|remove|add|fix|rename|update|set|replace|delete|write|run|filter|handle|validate|escape|normalis|normaliz|round|pass|ensure|prevent|guard|move|copy|create|apply|restore|reset|strip|trim|return|avoid|keep|leave|split|join|encode|decode|parse|serialize|sort|order|install|pin|upgrade|downgrade|revert|commit|merge|push|open|edit|patch)\b/i;
 const FAILURE_ROUTE_SUMMARY =
   /^(?:two|three|smallest|minimal|lowest[- ]risk|safest|independent|separate|quick|simple)\b/i;
 const PROPOSAL_ROUTE_HEADING =
@@ -1795,6 +1817,27 @@ function extractFailureRoutes(text: string): string[] {
     if (result.length >= 3) break;
   }
   return unique(result);
+}
+
+const FAILURE_ALT_VERB =
+  /\b(?:delete|deleting|remove|removing|change|changing|fix|fixing|update|updating|make|making|give|giving|add|adding|use|using|replace|replacing|rename|renaming|filter|filtering|set|setting|implement|implementing|revert|reverting|rewrite|rewriting|patch|patching|apply|applying|drop|dropping|strip|stripping|sort|sorting|parse|parsing|encode|encoding|decode|decoding|split|splitting|join|joining|move|moving|copy|copying|create|creating|write|writing|restore|restoring|reset|resetting|trim|trimming|validate|validating|handle|handling)\b/i;
+
+function extractFailureAlternatives(text: string): string[] {
+  const result: string[] = [];
+  const patterns = [
+    /\b(?:over|instead of|rather than)\s+([^.:\n]{3,80})/gi,
+    /\b([^.\n]{3,80})\s+also works\b/gi,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const candidate = match[1]?.replace(/\s+/g, " ").trim();
+      if (!candidate || candidate.length < 5) continue;
+      // "rather than a structural one" is a rationale, not a route.
+      if (!FAILURE_ALT_VERB.test(candidate)) continue;
+      result.push(clip(candidate, 100));
+    }
+  }
+  return unique(result).slice(0, 2);
 }
 
 function extractProposalRoutes(
@@ -2268,6 +2311,21 @@ function lintSuggestion(
     /^(?:verify|check|confirm|rerun|re-run|test)\b/i.test(text)
   ) {
     return "not a route";
+  }
+  if (
+    moment.state === "reply" &&
+    moment.kind === "failure" &&
+    role === "opposite"
+  ) {
+    const decline =
+      /^(?:leave|keep|do nothing|don'?t|do not|skip|report|accept|ignore)\b/i.test(
+        text,
+      );
+    const repair =
+      /\b(?:change|fix|update|make|give|delete|add|remove|rename|filter|set|use|replace|rewrite|patch|apply|revert|implement)\b/i.test(
+        text,
+      );
+    if (decline && !repair) return "not a repair";
   }
   const restatesDiagnosis =
     moment.state === "reply" &&
