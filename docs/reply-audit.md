@@ -273,6 +273,33 @@ motivated the change is the easy case; do not generalise from it.
 The toggle exists as a `ReplyFeatures` argument on `ReplyService`, used only by
 `scripts/reply-recommendation-check.ts`. Production keeps the defaults.
 
+### Named failure routes, measured
+
+The 2×2 also exposed two classifier bugs rather than answer-quality limits. Two
+of the six reports (snapshot, build) open with "What I ran" and were classified
+`done` because the failure evidence (`0 passed`, `ERR_…`) is in the body, not
+the first or last sentence. The recommendation extractor also picked summary
+labels ("Two independent, minimal fixes.") instead of the routes. Separately,
+`json` was in the meta-text blacklist, so a legitimate "Give the file valid
+JSON" route was rejected as meta.
+
+The current pipeline scans the whole report for failure evidence, reads the
+`Safest fix` section (bullets, `a)`/`b)`, `label: action`, `path — action`),
+sets `recommendation_action` to the first route, and adds `alternate_routes`.
+`actionClause` keeps the path in a `path — action` clause. A verify/check line
+is rejected as the failure opposite.
+
+Six frozen failures × three trials:
+
+| semantic route answers | token metric | note |
+|---:|---:|---|
+| 18/18 | 15/18 | two valid paraphrases ("Apply the trailing-comma fix", "Delete src/package.json") fail the token overlap |
+
+The token metric is a lower bound; the semantic rate is the useful number. The
+remaining weak role is the alternative: parser sometimes offers "leave it and
+report", and retry has no named alternative (its verify line is rejected, so the
+set is five chips). That is the next failure-slice target.
+
 ### From synthetic fixtures to real transcripts
 
 The ablation fixtures are controlled, and they missed patterns that real
@@ -295,9 +322,10 @@ and the reply service:
 - a failure answer that only acknowledges ("Got it, no changes made.") is
   rejected as `no route`.
 
-The remaining real-data weakness is the failure answer paraphrasing the
-recommendation ("That's the safest fix.") instead of restating the action, and
-a `next` that proposes a diff when the run made no edits. Neither is fixed.
+The failure answer now uses the named route (see "Named failure routes,
+measured"). The remaining weakness is the alternative: some failures have only
+one named route, so the model may fall back to a decline or a verification. A
+`next` that proposes a diff when the run made no edits is still open.
 
 ## Generation and lint
 

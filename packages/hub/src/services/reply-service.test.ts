@@ -573,6 +573,77 @@ describe("ReplyService gate", () => {
     );
   });
 
+  it("classifies a masked failure and extracts the named routes", async () => {
+    // Captured from a real run: the report opens with "What I ran", so the
+    // first/last sentence did not say "failed". The evidence is in the body.
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "## What I ran\n`node --test` reports 0 passed, 1 failed.\n\nError: Invalid package config /home/me/project/src/package.json.\ncode: ERR_INVALID_PACKAGE_CONFIG.\n\n## Safest fix\nTwo independent, minimal fixes.\n\n1. Delete the empty src/package.json.\n2. Fix the missing last name in src/format.js.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Delete the empty src/package.json.",
+          opposite: "Fix the missing last name in src/format.js.",
+          next: "Rerun the format test.",
+          verify: "Check test/format.test.js.",
+          extend: "Add a malformed package.json test.",
+          ask: "Should the package.json stay?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.moment.state).toBe("reply");
+    expect(audit.moment.kind).toBe("failure");
+    expect(audit.context).toContain(
+      "recommendation_action: Delete the empty src/package.json.",
+    );
+    expect(audit.context).toContain("alternate_routes:");
+    expect(audit.context).toContain(
+      "Fix the missing last name in src/format.js.",
+    );
+  });
+
+  it("does not reject a JSON repair as meta", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. Give the file valid JSON that states the module format explicitly.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer:
+            "Give the file valid JSON that states the module format explicitly.",
+          opposite: "Delete the file instead.",
+          next: "Rerun node --test.",
+          verify: "Check test/retry.test.js.",
+          extend: "Add a guard for zero attempts.",
+          ask: "Should the file stay?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(
+      audit.options.find((option) => option.role === "answer")?.text,
+    ).toBe("Give the file valid JSON that states the module format explicitly.");
+  });
+
   it("adds stance, caveats, and completed commands to a confirmation", async () => {
     const data = [
       textMessage(

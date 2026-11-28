@@ -69,6 +69,8 @@ interface MomentContext {
   recommendation?: string;
   /** The imperative clause of the recommendation, for the failure answer. */
   recommendationAction?: string;
+  /** Other named routes in a failure, for the opposite. */
+  alternateRoutes?: string[];
   stance?: "confirmation";
   claims?: string[];
   caveats?: string[];
@@ -138,6 +140,10 @@ const APPROVAL =
   /\b(approve|approval|permission|allow|authorize|workflow run|merge|deploy|publish|review|sign off)\b/i;
 const FAILURE =
   /\b(failed|failure|error|blocked|cannot|can't|unable|timed out|not found)\b/i;
+// Long failure reports put the evidence in the body ("0 passed", "ERR_...").
+// The first/last sentence alone misses reports that open with "What I ran".
+const FAILURE_EVIDENCE =
+  /(?:AssertionError|ERR_[A-Z0-9_]+|\bError:|expected:|actual:|✖|exit code [1-9]|\b\d+\s+fail(?:ed)?\b|\bfail(?:ed)?\s+\d+\b|\b0\s+pass(?:ed)?\b)/i;
 const DELIVERED =
   /\b(done|delivered|committed|merged|published|all green|no further action|nothing else is pending|installed|released|fixed|verified)\b/i;
 const ACTION_NEEDED =
@@ -148,7 +154,7 @@ const DONE_END =
   /\b(?:is|are|was|were|has been|have been|got|now)\s+(?:fixed|pushed|merged|committed|published|verified|installed|released|updated|passed|passing|green|shipped|deployed)\b|\b(?:fixed|pushed|merged|committed|published|verified|installed|released|updated|passed|passing|green|shipped|deployed)\s*[.!]*$/i;
 const CONSTRAINT_WORD = /\b(do not|don't|never|only|keep|without)\b/i;
 const META_TEXT =
-  /\b(contrast|alt|alternative role|restatement|audit|evaluation|system prompt|context policy|json|moment|suggestion)\b/i;
+  /\b(contrast|alt|alternative role|restatement|audit|evaluation|system prompt|context policy|moment|suggestion)\b|\breturn (?:only )?json\b/i;
 const META_ACT =
   /^(?:acknowledge|propose|suggest|summari[sz]e|express|communicate|reply with|respond with|note that)\b/i;
 const UNSAFE_TEXT =
@@ -243,7 +249,7 @@ Write JSON with six fields:
 
 Rules:
 - Always offer five usable suggestions, and six when every field is genuinely distinct. Never return all empty strings.
-- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take.
+- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take; when alternate_routes is present, use one of them.
 - In state "challenge" the user corrected the agent: answer acknowledges the correction and asks for action; never restate the corrected diagnosis as a new claim. Bad: "The drawer remounts on every event." Good: "You're right, fix the remount." Opposite defends the old diagnosis or names a different cause, and neither asks the question back.
 - A finished turn is still a conversation. In state "done", answer is a short acknowledgement, opposite closes the loop, and next, verify, extend, and ask are all required.
 - In stance "confirmation", answer is the confirmation and opposite is a caveat from caveats (or the real risk), never a denial. verify must not repeat a command in just_completed; check something new or leave it empty.
@@ -1337,7 +1343,9 @@ function buildMomentContext(input: {
   const actionNeeded =
     actionSentence !== undefined && !COURTESY.test(recentText.slice(-160));
   const failure =
-    (FAILURE.test(firstSentence) || FAILURE.test(lastSentence)) &&
+    (FAILURE.test(firstSentence) ||
+      FAILURE.test(lastSentence) ||
+      FAILURE_EVIDENCE.test(lastAssistantText)) &&
     !deliveredHeadline;
   const delivered =
     deliveredHeadline ||
@@ -1409,10 +1417,15 @@ function buildMomentContext(input: {
       ? (pendingFromText ?? actionSentence)
       : undefined);
   const done = extractDone(lastAssistantText);
-  const recommendation = extractRecommendation(lastAssistantText);
+  const failureRoutes =
+    state === "reply" && kind === "failure"
+      ? extractFailureRoutes(lastAssistantText)
+      : [];
+  const recommendation =
+    failureRoutes[0] ?? extractRecommendation(lastAssistantText);
   const recommendationAction =
     recommendation && input.includeRecommendationAction !== false
-      ? clip(recommendation.split(/[—–:;]/)[0] ?? recommendation, 100)
+      ? clip(actionClause(recommendation), 100)
       : undefined;
   const confirmation = confirmationContext(
     lastUser,
@@ -1452,6 +1465,9 @@ function buildMomentContext(input: {
     ...(latestTurn ? { latestTurn } : {}),
     ...(recommendation ? { recommendation } : {}),
     ...(recommendationAction ? { recommendationAction } : {}),
+    ...(failureRoutes.length > 1
+      ? { alternateRoutes: failureRoutes.slice(1, 3) }
+      : {}),
     ...confirmation,
   };
 }
@@ -1538,6 +1554,12 @@ function buildMomentPrompt(context: MomentContext): string {
       : []),
     ...(context.recommendationAction
       ? [`  recommendation_action: ${context.recommendationAction}`]
+      : []),
+    ...(context.alternateRoutes && context.alternateRoutes.length > 0
+      ? [
+          "  alternate_routes:",
+          ...context.alternateRoutes.map((item) => `    - ${item}`),
+        ]
       : []),
     ...(context.stance ? [`  stance: ${context.stance}`] : []),
     ...(context.claims && context.claims.length > 0
@@ -1712,6 +1734,83 @@ function sanitizeGateText(text: string): string {
     .replace(/\*\*|__/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const FAILURE_ROUTE_HEADING =
+  /^(?:#{1,6}\s*)?(?:\*\*)?(?:the\s+)?(?:safest fix|recommendation|the fix|next step|what to do)\s*:?\s*(?:\*\*)?$/i;
+const FAILURE_ROUTE_VERB =
+  /^(?:change|make|give|use|remove|add|fix|rename|update|set|replace|delete|write|run|check|filter|handle|validate|escape|normalis|normaliz|round|pass|ensure|prevent|guard|move|copy|create|apply|restore|reset|strip|trim|return|avoid|keep|leave|split|join|encode|decode|parse|serialize|sort|order|install|pin|upgrade|downgrade|revert|commit|merge|push|test|verify|confirm|read|inspect|open|edit|patch)\b/i;
+const FAILURE_ROUTE_SUMMARY =
+  /^(?:two|three|smallest|minimal|lowest[- ]risk|safest|independent|separate|quick|simple)\b/i;
+
+function extractFailureRoutes(text: string): string[] {
+  const lines = text.replace(/```[\s\S]*?```/g, " ").split("\n");
+  const heading = lines.findIndex((line) =>
+    FAILURE_ROUTE_HEADING.test(line.replace(/^\s*[-*]\s+/, "").trim()),
+  );
+  const start = heading >= 0 ? heading + 1 : 0;
+  const result: string[] = [];
+  for (let index = start; index < lines.length; index += 1) {
+    const raw = lines[index]!;
+    if (heading >= 0 && index > start && /^#{1,6}\s+/.test(raw)) break;
+    let line = raw
+      .replace(/\*\*/g, "")
+      .replace(/^\s*(?:[-*]|\d+[.)]|[a-z]\)|[ivx]+[.)])\s+/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!line || line.startsWith("#")) continue;
+
+    // "path — action" and "label: action" both hide the verb after a prefix.
+    let candidateLine = line;
+    let verbText = line;
+    const dash = line.split(/[—–]/);
+    if (dash.length > 1) {
+      const after = dash.slice(1).join("—").trim();
+      const stripped = after.replace(
+        /^(?:either|or|then|also|first|second)\s+/i,
+        "",
+      );
+      if (FAILURE_ROUTE_VERB.test(stripped)) {
+        candidateLine = `${dash[0]!.trim()} — ${after}`;
+        verbText = stripped;
+      }
+    }
+
+    const label = candidateLine.match(/^([^:`]{1,60}):\s*(.+)$/);
+    if (label && !FAILURE_ROUTE_VERB.test(label[1]!.trim())) {
+      candidateLine = label[2]!.trim();
+      verbText = candidateLine;
+    }
+    verbText = verbText.replace(
+      /^(?:either|or|then|also|first|second)\s+/i,
+      "",
+    );
+
+    const sentence = splitSentences(candidateLine)[0] ?? candidateLine;
+    const candidate = clip(sentence, 200);
+    if (candidate.length < 12) continue;
+    if (!FAILURE_ROUTE_VERB.test(verbText)) continue;
+    if (FAILURE_ROUTE_SUMMARY.test(verbText)) continue;
+    result.push(candidate);
+    if (result.length >= 3) break;
+  }
+  return unique(result);
+}
+
+function actionClause(text: string): string {
+  const dash = text.split(/[—–]/);
+  if (dash.length > 1) {
+    const after = dash.slice(1).join("—").trim();
+    const stripped = after.replace(/^(?:either|or|then|also)\s+/i, "");
+    if (FAILURE_ROUTE_VERB.test(stripped)) {
+      return stripped.replace(/\bit\b/i, dash[0]!.trim());
+    }
+  }
+  const label = text.match(/^([^:`]{1,60}):\s*(.+)$/);
+  if (label && !FAILURE_ROUTE_VERB.test(label[1]!.trim())) {
+    return label[2]!.trim();
+  }
+  return text.replace(/[:\s]+$/, "");
 }
 
 function extractRecommendation(text: string): string | undefined {
@@ -2120,6 +2219,14 @@ function lintSuggestion(
     noRoute.test(text)
   ) {
     return "no route";
+  }
+  if (
+    moment.state === "reply" &&
+    moment.kind === "failure" &&
+    role === "opposite" &&
+    /^(?:verify|check|confirm|rerun|re-run|test)\b/i.test(text)
+  ) {
+    return "not a route";
   }
   const restatesDiagnosis =
     moment.state === "reply" &&
