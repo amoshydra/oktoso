@@ -30,6 +30,9 @@ const icons = {
   alert: '<path d="M12 3 2 21h20L12 3z"/><path d="M12 9v5M12 18h.01"/>',
   voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   attach: '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L14 3a3.5 3.5 0 0 1 5 5l-9.5 9.5a2 2 0 0 1-3-3L15 6"/>',
+  bulb: '<path d="M12 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z"/><path d="M10 18h4M10.5 21h3"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
 };
 
 function icon(name, size = 18) {
@@ -51,6 +54,15 @@ function esc(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
+}
+
+const MODEL_LABELS = {
+  'claude-sonnet': 'Claude Sonnet',
+  'hermes-agent': 'Hermes Agent',
+};
+
+function prettyModel(model) {
+  return MODEL_LABELS[model] || model;
 }
 
 function relative(ts) {
@@ -996,21 +1008,32 @@ function renderChat() {
           <textarea id="composer" placeholder="Reply…" rows="1">${esc(undoPrompt)}</textarea>
           ${state.composerMenuOpen ? `
             <div class="composer-tools-menu" id="composer-tools-menu" role="group" aria-label="Composer actions">
+              <button type="button" data-composer-suggest>Suggest a reply</button>
               ${!undoStaged ? `<button type="button" data-undo ${session.status === 'running' ? 'disabled' : ''}>Undo last turn</button>` : ''}
               <button type="button" data-attach>Attach file</button>
               <button type="button" data-composer-voice>Voice</button>
             </div>
           ` : ''}
-          <div class="composer-bar">
-            ${!undoStaged ? `<button class="composer-history-action composer-undo" type="button" aria-label="Undo last turn" title="${session.status === 'running' ? 'Undo waits for the current run to finish' : 'Undo the last turn'}" ${session.status === 'running' ? 'disabled' : ''} data-undo>Undo</button>` : ''}
-            <button class="icon-btn composer-attach" type="button" title="Attach" aria-label="Attach" data-attach>${icon('attach', 15)}</button>
-            <select class="composer-select" id="composer-agent" name="agent" aria-label="Agent"><option>${esc(session.agent)}</option></select>
-            <select class="composer-select" id="composer-model" name="model" aria-label="Model"><option>${esc(session.model)}</option></select>
+          <div class="composer-bar${session.status === 'running' ? ' running' : ''}">
+            <button class="composer-context-chip" type="button" data-composer-context aria-haspopup="dialog" aria-label="Model and agent: ${esc(session.agent)} · ${esc(prettyModel(session.model))}">
+              <span class="composer-context-label">
+                <span class="composer-context-agent">${esc(session.agent)}</span>
+                <span class="composer-context-model"> · ${esc(prettyModel(session.model))}</span>
+              </span>
+              ${icon('chevron', 12)}
+            </button>
+            <div class="composer-inline-tools">
+              <button class="composer-icon composer-desktop-tool" type="button" title="Suggest a reply" aria-label="Suggest" data-composer-suggest>${icon('bulb', 20)}</button>
+              <button class="composer-icon composer-desktop-tool" type="button" title="Attach a file" aria-label="Attach" data-attach>${icon('attach', 20)}</button>
+              <button class="composer-icon composer-desktop-tool" type="button" title="Dictate" aria-label="Start dictation" data-composer-voice>${icon('voice', 20)}</button>
+              ${!undoStaged ? `<button class="composer-icon composer-desktop-tool" type="button" title="${session.status === 'running' ? 'Undo waits for the current run to finish' : 'Undo the last turn'}" aria-label="Undo last turn" ${session.status === 'running' ? 'disabled' : ''} data-undo>${icon('undo', 20)}</button>` : ''}
+            </div>
             <span class="spacer"></span>
-            <button class="composer-context-chip" type="button" data-composer-context><strong>${esc(session.agent)}</strong><span>· ${esc(session.model)}</span></button>
-            <button class="icon-btn composer-voice" type="button" title="Voice" aria-label="Voice">${icon('voice', 15)}</button>
-            <button class="icon-btn composer-tools-toggle" type="button" title="More composer actions" aria-label="More composer actions" aria-expanded="${state.composerMenuOpen}" aria-controls="composer-tools-menu" data-composer-more>${icon('more', 16)}</button>
-            <button class="send-btn" type="submit" title="Send" aria-label="Send">${icon('send', 15)}</button>
+            <div class="composer-actions">
+              <button class="composer-tools-toggle" type="button" title="More composer actions" aria-label="More composer actions" aria-expanded="${state.composerMenuOpen}" aria-controls="composer-tools-menu" data-composer-more>${icon('more', 20)}</button>
+              ${session.status === 'running' ? `<button class="composer-interrupt" type="button" title="Interrupt the running agent" aria-label="Interrupt the running agent" data-interrupt><span class="composer-interrupt-long">Interrupt</span><span class="composer-stop-square" aria-hidden="true"></span></button>` : ''}
+              <button class="send-btn" type="submit" title="Send" aria-label="Send">${session.status === 'running' ? 'Steer' : 'Send'}</button>
+            </div>
           </div>
         </form>
       </div>
@@ -1543,7 +1566,15 @@ document.addEventListener('click', (event) => {
     toast('Model & agent sheet');
     return;
   }
+  if (target.matches('[data-composer-suggest]')) {
+    state.composerMenuOpen = false;
+    renderApp();
+    toast('Suggestions are planned for a later milestone');
+    return;
+  }
   if (target.matches('[data-composer-voice]')) {
+    state.composerMenuOpen = false;
+    renderApp();
     toast('Voice input is planned for a later milestone');
     return;
   }

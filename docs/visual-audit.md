@@ -2320,7 +2320,41 @@ with a 16px down chevron inset 12px from the right edge and 40px of right
 padding; the text starts at 12px. Measured: right inset 12px, vertical centre
 delta 0px.
 
-**Known follow-up.** The chip shows the agent only; the model is in the header
-and the sheet. If the model needs to be visible at rest, the chip can carry
-`Agent · Model` and truncate on mobile.
+**Known follow-up.** Resolved in v1.81: the chip carries `Agent · Model` above
+760px and drops the model while running below 1100px. See “Composer balance and
+text Send”.
+
+## Composer balance and text Send (2026-11-28)
+
+**Files.** `apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
+`tests/e2e/chat.e2e.ts`, `docs/prototypes/app.js`,
+`docs/prototypes/styles.css`.
+
+**What was wrong.** The v1.80 bar put the four icon actions in the right
+cluster. At 1200px the 72px agent chip sat alone on the left, the actions sat
+on the right, and the middle was empty. Send was still a 32px icon control on
+desktop, so the primary action was the smallest target in the row.
+
+**What changed.** The icon actions now sit directly after the chip, and the
+chip carries `Agent · Model` at rest, so the left cluster is 285px instead of
+184px and the leftover space is one flexible gap before Send. Send is a
+88×44 text button at every width with a 12px label, 16px side padding, and no
+arrow glyph. At 1100px and below the icons collapse into `⋯`, the model drops
+from the chip while a run is active, Stop becomes the 44px square, and the
+empty inline-tools wrapper is removed so its two gaps do not count against the
+row. The chip is capped at 170px between 761px and 849px.
+
+**Measured.** Bar 52px at every width, one row, zero overflow. 1200px idle:
+chip 165px, tools 112px, Send 88×44; 1200px running: Interrupt/Queue/Steer
+still fit. Before the wrapper fix, the running bar at 800px overflowed by 32px;
+after hiding the wrapper and collapsing Stop it reports zero. At 390px the bar
+is chip 72px, `⋯` 44px, Send 88×44. The 1440, 1200, 849, 390, 360, and 320px
+states were reviewed in dark; 1200 and 390px were also reviewed in light.
+
+**Verification.** The chat e2e asserts the chip text includes the model, the
+tools start within 8px of the chip, Send is at least 88×44 with text and no
+icon, and Send is flush with the bar's right edge. The running-width test
+covers 1200, 1000, 800, and 760px with the model dropped below 1100px, and the
+mobile test asserts the 88×44 `Steer` label beside the 44px Stop square. The
+static prototype composer and the two brand screenshots use the same rules.
 

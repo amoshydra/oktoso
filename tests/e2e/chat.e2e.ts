@@ -384,6 +384,13 @@ describe("chat sending", () => {
 
     const chip = page!.getByRole("button", { name: /Model and agent/ });
     await chip.waitFor({ state: "visible", timeout: 5_000 });
+    // The agent alone fits the chip on a phone; the model stays in the sheet.
+    expect(
+      await chip.evaluate((element) => {
+        const model = element.querySelector(".composer-context-model");
+        return model ? getComputedStyle(model).display : "missing";
+      }),
+    ).toBe("none");
 
     await page!
       .getByRole("button", { name: "More composer actions" })
@@ -463,11 +470,15 @@ describe("chat sending", () => {
       return result;
     });
 
-    for (const key of ["more", "stop", "send"] as const) {
+    for (const key of ["more", "stop"] as const) {
       expect(rects[key]).not.toBeNull();
       expect(rects[key]!.w).toBe(44);
       expect(rects[key]!.h).toBe(44);
     }
+    // Send is a thumb-sized text target, not a 44px icon square.
+    expect(rects.send).not.toBeNull();
+    expect(rects.send!.w).toBeGreaterThanOrEqual(88);
+    expect(rects.send!.h).toBe(44);
     expect(rects.more!.right).toBeLessThanOrEqual(rects.stop!.x);
     expect(rects.stop!.right).toBeLessThanOrEqual(rects.send!.x);
 
@@ -477,7 +488,9 @@ describe("chat sending", () => {
       return {
         moreText: more?.textContent?.trim() ?? "",
         moreIcon: Boolean(more?.querySelector("svg")),
+        sendText: send?.textContent?.trim() ?? "",
         sendIcon: Boolean(send?.querySelector("svg")),
+        sendFontSize: send ? getComputedStyle(send).fontSize : "",
         themeVisible: Boolean(
           document.querySelector(".app-shell.chat-open .topbar-theme")
             ? getComputedStyle(
@@ -489,7 +502,9 @@ describe("chat sending", () => {
     });
     expect(glyphs.moreText).toBe("");
     expect(glyphs.moreIcon).toBe(true);
-    expect(glyphs.sendIcon).toBe(true);
+    expect(glyphs.sendText).toBe("Steer");
+    expect(glyphs.sendIcon).toBe(false);
+    expect(glyphs.sendFontSize).toBe("12px");
     expect(glyphs.themeVisible).toBe(false);
   });
 
@@ -947,6 +962,44 @@ describe("composer layout", () => {
       ),
     ).toBe(0);
 
+    // The chip names the agent and the model at rest; the tools sit beside it
+    // so the wide-row gap stays on the right, and Send keeps its text label.
+    const chipText = (await chip.textContent())?.replace(/\s+/g, " ") ?? "";
+    expect(chipText).toContain("Build");
+    expect(chipText).toContain("Claude Sonnet");
+    const geometry = await bar.evaluate((element) => {
+      const box = (selector: string) => {
+        const node = element.querySelector(selector);
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return {
+          left: Math.round(rect.left),
+          right: Math.round(rect.right),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        };
+      };
+      const send = element.querySelector(".composer-send");
+      return {
+        chip: box(".composer-context-chip"),
+        tools: box(".composer-inline-tools"),
+        actions: box(".composer-actions"),
+        send: box(".composer-send"),
+        sendText: send?.textContent?.trim() ?? "",
+        sendIcon: Boolean(send?.querySelector("svg")),
+        barRight: Math.round(element.getBoundingClientRect().right),
+      };
+    });
+    expect(geometry.chip).not.toBeNull();
+    expect(geometry.tools).not.toBeNull();
+    expect(geometry.tools!.left - geometry.chip!.right).toBeLessThanOrEqual(8);
+    expect(geometry.send).not.toBeNull();
+    expect(geometry.send!.width).toBeGreaterThanOrEqual(88);
+    expect(geometry.send!.height).toBe(44);
+    expect(geometry.sendText).toBe("Send");
+    expect(geometry.sendIcon).toBe(false);
+    expect(geometry.send!.right).toBe(geometry.barRight);
+
     // Legibility guard: the chip is 12px with an 8px control radius, and the
     // bar icons render at 20px, not the old 16px faint glyphs.
     expect(
@@ -981,6 +1034,9 @@ describe("composer layout", () => {
         const metrics = await page!.evaluate(() => {
           const bar = document.querySelector(".chat-composer-bar");
           const icons = [...document.querySelectorAll(".composer-icon")];
+          const send = document.querySelector(".composer-send");
+          const model = document.querySelector(".composer-context-model");
+          const sendRect = send?.getBoundingClientRect();
           return {
             overflow: bar
               ? bar.scrollWidth - bar.clientWidth
@@ -988,11 +1044,27 @@ describe("composer layout", () => {
             visibleIcons: icons.filter(
               (icon) => icon.getClientRects().length > 0,
             ).length,
+            send: sendRect
+              ? {
+                  width: Math.round(sendRect.width),
+                  height: Math.round(sendRect.height),
+                  text: send?.textContent?.trim(),
+                }
+              : null,
+            modelVisible: model
+              ? getComputedStyle(model).display !== "none"
+              : false,
           };
         });
         expect(metrics.overflow).toBe(0);
         // Icons are inline above 1100px and collapse into `⋯` below it.
         expect(metrics.visibleIcons).toBe(width > 1100 ? 3 : 0);
+        // Send stays a full text target while the running actions are out.
+        expect(metrics.send?.width).toBeGreaterThanOrEqual(88);
+        expect(metrics.send?.height).toBe(44);
+        expect(metrics.send?.text).toBe("Steer");
+        // A running turn drops the model from the chip below 1100px.
+        expect(metrics.modelVisible).toBe(width > 1100);
       }
     } finally {
       await page!.unroute(sessionRoute);

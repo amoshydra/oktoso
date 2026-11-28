@@ -4995,7 +4995,22 @@ function SessionDetail(props: {
                       }}
                     >
                       <span className="composer-context-label">
-                        {contextChipLabel}
+                        {selectedAgentLabel ? (
+                          <span className="composer-context-agent">
+                            {selectedAgentLabel}
+                          </span>
+                        ) : selectedModelLabel ? null : (
+                          <span className="composer-context-agent">
+                            {contextChipLabel}
+                          </span>
+                        )}
+                        {selectedModelLabel ? (
+                          <span className="composer-context-model">
+                            {selectedAgentLabel
+                              ? ` · ${selectedModelLabel}`
+                              : selectedModelLabel}
+                          </span>
+                        ) : null}
                       </span>
                       <Icon
                         name="chevron-down"
@@ -5004,25 +5019,7 @@ function SessionDetail(props: {
                       />
                     </button>
                   ) : null}
-                  {showSelection ? (
-                    <div
-                      className="composer-options"
-                      title={
-                        session.status === "running"
-                          ? "Wait for the current run to finish"
-                          : undefined
-                      }
-                    >
-                      {renderSelection("inline")}
-                    </div>
-                  ) : null}
-                  <span
-                    id="chat-composer-hint"
-                    className={`composer-hint ${draftStatus === "error" ? "error" : ""}`}
-                  >
-                    {composerHint}
-                  </span>
-                  <div className="composer-actions">
+                  <div className="composer-inline-tools">
                     {suggestEnabled ? (
                       <button
                         className="composer-voice composer-icon composer-desktop-tool"
@@ -5088,14 +5085,32 @@ function SessionDetail(props: {
                             ? "Undo one more turn and return its prompt"
                             : "Undo the last turn and return its prompt")
                         }
-                        disabled={
-                          running || sending || historyBusy === "undo"
-                        }
+                        disabled={running || sending || historyBusy === "undo"}
                         onClick={() => void undoLastTurn()}
                       >
                         <Icon name="undo" size={20} />
                       </button>
                     ) : null}
+                  </div>
+                  {showSelection ? (
+                    <div
+                      className="composer-options"
+                      title={
+                        session.status === "running"
+                          ? "Wait for the current run to finish"
+                          : undefined
+                      }
+                    >
+                      {renderSelection("inline")}
+                    </div>
+                  ) : null}
+                  <span
+                    id="chat-composer-hint"
+                    className={`composer-hint ${draftStatus === "error" ? "error" : ""}`}
+                  >
+                    {composerHint}
+                  </span>
+                  <div className="composer-actions">
                     {hasComposerTools ? (
                       <div className="composer-tools" ref={toolsRef}>
                         <button
@@ -5239,6 +5254,11 @@ function SessionDetail(props: {
                             ? "Interrupting"
                             : "Interrupt the running agent"
                         }
+                        title={
+                          interrupting
+                            ? "Interrupting"
+                            : "Interrupt the running agent"
+                        }
                         onClick={() => void interrupt()}
                       >
                         <span className="composer-interrupt-long">
@@ -5270,7 +5290,7 @@ function SessionDetail(props: {
                       </button>
                     ) : null}
                     <button
-                      className="btn primary small composer-send"
+                      className="btn primary composer-send"
                       type="submit"
                       aria-label={
                         running && canSteer
@@ -5298,11 +5318,6 @@ function SessionDetail(props: {
                               ? "Sending…"
                               : "Send"}
                       </span>
-                      <Icon
-                        name="arrow-up"
-                        size={16}
-                        className="composer-send-icon"
-                      />
                     </button>
                   </div>
                 </div>

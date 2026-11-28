@@ -1,12 +1,13 @@
-# Design Lock — v1.80
+# Design Lock — v1.81
 
 Status: **frozen**.
 
-- Version: `design-v1.80`
-- Parent: `design-v1.79`
+- Version: `design-v1.81`
+- Parent: `design-v1.80`
 - Date: 2026-11-28
-- Git tag: `design-v1.80`
+- Git tag: `design-v1.81`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.81 scope: composer balance: tools beside the chip, the model at rest, and a full-size text Send.
 - v1.80 scope: composer density: one row, context chip, and icon-only actions.
 - v1.79 scope: multi-step undo and redo in the composer.
 - v1.78 scope: remove the jump pill's background band.
@@ -1702,6 +1703,39 @@ radius, or color token.
   e2e asserts one row at 1440, the sheet fields on chip tap, the mobile menu
   labels, and the multi-undo flow.
 
+## Composer balance and text Send (2026-11-28)
+
+- Supersedes the v1.80 Send sizing and the action placement. The secondary
+  icons move from the right cluster to the chip: chip, Suggest, Attach, Dictate,
+  and Undo on the left; `⋯`, Stop, Queue, and Send on the right.
+- The chip carries `Agent · Model` at rest. The model is the useful thing that
+  fills the old middle gap, so the chip is measured at 165px for `Build ·
+  Claude Sonnet` at 1200px instead of 72px for the agent alone.
+- Send is a text button at every width: 88×44, 12px label, 16px horizontal
+  padding, and the only filled control. The arrow glyph and the 32px icon
+  square are removed. The label is `Send`, `Steer`, `Queue`, or `Sending…` as
+  before.
+- At 1100px and below the four icons collapse into `⋯`, the model drops from
+  the chip while a run is active, and Stop collapses to the same 44px square
+  used on mobile. This keeps Stop, Queue-in-menu, and the text Send on one row.
+  Between 761px and 849px the chip is capped at 170px so a long agent/model
+  label cannot push the actions past the bar edge.
+- At 760px and below the bar is chip + `⋯` + Stop + Send; the chip shows the
+  agent only and is capped at 96px. Send stays 88×44 with the text label.
+- No new type role, spacing step, radius, colour, or icon. The chip keeps the
+  8px control radius; the bar stays one row.
+- Measured with the fake provider: bar 52px at every width (the 44px Send sets
+  the height); 1200px idle chip 165, tools 112, Send 88×44, zero overflow;
+  1200px running adds Interrupt/Queue/Steer with zero overflow; 1000, 900, 849,
+  800, 761, 760, 390, 360, and 320px running report zero overflow with the
+  model dropped below 1100px and a 44px Stop. At 390px the bar is chip 72,
+  `⋯` 44, Send 88, and 8px gaps.
+- Verification: the chat e2e asserts the chip text, the tools adjacent to the
+  chip, Send's text/size/no-icon/right anchor at 1440px, the model drop and
+  Send size while running at 1200/1000/800/760px, and the 88×44 text Send in
+  the 390px stop cluster. The static prototype composer and the two brand
+  screenshots are regenerated from the same rules.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1786,3 +1820,5 @@ The `design-v1.73` assistant-draft revision is covered in the assistant e2e: the
 The `design-v1.74` assistant-back revision stores the assistant scope in the history entry. Opening Ask pushes it, browser back or the chat topbar back closes the dock without leaving the session, a referenced message opens a new entry so back returns to the same assistant thread, and a reload starts with the dock closed. A session-scope assistant searches its own session and lineage by default; only explicit global/other-session/which-session language or a named session ref widens it to all sessions. Short product tokens such as `g2` are searchable. The assistant e2e covers back-to-close, reference-back-to-thread, and the reload behavior; unit tests cover lineage scoping, explicit global widening, and the `g2` token. The full gates pass at 995 unit tests and 96 e2e tests, including 13 G2 tests.
 
 The `design-v1.78` band-removal revision deletes the `.chat-jump-band` wrapper and its surface gradient. The pill is a direct absolutely positioned button with no background block, padding band, border, or divider; the chat e2e asserts it is absolute, does not change panel height or composer position, and stays inside the transcript. The full gates pass at 999 unit tests and 96 e2e tests, including 13 G2 tests.
+
+The `design-v1.81` composer-balance revision was reviewed in dark at 1440 (brand capture), 1200, 849, 390, 360, and 320px, and in light at 1200 and 390px; the app was measured at 1000, 900, 800, and 761px. The chip carries `Agent · Model` at rest, the secondary tools sit beside it, and Send is an 88×44 text button at every width. At 1100px and below the tools collapse into `⋯`, Stop becomes a 44px square, and a running turn drops the model; the running row reports zero overflow at 1200, 1000, 900, 849, 800, 761, 760, 390, 360, and 320px. The chat e2e asserts the chip text, tool adjacency, Send's size/text/no-icon/right anchor, the model drop, and the mobile `Steer` label. The static prototype and both brand screenshots were regenerated from the same rules. The full gates pass at 1,014 unit tests and 100 e2e tests, including the G2 suite.
