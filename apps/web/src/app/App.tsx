@@ -3778,7 +3778,8 @@ function SessionDetail(props: {
         {agentChoices.length > 0 ? (
           <label className={fieldClass}>
             <span>Agent</span>
-            <select
+            <span className="composer-select">
+<select
               value={agentValue}
               disabled={selectionDisabled}
               aria-label="Agent"
@@ -3794,12 +3795,15 @@ function SessionDetail(props: {
                 </option>
               ))}
             </select>
+<Icon name="chevron-down" size={16} className="composer-select-chevron" />
+</span>
           </label>
         ) : null}
         {modelChoices.length > 0 ? (
           <label className={fieldClass}>
             <span>Model</span>
-            <select
+            <span className="composer-select">
+<select
               value={modelValue}
               disabled={selectionDisabled}
               aria-label="Model"
@@ -3822,12 +3826,15 @@ function SessionDetail(props: {
             >
               <ModelSelectOptions models={modelChoices} />
             </select>
+<Icon name="chevron-down" size={16} className="composer-select-chevron" />
+</span>
           </label>
         ) : null}
         {variantChoices.length > 0 ? (
           <label className={fieldClass}>
             <span>{variantSelectLabel}</span>
-            <select
+            <span className="composer-select">
+<select
               value={variantValue}
               disabled={selectionDisabled}
               aria-label={variantSelectLabel}
@@ -3846,6 +3853,8 @@ function SessionDetail(props: {
                 </option>
               ))}
             </select>
+<Icon name="chevron-down" size={16} className="composer-select-chevron" />
+</span>
           </label>
         ) : null}
         {selectionSaving ? (
