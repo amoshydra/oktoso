@@ -1611,7 +1611,7 @@ function draftStatusLabel(status: DraftStatus): string {
   if (status === "saving") return "Saving draft…";
   if (status === "saved") return "Draft saved";
   if (status === "error") return "Draft not saved";
-  return "Ctrl/⌘ Enter";
+  return "";
 }
 
 function promptFailure(reason: unknown): string {
@@ -3746,7 +3746,6 @@ function SessionDetail(props: {
   );
   const selectionDisabled =
     selectionSaving || sending || session?.status === "running";
-  const attachInTools = attachSupported && (narrow || (compact && running));
   const undoAvailable = Boolean(historySupported && history?.canUndo);
   const undoDisabledReason = running
     ? "Undo waits for the current run to finish"
@@ -3758,9 +3757,10 @@ function SessionDetail(props: {
   const stagedHistory = history?.staged;
   const stagedFiles = stagedHistory?.files ?? [];
   const hasComposerTools =
+    suggestEnabled ||
+    attachSupported ||
     dictationSupported ||
     (running && canSteer && canQueue) ||
-    attachInTools ||
     undoAvailable;
   const selectedAgentLabel =
     agentChoices.find((agent) => agent.id === agentValue)?.label ?? "";
@@ -5020,31 +5020,12 @@ function SessionDetail(props: {
                     {composerHint}
                   </span>
                   <div className="composer-actions">
-                    {undoAvailable ? (
-                      <button
-                        className="composer-history-action composer-desktop-tool"
-                        type="button"
-                        aria-label="Undo last turn"
-                        title={
-                          undoDisabledReason ??
-                          (history?.staged
-                            ? "Undo one more turn and return its prompt"
-                            : "Undo the last turn and return its prompt")
-                        }
-                        disabled={running || sending || historyBusy === "undo"}
-                        onClick={() => void undoLastTurn()}
-                      >
-                        {historyBusy === "undo"
-                          ? "Undoing…"
-                          : history?.staged
-                            ? "Undo more"
-                            : "Undo"}
-                      </button>
-                    ) : null}
                     {suggestEnabled ? (
                       <button
-                        className="composer-voice"
+                        className="composer-voice composer-icon composer-desktop-tool"
                         type="button"
+                        aria-label="Suggest"
+                        title="Suggest a reply"
                         disabled={
                           suggestState === "loading" ||
                           dictationBusy ||
@@ -5052,22 +5033,24 @@ function SessionDetail(props: {
                         }
                         onClick={runSuggest}
                       >
-                        {suggestState === "loading" ? "Reading…" : "Suggest"}
+                        <Icon name="bulb" size={16} />
                       </button>
                     ) : null}
-                    {attachSupported && !attachInTools ? (
+                    {attachSupported ? (
                       <button
-                        className="composer-voice composer-attach"
+                        className="composer-voice composer-icon composer-desktop-tool"
                         type="button"
+                        aria-label="Attach"
+                        title="Attach a file"
                         disabled={uploadingAttachments > 0}
                         onClick={() => attachmentInputRef.current?.click()}
                       >
-                        {uploadingAttachments > 0 ? "Uploading…" : "Attach"}
+                        <Icon name="paperclip" size={16} />
                       </button>
                     ) : null}
                     {dictationSupported ? (
                       <button
-                        className={`composer-voice composer-desktop-tool ${dictation.phase === "recording" ? "recording" : ""}`}
+                        className={`composer-voice composer-icon composer-desktop-tool ${dictation.phase === "recording" ? "recording" : ""}`}
                         type="button"
                         disabled={
                           dictation.phase === "starting" ||
@@ -5081,15 +5064,33 @@ function SessionDetail(props: {
                               ? "Transcribing"
                               : "Start dictation"
                         }
+                        title={
+                          dictation.phase === "recording"
+                            ? "Stop dictation"
+                            : "Dictate"
+                        }
                         onClick={toggleDictation}
                       >
-                        {dictation.phase === "starting"
-                          ? "Starting…"
-                          : dictation.phase === "recording"
-                            ? "Stop"
-                            : dictation.phase === "transcribing"
-                              ? "Transcribing…"
-                              : "Dictate"}
+                        <Icon name="mic" size={16} />
+                      </button>
+                    ) : null}
+                    {undoAvailable ? (
+                      <button
+                        className="composer-voice composer-icon composer-desktop-tool"
+                        type="button"
+                        aria-label="Undo last turn"
+                        title={
+                          undoDisabledReason ??
+                          (history?.staged
+                            ? "Undo one more turn and return its prompt"
+                            : "Undo the last turn and return its prompt")
+                        }
+                        disabled={
+                          running || sending || historyBusy === "undo"
+                        }
+                        onClick={() => void undoLastTurn()}
+                      >
+                        <Icon name="undo" size={16} />
                       </button>
                     ) : null}
                     {hasComposerTools ? (
@@ -5112,6 +5113,24 @@ function SessionDetail(props: {
                             role="group"
                             aria-label="Composer tools"
                           >
+                            {suggestEnabled ? (
+                              <button
+                                type="button"
+                                disabled={
+                                  suggestState === "loading" ||
+                                  dictationBusy ||
+                                  sending
+                                }
+                                onClick={() => {
+                                  setToolsOpen(false);
+                                  runSuggest();
+                                }}
+                              >
+                                {suggestState === "loading"
+                                  ? "Reading…"
+                                  : "Suggest a reply"}
+                              </button>
+                            ) : null}
                             {undoAvailable ? (
                               <>
                                 <button
@@ -5149,7 +5168,7 @@ function SessionDetail(props: {
                                 Queue
                               </button>
                             ) : null}
-                            {attachInTools ? (
+                            {attachSupported ? (
                               <button
                                 type="button"
                                 disabled={uploadingAttachments > 0}
@@ -5160,7 +5179,7 @@ function SessionDetail(props: {
                               >
                                 {uploadingAttachments > 0
                                   ? "Uploading…"
-                                  : "Attach"}
+                                  : "Attach a file"}
                               </button>
                             ) : null}
                             {dictationSupported ? (
@@ -5176,7 +5195,10 @@ function SessionDetail(props: {
                                   dictation.phase === "transcribing"
                                 }
                                 aria-pressed={dictation.phase === "recording"}
-                                onClick={toggleDictation}
+                                onClick={() => {
+                                  setToolsOpen(false);
+                                  toggleDictation();
+                                }}
                               >
                                 {dictation.phase === "starting"
                                   ? "Starting…"
