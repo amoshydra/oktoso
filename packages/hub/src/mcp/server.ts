@@ -55,6 +55,12 @@ export interface McpHubApi {
     createdBy?: "agent" | "owner";
     createdByRef?: string;
   }): Promise<Handoff>;
+  handoffs(query: {
+    sourceRef?: string;
+    targetRef?: string;
+    status?: "pending" | "sending" | "sent" | "failed" | "cancelled";
+    threadId?: string;
+  }): Promise<Handoff[]>;
   question(ref: string): Promise<QuestionPrompt | null>;
   attention(query?: {
     type?: AttentionType;
@@ -131,6 +137,7 @@ export const MCP_READ_TOOL_NAMES = [
   "approvals_list",
   "handoff_propose",
   "handoff_reply",
+  "handoffs_inbox",
 ] as const;
 
 export const MCP_WRITE_TOOL_NAMES = [
@@ -179,7 +186,9 @@ Keep the human-reviewed message short; put detailed IDs in evidence.
 
 Use handoff_reply to answer a sent handoff in the same thread. Pass the
 parent handoff id; the replying session is the original target. A reply also
-creates a pending card for owner approval.`;
+creates a pending card for owner approval. Delivered handoffs carry a
+"Handoff-ID" footer; if a message does not, call handoffs_inbox to find the
+inbound handoff ids for this session.`;
 
 function textResult(value: unknown): CallToolResult {
   return {
@@ -643,6 +652,50 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
             extra,
             target: targetRef,
           },
+        );
+      },
+    );
+  }
+
+  if (enabled("handoffs_inbox")) {
+    server.registerTool(
+      "handoffs_inbox",
+      {
+        title: "List inbound handoffs",
+        description:
+          "List sent handoffs addressed to this session, newest first. Use it to find the handoff id when a delivered message lacks the Handoff-ID footer, then reply with handoff_reply.",
+        annotations: { readOnlyHint: true },
+      },
+      async (extra) => {
+        const callerRef = await callerSourceRef(api, extra);
+        if (!callerRef) {
+          return errorResult(
+            "Could not resolve the caller session. Pass sourceRef with the source session ref (for example, provider:ses_…).",
+          );
+        }
+        return respond(
+          "handoffs_inbox",
+          async () => {
+            const rows = await api.handoffs({
+              targetRef: callerRef,
+              status: "sent",
+            });
+            return {
+              data: rows.map((handoff) => ({
+                id: handoff.id,
+                sourceTitle: handoff.sourceTitle,
+                sourceRef: handoff.sourceRef,
+                targetTitle: handoff.targetTitle,
+                targetRef: handoff.targetRef,
+                sentAt: handoff.sentAt,
+                threadId: handoff.threadId,
+                replyTo: handoff.replyTo,
+                message: handoff.message,
+                evidence: handoff.evidence,
+              })),
+            };
+          },
+          { extra },
         );
       },
     );

@@ -1011,11 +1011,13 @@ export class HubClient {
 
   async handoffs(query: {
     sourceRef?: string;
+    targetRef?: string;
     status?: HandoffStatus;
     threadId?: string;
   } = {}): Promise<Handoff[]> {
     const params = new URLSearchParams();
     if (query.sourceRef) params.set("sourceRef", query.sourceRef);
+    if (query.targetRef) params.set("targetRef", query.targetRef);
     if (query.status) params.set("status", query.status);
     if (query.threadId) params.set("threadId", query.threadId);
     const suffix = params.toString() ? `?${params.toString()}` : "";
