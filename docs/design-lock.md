@@ -1646,7 +1646,14 @@ radius, or color token.
   while a turn is staged. No new API field is needed.
 - The composer action stays reachable after the first undo. It reads `Undo`
   when nothing is staged, `Undo more` when a turn is staged; in the `⋯` menu
-  at 760px and below it reads `Undo last turn` or `Undo one more turn`.
+  at 760px and below it reads `Undo last turn` or `Undo one more turn`. On
+  desktop it is the first action in the cluster (before `Suggest`), matching
+  where mobile groups it, not a separate control at the far left.
+- The desktop composer bar is two rows: the Agent/Model/Reasoning fields take
+  their own row, and the hint plus actions share the second. At the 672px
+  composer width the three fields cannot share a row with four actions, and
+  letting only the fields wrap produced a three-row stack with the actions
+  beside it. The bar measures 70px instead of 85px.
 - `Redo` remains in the staged banner and is pressed once per step. It is the
   rightmost action and stays pinned there: `Show prompt`, `Show files`, and
   `Restore files` appear to its left, so the target does not move between

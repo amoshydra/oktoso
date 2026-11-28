@@ -4976,29 +4976,6 @@ function SessionDetail(props: {
                   </>
                 ) : null}
                 <div className={`chat-composer-bar ${running ? "running" : ""}`}>
-                  {undoAvailable ? (
-                    <button
-                      className="composer-history-action composer-desktop-tool"
-                      type="button"
-                      aria-label="Undo last turn"
-                      title={
-                        undoDisabledReason ??
-                        (history?.staged
-                          ? "Undo one more turn and return its prompt"
-                          : "Undo the last turn and return its prompt")
-                      }
-                      disabled={
-                        running || sending || historyBusy === "undo"
-                      }
-                      onClick={() => void undoLastTurn()}
-                    >
-                      {historyBusy === "undo"
-                        ? "Undoing…"
-                        : history?.staged
-                          ? "Undo more"
-                          : "Undo"}
-                    </button>
-                  ) : null}
                   {showSelection ? (
                     <button
                       ref={contextChipRef}
@@ -5043,6 +5020,27 @@ function SessionDetail(props: {
                     {composerHint}
                   </span>
                   <div className="composer-actions">
+                    {undoAvailable ? (
+                      <button
+                        className="composer-history-action composer-desktop-tool"
+                        type="button"
+                        aria-label="Undo last turn"
+                        title={
+                          undoDisabledReason ??
+                          (history?.staged
+                            ? "Undo one more turn and return its prompt"
+                            : "Undo the last turn and return its prompt")
+                        }
+                        disabled={running || sending || historyBusy === "undo"}
+                        onClick={() => void undoLastTurn()}
+                      >
+                        {historyBusy === "undo"
+                          ? "Undoing…"
+                          : history?.staged
+                            ? "Undo more"
+                            : "Undo"}
+                      </button>
+                    ) : null}
                     {suggestEnabled ? (
                       <button
                         className="composer-voice"
