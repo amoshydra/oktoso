@@ -635,6 +635,36 @@ export class OpenCodeAdapter implements ProviderAdapter {
    * later opt-in restore re-stages the same boundary with `files: true`.
    * Sending a new prompt commits the staged revert; redo cancels the stage.
    */
+  /**
+   * The provider stores one revert boundary, not a stack. The message list is
+   * the stack: undo moves the boundary to an earlier user turn, redo to the
+   * next one, and clearing the revert is redo past the last turn.
+   */
+  private async userTurns(
+    ref: string,
+    signal: AbortSignal,
+  ): Promise<Message[]> {
+    const collected: Message[] = [];
+    let cursor: string | undefined;
+    for (let hop = 0; hop < 10; hop += 1) {
+      const page = await this.getMessages(
+        ref,
+        {
+          limit: 100,
+          order: "desc",
+          ...(cursor ? { cursor } : {}),
+        },
+        signal,
+      );
+      collected.push(...page.data);
+      if (!page.cursor.next) break;
+      cursor = page.cursor.next;
+    }
+    return collected
+      .filter((message) => message.role === "user")
+      .reverse();
+  }
+
   async history(ref: string, signal: AbortSignal): Promise<SessionHistory> {
     const nativeID = this.nativeID(ref);
     const response = await this.request<OpenCodeSessionResponse>(
@@ -644,7 +674,8 @@ export class OpenCodeAdapter implements ProviderAdapter {
     );
     const revert = response.data.revert;
     if (revert?.messageID) {
-      const user = await this.findMessage(ref, revert.messageID, signal);
+      const users = await this.userTurns(ref, signal);
+      const index = users.findIndex((user) => user.id === revert.messageID);
       const restored = toHistoryFiles(revert.files);
       const files =
         restored.length > 0
@@ -654,20 +685,21 @@ export class OpenCodeAdapter implements ProviderAdapter {
             );
       return {
         mode: "revert",
-        canUndo: false,
+        // An earlier user turn is still available below the boundary.
+        canUndo: index > 0,
         canRedo: true,
         staged: {
           messageId: revert.messageID,
           files,
           filesRestored: restored.length > 0,
         },
-        ...(user ? { prompt: historyPrompt(user) } : {}),
+        ...(index >= 0 ? { prompt: historyPrompt(users[index]!) } : {}),
       };
     }
-    const user = await this.latestUserMessage(ref, signal);
+    const users = await this.userTurns(ref, signal);
     return {
       mode: "revert",
-      canUndo: Boolean(user),
+      canUndo: users.length > 0,
       canRedo: false,
     };
   }
@@ -682,15 +714,25 @@ export class OpenCodeAdapter implements ProviderAdapter {
       {},
       signal,
     );
-    if (current.data.revert?.messageID) return this.history(ref, signal);
-
-    const user = await this.latestUserMessage(ref, signal);
-    if (!user) {
+    const users = await this.userTurns(ref, signal);
+    if (users.length === 0) {
       throw new ProviderError(
         "invalid_request",
         "There is no turn to undo in this session",
       );
     }
+
+    const boundary = current.data.revert?.messageID;
+    let index = users.length - 1;
+    if (boundary) {
+      const at = users.findIndex((user) => user.id === boundary);
+      // The boundary is the current turn; step one turn earlier.
+      if (at < 0) return this.history(ref, signal);
+      index = at - 1;
+      if (index < 0) return this.history(ref, signal);
+    }
+    const user = users[index]!;
+
     const staged = await this.request<{
       data?: { messageID?: string; files?: unknown[] };
     }>(
@@ -705,7 +747,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
     );
     return {
       mode: "revert",
-      canUndo: false,
+      canUndo: index > 0,
       canRedo: true,
       staged: {
         messageId: staged.data?.messageID ?? user.id,
@@ -726,15 +768,46 @@ export class OpenCodeAdapter implements ProviderAdapter {
       {},
       signal,
     );
-    if (current.data.revert) {
+    const boundary = current.data.revert?.messageID;
+    if (!boundary) return this.history(ref, signal);
+
+    const users = await this.userTurns(ref, signal);
+    const at = users.findIndex((user) => user.id === boundary);
+    const next = at >= 0 ? users[at + 1] : undefined;
+    // Redo past the last user turn restores it and clears the stage.
+    if (!next) {
       await this.request(
         `/api/session/${encodeURIComponent(nativeID)}/revert`,
         {},
         signal,
         "DELETE",
       );
+      return this.history(ref, signal);
     }
-    return this.history(ref, signal);
+
+    const staged = await this.request<{
+      data?: { messageID?: string; files?: unknown[] };
+    }>(
+      `/api/session/${encodeURIComponent(nativeID)}/revert/stage`,
+      {},
+      signal,
+      "POST",
+      { messageID: next.id, files: false },
+    );
+    const files = await this.turnDiff(ref, next.id, signal).catch(
+      () => toHistoryFiles(staged.data?.files),
+    );
+    return {
+      mode: "revert",
+      canUndo: true,
+      canRedo: true,
+      staged: {
+        messageId: staged.data?.messageID ?? next.id,
+        files,
+        filesRestored: false,
+      },
+      prompt: historyPrompt(next),
+    };
   }
 
   /** Apply the undone turn's file changes. Redo restores them too. */
@@ -781,29 +854,6 @@ export class OpenCodeAdapter implements ProviderAdapter {
   }
 
   /** The newest user message, paging past long activity tails. */
-  private async latestUserMessage(
-    ref: string,
-    signal: AbortSignal,
-  ): Promise<Message | undefined> {
-    let cursor: string | undefined;
-    for (let hop = 0; hop < 10; hop += 1) {
-      const page = await this.getMessages(
-        ref,
-        {
-          limit: 100,
-          order: "desc",
-          ...(cursor ? { cursor } : {}),
-        },
-        signal,
-      );
-      const user = page.data.find((message) => message.role === "user");
-      if (user) return user;
-      if (!page.cursor.next) return undefined;
-      cursor = page.cursor.next;
-    }
-    return undefined;
-  }
-
   private async findMessage(
     ref: string,
     messageId: string,

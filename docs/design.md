@@ -391,7 +391,10 @@ prompt returns to the composer so the reader can rewrite it.
   `mode: "branch"` contract stays reserved for a future native path; the hub
   does not delete Open WebUI messages.
 - Both providers refuse undo while a turn is running.
-- `canUndo` requires a user message.
+- `canUndo` requires a user turn. While a turn is staged it means an earlier
+  user turn exists, so undo can step again; `canRedo` stays true while staged
+  and clears when redo passes the last turn. The message list is the stack:
+  the provider stores only the current boundary.
 
 ### 8.5 Future providers
 

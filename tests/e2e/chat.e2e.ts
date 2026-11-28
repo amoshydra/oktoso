@@ -692,8 +692,16 @@ describe("chat undo and redo", () => {
     expect(await prompt.inputValue()).toBe(undoneText);
     await userMessage.waitFor({ state: "hidden", timeout: 5_000 });
     expect(await banner.getByRole("button", { name: "Show prompt" }).count()).toBe(0);
+    const redoBoxBefore = await banner
+      .getByRole("button", { name: "Redo" })
+      .boundingBox();
     await prompt.fill(`${undoneText} edited`);
     await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 5_000 });
+    const redoBoxAfter = await banner
+      .getByRole("button", { name: "Redo" })
+      .boundingBox();
+    // Redo is pinned right: the extra action must grow leftwards.
+    expect(Math.abs((redoBoxAfter?.x ?? 0) - (redoBoxBefore?.x ?? 0))).toBeLessThanOrEqual(1);
     await prompt.fill(undoneText);
     await expect
       .poll(() => banner.getByRole("button", { name: "Show prompt" }).count(), {
@@ -745,6 +753,17 @@ describe("chat undo and redo", () => {
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
     await banner.waitFor({ state: "visible", timeout: 5_000 });
+    const redoBefore = await banner
+      .getByRole("button", { name: "Redo" })
+      .boundingBox();
+    const promptField = page!.locator(".chat-composer textarea");
+    await promptField.fill("keep this draft");
+    await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 5_000 });
+    const redoAfter = await banner
+      .getByRole("button", { name: "Redo" })
+      .boundingBox();
+    expect(Math.abs((redoAfter?.x ?? 0) - (redoBefore?.x ?? 0))).toBeLessThanOrEqual(1);
+    await promptField.fill("");
     const heights = await banner
       .locator(".composer-history-action")
       .evaluateAll((elements) =>
@@ -759,6 +778,65 @@ describe("chat undo and redo", () => {
     );
     expect(overflow).toBe(0);
     await banner.getByRole("button", { name: "Redo" }).click();
+  });
+
+  it("undoes and redoes more than one turn on mobile", async () => {
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await clearSessionHistory();
+    await openSession("Fix auth race in gateway");
+    const prompt = page!.locator(".chat-composer textarea");
+    await prompt.fill("");
+    await page!.waitForTimeout(700);
+
+    // Two fresh turns, so the test owns the boundaries it steps across.
+    const stamp = Date.now();
+    const firstText = `Multi undo A ${stamp}`;
+    const secondText = `Multi undo B ${stamp}`;
+    for (const text of [firstText, secondText]) {
+      await prompt.fill(text);
+      await page!.getByRole("button", { name: "Send message" }).click();
+      await page!
+        .locator(".chat-message.assistant", { hasText: "Fake reply" })
+        .last()
+        .waitFor({ state: "visible", timeout: 10_000 });
+      await prompt.fill("");
+      await page!.waitForTimeout(300);
+    }
+
+    const banner = page!.locator(".composer-history");
+    const undoVia = async (name: RegExp) => {
+      await page!
+        .getByRole("button", { name: "More composer actions" })
+        .click();
+      await page!.getByRole("button", { name }).click();
+    };
+
+    await undoVia(/^Undo last turn$/);
+    await banner.waitFor({ state: "visible", timeout: 5_000 });
+    await page!
+      .locator(".chat-message.user", { hasText: secondText })
+      .waitFor({ state: "hidden", timeout: 5_000 });
+
+    await prompt.fill("");
+    await undoVia(/^Undo one more turn$/);
+    await page!
+      .locator(".chat-message.user", { hasText: firstText })
+      .waitFor({ state: "hidden", timeout: 5_000 });
+
+    // Redo walks the boundary forward one turn at a time.
+    await banner.getByRole("button", { name: "Redo" }).click();
+    await page!
+      .locator(".chat-message.user", { hasText: firstText })
+      .waitFor({ state: "visible", timeout: 5_000 });
+    await page!
+      .locator(".chat-message.user", { hasText: secondText })
+      .waitFor({ state: "hidden", timeout: 5_000 });
+
+    await banner.getByRole("button", { name: "Redo" }).click();
+    await banner.waitFor({ state: "hidden", timeout: 5_000 });
+    await page!
+      .locator(".chat-message.user", { hasText: secondText })
+      .waitFor({ state: "visible", timeout: 5_000 });
   });
 
   it("explains why Undo is disabled in the mobile composer menu", async () => {
