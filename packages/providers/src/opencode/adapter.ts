@@ -216,6 +216,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   retry: true,
   undo: true,
   redo: true,
+  branchEdit: false,
   move: true,
   restoreFiles: true,
   search: false,

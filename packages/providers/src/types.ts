@@ -2,6 +2,7 @@ import type {
   Attention,
   BranchPoint,
   CreateSessionInput,
+  EditMessageInput,
   ForkInput,
   MessagePage,
   MessagesQuery,
@@ -215,6 +216,12 @@ export interface ProviderAdapter {
   ): Promise<void>;
   markRead?(ref: string, signal: AbortSignal): Promise<void>;
   renameSession?(ref: string, title: string, signal: AbortSignal): Promise<Session>;
+  /** Edit a user message as an in-chat sibling and regenerate the answer. */
+  editMessage?(
+    ref: string,
+    input: EditMessageInput,
+    signal: AbortSignal,
+  ): Promise<SendResult>;
   /** Move the session to another project directory, keeping its transcript. */
   moveSession?(
     ref: string,
@@ -268,6 +275,7 @@ export const emptyCapabilities: ProviderCapabilities = {
   retry: false,
   undo: false,
   redo: false,
+  branchEdit: false,
   move: false,
   restoreFiles: false,
   search: false,

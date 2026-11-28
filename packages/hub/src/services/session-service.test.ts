@@ -379,6 +379,54 @@ describe("SessionService move", () => {
   });
 });
 
+describe("SessionService editMessage", () => {
+  it("calls the provider and invalidates the cached transcript", async () => {
+    const editMessage = vi.fn(async () => ({
+      accepted: true,
+      messageID: "assistant_sibling",
+    }));
+    const adapter = {
+      id: "test",
+      capabilities: { branchEdit: true },
+      editMessage,
+    } as unknown as ProviderAdapter;
+    const transcripts = {
+      forget: vi.fn(async () => undefined),
+    } as unknown as TranscriptCacheService;
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      transcripts,
+    });
+
+    await expect(
+      sessions.editMessage("test:ses_edit", {
+        messageId: "message_1",
+        text: "Edited message",
+      }),
+    ).resolves.toEqual({ accepted: true, messageID: "assistant_sibling" });
+    expect(editMessage).toHaveBeenCalledWith(
+      "test:ses_edit",
+      { messageId: "message_1", text: "Edited message" },
+      expect.any(AbortSignal),
+    );
+    expect(transcripts.forget).toHaveBeenCalledWith("test:ses_edit");
+  });
+
+  it("refuses when the provider does not advertise branch editing", async () => {
+    const adapter = {
+      id: "test",
+      capabilities: {},
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await expect(
+      sessions.editMessage("test:ses_edit", {
+        messageId: "message_1",
+        text: "Edited message",
+      }),
+    ).rejects.toMatchObject({ code: "not_implemented" });
+  });
+});
+
 describe("SessionService read markers", () => {  it("keeps a session read across provider refreshes until new activity", async () => {
     const session: Session = {
       ref: "test:ses_1",

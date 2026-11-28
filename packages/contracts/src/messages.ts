@@ -142,6 +142,11 @@ export const zRetryInput = z.object({
   messageId: z.string().min(1),
 });
 
+export const zEditMessageInput = z.object({
+  messageId: z.string().min(1),
+  text: z.string().min(1),
+});
+
 /**
  * How a provider models an undone turn. `revert` stages a rollback that a send
  * commits; `branch` moves the active node in a message tree instead.
@@ -215,6 +220,7 @@ export type BranchPage = z.infer<typeof zBranchPage>;
 export type BranchSwitchInput = z.infer<typeof zBranchSwitchInput>;
 export type ForkInput = z.infer<typeof zForkInput>;
 export type RetryInput = z.infer<typeof zRetryInput>;
+export type EditMessageInput = z.infer<typeof zEditMessageInput>;
 export type HistoryMode = z.infer<typeof zHistoryMode>;
 export type HistoryFileChange = z.infer<typeof zHistoryFileChange>;
 export type HistoryPrompt = z.infer<typeof zHistoryPrompt>;

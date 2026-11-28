@@ -1,12 +1,13 @@
-# Design Lock — v1.84
+# Design Lock — v1.85
 
 Status: **frozen**.
 
-- Version: `design-v1.84`
-- Parent: `design-v1.83`
+- Version: `design-v1.85`
+- Parent: `design-v1.84`
 - Date: 2026-11-28
-- Git tag: `design-v1.84`
+- Git tag: `design-v1.85`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.85 scope: true in-chat editing for Open WebUI with user branches.
 - v1.84 scope: activity glyphs and time ranges, plus a stable composer status hint.
 - v1.83 scope: place the Move session action at the Directory field.
 - v1.82 scope: session move action and the reference copy control in Details.
@@ -1829,6 +1830,33 @@ radius, or color token.
   not move when the draft status appears, and the activity e2e covers the
   rendered glyphs.
 
+## In-chat editing (2026-11-28)
+
+- Open WebUI exposes `branchEdit`. A user message shows a quiet `Edit` action;
+  the inline editor is prefilled and **Save & resend** creates a new user
+  sibling under the same parent in the current chat, then regenerates the
+  answer. The old branch stays reachable through the picker.
+- Attachments stay with the edited message because the editor changes text only.
+  The edit action is hidden while the chat has an active response.
+- The branch picker is role-aware: user siblings read `Message N of M` with
+  Previous/Next message, assistant siblings keep `Response N of M` with
+  Previous/Next response. The first user message gets a picker when root user
+  siblings exist; root switching follows the newest descendant.
+- OpenCode keeps the existing `Edit & fork` and `Save & fork` path. The hub
+  exposes `POST /api/v1/sessions/:ref/edit` with `{ messageId, text }`; providers
+  without `branchEdit` return `501`.
+- No new type role, spacing step, radius, or colour. The editor and picker reuse
+  the existing message-action, form-note, and branch-control grammar.
+- Measured at 1440 and 390px in dark and light: the inline editor is 603×165 at
+  1440 and 305×204 at 390; `Save & resend` is 105×32 on desktop and 105×44 on
+  mobile; the branch arrows are 28×28 and 44×44. The user picker reads
+  `Message 2 of 2`, and the transcript reports no horizontal overflow. The edit
+  path stays in the same session and title.
+- Verification: adapter tests cover middle and root edits, branch listing, and
+  the regenerated answer; service and client tests cover the capability gate
+  and route; the chat e2e edits a middle and a first Open WebUI message, checks
+  the old branch through Previous message, and asserts no session navigation.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1921,3 +1949,5 @@ The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390
 The `design-v1.83` move-placement revision puts `Move session` on its own line below the Directory value, right-aligned; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. Long session names wrap in the Name row, and the Data export links align right. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the action below the path, the right-aligned exports, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
 
 The `design-v1.84` activity revision was reviewed in the expanded six-step grid at 1440 and 390px in dark and light: reasoning shows the brain, read and `Read session` show the eye, and the header shows `07:13 AM – 07:21 AM` for a group that spans eight minutes. The 49px tiles keep their 18px glyph and one metric, and the grid reports no horizontal overflow. The composer hint now sits after the inline tools; at 1200px the action cluster keeps the same left and right edges before and after `Draft saved` appears. Unit tests cover the same-day, same-minute, missing-end, and cross-midnight range labels; the activity e2e asserts both glyph names, and the composer e2e asserts the action positions are unchanged. The full gates pass at 1,023 unit tests and 103 e2e tests, including the G2 suite.
+
+The `design-v1.85` in-chat editing revision was reviewed at 1440 and 390px in dark and light: the inline editor is 603×165 at 1440 and 305×204 at 390, `Save & resend` is 105×32/105×44, the user branch picker reads `Message 2 of 2` with 28×28/44×44 arrows, and the transcript reports no horizontal overflow. The chat e2e edits a middle and a first Open WebUI message, switches to the old branch through Previous message, and asserts the topbar title does not change. Adapter, service, and client tests cover the route and capability gate. The full gates pass at 1,030 unit tests and 105 e2e tests, including the G2 suite.

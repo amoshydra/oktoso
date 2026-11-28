@@ -322,7 +322,7 @@ Endpoints:
 | Models | `GET /api/v1/models` |
 | Completion | `POST /api/chat/completions` with `stream: true` |
 
-Capabilities: `list`, `read`, `send`, `create`, `stream`, `rename`. No permissions or forms in the first release.
+Capabilities: `list`, `read`, `send`, `create`, `stream`, `rename`, `branches`, `retry`, `branchEdit`. No permissions or forms in the first release.
 
 Mapping notes:
 
@@ -438,6 +438,7 @@ DELETE /api/v1/sessions/:ref/inbox/:id
 POST   /api/v1/sessions
 POST   /api/v1/sessions/:ref/selection
 POST   /api/v1/sessions/:ref/move
+POST   /api/v1/sessions/:ref/edit
 POST   /api/v1/sessions/:ref/interrupt
 POST   /api/v1/sessions/:ref/compact
 GET    /api/v1/sessions/:ref/history
@@ -490,6 +491,13 @@ and returns the updated session. OpenCode implements it with
 `POST /api/session/{sessionID}/move`; the transcript stays, and the hub clears
 the session's file-root and artifact caches so subsequent previews and relative
 mentions resolve against the new directory. Providers without `move` return
+`501`.
+
+`POST /api/v1/sessions/:ref/edit` edits a user message in the current provider
+branch tree. Open WebUI implements it by creating a new user sibling under the
+same parent, preserving its attachments, adding an assistant child, moving the
+chat's `currentId` there, and regenerating the answer. The old branch remains
+reachable through the branch picker. Providers without `branchEdit` return
 `501`.
 
 `GET /api/v1/attachments` is a binary, authenticated proxy for provider-hosted

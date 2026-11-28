@@ -894,6 +894,18 @@ export class HubClient {
     );
   }
 
+  /** Edit a user message as an in-chat sibling and regenerate the answer. */
+  async editMessage(
+    ref: string,
+    messageId: string,
+    text: string,
+  ): Promise<SendResult> {
+    return this.request<SendResult>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/edit`,
+      { method: "POST", body: { messageId, text } },
+    );
+  }
+
   async history(ref: string): Promise<SessionHistory> {
     return this.request<SessionHistory>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/history`,

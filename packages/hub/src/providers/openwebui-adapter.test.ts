@@ -258,6 +258,124 @@ describe("OpenWebUIAdapter", () => {
     });
   });
 
+  it("edits a user message as an in-chat sibling", async () => {
+    const { adapter } = await createAdapter();
+    const signal = AbortSignal.timeout(10_000);
+    const created = await adapter.createSession(
+      { providerID: "openwebui", title: "Middle edit smoke" },
+      signal,
+    );
+    await adapter.sendMessage(created.ref, { text: "First turn." }, signal);
+    await adapter.sendMessage(created.ref, { text: "Second turn." }, signal);
+    const before = await adapter.getMessages(
+      created.ref,
+      { limit: 100, order: "asc" },
+      signal,
+    );
+    const target = before.data.find(
+      (message) =>
+        message.role === "user" &&
+        message.parts.some(
+          (part) => part.type === "text" && part.text === "Second turn.",
+        ),
+    );
+    expect(target).toBeTruthy();
+
+    const result = await adapter.editMessage(
+      created.ref,
+      { messageId: target!.id, text: "Revised follow-up." },
+      signal,
+    );
+    expect(result.accepted).toBe(true);
+    expect(result.messageID).toBeTruthy();
+
+    const messages = await adapter.getMessages(
+      created.ref,
+      { limit: 100, order: "asc" },
+      signal,
+    );
+    const edited = messages.data.find(
+      (message) => message.role === "user" &&
+        message.parts.some(
+          (part) => part.type === "text" && part.text === "Revised follow-up.",
+        ),
+    );
+    expect(edited).toBeTruthy();
+    expect(messages.data.at(-1)?.parts[0]).toMatchObject({
+      type: "text",
+      text: "Fake Open WebUI reply: Revised follow-up.",
+    });
+
+    const branches = await adapter.listBranches(created.ref, signal);
+    expect(branches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          messageId: edited?.id,
+          role: "user",
+          index: 1,
+          count: 2,
+        }),
+      ]),
+    );
+  });
+
+  it("edits the first user message as a root sibling", async () => {
+    const { adapter } = await createAdapter();
+    const signal = AbortSignal.timeout(10_000);
+    const created = await adapter.createSession(
+      { providerID: "openwebui", title: "Root edit smoke" },
+      signal,
+    );
+    await adapter.sendMessage(
+      created.ref,
+      { text: "Original root." },
+      signal,
+    );
+    const before = await adapter.getMessages(
+      created.ref,
+      { limit: 100, order: "asc" },
+      signal,
+    );
+    const root = before.data.find((message) => message.role === "user");
+    expect(root).toBeTruthy();
+
+    const result = await adapter.editMessage(
+      created.ref,
+      { messageId: root!.id, text: "Edited root." },
+      signal,
+    );
+    const after = await adapter.getMessages(
+      created.ref,
+      { limit: 100, order: "asc" },
+      signal,
+    );
+    const edited = after.data.find(
+      (message) => message.role === "user" &&
+        message.parts.some(
+          (part) => part.type === "text" && part.text === "Edited root.",
+        ),
+    );
+    expect(edited).toBeTruthy();
+    expect(after.data.at(-1)?.parts[0]).toMatchObject({
+      type: "text",
+      text: "Fake Open WebUI reply: Edited root.",
+    });
+
+    const branches = await adapter.listBranches(created.ref, signal);
+    expect(branches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          messageId: edited?.id,
+          parentId: null,
+          role: "user",
+          index: 1,
+          count: 2,
+        }),
+      ]),
+    );
+    expect(result.messageID).toBeTruthy();
+  });
+
   it("lists models as options", async () => {
     const { adapter } = await createAdapter();
     const options = await adapter.getOptions(AbortSignal.timeout(5_000));

@@ -96,6 +96,8 @@ export const zProviderCapabilities = z.object({
   undo: z.boolean(),
   /** Restore a turn that was undone. */
   redo: z.boolean(),
+  /** Edit a user message as an in-chat sibling branch. */
+  branchEdit: z.boolean(),
   /** Move the session to another project directory. */
   move: z.boolean(),
   /** Apply the undone turn's file changes on request. */

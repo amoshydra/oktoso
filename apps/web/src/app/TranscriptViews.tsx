@@ -387,16 +387,18 @@ export function BranchPicker(props: {
   onSwitch: (siblingId: string) => void;
 }) {
   const { point } = props;
+  const noun = point.role === "user" ? "Message" : "Response";
+  const nounLower = noun.toLowerCase();
   return (
     <div
       className="message-branch"
       role="group"
-      aria-label={`Response ${point.index + 1} of ${point.count}`}
+      aria-label={`${noun} ${point.index + 1} of ${point.count}`}
     >
       <button
         className="message-branch-button"
         type="button"
-        aria-label="Previous response"
+        aria-label={`Previous ${nounLower}`}
         disabled={props.busy || point.index <= 0}
         onClick={() => {
           const sibling = point.siblingIds[point.index - 1];
@@ -409,12 +411,12 @@ export function BranchPicker(props: {
         {point.index + 1} / {point.count}
       </span>
       <span className="sr-only">
-        Response {point.index + 1} of {point.count}
+        {noun} {point.index + 1} of {point.count}
       </span>
       <button
         className="message-branch-button"
         type="button"
-        aria-label="Next response"
+        aria-label={`Next ${nounLower}`}
         disabled={props.busy || point.index >= point.count - 1}
         onClick={() => {
           const sibling = point.siblingIds[point.index + 1];
@@ -444,6 +446,7 @@ export function TranscriptMessage(props: {
   continueBusy?: boolean;
   onContinue?: (messageId: string) => void;
   canEdit?: boolean;
+  editMode?: "branch" | "fork";
   onEdit?: (message: Message) => void;
   editing?: boolean;
   editText?: string;
@@ -468,6 +471,7 @@ export function TranscriptMessage(props: {
     [message.parts],
   );
   const send = optimisticSend(message);
+  const branchEdit = props.editMode === "branch";
   const copyText =
     message.role === "assistant" && !message.streaming
       ? messageCopyText(message)
@@ -504,7 +508,9 @@ export function TranscriptMessage(props: {
               disabled={props.editBusy}
             />
             <p className="message-edit-note">
-              Saves to a new forked session. Attachments are not carried over.
+              {branchEdit
+                ? "Saves an edited message in this chat and regenerates the answer. Attachments stay with the message."
+                : "Saves to a new forked session. Attachments are not carried over."}
             </p>
             {props.editDraftStatus ? (
               <p className="form-note" role="status">
@@ -531,7 +537,13 @@ export function TranscriptMessage(props: {
                 disabled={props.editBusy || !props.editText?.trim()}
                 onClick={props.onSaveEdit}
               >
-                {props.editBusy ? "Forking…" : "Save & fork"}
+                {props.editBusy
+                  ? branchEdit
+                    ? "Saving…"
+                    : "Forking…"
+                  : branchEdit
+                    ? "Save & resend"
+                    : "Save & fork"}
               </button>
             </div>
           </div>
@@ -669,10 +681,14 @@ export function TranscriptMessage(props: {
               <button
                 className="message-action"
                 type="button"
-                aria-label="Edit message and fork the session"
+                aria-label={
+                  branchEdit
+                    ? "Edit message"
+                    : "Edit message and fork the session"
+                }
                 onClick={() => props.onEdit?.(message)}
               >
-                Edit & fork
+                {branchEdit ? "Edit" : "Edit & fork"}
               </button>
             ) : null}
             {props.canRetry && copyText ? (
