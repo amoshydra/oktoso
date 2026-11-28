@@ -1,12 +1,13 @@
-# Design Lock — v1.79
+# Design Lock — v1.80
 
 Status: **frozen**.
 
-- Version: `design-v1.79`
-- Parent: `design-v1.78`
+- Version: `design-v1.80`
+- Parent: `design-v1.79`
 - Date: 2026-11-28
-- Git tag: `design-v1.79`
+- Git tag: `design-v1.80`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.80 scope: composer density: one row, context chip, and icon-only actions.
 - v1.79 scope: multi-step undo and redo in the composer.
 - v1.78 scope: remove the jump pill's background band.
 - v1.77 scope: remove the last message's own bottom padding.
@@ -1668,6 +1669,30 @@ radius, or color token.
   on desktop and 44px in the mobile menu. Verification: the adapter unit test
   walks two boundaries forward and back, and the chat e2e sends two turns,
   undoes twice, and redoes twice at 390px.
+
+## Composer density (2026-11-28)
+
+- The desktop composer is one row: a context chip, icon-only secondary actions,
+  and the Send button. Supersedes the two-row bar and the inline Undo action
+  from v1.79.
+- The chip names the agent and opens the existing Model & agent sheet, which
+  owns Agent, Model, and Reasoning. The three inline fields are hidden on every
+  width; the transcript header still prints project, agent, and model at rest.
+- Suggest, Attach, Dictate, and Undo are 28px icon buttons (16px glyph in the
+  shared 24px stroke grid) with `aria-label` and `title`. Icons are quiet by
+  default and only the Send button carries fill.
+- At 760px and below the icons collapse into `⋯`, and the menu shows the full
+  text: `Suggest a reply`, `Undo last turn` / `Undo one more turn`,
+  `Attach a file`, `Dictate`. The bar is then chip + `⋯` + Send.
+- The idle `Ctrl/⌘ Enter` hint is removed from the bar; the draft status is
+  still the textarea's description and renders only while saving, saved, on
+  error, or while a run/attachment/dictation is in progress.
+- No new type role, spacing step, radius, or colour token. The chip reuses the
+  pill radius and border-subtle; icons reuse `composer-voice`.
+- Measured at 849px and 1280px: the bar is 44px (was 85px with three wrapped
+  fields), one row, no horizontal overflow; at 390px it is 52px with chip,
+  `⋯`, and Send. Verification: the composer e2e asserts one row at 1440, the
+  sheet fields on chip tap, the mobile menu labels, and the multi-undo flow.
 
 ## Change policy
 

@@ -2288,3 +2288,32 @@ competing history buttons.
   reviewed at 1440, 1024, 390, and 320px in both themes: the meta row wraps at
   narrow widths, every status line stays inside the dialog, and the document
   never exceeds the viewport width. The full gates pass at 988 unit tests and 94 e2e tests, including 12 G2 tests.
+
+## Composer density (2026-11-28)
+
+**Files.** `apps/web/src/app/App.tsx`, `apps/web/src/app/Icon.tsx`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`.
+
+**What was wrong.** At the 672px composer width the three inline selection
+fields, the hint, and four actions could not share a row. Only the fields
+wrapped, so they stacked one per row while the actions sat beside the stack;
+Undo floated at the far left and the bar measured 85px for a 56px textarea.
+
+**What changed.** One row: a context chip replaces the three fields, the
+secondary actions are icon-only (bulb, paperclip, mic, undo), and Send remains
+the only filled control. At 760px and below the icons collapse into `⋯` with
+full text. The idle `Ctrl/⌘ Enter` hint is removed; transient status stays.
+
+**Measured.** Bar 85px and three field rows before; 44px and one row at 849px
+and 1280px after; 52px at 390px with chip, `⋯`, and Send. Icons are 28px hit
+areas with 16px glyphs; the chip is 61px at rest and shows the agent label.
+
+**Verification.** The chat e2e asserts a single-row bar at 1440px, no
+horizontal overflow, the three sheet fields behind the chip, the mobile menu
+labels, and the two-step undo/redo path. Dark and light themes reviewed at
+1440, 1024, 849, 390, and 320px.
+
+**Known follow-up.** The chip shows the agent only; the model is in the header
+and the sheet. If the model needs to be visible at rest, the chip can carry
+`Agent · Model` and truncate on mobile.
+

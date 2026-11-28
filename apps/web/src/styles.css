@@ -2996,11 +2996,11 @@
 }
 
 .composer-context-chip {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   min-height: 36px;
-  max-width: 64px;
+  max-width: 160px;
   padding: 0 var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
@@ -3037,22 +3037,6 @@
 .composer-context-chevron {
   flex: none;
   color: var(--faint);
-}
-
-/*
- * The composer is 672px wide. Three inline selectors plus the hint and four
- * actions cannot share one row there, and wrapping the selectors alone left a
- * three-row stack with the actions pinned to its right. Give the selectors
- * their own row instead; the hint and actions form the second row.
- */
-@media (min-width: 761px) {
-  .chat-composer-bar {
-    flex-wrap: wrap;
-  }
-
-  .composer-options {
-    flex: 1 1 100%;
-  }
 }
 
 @media (min-width: 361px) and (max-width: 760px) {
@@ -3264,15 +3248,9 @@
   color: var(--danger);
 }
 
+/* The sheet owns these fields now; the chip is the only inline control. */
 .composer-options {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  padding: 0;
-  overflow: visible;
+  display: none;
 }
 
 .composer-option {
@@ -3513,6 +3491,13 @@
 .composer-attachment-remove:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.composer-icon {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  justify-content: center;
 }
 
 .composer-voice {

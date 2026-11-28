@@ -378,15 +378,23 @@ describe("chat sending", () => {
     ).toBe(0);
   });
 
-  it("opens the mobile model sheet and keeps Suggest inline", async () => {
+  it("opens the mobile model sheet and keeps actions in the tools menu", async () => {
     await openSession("Fix auth race in gateway");
     await page!.setViewportSize({ width: 390, height: 844 });
 
-    const suggest = page!.getByRole("button", { name: "Suggest", exact: true });
-    await suggest.waitFor({ state: "visible", timeout: 5_000 });
-
     const chip = page!.getByRole("button", { name: /Model and agent/ });
     await chip.waitFor({ state: "visible", timeout: 5_000 });
+
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
+    const menu = page!.locator(".composer-tools-menu");
+    await menu
+      .getByRole("button", { name: "Suggest a reply" })
+      .waitFor({ state: "visible", timeout: 5_000 });
+    await menu
+      .getByRole("button", { name: "Attach a file" })
+      .waitFor({ state: "visible", timeout: 5_000 });
     await chip.click();
 
     const sheet = page!.getByRole("dialog", { name: "Model & agent" });
@@ -900,27 +908,43 @@ describe("chat undo and redo", () => {
 });
 
 describe("composer layout", () => {
-  it("keeps every selection visible at 1440", async () => {
+  it("keeps the composer to one row with icon actions at 1440", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });
     await openSession("Fix auth race in gateway");
-    const reasoning = page!.getByLabel("Reasoning", { exact: true });
-    await reasoning.waitFor({ state: "visible", timeout: 5_000 });
-    await page!.getByRole("button", { name: "Undo last turn" }).waitFor({
-      state: "visible",
-      timeout: 5_000,
-    });
-    const options = page!.locator(".composer-options");
-    const boxes = await options.evaluate((element) => {
-      const bounds = element.getBoundingClientRect();
-      return [...element.querySelectorAll("select")].map((select) => {
-        const box = select.getBoundingClientRect();
-        return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
-      });
-    });
-    expect(boxes.length).toBeGreaterThan(0);
-    expect(boxes.every(Boolean)).toBe(true);
+
+    const chip = page!.getByRole("button", { name: /Model and agent/ });
+    await chip.waitFor({ state: "visible", timeout: 5_000 });
+    // The three fields live in the sheet; the chip is the only inline control.
     expect(
-      await options.evaluate((element) => element.scrollWidth - element.clientWidth),
+      await page!.locator(".composer-options").isVisible(),
+    ).toBe(false);
+    for (const name of ["Suggest", "Attach", "Undo last turn"]) {
+      await page!.getByRole("button", { name, exact: true }).waitFor({
+        state: "visible",
+        timeout: 5_000,
+      });
+    }
+
+    await chip.click();
+    const sheet = page!.getByRole("dialog", { name: "Model & agent" });
+    await sheet.waitFor({ state: "visible", timeout: 3_000 });
+    for (const name of ["Agent", "Model", "Reasoning"]) {
+      await sheet
+        .getByRole("combobox", { name })
+        .waitFor({ state: "visible", timeout: 3_000 });
+    }
+    await page!.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden", timeout: 3_000 });
+
+    const bar = page!.locator(".chat-composer-bar");
+    const height = await bar.evaluate(
+      (element) => Math.round(element.getBoundingClientRect().height),
+    );
+    expect(height).toBeLessThanOrEqual(56);
+    expect(
+      await bar.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
     ).toBe(0);
   });
 

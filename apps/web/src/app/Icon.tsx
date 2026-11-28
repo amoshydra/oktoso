@@ -25,7 +25,10 @@ export type IconName =
   | "bot"
   | "image"
   | "layers"
-  | "bulb";
+  | "bulb"
+  | "paperclip"
+  | "mic"
+  | "undo";
 
 const PATHS: Record<IconName, ReactNode> = {
   activity: <path d="M3 12h4l2.5-7 4 14 2.5-7H21" />,
@@ -143,6 +146,21 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z" />
       <path d="M10 18h4M10.5 21h3" />
+    </>
+  ),
+  paperclip: (
+    <path d="M21.4 11.6 12.6 20.4a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-2.8-2.8l7.8-7.8" />
+  ),
+  mic: (
+    <>
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     </>
   ),
 };
