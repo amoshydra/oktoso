@@ -129,6 +129,11 @@ moment:
   turn means the user has just sent an instruction while the run continued; the
   prompt asks for steering or queued messages that refine it, not a repeat of
   `last_assistant_tail`.
+- `stance`, `claims`, `caveats`, `open_questions`, and `just_completed` appear
+  for a confirmation moment (a yes/no question with a yes/no answer). Caveats
+  are sentences from the answer that name a limit, risk, or unfinished state;
+  `just_completed` lists shell calls that already ran. The prompt asks the
+  opposite to be a caveat and verify not to repeat a completed command.
 - `recommendation_action` is the imperative clause of that recommendation, taken
   before a dash, colon, or semicolon. The failure rules ask the answer to be
   this action, which stopped the model from replying with a meta line like
@@ -218,6 +223,31 @@ Run it with `REPLY_ABLATION_MODELS` (comma-separated `label=model`) and
 the unseen set; `REPLY_ABLATION_CONDITIONS`, `REPLY_ABLATION_TIERS`, and
 `REPLY_ABLATION_TRIALS` narrow a run. Reports go to
 `/tmp/opencode/reply-check/`; nothing is committed.
+
+### Confirmation context, measured
+
+Three frozen real confirmation transcripts (`scripts/fixtures/reply-confirmations.json`:
+"ready to ship?", "is the suite green?", "is it deployed?"), three trials,
+block on/off. A credible alternative is not a denial of the answer and carries
+a caveat, risk, or challenge cue.
+
+| cell | credible alts | verify present |
+|---|---:|---:|
+| off | 0/9 | 6/9 |
+| on | 4/9 | 9/9 |
+
+The first run was a no-op and exposed two bugs: the stance regex missed
+"Is the suite green?" (it only matched "is it/this/that"), and OpenCode reports
+shell calls as `tool` parts, so `just_completed` never filled. After fixing
+both, the alternatives stop being denials: "No, it only improves internal
+metrics" becomes "Wait, I wanted the whole suite green", and the empty deploy
+alternative becomes "Wait, check if there's a hidden remote". The metric is
+loose — a challenge counts as credible — so 4/9 is not a quality score.
+
+The redundant-check case did not reproduce on these fixtures: verify named a
+test file rather than rerunning a command. The block still raised verify
+coverage from 6/9 to 9/9. The ship fixture keeps an empty alternative in all
+three trials; with three blockers and no safe route, empty is defensible.
 
 ### recommendation_action, measured
 
