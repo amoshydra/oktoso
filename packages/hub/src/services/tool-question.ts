@@ -42,6 +42,39 @@ export function extractToolQuestion(
   return findToolQuestion(messages)?.question;
 }
 
+/**
+ * A non-interactive run cancels the question tool with an error, but the call
+ * still carries the decision and its options. The user can answer it in prose,
+ * so reply suggestions should target it. Only the provider's cancellation
+ * message qualifies; a question that failed for another reason is not revived.
+ */
+const CANCELLED_QUESTION =
+  /\b(?:cannot ask (?:the )?user|non-interactive|cancelled the question|canceled the question)\b/i;
+
+export function findCancelledQuestion(
+  messages: Message[],
+): ToolQuestion | undefined {
+  // Newest-first: the cancelled call and the fallback prose belong to the same
+  // run, so scan back until the user's next message. A later user turn means
+  // the decision was already answered in prose and is no longer pending.
+  for (const message of messages) {
+    if (message.role === "user") return undefined;
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts) {
+      if (part.type !== "tool" || part.name !== "question") continue;
+      if (part.status !== "error") continue;
+      const detail =
+        typeof part.output === "string"
+          ? part.output
+          : JSON.stringify(part.output ?? "");
+      if (!CANCELLED_QUESTION.test(detail)) continue;
+      const question = parseQuestionToolInput(part.input);
+      if (question) return question;
+    }
+  }
+  return undefined;
+}
+
 export function parseQuestionToolInput(
   input: unknown,
 ): ToolQuestion | undefined {

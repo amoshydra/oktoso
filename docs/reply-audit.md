@@ -215,6 +215,32 @@ the unseen set; `REPLY_ABLATION_CONDITIONS`, `REPLY_ABLATION_TIERS`, and
 `REPLY_ABLATION_TRIALS` narrow a run. Reports go to
 `/tmp/opencode/reply-check/`; nothing is committed.
 
+### From synthetic fixtures to real transcripts
+
+The ablation fixtures are controlled, and they missed patterns that real
+provider runs produce. A sandbox repo was driven by real agent runs
+(non-interactive, archived sessions) and replayed through the provider adapter
+and the reply service:
+
+- a non-interactive run cancels the question tool (status `error`) and falls
+  back to prose. The cancelled call still carries the decision and its options,
+  so reply suggestions now target it. Answer mode does not, because the tool
+  cannot receive an answer.
+- the correction cue ("No — …") was matched against the assistant text. Real
+  corrections were classified as failures; the cue now also reads the user
+  message.
+- a courtesy offer ("Say the word if you want …") matched both the ask and the
+  action patterns and turned a finished turn into a pending question. Optional
+  offers are now ignored.
+- a route under a `## Safest fix` heading was not extracted as a
+  recommendation; headings are read now.
+- a failure answer that only acknowledges ("Got it, no changes made.") is
+  rejected as `no route`.
+
+The remaining real-data weakness is the failure answer paraphrasing the
+recommendation ("That's the safest fix.") instead of restating the action, and
+a `next` that proposes a diff when the run made no edits. Neither is fixed.
+
 ## Generation and lint
 
 One model call returns six fields:
