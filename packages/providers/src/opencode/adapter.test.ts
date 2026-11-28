@@ -1186,3 +1186,38 @@ describe("openCodeSessionStatus", () => {
     ).toBe("running");
   });
 });
+
+describe("OpenCodeAdapter session titles", () => {
+  it("uses a readable fallback when the provider omits the title", async () => {
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      if (url.pathname === "/api/session/ses_untitled") {
+        json(response, 200, {
+          data: {
+            id: "ses_untitled",
+            time: { created: 1_000, updated: 1_000 },
+          },
+        });
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const session = await adapter.getSession(
+      "desktop-opencode:ses_untitled",
+      AbortSignal.timeout(5_000),
+    );
+    expect(session.title).toBe("Untitled session");
+  });
+});

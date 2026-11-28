@@ -951,7 +951,7 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       ref: `${this.id}:${row.id}`,
       providerID: this.id,
       nativeID: row.id,
-      title: row.title,
+      title: row.title?.trim() || "Untitled chat",
       status: row.active ? "running" : "idle",
       unread: this.isUnread(row),
       updatedAt,

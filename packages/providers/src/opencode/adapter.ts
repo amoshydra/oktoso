@@ -1604,7 +1604,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
       ref: `${this.id}:${raw.id}`,
       providerID: this.id,
       nativeID: raw.id,
-      title: raw.title,
+      title: raw.title?.trim() || "Untitled session",
       ...(directory ? { directory, project: projectName(directory) } : {}),
       ...(raw.parentID ? { parentRef: `${this.id}:${raw.parentID}` } : {}),
       ...(raw.fork?.sessionID
