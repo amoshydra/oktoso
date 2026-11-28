@@ -71,6 +71,8 @@ interface MomentContext {
   recommendationAction?: string;
   /** Other named routes in a failure, for the opposite. */
   alternateRoutes?: string[];
+  /** Named routes in a proposal, with their tradeoffs. */
+  routes?: Array<{ action: string; tradeoff?: string }>;
   stance?: "confirmation";
   claims?: string[];
   caveats?: string[];
@@ -257,6 +259,7 @@ Rules:
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
 - When the assistant proposes a concrete next step, answer is that action, phrased as a message. Never restate the diagnosis or the result; the user already read it. opposite is a different route to the same goal, not a competing explanation.
+- When routes is present, answer is the recommended route from routes, phrased as a message; opposite is a different route from routes; next may take a third. Never invent a route.
 - When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
 - activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
 - In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one. Do not verify a fact the last turn already measured; if activity or just_completed already proves it, verify the next change or leave it empty. Bad: "Check the proxy latency logs" after the last turn measured the proxy. Good: "Check the re-encoded file's far-seek latency."
@@ -1394,11 +1397,20 @@ function buildMomentContext(input: {
     state === "reply" && kind === "failure"
       ? extractFailureRoutes(lastAssistantText)
       : [];
+  const proposalRoutes =
+    state === "reply" && kind === "delivery"
+      ? extractProposalRoutes(lastAssistantText)
+      : [];
   const recommendation =
     failureRoutes[0] ?? extractRecommendation(lastAssistantText);
   const recommendationAction =
     recommendation && input.includeRecommendationAction !== false
-      ? clip(actionClause(recommendation), 100)
+      ? clip(
+          actionClause(
+            failureRoutes[0] ?? proposalRoutes[0]?.action ?? recommendation,
+          ),
+          100,
+        )
       : undefined;
   const confirmation = confirmationContext(
     lastUser,
@@ -1441,6 +1453,7 @@ function buildMomentContext(input: {
     ...(failureRoutes.length > 1
       ? { alternateRoutes: failureRoutes.slice(1, 3) }
       : {}),
+    ...(proposalRoutes.length > 1 ? { routes: proposalRoutes } : {}),
     ...confirmation,
   };
 }
@@ -1532,6 +1545,15 @@ function buildMomentPrompt(context: MomentContext): string {
       ? [
           "  alternate_routes:",
           ...context.alternateRoutes.map((item) => `    - ${item}`),
+        ]
+      : []),
+    ...(context.routes && context.routes.length > 0
+      ? [
+          "  routes:",
+          ...context.routes.flatMap((route) => [
+            `    - action: ${route.action}`,
+            ...(route.tradeoff ? [`      tradeoff: ${route.tradeoff}`] : []),
+          ]),
         ]
       : []),
     ...(context.stance ? [`  stance: ${context.stance}`] : []),
@@ -1715,6 +1737,10 @@ const FAILURE_ROUTE_VERB =
   /^(?:change|make|give|use|remove|add|fix|rename|update|set|replace|delete|write|run|check|filter|handle|validate|escape|normalis|normaliz|round|pass|ensure|prevent|guard|move|copy|create|apply|restore|reset|strip|trim|return|avoid|keep|leave|split|join|encode|decode|parse|serialize|sort|order|install|pin|upgrade|downgrade|revert|commit|merge|push|test|verify|confirm|read|inspect|open|edit|patch)\b/i;
 const FAILURE_ROUTE_SUMMARY =
   /^(?:two|three|smallest|minimal|lowest[- ]risk|safest|independent|separate|quick|simple)\b/i;
+const PROPOSAL_ROUTE_HEADING =
+  /^(?:#{1,6}\s*)?(?:\*\*)?(?:what actually helps|what helps|options|approaches|recommendations?|safest fix|next step|what to do)\s*:?\s*(?:\*\*)?$/i;
+const PROPOSAL_ROUTE_SUMMARY =
+  /^(?:two|three|smallest|minimal|lowest|safest|summary|recommendation|what)\b/i;
 
 function extractFailureRoutes(text: string): string[] {
   const lines = text.replace(/```[\s\S]*?```/g, " ").split("\n");
@@ -1768,6 +1794,51 @@ function extractFailureRoutes(text: string): string[] {
     if (result.length >= 3) break;
   }
   return unique(result);
+}
+
+function extractProposalRoutes(
+  text: string,
+): Array<{ action: string; tradeoff?: string }> {
+  const lines = text.replace(/```[\s\S]*?```/g, " ").split("\n");
+  const heading = lines.findIndex((line) =>
+    PROPOSAL_ROUTE_HEADING.test(line.replace(/^\s*[-*]\s+/, "").trim()),
+  );
+  const start = heading >= 0 ? heading + 1 : 0;
+  const result: Array<{ action: string; tradeoff?: string }> = [];
+  for (let index = start; index < lines.length; index += 1) {
+    const raw = lines[index]!;
+    if (heading >= 0 && index > start && /^#{1,6}\s+/.test(raw)) break;
+    const bullet = raw.match(
+      /^\s*(?:[-*]|\d+[.)])\s+(?:\*\*(.+?)\*\*)?\s*(.*)$/,
+    );
+    if (!bullet) continue;
+    const bold = (bullet[1] ?? "").replace(/\s+/g, " ").trim();
+    let action = bold;
+    let tradeoff = (bullet[2] ?? "").replace(/\s+/g, " ").trim();
+    if (!action) {
+      const line = (bullet[2] ?? "").replace(/\s+/g, " ").trim();
+      const split = line.match(/^([^:—–]{3,80})[:—–]\s*(.+)$/);
+      if (split && FAILURE_ROUTE_VERB.test(split[1]!.trim())) {
+        action = split[1]!.trim();
+        tradeoff = split[2]!.trim();
+      } else {
+        action = line;
+      }
+    }
+    action = action.replace(/^\*\*|\*\*$/g, "").trim();
+    tradeoff = tradeoff.replace(/^[:—–-]\s*/, "").trim();
+    if (action.length < 4 || action.length > 100) continue;
+    if (PROPOSAL_ROUTE_SUMMARY.test(action)) continue;
+    // A bold label is a named option even when it is a noun phrase
+    // ("Cached still preview"); an unbolded line must read like an action.
+    if (!bold && !FAILURE_ROUTE_VERB.test(action)) continue;
+    result.push({
+      action: clip(action, 100),
+      ...(tradeoff ? { tradeoff: clip(tradeoff, 160) } : {}),
+    });
+    if (result.length >= 3) break;
+  }
+  return result;
 }
 
 function actionClause(text: string): string {

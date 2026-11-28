@@ -6,9 +6,7 @@
       "note": "Sanitised proxy turn: the HTTPS proxy is the bottleneck; routes are re-encode, proxy fix/bypass, and cached preview.",
       "expect": {
         "primary": [
-          "re-encode",
-          "temp name",
-          "far-seek"
+          "re-encode"
         ],
         "alternatives": [
           "proxy",

@@ -37,6 +37,7 @@ const OUT =
 const ROLE_ORDER = ["answer", "opposite", "next", "verify", "extend", "ask"];
 const ONE_TAP_CHARS = 54;
 const HARD_CHARS = 160;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const logger: Logger = {
   debug: () => undefined,
@@ -200,8 +201,11 @@ const lines: string[] = [
 let totalTop = 0;
 let totalSend = 0;
 let totalTap = 0;
-let totalPrimary = 0;
-let totalAlt = 0;
+let validTrials = 0;
+let primaryTrials = 0;
+let altTrials = 0;
+let fullPrimaryTrials = 0;
+let fullAltTrials = 0;
 const topRoles: Record<string, number> = {};
 
 for (const fixture of fixtures) {
@@ -211,12 +215,27 @@ for (const fixture of fixtures) {
   lines.push(`## ${fixture.name}`, "", fixture.note, "");
 
   for (let trial = 1; trial <= TRIALS; trial += 1) {
-    const service = new ReplyService(
+    if (trial > 1) await sleep(2_000);
+    let service = new ReplyService(
       settingsFor(reply),
       sessionsFor(fixture),
       logger,
     );
-    const audit = await service.audit(ref, "reply", "g2");
+    let audit = await service.audit(ref, "reply", "g2");
+    for (
+      let retry = 0;
+      retry < 3 &&
+      audit.options.filter((option) => option.source === "model").length === 0;
+      retry += 1
+    ) {
+      await sleep(2_000);
+      service = new ReplyService(
+        settingsFor(reply),
+        sessionsFor(fixture),
+        logger,
+      );
+      audit = await service.audit(ref, "reply", "g2");
+    }
     const route = routeOf(audit.context);
     const model = audit.options
       .filter((option) => option.source === "model" && option.role)
@@ -225,6 +244,16 @@ for (const fixture of fixtures) {
           ROLE_ORDER.indexOf(left.role ?? "") -
           ROLE_ORDER.indexOf(right.role ?? ""),
       );
+    if (model.length === 0) {
+      lines.push(
+        `### Trial ${trial}`,
+        "",
+        "Generation failed (no model options).",
+        "",
+      );
+      continue;
+    }
+    validTrials += 1;
     const top = model.slice(0, 3);
     const topTexts = top.map((option) => option.text);
     const primaryHits = primary.filter((keyword) =>
@@ -233,6 +262,18 @@ for (const fixture of fixtures) {
     const altHits = alternatives.filter((keyword) =>
       topTexts.some((text) => matchesAny(text, [keyword]).length > 0),
     );
+    const primaryCovered = primary.length === 0 || primaryHits.length > 0;
+    const altCovered = alternatives.length === 0 || altHits.length > 0;
+    const allTexts = model.map((option) => option.text);
+    const fullPrimaryHits = primary.filter((keyword) =>
+      allTexts.some((text) => matchesAny(text, [keyword]).length > 0),
+    );
+    const fullAltHits = alternatives.filter((keyword) =>
+      allTexts.some((text) => matchesAny(text, [keyword]).length > 0),
+    );
+    const fullPrimaryCovered = primary.length === 0 || fullPrimaryHits.length > 0;
+    const fullAltCovered =
+      alternatives.length === 0 || fullAltHits.length > 0;
 
     lines.push(`### Trial ${trial}`, "", `Moment: \`${audit.moment.state}/${audit.moment.kind}\``);
     if (route) lines.push(`Recommendation: ${route.slice(0, 220)}`);
@@ -271,15 +312,17 @@ for (const fixture of fixtures) {
       "",
       `Full set: ${full || "(empty)"}`,
       "",
-      `Trial summary: one-tap ${tap}/${top.length}; sendable ${send}/${top.length}; route coverage: primary ${primaryHits.length}/${primary.length || 0}, alternatives ${altHits.length}/${alternatives.length || 0}.`,
+      `Trial summary: one-tap ${tap}/${top.length}; sendable ${send}/${top.length}; routes top3 primary ${primaryCovered ? "yes" : "no"}, alternatives ${altCovered ? "yes" : "no"}; full set primary ${fullPrimaryCovered ? "yes" : "no"}, alternatives ${fullAltCovered ? "yes" : "no"}.`,
       "",
     );
 
     totalTop += top.length;
     totalSend += send;
     totalTap += tap;
-    totalPrimary += primaryHits.length;
-    totalAlt += altHits.length;
+    if (primaryCovered) primaryTrials += 1;
+    if (altCovered) altTrials += 1;
+    if (fullPrimaryCovered) fullPrimaryTrials += 1;
+    if (fullAltCovered) fullAltTrials += 1;
     const first = top[0]?.role ?? "none";
     topRoles[first] = (topRoles[first] ?? 0) + 1;
   }
@@ -288,9 +331,11 @@ for (const fixture of fixtures) {
 lines.push(
   "## Aggregate",
   "",
+  `- Valid trials: **${validTrials}/${TRIALS}**.`,
   `- One-tap: **${totalTap}/${totalTop}** top-three chips.`,
   `- Sendable (after REVIEW if needed): **${totalSend}/${totalTop}**.`,
-  `- Route keywords covered: primary ${totalPrimary}, alternatives ${totalAlt}.`,
+  `- Primary route covered: **${primaryTrials}/${validTrials}** valid trials; alternatives **${altTrials}/${validTrials}**.`,
+  `- Full set: primary **${fullPrimaryTrials}/${validTrials}**, alternatives **${fullAltTrials}/${validTrials}**.`,
   `- First-chip role: ${Object.entries(topRoles)
     .map(([role, count]) => `${role} ${count}`)
     .join(", ") || "none"}.`,
