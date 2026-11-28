@@ -422,8 +422,9 @@ Status: done.
 
 - [x] `GET /api/v1/sessions/:ref/lineage` resolving `parentRef` (subagent) and
   `forkRef` (fork) chains with cycle protection. The walk stops at 25 ancestors,
-  100 nodes, a repeated ref, or an ancestor the provider no longer knows;
-  `truncated` says when a cap cut it.
+  100 nodes, a repeated ref, or an ancestor the provider no longer knows. The
+  current provider is paged fresh up to 20 pages so sibling forks outside the
+  recent-session cache still appear; `truncated` says when a cap cut it.
 - [x] Show forks, branches, and subagent children. The details panel lists the
   whole family, indented by depth from the root, with the current session
   marked. A single-session family renders no section.

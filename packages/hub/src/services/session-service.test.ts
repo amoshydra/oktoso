@@ -1001,6 +1001,29 @@ describe("SessionService lineage", () => {
     } as unknown as ProviderAdapter;
   }
 
+  function pagedLineageAdapter(pages: Session[][]) {
+    const byRef = new Map(pages.flat().map((entry) => [entry.ref, entry]));
+    return {
+      id: "test",
+      capabilities: { list: true, create: false, send: false, attach: false },
+      async listSessions(query: SessionListQuery) {
+        const index = query.cursor ? Number(query.cursor) : 0;
+        return {
+          data: [...(pages[index] ?? [])],
+          cursor: {
+            next: index + 1 < pages.length ? String(index + 1) : null,
+            previous: null,
+          },
+        };
+      },
+      async getSession(ref: string) {
+        const found = byRef.get(ref);
+        if (!found) throw new Error("not found");
+        return found;
+      },
+    } as unknown as ProviderAdapter;
+  }
+
   const base = (ref: string, overrides: Partial<Session> = {}): Session =>
     makeSession({
       ref,
@@ -1071,6 +1094,71 @@ describe("SessionService lineage", () => {
       [fork.ref, 1, true, root.ref],
       [subagent.ref, 1, false, undefined],
       [nested.ref, 2, false, fork.ref],
+    ]);
+  });
+
+  it("keeps sibling forks under the same source", async () => {
+    const root = base("test:a", { createdAt: 1, updatedAt: 1 });
+    const current = base("test:f1", {
+      forkRef: root.ref,
+      createdAt: 2,
+      updatedAt: 2,
+    });
+    const sibling = base("test:f2", {
+      forkRef: root.ref,
+      createdAt: 3,
+      updatedAt: 3,
+    });
+    const sessions = new SessionService(
+      makeRegistry([lineageAdapter([root, current, sibling])]),
+      logger,
+    );
+
+    const lineage = await sessions.lineage(current.ref);
+
+    expect(
+      lineage.nodes.map((node) => [node.ref, node.depth, node.current]),
+    ).toEqual([
+      [root.ref, 0, false],
+      [current.ref, 1, true],
+      [sibling.ref, 1, false],
+    ]);
+  });
+
+  it("pages the provider for forks outside the recent-session cache", async () => {
+    const fillers = Array.from({ length: 200 }, (_, index) =>
+      base(`test:fill-${index}`, {
+        createdAt: 100 + index,
+        updatedAt: 100 + index,
+      }),
+    );
+    const root = base("test:a", { createdAt: 1, updatedAt: 1 });
+    const current = base("test:f1", {
+      forkRef: root.ref,
+      createdAt: 2,
+      updatedAt: 2,
+    });
+    const sibling = base("test:f2", {
+      forkRef: root.ref,
+      createdAt: 3,
+      updatedAt: 3,
+    });
+    const sessions = new SessionService(
+      makeRegistry([
+        pagedLineageAdapter([fillers, [root, current, sibling]]),
+      ]),
+      logger,
+    );
+
+    const lineage = await sessions.lineage(current.ref);
+
+    expect(lineage.truncated).toBe(false);
+    expect(
+      lineage.nodes.map((node) => [node.ref, node.depth, node.current]),
+    ).toEqual([
+      [root.ref, 0, false],
+      [current.ref, 1, true],
+      [sibling.ref, 1, false],
     ]);
   });
 

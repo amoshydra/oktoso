@@ -17,6 +17,21 @@ export interface SessionRowProps {
 }
 
 /**
+ * The quiet relationship tag for a session row. Subagent children and
+ * provider-native forks share a parent in lineage, but they are different
+ * kinds of session and must read differently.
+ */
+export function sessionKindTag(session: Session) {
+  if (session.parentRef) {
+    return <span className="session-subagent-tag">Subagent</span>;
+  }
+  if (session.forkRef) {
+    return <span className="session-fork-tag">Fork</span>;
+  }
+  return undefined;
+}
+
+/**
  * One session row, shared by the Sessions list, the chat sidebar, and search.
  *
  * The tree owns nesting and the disclosure; this component is only the row so

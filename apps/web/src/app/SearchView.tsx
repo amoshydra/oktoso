@@ -16,7 +16,7 @@ import {
 } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
 import { highlightParts } from "./search-highlight";
-import { SessionRow } from "./SessionRow";
+import { SessionRow, sessionKindTag } from "./SessionRow";
 import {
   ATTENTION_LABELS,
   providerLabel,
@@ -491,11 +491,7 @@ export function SearchView(props: {
                       }
                     : undefined
                 }
-                metaPrefix={
-                  session.parentRef ? (
-                    <span className="session-subagent-tag">Subagent</span>
-                  ) : undefined
-                }
+                metaPrefix={sessionKindTag(session)}
                 metaSuffix={session.agent}
                 onOpen={() => props.onOpen(session.ref)}
               />

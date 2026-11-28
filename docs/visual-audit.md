@@ -1031,8 +1031,10 @@ instead of raw fences, without changing the transcript hierarchy.
 - The current row uses the existing active grammar: raised surface, strong
   border, 2px accent inset. It is a button for every other row only, so the
   affordance matches the behaviour.
-- Titles are 12px and truncate on one line; the depth label stays at 10px faint.
-  The section header carries the count and the word `partial` when capped.
+- Titles are 12px and truncate on one line; the meta line stays at 10px faint
+  and names the edge (`root`, `subagent`, or `fork`) before the depth, so the
+  two family relationships never read alike. The section header carries the
+  count and the word `partial` when capped.
 
 ## Transcript loading states (2026-11-18)
 

@@ -269,6 +269,7 @@ The sessions view is the full browsing surface.
 - Unread is title weight, never another dot.
 - Attention badge when the session is blocked.
 - A subagent row is indented under its parent, carries a 10px `SUBAGENT` tag, and keeps the same dot, title, provider, project, time, and status grammar. A parent row shows `N subagents` in its meta, and `N running` when any child is live.
+- A fork keeps its own root row and carries a 10px `FORK` tag. It is a sibling session, not a subagent, and joins the family through lineage rather than the disclosure tree.
 - A parent with subagents has a chevron disclosure at the right edge of the card: 32px on desktop, 44px on mobile. The chevron is a separate control; the rest of the card still opens the parent session. Children indent 16px, with a quiet 1px rail.
 - The tree is two levels in practice but supports more. A child that has its own children gets the same disclosure.
 
@@ -309,7 +310,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - The transcript opens with a quiet context strip: project, agent, model, and the status chip. It has no document title and no second sticky header.
 - Details, open in provider, the reference copy control, interrupt, and mark read live in the details panel and composer.
 - Details carries a **Data** row with `Export Markdown` and `Export JSON` links, right-aligned. The format is the choice, so there is no menu; the note says attachment files are listed, not embedded.
-- Details gains a **Lineage** section when the session belongs to a family: one indented row per session from the root down, the current row marked with the accent inset. Each row is a button that opens that session; the header says how many sessions the tree holds and marks it partial when a cap cut it. A lone session shows no section at all.
+- Details gains a **Lineage** section when the session belongs to a family: one indented row per session from the root down, the current row marked with the accent inset. The meta line names the edge (`root`, `subagent`, or `fork`) and the depth, so a subagent and a fork never read alike. Each row is a button that opens that session; the header says how many sessions the tree holds and marks it partial when a cap cut it. A lone session shows no section at all.
 - The topbar theme toggle is a 32px icon control with an outcome label (`Switch to light theme` / `Switch to dark theme`). In chat it is hidden at 420px and below so the title keeps its width; the theme control stays available on the other views.
 - Project, agent, model, and the status chip stay together in the transcript context strip. The provider lives in the topbar subline.
 

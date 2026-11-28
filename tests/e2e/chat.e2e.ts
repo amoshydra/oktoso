@@ -39,7 +39,7 @@ function escapeRegExp(value: string): string {
 
 async function openSession(title: string): Promise<void> {
   if (!page) throw new Error("The E2E page is not ready");
-  await page.getByRole("button", { name: "Sessions" }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   // Forks keep their own root row, so match the title exactly instead of
   // letting a newer "... (fork)" row win the prefix match.
   await page
@@ -1924,6 +1924,16 @@ describe("session lineage", () => {
     const nodes = page!.locator(".lineage-node");
     expect(await nodes.count()).toBeGreaterThanOrEqual(2);
     expect(await page!.locator('.lineage-node[aria-current="true"]').count()).toBe(1);
+    await expect(
+      page!
+        .locator('.lineage-node[title="desktop-opencode:ses_auth"] .lineage-meta')
+        .innerText(),
+    ).resolves.toContain("root");
+    await expect(
+      page!
+        .locator('.lineage-node[aria-current="true"] .lineage-meta')
+        .innerText(),
+    ).resolves.toContain("fork · depth 1");
     expect(
       await page!
         .getByRole("button", { name: "Open parent", exact: true })
@@ -1941,6 +1951,17 @@ describe("session lineage", () => {
       undefined,
       { timeout: 10_000 },
     );
+
+    await page!
+      .getByRole("button", { name: "Sessions", exact: true })
+      .click();
+    const forkRow = page!
+      .locator(".session-list-item", {
+        hasText: "Fix auth race in gateway (fork)",
+      })
+      .first();
+    await forkRow.waitFor({ timeout: 5_000 });
+    expect(await forkRow.locator(".session-fork-tag").count()).toBe(1);
   });
 });
 

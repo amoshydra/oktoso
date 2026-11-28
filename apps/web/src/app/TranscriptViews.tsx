@@ -1951,7 +1951,10 @@ export function SessionDetails(props: {
             <Detail label="Model" value={session.model} />
           ) : null}
           {parentRef ? (
-            <Detail label="Parent session" value={parentRef} />
+            <Detail
+              label={session.parentRef ? "Parent session" : "Forked from"}
+              value={parentRef}
+            />
           ) : null}
         </section>
 
@@ -2008,7 +2011,9 @@ export function SessionDetails(props: {
                   >
                     <span className="lineage-title">{node.title}</span>
                     <span className="lineage-meta">
-                      {node.depth === 0 ? "root" : `depth ${node.depth}`}
+                      {node.depth === 0
+                        ? "root"
+                        : `${node.parentRef ? "subagent" : "fork"} · depth ${node.depth}`}
                       {node.project ? ` · ${node.project}` : ""}
                     </span>
                   </button>

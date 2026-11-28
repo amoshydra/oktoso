@@ -76,6 +76,8 @@ const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
   },
 ];
 
+let fakeForkSequence = 0;
+
 const OPENCODE_ARCHIVED_SESSIONS: FakeOpenCodeSession[] = [
   {
     ...OPENCODE_SESSIONS[0]!,
@@ -1016,7 +1018,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     const now = Date.now();
-    const id = `ses_fake_fork_${now.toString(36)}`;
+    const id = `ses_fake_fork_${now.toString(36)}_${fakeForkSequence++}`;
     const lastMessageID = sourceMessages.at(-1)?.id;
     const boundaryMessageID =
       before ?? (typeof lastMessageID === "string" ? lastMessageID : "");
