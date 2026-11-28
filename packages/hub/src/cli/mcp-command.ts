@@ -47,6 +47,7 @@ export async function runMcpCommand(
         createdBy: "agent",
         ...(input.createdByRef ? { createdByRef: input.createdByRef } : {}),
       }),
+    handoffs: (query) => client.handoffs(query),
     question: (ref) => client.question(ref),
     attention: (query) => client.attention(query),
     sendMessage: (ref, input, options) =>

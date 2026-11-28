@@ -251,7 +251,11 @@ describe("HandoffService", () => {
     const sent = await service.approve("hnd_test", "Final instruction.");
     expect(send).toHaveBeenCalledWith(
       target.ref,
-      { text: "Final instruction." },
+      {
+        text: expect.stringMatching(
+          /Final instruction\.[\s\S]*Handoff-ID: hnd_test[\s\S]*handoff_reply/,
+        ),
+      },
       "handoff:hnd_test",
     );
     expect(sent.status).toBe("sent");
@@ -361,6 +365,20 @@ describe("HandoffService", () => {
     const updated = await service.update("hnd_test", "Retry instruction.");
     expect(updated.message).toBe("Retry instruction.");
     expect(updated.error).toBeUndefined();
+  });
+
+  it("edits a sent handoff record without changing its sent time", async () => {
+    const { service } = setup();
+    await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Initial.",
+    });
+    const sent = await service.approve("hnd_test");
+    const updated = await service.update("hnd_test", "Corrected record.");
+    expect(updated.status).toBe("sent");
+    expect(updated.message).toBe("Corrected record.");
+    expect(updated.sentAt).toBe(sent.sentAt);
   });
 
   it("cancels a pending handoff and refuses to send it", async () => {

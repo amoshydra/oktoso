@@ -70,6 +70,11 @@ function shortLabel(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
+/** Add the stable reply handle to the text the target actually receives. */
+function withReplyFooter(message: string, handoffID: string): string {
+  return `${message}\n\n---\nHandoff-ID: ${handoffID}\nReply in this thread with the handoff_reply tool, using handoffId "${handoffID}".`;
+}
+
 /**
  * Build the provider-visible receipt that is queued for the source session.
  *
@@ -202,6 +207,7 @@ export class HandoffService {
   list(
     query: {
       sourceRef?: string;
+      targetRef?: string;
       status?: HandoffStatus;
       threadId?: string;
     } = {},
@@ -211,6 +217,7 @@ export class HandoffService {
       .handoffs.filter(
         (handoff) =>
           (!query.sourceRef || handoff.sourceRef === query.sourceRef) &&
+          (!query.targetRef || handoff.targetRef === query.targetRef) &&
           (!query.status || handoff.status === query.status) &&
           (!query.threadId ||
             (handoff.threadId ?? handoff.id) === query.threadId),
@@ -264,8 +271,12 @@ export class HandoffService {
     const trimmed = message.trim();
     if (!trimmed) throw badRequest("A handoff message is required");
     const handoff = await this.mutate(id, (entry) => {
-      if (entry.status !== "pending" && entry.status !== "failed") {
-        throw conflict("Only a pending or failed handoff can be edited");
+      if (
+        entry.status !== "pending" &&
+        entry.status !== "failed" &&
+        entry.status !== "sent"
+      ) {
+        throw conflict("Only a pending, failed, or sent handoff can be edited");
       }
       entry.message = trimmed;
       entry.error = undefined;
@@ -343,7 +354,7 @@ export class HandoffService {
     try {
       const result = await this.options.actions.send(
         sending.targetRef,
-        { text: sending.message },
+        { text: withReplyFooter(sending.message, sending.id) },
         `handoff:${sending.id}`,
       );
       if (!result.accepted) {

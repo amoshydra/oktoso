@@ -16,6 +16,7 @@ export function registerHandoffRoutes(
 ): void {
   app.get("/api/v1/handoffs", (c) => {
     const sourceRef = c.req.query("sourceRef")?.trim();
+    const targetRef = c.req.query("targetRef")?.trim();
     const threadId = c.req.query("threadId")?.trim();
     const parsedStatus = zHandoffStatus.optional().safeParse(
       c.req.query("status") || undefined,
@@ -26,6 +27,7 @@ export function registerHandoffRoutes(
     return c.json({
       data: handoffs.list({
         ...(sourceRef ? { sourceRef } : {}),
+        ...(targetRef ? { targetRef } : {}),
         ...(threadId ? { threadId } : {}),
         ...(parsedStatus.data ? { status: parsedStatus.data } : {}),
       }),

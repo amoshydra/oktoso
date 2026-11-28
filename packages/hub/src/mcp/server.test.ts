@@ -118,6 +118,7 @@ function fakeApi(overrides: Partial<McpHubApi> = {}): McpHubApi {
     replyHandoff: vi.fn(async () => {
       throw new Error("not implemented");
     }),
+    handoffs: vi.fn(async () => []),
     question: vi.fn(async (): Promise<QuestionPrompt | null> => null),
     attention: vi.fn(
       async (): Promise<AttentionPage> => ({ data: [attention] }),
@@ -186,6 +187,7 @@ describe("Oktoso MCP server", () => {
       expect(names).toContain("sessions_messages");
       expect(names).toContain("attention_list");
       expect(names).toContain("handoff_reply");
+      expect(names).toContain("handoffs_inbox");
       expect(names).not.toContain("sessions_send");
       expect(names).not.toContain("attention_act");
     } finally {
@@ -287,6 +289,42 @@ describe("Oktoso MCP server", () => {
           evidence: "lease ae0e52fd",
         }),
       );
+    } finally {
+      await close();
+    }
+  });
+
+  it("lists inbound handoffs for the calling session", async () => {
+    vi.stubEnv("OPENCODE_SESSION_ID", "ses_abc");
+    const api = fakeApi({
+      handoffs: vi.fn(async () => [
+        {
+          id: "hnd_parent",
+          sourceRef: "opencode:ses_target",
+          sourceTitle: "GPU Orchestrator",
+          targetRef: "opencode:ses_abc",
+          targetTitle: "3D Kitchen",
+          targetProviderID: "opencode",
+          message: "Did the lease release?",
+          status: "sent" as const,
+          createdAt: 1,
+          updatedAt: 1,
+          sentAt: 1,
+        },
+      ]),
+    });
+    const { client, close } = await connect(api);
+    try {
+      const result = await client.callTool({
+        name: "handoffs_inbox",
+        arguments: {},
+      });
+      expect(result.isError).toBeUndefined();
+      expect(api.handoffs).toHaveBeenCalledWith({
+        targetRef: "opencode:ses_abc",
+        status: "sent",
+      });
+      expect(toolText(result)).toContain("Did the lease release?");
     } finally {
       await close();
     }

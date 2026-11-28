@@ -64,6 +64,11 @@ export function withProviderPolicy(
       if (input.sourceRef) assert(input.sourceRef);
       return api.replyHandoff(input);
     },
+    async handoffs(query = {}) {
+      if (query.sourceRef) assert(query.sourceRef);
+      if (query.targetRef) assert(query.targetRef);
+      return api.handoffs(query);
+    },
     async question(ref) {
       assert(ref);
       return api.question(ref);
@@ -182,6 +187,15 @@ export function withSessionPolicy(
     },
     replyHandoff: async () => {
       throw new Error("A session-scoped token cannot create handoffs");
+    },
+    handoffs: async (query = {}) => {
+      if (query.sourceRef && query.sourceRef !== sessionRef) {
+        throw new Error(`Session access is not allowed for this token: ${query.sourceRef}`);
+      }
+      if (query.targetRef && query.targetRef !== sessionRef) {
+        throw new Error(`Session access is not allowed for this token: ${query.targetRef}`);
+      }
+      return api.handoffs(query);
     },
     question: (ref) => {
       assert(ref);
