@@ -4819,23 +4819,23 @@
 .agent-activity [data-kind="read"] { --kind: #8dbccc; }
 .agent-activity [data-kind="search"] { --kind: #86c9bd; }
 .agent-activity [data-kind="write"] { --kind: #9aa8dc; }
-.agent-activity [data-kind="edit"] { --kind: #bda0d6; }
+.agent-activity [data-kind="edit"] { --kind: #8fc8a0; }
 .agent-activity [data-kind="shell"] { --kind: #a6b0bf; }
 .agent-activity [data-kind="execute"] { --kind: #cdb18c; }
 .agent-activity [data-kind="fetch"] { --kind: #93b4dc; }
 .agent-activity [data-kind="subagent"] { --kind: #cda2bb; }
-.agent-activity [data-kind="image"] { --kind: #c2b184; }
+.agent-activity [data-kind="image"] { --kind: #bcc48b; }
 
 html[data-theme="light"] .agent-activity [data-kind="think"] { --kind: #6b5bb5; }
 html[data-theme="light"] .agent-activity [data-kind="read"] { --kind: #2f7f93; }
 html[data-theme="light"] .agent-activity [data-kind="search"] { --kind: #1f8a7c; }
 html[data-theme="light"] .agent-activity [data-kind="write"] { --kind: #4a5fc1; }
-html[data-theme="light"] .agent-activity [data-kind="edit"] { --kind: #8a4fb0; }
+html[data-theme="light"] .agent-activity [data-kind="edit"] { --kind: #3f7f55; }
 html[data-theme="light"] .agent-activity [data-kind="shell"] { --kind: #55606f; }
 html[data-theme="light"] .agent-activity [data-kind="execute"] { --kind: #8a6a2f; }
 html[data-theme="light"] .agent-activity [data-kind="fetch"] { --kind: #2b6cb0; }
 html[data-theme="light"] .agent-activity [data-kind="subagent"] { --kind: #a34a76; }
-html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; }
+html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #687321; }
 
 .agent-activity [data-status="error"] { --kind: var(--danger); }
 .agent-activity [data-status="running"] { --kind: var(--warning); }

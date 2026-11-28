@@ -2562,3 +2562,25 @@ insertion, deletion, empty sides, CRLF, and line numbers. The chat e2e expands
 the activity grid, opens the edit tile, asserts the file header and `+1 −1`, and
 reads the removed and added lines from the rendered diff. The fake activity step
 uses synthetic `auth.ts` content.
+
+## Activity family palette (2026-11-29)
+
+**Files.** `apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`.
+
+**What was wrong.** The edit family shared the reasoning family's purple. The
+image gold was also close to execute amber, so two adjacent warm families did
+not read apart.
+
+**What changed.** The ten chat families now use distinct hue bands: reasoning
+purple, read cyan, search teal, write indigo, edit green, shell gray, execute
+amber, fetch blue, subagent pink, image olive. Edit moved from purple to green;
+image moved from gold to olive. Hub-only steps keep their semantic tool-family
+hue because they never share a visible grid with that family.
+
+**Measured.** Icon colors against their 6% family wash measure 6.84:1–8.59:1 in
+dark and 3.92:1–5.86:1 in light, all above the 3:1 control floor. The grid was
+reviewed at 1440 and 390px in dark and light with no layout change.
+
+**Verification.** The chat e2e expands the activity grid, collects every visible
+tile icon color, asserts the set has no duplicates, and asserts edit and think
+differ. The existing glyph, diff, range, and streaming assertions still pass.

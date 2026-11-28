@@ -1,12 +1,13 @@
-# Design Lock — v1.87
+# Design Lock — v1.88
 
 Status: **frozen**.
 
-- Version: `design-v1.87`
-- Parent: `design-v1.86`
+- Version: `design-v1.88`
+- Parent: `design-v1.87`
 - Date: 2026-11-29
-- Git tag: `design-v1.87`
+- Git tag: `design-v1.88`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.88 scope: distinct activity family hues.
 - v1.87 scope: the agent activity edit diff viewer.
 - v1.86 scope: lineage tree hierarchy: branch/bot icons, labeled collapsed subagent groups, no depth tags, 28px subagent rows, 6px optical row gap, and lighter group rails ending in L.
 - v1.85 scope: true in-chat editing for Open WebUI with user branches.
@@ -1882,6 +1883,27 @@ radius, or color token.
   lines from the rendered diff. The static prototype has no activity detail;
   the app screenshots were reviewed at both themes and widths.
 
+## Activity family palette (2026-11-29)
+
+- The ten chat activity families now occupy distinct hue bands. Reasoning stays
+  purple; edit moves from purple to green; image moves from gold to olive so it
+  no longer collides with execute amber.
+- Dark / light values: think `#b3a8dd` / `#6b5bb5`; read `#8dbccc` / `#2f7f93`;
+  search `#86c9bd` / `#1f8a7c`; write `#9aa8dc` / `#4a5fc1`; edit `#8fc8a0` /
+  `#3f7f55`; shell `#a6b0bf` / `#55606f`; execute `#cdb18c` / `#8a6a2f`; fetch
+  `#93b4dc` / `#2b6cb0`; subagent `#cda2bb` / `#a34a76`; image `#bcc48b` /
+  `#687321`.
+- Hub-only steps keep their tool-family hue because they never share a visible
+  grid with that family: context reuses read, history reuses reasoning, model
+  reuses subagent, tool reuses execute, and other reuses shell.
+- No new token or component. The values stay local `--kind` variables; the 6%
+  family wash, 12% hover, and 18% press are unchanged.
+- Dark contrast against the 6% wash ranges 6.84:1 to 8.59:1; light ranges
+  3.92:1 to 5.86:1. Every family clears the 3:1 control floor.
+- Verification: the chat e2e expands the activity grid, asserts every visible
+  tile icon color is distinct, and asserts edit and think differ. The grid was
+  reviewed at 1440 and 390px in dark and light.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1980,3 +2002,5 @@ The `design-v1.85` in-chat editing revision was reviewed at 1440 and 390px in da
 The `design-v1.86` lineage revision was reviewed at 300px in dark and light: the root row keeps `root · project`; subagents are grouped behind a 10px uppercase `SUBAGENTS n` header with a chevron, using a 12px bot icon at full stroke weight and an 11px/400 title; forks use a 14px branch icon and 12px/500 title; depth is indentation only. Subagent rows are 28px (40px on mobile), forks 32px (44px on mobile). Groups start collapsed; the group containing the current session opens. The expanded child list is inset on a lighter `--border` rail; each child draws its own rail segment, so the last segment stops at the child's center and turns right into an L. The main child rail uses the same segment rule and also ends in an L. Hover, pressed, and focus states match across all rows; the current row is not focusable; the 2px focus ring uses a 2px offset with a 6px optical row gap, leaving 2px clearance. The rebuilt hub was verified with collapsed and expanded subagent groups; the full gates pass at 1,049 unit tests and 107 e2e tests.
 
 The `design-v1.87` activity-edit revision was reviewed at 1440 and 390px in dark and light: an edit step opens a unified diff with a file header, `+N −M` counts, old/new line numbers, and one removed and one added line; the four-row diff measures 216px including the step chrome, and the document reports no horizontal overflow. Long lines scroll inside the diff body. `line-diff` unit tests cover context, replacement, insertion, deletion, empty sides, CRLF, and line numbers; the chat e2e opens the edit tile and reads the diff. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
+
+The `design-v1.88` activity-palette revision was reviewed in the expanded activity grid at 1440 and 390px in dark and light: edit is green rather than purple, image is olive rather than gold, and every visible tile icon color is distinct. The 6% family wash keeps icon contrast between 6.84:1 and 8.59:1 in dark and 3.92:1 and 5.86:1 in light. The chat e2e asserts the unique color set and the edit/think difference. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
