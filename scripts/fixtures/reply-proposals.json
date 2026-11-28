@@ -1,0 +1,72 @@
+{
+  "fixtures": [
+    {
+      "name": "proxy-seek",
+      "title": "Local video seek latency",
+      "note": "Sanitised proxy turn: the HTTPS proxy is the bottleneck; routes are re-encode, proxy fix/bypass, and cached preview.",
+      "expect": {
+        "primary": [
+          "re-encode",
+          "temp name",
+          "far-seek"
+        ],
+        "alternatives": [
+          "proxy",
+          "cached",
+          "preview"
+        ]
+      },
+      "messages": [
+        {
+          "id": "m1",
+          "role": "assistant",
+          "createdAt": 1795852916472,
+          "parts": [
+            {
+              "type": "text",
+              "text": "## GOP\n\nGOP = **Group of Pictures**. H.264 stores one **I-frame** (a complete image) and then P/B frames that only describe changes until the next I-frame. To seek, the decoder must start at the previous I-frame and decode forward."
+            }
+          ]
+        },
+        {
+          "id": "m2",
+          "role": "user",
+          "createdAt": 1795853045645,
+          "parts": [
+            {
+              "type": "text",
+              "text": "i still don't understand. everything run in local. what is our bottleneck?"
+            }
+          ]
+        },
+        {
+          "id": "m3",
+          "role": "assistant",
+          "createdAt": 1795853045687,
+          "parts": [
+            {
+              "type": "tool",
+              "id": "p1",
+              "name": "shell",
+              "status": "completed",
+              "input": {
+                "command": "cd /home/me/project && echo \"local 20MB:\"; curl -s -r 0-20000000 -o /dev/null -w \"%{http_code} %{size_download}B %{speed_download}B/s %{time_total}s\\n\" http://127.0.0.1:4096/media/clip.mp4; echo \"proxy 20MB:\"; curl -s -r 0-20000000 -o /dev/null -w \"%{http_code} %{size_download}B %{speed_download}B/s %{time_total}s\\n\" https://127.0.0.1:4096/media/clip.mp4"
+              }
+            }
+          ]
+        },
+        {
+          "id": "m4",
+          "role": "assistant",
+          "createdAt": 1795853061299,
+          "parts": [
+            {
+              "type": "text",
+              "text": "Everything is local, but the browser is not reading the file from the local disk. It reads it through the HTTPS proxy, and that path is slow:\n\n```\ndirect server (127.0.0.1, 20 MB)     0.006 s   ~3.5 GB/s\nHTTPS proxy  (20 MB)                 0.91 s    ~22 MB/s\n```\n\nThat is the bottleneck.\n\nA 4K60 file is about **3.8 MB/s** of video. With keyframes every 4.17 s, one GOP is roughly **16 MB**. To seek to 53.89 s, the browser must fetch almost the whole GOP from 50.0 s and decode it:\n\n- one video: ~15 MB through the proxy → ~0.7 s + decode ≈ measured 0.95 s\n- two videos: ~30 MB → ~1.4 s, which matches the stage\n\nThe 35 s seek was fast because it was only ~6 MB into its GOP → ~0.24 s. That correlation is the proof: it is the **bytes that must be transferred**, and the proxy path is only ~22 MB/s.\n\nSo the hierarchy is:\n\n1. **Proxy/network throughput** — the main bottleneck for far seeks.\n2. **GOP length** — decides how many bytes are needed for a seek (4.17 s GOP = up to ~16 MB per video).\n3. **Two videos** — the stage keeps both ready, so a seek can pull two GOPs (~30 MB).\n4. Decode — real, but not the dominant cost here; local disk and decoder are fast.\n\nWhat actually helps:\n\n- **Re-encode with a 1 s GOP** (option 2): the burst drops from ~16 MB to ~4 MB per video. At the same proxy speed, a far seek becomes ~0.2 s per video instead of ~1 s.\n- **Fix or bypass the proxy path**: wired instead of Wi-Fi, direct access, or proxy tuning. This is the biggest win, because it affects every byte.\n- **Cached still preview**: this now makes much more sense. The server reads local disk and decodes a frame locally, then sends a ~100 KB JPEG through the slow proxy instead of a 15 MB GOP. Uncached extraction might be 0.1–0.3 s; cached is instant. It is **not redundant** if the proxy stays slow; it is a way to bypass it for previews.\n- Dragging now seeks the selected source while you drag, but until the GOP gets shorter or the proxy gets faster, each preview can still lag.\n\nIf you want to proceed with 2, the safest next step is one file re-encoded to a temp name, then measure its far-seek latency and size before touching the rest."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
