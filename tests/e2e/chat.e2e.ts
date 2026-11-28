@@ -1946,9 +1946,14 @@ describe("session lineage", () => {
     ).resolves.toContain("root");
     await expect(
       page!
-        .locator('.lineage-node[aria-current="true"] .lineage-meta')
-        .innerText(),
-    ).resolves.toContain("fork · depth 1");
+        .locator('.lineage-node[aria-current="true"]')
+        .getAttribute("aria-label"),
+    ).resolves.toContain("Fork:");
+    expect(
+      await page!
+        .locator('.lineage-node[aria-current="true"] .lineage-type-icon.fork')
+        .count(),
+    ).toBe(1);
     expect(
       await page!
         .getByRole("button", { name: "Open parent", exact: true })
@@ -1977,6 +1982,104 @@ describe("session lineage", () => {
       .first();
     await forkRow.waitFor({ timeout: 5_000 });
     expect(await forkRow.locator(".session-fork-tag").count()).toBe(1);
+  });
+
+  it("orders subagents first and uses type icons without depth text", async () => {
+    await openSession("Fix auth race in gateway");
+    const rootRef = "desktop-opencode:ses_auth";
+    const currentRef = "desktop-opencode:ses_lineage_current";
+    const createdAt = Date.now();
+    await page!.route(
+      /\/api\/v1\/sessions\/[^/]+\/lineage$/,
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              root: rootRef,
+              current: currentRef,
+              truncated: false,
+              nodes: [
+                {
+                  ref: rootRef,
+                  title: "Fix auth race in gateway",
+                  providerID: "desktop-opencode",
+                  project: "oktoso",
+                  status: "idle",
+                  createdAt: createdAt - 3_000,
+                  updatedAt: createdAt - 3_000,
+                  depth: 0,
+                  current: false,
+                },
+                {
+                  ref: "desktop-opencode:ses_subagent_demo",
+                  title: "Run auth regression",
+                  parentRef: rootRef,
+                  providerID: "desktop-opencode",
+                  project: "oktoso",
+                  status: "idle",
+                  createdAt: createdAt - 2_000,
+                  updatedAt: createdAt - 2_000,
+                  depth: 1,
+                  current: false,
+                },
+                {
+                  ref: currentRef,
+                  title: "Fix auth race in gateway (fork #1)",
+                  forkRef: rootRef,
+                  providerID: "desktop-opencode",
+                  project: "oktoso",
+                  status: "idle",
+                  createdAt: createdAt - 1_000,
+                  updatedAt: createdAt - 1_000,
+                  depth: 1,
+                  current: true,
+                },
+                {
+                  ref: "desktop-opencode:ses_fork_nested_demo",
+                  title: "Fix auth race in gateway (fork #2)",
+                  forkRef: currentRef,
+                  providerID: "desktop-opencode",
+                  project: "oktoso",
+                  status: "idle",
+                  createdAt,
+                  updatedAt: createdAt,
+                  depth: 2,
+                  current: false,
+                },
+              ],
+            },
+          }),
+        });
+      },
+    );
+
+    await page!.getByRole("button", { name: "Details", exact: true }).click();
+    await page!.locator(".chat-details").waitFor();
+    await page!.locator(".lineage-node").first().waitFor({ timeout: 10_000 });
+    expect(await page!.locator(".lineage-node").count()).toBe(4);
+
+    const firstChild = page!
+      .locator(".lineage-children > .lineage-item")
+      .first();
+    await expect(
+      firstChild.locator(".lineage-type-icon.subagent").count(),
+    ).resolves.toBe(1);
+    await expect(firstChild.locator(".lineage-title").innerText()).resolves.toBe(
+      "Run auth regression",
+    );
+    await expect(firstChild.locator(".lineage-meta").count()).resolves.toBe(0);
+
+    const current = page!.locator('.lineage-node[aria-current="true"]');
+    await expect(current.getAttribute("aria-label")).resolves.toContain("Fork:");
+    await expect(
+      current.locator(".lineage-type-icon.fork").count(),
+    ).resolves.toBe(1);
+    await expect(
+      page!.locator(".chat-details-section", { hasText: "Lineage" }).innerText(),
+    ).resolves.not.toContain("depth");
+    await page!.unroute(/\/api\/v1\/sessions\/[^/]+\/lineage$/);
   });
 });
 

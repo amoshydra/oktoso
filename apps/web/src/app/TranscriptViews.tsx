@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import type {
@@ -33,6 +32,7 @@ import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
 import { trapTabKey } from "./focus";
 import { Icon } from "./Icon";
+import { buildLineageTree, type LineageTreeNode } from "./lineage-tree";
 import { QuestionAnswerCard } from "./InboxView";
 import { Markdown } from "./Markdown";
 import { formatBytes, formatChars, formatDuration } from "./metrics";
@@ -1407,6 +1407,80 @@ export function DateSeparator(props: { at: number }) {
   );
 }
 
+function LineageTreeItem(props: {
+  node: LineageTreeNode;
+  currentRef: string;
+  onOpenSession: (ref: string) => void;
+}) {
+  const { node, currentRef, onOpenSession } = props;
+  const current = node.node.ref === currentRef;
+  const label =
+    node.kind === "root"
+      ? "Root session"
+      : node.kind === "fork"
+        ? "Fork"
+        : "Subagent";
+  const ariaLabel = `${label}: ${node.node.title}`;
+  const content =
+    node.kind === "root" ? (
+      <span className="lineage-copy">
+        <span className="lineage-title">{node.node.title}</span>
+        <span className="lineage-meta">
+          root{node.node.project ? ` · ${node.node.project}` : ""}
+        </span>
+      </span>
+    ) : (
+      <>
+        <Icon
+          name={node.kind === "fork" ? "fork" : "subagent"}
+          size={node.kind === "fork" ? 14 : 10}
+          className={`lineage-type-icon ${node.kind}`}
+        />
+        <span className="lineage-copy">
+          <span className="lineage-title">{node.node.title}</span>
+        </span>
+      </>
+    );
+  const className = `lineage-node lineage-${node.kind}${current ? " current" : ""}`;
+
+  return (
+    <li className={`lineage-item lineage-item-${node.kind}`}>
+      {current ? (
+        <div
+          className={className}
+          aria-current="true"
+          aria-label={ariaLabel}
+          title={node.node.ref}
+        >
+          {content}
+        </div>
+      ) : (
+        <button
+          className={className}
+          type="button"
+          aria-label={ariaLabel}
+          title={node.node.ref}
+          onClick={() => onOpenSession(node.node.ref)}
+        >
+          {content}
+        </button>
+      )}
+      {node.children.length > 0 ? (
+        <ul className="lineage-children">
+          {node.children.map((child) => (
+            <LineageTreeItem
+              key={child.node.ref}
+              node={child}
+              currentRef={currentRef}
+              onOpenSession={onOpenSession}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 export function SessionDetails(props: {
   client: HubClient;
   session: Session;
@@ -1427,6 +1501,10 @@ export function SessionDetails(props: {
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState<string>();
   const [lineage, setLineage] = useState<SessionLineage>();
+  const lineageRoot = useMemo(
+    () => (lineage ? buildLineageTree(lineage) : undefined),
+    [lineage],
+  );
   const [exporting, setExporting] = useState<"md" | "json">();
   const [exportError, setExportError] = useState<string>();
   const [renaming, setRenaming] = useState(false);
@@ -1984,7 +2062,7 @@ export function SessionDetails(props: {
           </p>
         </section>
 
-        {lineage && lineage.nodes.length > 1 ? (
+        {lineage && lineage.nodes.length > 1 && lineageRoot ? (
           <section className="chat-details-section">
             <div className="chat-details-label">
               Lineage
@@ -1995,30 +2073,11 @@ export function SessionDetails(props: {
               </span>
             </div>
             <ul className="lineage-tree">
-              {lineage.nodes.map((node) => (
-                <li
-                  key={node.ref}
-                  style={{ "--depth": node.depth } as CSSProperties}
-                >
-                  <button
-                    className={`lineage-node ${node.current ? "current" : ""}`}
-                    type="button"
-                    aria-current={node.current ? "true" : undefined}
-                    title={node.ref}
-                    onClick={() => {
-                      if (!node.current) props.onOpenSession(node.ref);
-                    }}
-                  >
-                    <span className="lineage-title">{node.title}</span>
-                    <span className="lineage-meta">
-                      {node.depth === 0
-                        ? "root"
-                        : `${node.parentRef ? "subagent" : "fork"} · depth ${node.depth}`}
-                      {node.project ? ` · ${node.project}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              <LineageTreeItem
+                node={lineageRoot}
+                currentRef={lineage.current}
+                onOpenSession={props.onOpenSession}
+              />
             </ul>
           </section>
         ) : null}
