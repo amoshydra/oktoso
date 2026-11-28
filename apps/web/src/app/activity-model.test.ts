@@ -46,6 +46,12 @@ describe("itemsFromAssistantSteps", () => {
     expect(activityStatusLabel(item.status)).toBe("cancelled");
   });
 
+  it("uses a brain for reasoning and an eye for reading", () => {
+    expect(ACTIVITY_ICONS.think).toBe("brain");
+    expect(ACTIVITY_ICONS.read).toBe("eye");
+    expect(ACTIVITY_ICONS.context).toBe("eye");
+  });
+
   it("has an icon for every hub kind", () => {
     for (const kind of [
       "context",

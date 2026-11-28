@@ -2421,3 +2421,24 @@ with its right edge on the row, asserts the export links end on the Data row's
 right edge, fills the form, moves the session, and checks the updated Directory
 row and `Session moved.` notice. The static prototype and brand session
 screenshot use the same placement.
+
+## Activity glyphs (2026-11-28)
+
+**Files.** `apps/web/src/app/Icon.tsx`,
+`apps/web/src/app/activity-model.ts`,
+`apps/web/src/app/activity-model.test.ts`,
+`apps/web/src/app/ActivityTiles.tsx`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** Reasoning (`think`) uses a brain glyph instead of the bulb.
+Read tool steps and the assistant's `Read session` context step use an eye
+instead of the file glyph. The file and bulb glyphs remain for file rows,
+previews, the history tile, and the Suggest action.
+
+**Measured.** The tile stays 49px with an 18px glyph and at most one metric.
+The brain and eye were reviewed in the expanded six-step grid at 1440 and 390px
+in dark and light: the grid reports no horizontal overflow, the error wash and
+running dot are unchanged, and the tile labels still carry the meaning.
+
+**Verification.** The unit test pins `think` to `brain` and both `read` and
+`context` to `eye`. The chat e2e expands the activity grid and asserts the
+rendered tiles include both `data-icon="brain"` and `data-icon="eye"`.

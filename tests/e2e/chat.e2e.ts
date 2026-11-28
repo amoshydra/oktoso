@@ -922,6 +922,24 @@ describe("chat undo and redo", () => {
   });
 });
 
+describe("agent activity", () => {
+  it("uses a brain for reasoning and an eye for reading", async () => {
+    await page!.setViewportSize({ width: 1440, height: 900 });
+    await openSession("Fix auth race in gateway");
+    const activity = page!.locator(".agent-activity").first();
+    await activity.waitFor({ timeout: 10_000 });
+    await activity.locator(".agent-activity-toggle").click();
+    await activity.locator(".activity-tile").first().waitFor({ timeout: 5_000 });
+    const icons = await activity
+      .locator(".activity-tile")
+      .evaluateAll((tiles) =>
+        tiles.map((tile) => tile.getAttribute("data-icon")),
+      );
+    expect(icons).toContain("brain");
+    expect(icons).toContain("eye");
+  });
+});
+
 describe("composer layout", () => {
   it("keeps the composer to one row with icon actions at 1440", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });

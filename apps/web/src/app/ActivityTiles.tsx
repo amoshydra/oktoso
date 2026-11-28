@@ -174,6 +174,7 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
                   className="activity-tile"
                   type="button"
                   data-kind={item.kind}
+                  data-icon={ACTIVITY_ICONS[item.kind]}
                   data-status={item.status}
                   data-open={open ? "true" : "false"}
                   {...(depth > 0 ? { "data-depth": depth } : {})}

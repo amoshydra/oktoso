@@ -38,10 +38,10 @@ export interface ActivityItem<T = unknown> {
 }
 
 export const ACTIVITY_ICONS: Record<ActivityKind, IconName> = {
-  think: "bulb",
+  think: "brain",
   shell: "terminal",
   execute: "code",
-  read: "file",
+  read: "eye",
   write: "file-plus",
   edit: "pencil",
   search: "search",
@@ -49,7 +49,7 @@ export const ACTIVITY_ICONS: Record<ActivityKind, IconName> = {
   subagent: "bot",
   image: "image",
   other: "activity",
-  context: "file",
+  context: "eye",
   history: "bulb",
   model: "bot",
   tool: "code",
