@@ -10,6 +10,7 @@ import {
   zRetryInput,
   zSendInput,
   zSessionListQuery,
+  zSessionMoveInput,
   zSessionRenameInput,
   zSessionSelectionInput,
   type Message,
@@ -105,6 +106,17 @@ export function registerSessionRoutes(
       });
     }
     return c.json(await sessions.rename(c.req.param("ref"), parsed.data.title));
+  });
+
+  app.post("/api/v1/sessions/:ref/move", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zSessionMoveInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid session move input", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json(await sessions.move(c.req.param("ref"), parsed.data));
   });
 
   app.get("/api/v1/sessions/:ref/reply-options", async (c) => {

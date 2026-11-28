@@ -13,6 +13,7 @@ import type {
   SessionLineage,
   SessionLineageNode,
   SessionListQuery,
+  SessionMoveInput,
   SessionPage,
   SessionSelectionInput,
   SessionWarning,
@@ -394,6 +395,28 @@ export class SessionService {
     await this.transcripts
       ?.retitle(session.ref, session.title, session.updatedAt)
       .catch(() => undefined);
+    return session;
+  }
+
+  /**
+   * Move a session to another project directory. The transcript stays; the
+   * provider changes the location used by future turns and file previews.
+   */
+  async move(ref: string, input: SessionMoveInput): Promise<Session> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    if (!adapter.capabilities.move || !adapter.moveSession) {
+      throw notImplemented("This provider does not support moving sessions");
+    }
+    this.assertProviderAvailable(adapter.id);
+    const session = await adapter.moveSession(
+      ref,
+      input,
+      operationSignal(this.registry, adapter.id, 30_000, 5_000),
+    );
+    this.sessions.set(session.ref, session);
+    this.rootCache.delete(ref);
+    this.artifactCache.delete(ref);
     return session;
   }
 

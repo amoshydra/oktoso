@@ -206,6 +206,19 @@ export class HubClient {
     );
   }
 
+  /**
+   * Move a session to another provider project directory.
+   *
+   * The transcript stays; the provider uses the new directory for future turns
+   * and file previews.
+   */
+  async moveSession(ref: string, directory: string): Promise<Session> {
+    return this.request<Session>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/move`,
+      { method: "POST", body: { directory } },
+    );
+  }
+
   async attachment(providerID: string, url: string): Promise<Blob> {
     const params = new URLSearchParams({ provider: providerID, url });
     return this.blob(`/api/v1/attachments?${params.toString()}`);

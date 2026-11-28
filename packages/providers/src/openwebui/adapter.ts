@@ -116,6 +116,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   retry: true,
   undo: false,
   redo: false,
+  move: false,
   restoreFiles: false,
   search: false,
   options: true,

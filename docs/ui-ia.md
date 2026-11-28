@@ -307,7 +307,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 
 - The fixed topbar owns the session title as the page `h1`, plus the provider and status subline, back action, and details toggle. It also carries the Ask action that opens the read-only assistant dock. It is the only title in the view.
 - The transcript opens with a quiet context strip: project, agent, model, and the status chip. It has no document title and no second sticky header.
-- Details, open in provider, copy reference, interrupt, and mark read live in the details panel and composer.
+- Details, open in provider, the reference copy control, interrupt, and mark read live in the details panel and composer.
 - Details carries a **Data** row with `Export Markdown` and `Export JSON` links. The format is the choice, so there is no menu; the note says attachment files are listed, not embedded.
 - Details gains a **Lineage** section when the session belongs to a family: one indented row per session from the root down, the current row marked with the accent inset. Each row is a button that opens that session; the header says how many sessions the tree holds and marks it partial when a cap cut it. A lone session shows no section at all.
 - The topbar theme toggle is a 32px icon control with an outcome label (`Switch to light theme` / `Switch to dark theme`). In chat it is hidden at 420px and below so the title keeps its width; the theme control stays available on the other views.
@@ -421,15 +421,15 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - Between 761px and 1319px, details opens as a right-side overlay with a scrim.
 - At 760px and below, details opens as a bottom sheet with a pinned footer.
 - Provider, base URL label, project, directory, branch when available.
-- Native session ID and reference.
+- Native session ID and reference. The reference has a quiet copy icon control on its right; the footer no longer carries a separate `Copy reference` button. The icon becomes a check and the live notice reads `Session reference copied.` for 1.5 seconds; a failure reads `Could not copy the session reference.`
 - Parent session reference and an `Open parent` action when the session is a fork.
 - Session name with a `Rename` action when the provider exposes the `rename` capability. The inline field saves on Enter, cancels on Escape without closing the panel, updates the topbar title and details name, and is disabled while saving. OpenCode uses `PATCH /api/session/{id}`; Open WebUI uses the chat update endpoint. Hermes is not wired into the provider registry yet; when it is, it inherits the Open WebUI adapter. A provider without the capability hides the action.
 - `Fork session` when the provider exposes session forks. The action opens the new child session and keeps the parent reference visible.
+- `Move session` when the provider exposes the `move` capability. It opens an inline form at the end of the details body with the current directory prefilled, an absolute-path input, and suggestions from the provider's known directories. The transcript stays; future turns and file previews use the new directory. The action is disabled while the session runs, with `Move waits for the current run to finish`. Escape cancels without closing details. On success the project, directory, and file preview roots refresh in place; a failure stays inline.
 - Agent, model, status, created, updated. Detail values are 12px/500; IDs, paths, references, and endpoints use mono. Times, costs, and token counts use sans with tabular figures.
 - Cost and tokens when available.
 - Parent session when the session is a subagent.
 - "Open in provider" link.
-- Copy reference.
 - Interrupt and mark read.
 - Provider-specific actions.
 - The overlay traps Tab within the panel, re-enters the panel if focus escapes it, closes on Escape or the scrim, and returns focus to the details toggle. Below 1320px it exposes `role="dialog"` and `aria-modal="true"`; above 1320px it is a labelled column, and Escape still closes it as a shortcut.

@@ -5604,7 +5604,8 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   gap: var(--space-2);
 }
 
-.session-rename-input {
+.session-rename-input,
+.session-move-input {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-strong);
@@ -5615,7 +5616,8 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   outline: 0;
 }
 
-.session-rename-input:focus {
+.session-rename-input:focus,
+.session-move-input:focus {
   border-color: var(--accent);
 }
 
@@ -5626,6 +5628,56 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
 
 .session-rename-actions .btn {
   flex: 1;
+}
+
+.detail-value-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.detail-value-row strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.icon-btn.detail-copy {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.icon-btn.detail-copy:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.icon-btn.detail-copy.copied {
+  color: var(--success);
+}
+
+.icon-btn.detail-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.session-move-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.session-move-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 .chat-details-actions {
@@ -5994,6 +6046,16 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   }
 
+  .icon-btn.detail-copy {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .session-move-input {
+    min-height: 44px;
+  }
+
   .inbox-tabs .chip {
     min-height: 32px;
   }
@@ -6132,7 +6194,8 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   .attention-field select,
   .attention-field textarea,
   .attention-choice-input,
-  .session-rename-input {
+  .session-rename-input,
+  .session-move-input {
     font-size: var(--text-lg);
   }
 

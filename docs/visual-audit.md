@@ -2358,3 +2358,41 @@ covers 1200, 1000, 800, and 760px with the model dropped below 1100px, and the
 mobile test asserts the 88×44 `Steer` label beside the 44px Stop square. The
 static prototype composer and the two brand screenshots use the same rules.
 
+
+## Session move and reference copy (2026-11-28)
+
+**Files.** `apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/app/Icon.tsx`,
+`apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
+`packages/contracts/src/{sessions,common,openapi}.ts`,
+`packages/providers/src/{types,opencode/adapter,openwebui/adapter}.ts`,
+`packages/hub/src/{services/session-service,http/routes/sessions}.ts`,
+`packages/client/src/hub-client.ts`, `packages/testing/src/fake-providers.ts`,
+`tests/e2e/chat.e2e.ts`, `docs/prototypes/app.js`,
+`docs/prototypes/styles.css`.
+
+**What was wrong.** The reference lived in the Connection rows, but its copy
+action was a full-width footer button detached from the value. There was no
+way to move a session from the UI, so a session created in another directory
+kept previewing the wrong files after the agent moved into a repo.
+
+**What changed.** The footer `Copy reference` button is gone. The reference row
+now ends with a quiet 28×28 copy control (44×44 on mobile), a 16px glyph, and a
+check in the success colour for 1.5 seconds. `Move session` is a capability-
+gated footer action that opens an inline absolute-path form with the provider's
+known directories as suggestions; the current directory is prefilled, Escape
+cancels, and the action is disabled while the session runs. The hub proxies
+OpenCode's native move, preserves the transcript, and clears the session's file
+root and artifact caches so previews follow the new directory.
+
+**Measured.** At 1440px the details column is 300px, the copy control 28×28, the
+reference row 56px, the move input 39px, and the form buttons 32px. The 1024px
+overlay is 340px wide with the same control sizes. At 390 and 320px the copy
+control is 44×44, the row 72px, the move input 44px, and the form buttons 44px.
+The details panel reports zero horizontal overflow at all four widths.
+
+**Verification.** The chat e2e asserts the old footer button is absent, the
+reference control reaches its copied label, and the move form updates the
+Directory row and the `Session moved.` notice. Adapter, service, and client unit
+tests cover the move body, the returned session, and the capability refusal.
+The prototype details panel and the brand session screenshot use the same
+reference and move controls.

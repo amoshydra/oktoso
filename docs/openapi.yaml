@@ -314,6 +314,8 @@ components:
           type: boolean
         redo:
           type: boolean
+        move:
+          type: boolean
         restoreFiles:
           type: boolean
         search:
@@ -343,6 +345,7 @@ components:
         - retry
         - undo
         - redo
+        - move
         - restoreFiles
         - search
         - options
@@ -420,6 +423,8 @@ components:
               type: boolean
             redo:
               type: boolean
+            move:
+              type: boolean
             restoreFiles:
               type: boolean
             search:
@@ -449,6 +454,7 @@ components:
             - retry
             - undo
             - redo
+            - move
             - restoreFiles
             - search
             - options
@@ -936,6 +942,15 @@ components:
           maxLength: 200
       required:
         - title
+    SessionMoveInput:
+      type: object
+      properties:
+        directory:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+        - directory
     Draft:
       type: object
       properties:
@@ -7356,6 +7371,55 @@ paths:
                 $ref: "#/components/schemas/Error"
         "501":
           description: Provider does not support renaming sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/move:
+    post:
+      tags:
+        - sessions
+      summary: Move a session to another project directory
+      description: Changes the provider-side working directory while keeping the transcript. The provider must advertise `move`; OpenCode applies the move at a safe delivery boundary.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionMoveInput"
+      responses:
+        "200":
+          description: Moved session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Invalid directory
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Provider does not support moving sessions
           content:
             application/json:
               schema:

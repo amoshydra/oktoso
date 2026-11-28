@@ -48,6 +48,7 @@ const provider: Provider = {
     retry: false,
     undo: false,
     redo: false,
+    move: true,
     restoreFiles: false,
     search: false,
     options: true,

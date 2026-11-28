@@ -103,6 +103,17 @@ export const zSessionRenameInput = z.object({
   title: z.string().trim().min(1).max(200),
 });
 
+export const zSessionMoveInput = z.object({
+  directory: z
+    .string()
+    .trim()
+    .min(1)
+    .max(4_096)
+    .refine((value) => value.startsWith("/"), {
+      message: "Directory must be absolute",
+    }),
+});
+
 export type SessionStatus = z.infer<typeof zSessionStatus>;
 export type TokenUsage = z.infer<typeof zTokenUsage>;
 export type Session = z.infer<typeof zSession>;
@@ -114,3 +125,4 @@ export type SessionListQuery = z.infer<typeof zSessionListQuery>;
 export type CreateSessionInput = z.infer<typeof zCreateSessionInput>;
 export type SessionSelectionInput = z.infer<typeof zSessionSelectionInput>;
 export type SessionRenameInput = z.infer<typeof zSessionRenameInput>;
+export type SessionMoveInput = z.infer<typeof zSessionMoveInput>;

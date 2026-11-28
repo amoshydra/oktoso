@@ -328,6 +328,57 @@ describe("SessionService rename", () => {
   });
 });
 
+describe("SessionService move", () => {
+  it("updates the cached session directory", async () => {
+    const session = makeSession({
+      ref: "test:ses_move",
+      providerID: "test",
+      title: "Move me",
+      directory: "/home/me/old",
+    });
+    const moved = {
+      ...session,
+      directory: "/home/me/new",
+      project: "new",
+      updatedAt: 200,
+    };
+    const moveSession = vi.fn(async () => moved);
+    const adapter = {
+      id: "test",
+      capabilities: { move: true },
+      moveSession,
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await expect(
+      sessions.move(session.ref, { directory: "/home/me/new" }),
+    ).resolves.toMatchObject({ directory: "/home/me/new" });
+    expect(moveSession).toHaveBeenCalledWith(
+      session.ref,
+      { directory: "/home/me/new" },
+      expect.any(AbortSignal),
+    );
+    expect(sessions.cachedSession(session.ref)?.directory).toBe("/home/me/new");
+  });
+
+  it("refuses when the provider does not advertise move", async () => {
+    const session = makeSession({
+      ref: "test:ses_no_move",
+      providerID: "test",
+      title: "Stay put",
+    });
+    const adapter = {
+      id: "test",
+      capabilities: {},
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await expect(
+      sessions.move(session.ref, { directory: "/home/me/new" }),
+    ).rejects.toMatchObject({ code: "not_implemented" });
+  });
+});
+
 describe("SessionService read markers", () => {  it("keeps a session read across provider refreshes until new activity", async () => {
     const session: Session = {
       ref: "test:ses_1",

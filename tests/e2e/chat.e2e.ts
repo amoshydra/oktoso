@@ -1422,6 +1422,58 @@ describe("navigation history", () => {
     }
   });
 
+  it("copies the reference beside the value and moves the session", async () => {
+    await page!.setViewportSize({ width: 1440, height: 900 });
+    await openSession("Fix auth race in gateway");
+    await page!.locator("#session-details").waitFor();
+
+    expect(
+      await page!.getByRole("button", { name: "Copy reference" }).count(),
+    ).toBe(0);
+    await page!
+      .getByRole("button", { name: "Copy session reference" })
+      .click();
+    await page!
+      .getByRole("button", { name: "Session reference copied" })
+      .waitFor({ timeout: 2_000 });
+
+    const target = "/home/me/oktoso-api";
+    try {
+      await page!.getByRole("button", { name: "Move session" }).click();
+      const input = page!.locator("#session-move-input");
+      await input.waitFor({ timeout: 2_000 });
+      await input.fill(target);
+      await page!
+        .getByRole("button", { name: "Move", exact: true })
+        .click();
+      await page!.waitForFunction(
+        (expected) => {
+          const rows = [...document.querySelectorAll(".chat-details .detail")];
+          const row = rows.find(
+            (item) => item.querySelector("span")?.textContent === "Directory",
+          );
+          return row?.querySelector("strong")?.textContent === expected;
+        },
+        target,
+        { timeout: 5_000 },
+      );
+      expect(await page!.locator(".chat-details-notice").textContent()).toContain(
+        "Session moved.",
+      );
+    } finally {
+      const token = await page!.evaluate(() =>
+        sessionStorage.getItem("oktoso-token"),
+      );
+      await page!.request.post(
+        `${BASE_URL}/api/v1/sessions/${encodeURIComponent("desktop-opencode:ses_auth")}/move`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          data: { directory: "/home/me/oktoso" },
+        },
+      );
+    }
+  });
+
   it("closes the desktop details column with Escape and restores focus", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });
     await openSession("Fix auth race in gateway");
