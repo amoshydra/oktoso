@@ -793,6 +793,42 @@ describe("ReplyService gate", () => {
     expect(audit.moment.pending).toBeUndefined();
   });
 
+  it("treats a concrete next step as a delivery, not a done turn", async () => {
+    // Captured from a real run: the assistant measured the proxy, then said
+    // "If you want to proceed with 2, the safest next step is...". The soft
+    // "if you want" used to hide the proposal, so the done prompt answered it
+    // with "Thanks, looks good" and "That's all for now."
+    const data = [
+      textMessage("m1", "user", "Everything is local. What is our bottleneck?"),
+      textMessage(
+        "m2",
+        "assistant",
+        "The proxy is the bottleneck: 0.006 s direct versus 0.91 s through the proxy. If you want to proceed with 2, the safest next step is one file re-encoded to a temp name, then measure its far-seek latency.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Run the one-file re-encode test.",
+          opposite: "Fix the proxy path first.",
+          next: "Check the re-encoded file size.",
+          verify: "Check the far-seek latency.",
+          extend: "Add a seek benchmark.",
+          ask: "Should the test file stay in temp?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.moment.state).toBe("reply");
+    expect(audit.moment.kind).toBe("delivery");
+    expect(audit.context).toContain("recommendation:");
+    expect(audit.context).toContain("safest next step");
+  });
+
   it("uses a cancelled question for reply suggestions, but not for answers", async () => {
     // Captured from a real run: a non-interactive agent gets the question tool
     // cancelled and falls back to prose. The decision is still real.
