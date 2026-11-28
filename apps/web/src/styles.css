@@ -5534,45 +5534,50 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   gap: 6px;
   margin: 6px 0 0 var(--space-2);
   padding-left: var(--space-2);
-  border-left: 1px solid var(--border-subtle);
 }
 
 .lineage-children > .lineage-item {
+  --lineage-rail-gap: 6px;
+  --lineage-row-center: 16px;
   position: relative;
 }
 
+.lineage-children > .lineage-item-subagent,
+.lineage-children > .lineage-group {
+  --lineage-row-center: 14px;
+}
+
+/* One rail segment per child so the rail can stop at the last child. */
 .lineage-children > .lineage-item::before {
   position: absolute;
   left: calc(-1 * var(--space-2));
+  top: calc(-1 * var(--lineage-rail-gap));
+  bottom: 0;
+  width: 1px;
+  background: var(--border-subtle);
+  content: "";
+}
+
+.lineage-children > .lineage-item:first-child::before {
+  top: 0;
+}
+
+.lineage-children > .lineage-item:last-child::before {
+  bottom: auto;
+  height: calc(var(--lineage-row-center) + var(--lineage-rail-gap));
+}
+
+.lineage-children > .lineage-item:first-child:last-child::before {
+  height: var(--lineage-row-center);
+}
+
+.lineage-children > .lineage-item::after {
+  position: absolute;
+  left: calc(-1 * var(--space-2));
+  top: var(--lineage-row-center);
   width: var(--space-2);
   border-top: 1px solid var(--border-subtle);
   content: "";
-}
-
-.lineage-children > .lineage-item-fork::before {
-  top: 16px;
-}
-
-.lineage-children > .lineage-item-subagent::before {
-  top: 14px;
-}
-
-.lineage-children > .lineage-group::before {
-  top: 14px;
-}
-
-.lineage-children > .lineage-item:last-child::after {
-  position: absolute;
-  left: calc(-1 * var(--space-2));
-  top: 16px;
-  bottom: 0;
-  width: 1px;
-  background: var(--surface);
-  content: "";
-}
-
-.lineage-children > .lineage-group:last-child::after {
-  top: 14px;
 }
 
 .lineage-node {
@@ -5684,7 +5689,16 @@ button.lineage-group-header:active {
   gap: 6px;
   margin: 6px 0 6px var(--space-2);
   padding-left: var(--space-2);
-  border-left: 1px solid var(--border);
+}
+
+.lineage-subagent-body::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: calc(var(--lineage-subagent-row) / 2);
+  width: 1px;
+  background: var(--border);
+  content: "";
 }
 
 .lineage-subagent-body[hidden] {
@@ -5704,16 +5718,6 @@ button.lineage-group-header:active {
   content: "";
 }
 
-.lineage-subagent-body::after {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 1px;
-  height: calc(var(--lineage-subagent-row) / 2);
-  background: var(--surface);
-  content: "";
-}
-
 .lineage-copy {
   display: grid;
   gap: 1px;
@@ -5727,8 +5731,8 @@ button.lineage-group-header:active {
 }
 
 .lineage-subagent .lineage-type-icon {
-  color: var(--faint);
-  stroke-width: 1.4;
+  color: var(--muted);
+  stroke-width: 1.9;
 }
 
 .lineage-title {
