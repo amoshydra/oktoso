@@ -24,13 +24,31 @@ export interface ToolQuestionMatch {
 export function findToolQuestion(
   messages: Message[],
 ): ToolQuestionMatch | undefined {
+  const batch = findToolQuestions(messages);
+  return batch
+    ? { message: batch.message, question: batch.questions[0]! }
+    : undefined;
+}
+
+export interface ToolQuestionBatch {
+  message: Message;
+  questions: ToolQuestion[];
+}
+
+/**
+ * A single question tool call may carry a batch. The caller that renders the
+ * question prompt needs all of them; reply suggestions only need the first.
+ */
+export function findToolQuestions(
+  messages: Message[],
+): ToolQuestionBatch | undefined {
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const part of message.parts) {
       if (part.type !== "tool" || part.name !== "question") continue;
       if (part.status === "completed" || part.status === "error") continue;
-      const question = parseQuestionToolInput(part.input);
-      if (question) return { message, question };
+      const questions = parseQuestionToolInputs(part.input);
+      if (questions.length > 0) return { message, questions };
     }
   }
   return undefined;
@@ -75,17 +93,10 @@ export function findCancelledQuestion(
   return undefined;
 }
 
-export function parseQuestionToolInput(
-  input: unknown,
+function parseOneQuestion(
+  source: Record<string, unknown>,
+  record: Record<string, unknown>,
 ): ToolQuestion | undefined {
-  if (!input || typeof input !== "object") return undefined;
-  const record = input as Record<string, unknown>;
-  const questions = Array.isArray(record.questions) ? record.questions : [];
-  const first = questions[0];
-  const source =
-    first && typeof first === "object"
-      ? (first as Record<string, unknown>)
-      : record;
   const text =
     typeof source.question === "string"
       ? source.question
@@ -122,8 +133,30 @@ export function parseQuestionToolInput(
         ...(description ? { description } : {}),
       };
     })
-    .filter(
-      (choice): choice is ToolQuestionChoice => Boolean(choice),
-    );
+    .filter((choice): choice is ToolQuestionChoice => Boolean(choice));
   return { text: text.trim(), ...(header ? { header } : {}), choices };
+}
+
+/** Every question in one tool call; a batch is not flattened to the first. */
+export function parseQuestionToolInputs(input: unknown): ToolQuestion[] {
+  if (!input || typeof input !== "object") return [];
+  const record = input as Record<string, unknown>;
+  const rawQuestions = Array.isArray(record.questions) ? record.questions : [];
+  if (rawQuestions.length === 0) {
+    const single = parseOneQuestion(record, record);
+    return single ? [single] : [];
+  }
+  return rawQuestions
+    .map((entry) =>
+      entry && typeof entry === "object"
+        ? parseOneQuestion(entry as Record<string, unknown>, record)
+        : undefined,
+    )
+    .filter((question): question is ToolQuestion => Boolean(question));
+}
+
+export function parseQuestionToolInput(
+  input: unknown,
+): ToolQuestion | undefined {
+  return parseQuestionToolInputs(input)[0];
 }

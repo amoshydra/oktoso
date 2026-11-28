@@ -76,6 +76,72 @@ describe("QuestionService provider tool questions", () => {
     expect(prompt?.messageId).toBe("m2");
   });
 
+  it("keeps every question in a batch tool call", async () => {
+    const data: Message[] = [
+      {
+        id: "m2",
+        sessionRef: "provider:session",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool",
+            id: "call_q",
+            name: "question",
+            status: "running",
+            input: {
+              questions: [
+                {
+                  header: "Branch",
+                  question: "Which branch should I use?",
+                  options: [{ label: "New branch" }, { label: "Current branch" }],
+                },
+                {
+                  header: "Tests",
+                  question: "Should I add tests?",
+                  options: [{ label: "Yes" }, { label: "No" }],
+                },
+                {
+                  header: "Commit",
+                  question: "Should I commit after the tests pass?",
+                  options: [{ label: "Commit" }, { label: "Leave uncommitted" }],
+                },
+              ],
+            },
+          },
+        ],
+        createdAt: 1_793_000_000_000,
+      },
+      {
+        id: "m1",
+        sessionRef: "provider:session",
+        role: "user",
+        parts: [{ type: "text", text: "Go" }],
+        createdAt: 1_793_000_000_000,
+      },
+    ];
+    const messages = vi.fn(async () => ({
+      data,
+      cursor: { next: null, previous: null },
+    }));
+    const service = new QuestionService(
+      { messages } as unknown as SessionService,
+      { now: () => 1_000 },
+    );
+
+    const prompt = await service.get("provider:session");
+
+    expect(prompt?.questions.map((question) => question.text)).toEqual([
+      "Which branch should I use?",
+      "Should I add tests?",
+      "Should I commit after the tests pass?",
+    ]);
+    expect(new Set(prompt?.questions.map((question) => question.id)).size).toBe(3);
+    expect(prompt?.questions[2]?.choices.map((choice) => choice.label)).toEqual([
+      "Commit",
+      "Leave uncommitted",
+    ]);
+  });
+
   it("marks destructive tool choices for confirmation", async () => {
     const data: Message[] = [
       {
