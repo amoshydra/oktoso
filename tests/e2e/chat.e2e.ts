@@ -1611,6 +1611,88 @@ describe("navigation history", () => {
     }
   });
 
+  it("renames a session whose provider omitted the title", async () => {
+    await page!.setViewportSize({ width: 1440, height: 900 });
+    const ref = "desktop-opencode:ses_auth";
+    let renamedTitle: string | undefined;
+    const sessionRoute = /\/api\/v1\/sessions\/[^/]+$/;
+    const base = {
+      ref,
+      providerID: "desktop-opencode",
+      nativeID: "ses_auth",
+      status: "idle",
+      unread: false,
+      updatedAt: 1_792_970_180_000,
+      createdAt: 1_792_970_000_000,
+    };
+    await page!.route(sessionRoute, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const refFromPath = decodeURIComponent(
+        url.pathname.split("/").at(-1) ?? "",
+      );
+      if (refFromPath !== ref) {
+        await route.fallback();
+        return;
+      }
+      if (request.method() === "PATCH") {
+        const body = request.postDataJSON() as { title?: string };
+        renamedTitle = body.title;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...base,
+            ...(renamedTitle ? { title: renamedTitle } : {}),
+          }),
+        });
+        return;
+      }
+      if (request.method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...base,
+          ...(renamedTitle ? { title: renamedTitle } : {}),
+        }),
+      });
+    });
+
+    await openSession("Fix auth race in gateway");
+    await page!.locator("#session-details").waitFor();
+    await page!.locator(".session-rename-row strong").waitFor();
+    expect(
+      await page!.locator(".session-rename-row strong").textContent(),
+    ).toBe("Untitled session");
+
+    await page!.getByRole("button", { name: "Rename", exact: true }).click();
+    const input = page!.locator("#session-rename-input");
+    await input.waitFor();
+    expect(await input.inputValue()).toBe("");
+    const save = page!.getByRole("button", { name: "Save", exact: true });
+    expect(await save.isDisabled()).toBe(true);
+
+    await input.fill("Recovered title");
+    expect(await save.isEnabled()).toBe(true);
+    await save.click();
+    await page!.waitForFunction(
+      () =>
+        document.querySelector(".topbar-title")?.textContent ===
+        "Recovered title",
+      undefined,
+      { timeout: 5_000 },
+    );
+    expect(
+      await page!.locator(".session-rename-row strong").textContent(),
+    ).toBe("Recovered title");
+
+    await page!.unroute(sessionRoute);
+  });
+
   it("copies the reference beside the value and moves the session", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });
     await openSession("Fix auth race in gateway");

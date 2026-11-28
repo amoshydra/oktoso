@@ -1595,6 +1595,9 @@ export function SessionDetails(props: {
   onOpenSession: (ref: string) => void;
 }) {
   const { session, provider } = props;
+  const sessionTitle =
+    typeof session.title === "string" ? session.title : "";
+  const displayTitle = sessionTitle.trim() || "Untitled session";
   const parentRef = session.parentRef ?? session.forkRef;
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -1608,7 +1611,7 @@ export function SessionDetails(props: {
   const [exporting, setExporting] = useState<"md" | "json">();
   const [exportError, setExportError] = useState<string>();
   const [renaming, setRenaming] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(session.title);
+  const [titleDraft, setTitleDraft] = useState(sessionTitle);
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string>();
   const [moving, setMoving] = useState(false);
@@ -1651,12 +1654,12 @@ export function SessionDetails(props: {
 
   useEffect(() => {
     setRenaming(false);
-    setTitleDraft(session.title);
+    setTitleDraft(sessionTitle);
     setRenameError(undefined);
     setMoving(false);
     setMoveDirectory(session.directory ?? "");
     setMoveError(undefined);
-  }, [session.ref, session.title, session.directory]);
+  }, [session.ref, sessionTitle, session.directory]);
 
   useEffect(() => {
     if (!moving || !provider?.capabilities.options) return;
@@ -1853,7 +1856,7 @@ export function SessionDetails(props: {
   };
 
   const startRename = () => {
-    setTitleDraft(session.title);
+    setTitleDraft(sessionTitle);
     setRenameError(undefined);
     setNotice(undefined);
     setRenaming(true);
@@ -1861,22 +1864,22 @@ export function SessionDetails(props: {
 
   const cancelRename = () => {
     setRenaming(false);
-    setTitleDraft(session.title);
+    setTitleDraft(sessionTitle);
     setRenameError(undefined);
     setNotice(undefined);
     window.requestAnimationFrame(() => renameButtonRef.current?.focus());
   };
 
   const saveRename = async () => {
-    const title = titleDraft.trim();
-    if (!title || title === session.title || renameBusy) return;
+    const title = (titleDraft ?? "").trim();
+    if (!title || title === sessionTitle || renameBusy) return;
     setRenameBusy(true);
     setRenameError(undefined);
     setNotice(undefined);
     try {
       const updated = await props.client.renameSession(session.ref, title);
       props.onSessionUpdated(updated);
-      setTitleDraft(updated.title);
+      setTitleDraft(updated.title ?? "");
       setRenaming(false);
       setNotice("Session renamed.");
       window.requestAnimationFrame(() => renameButtonRef.current?.focus());
@@ -1939,7 +1942,7 @@ export function SessionDetails(props: {
                 <input
                   id="session-rename-input"
                   className="session-rename-input"
-                  value={titleDraft}
+                  value={titleDraft ?? ""}
                   maxLength={200}
                   autoFocus
                   disabled={renameBusy}
@@ -1951,8 +1954,8 @@ export function SessionDetails(props: {
                     type="submit"
                     disabled={
                       renameBusy ||
-                      !titleDraft.trim() ||
-                      titleDraft.trim() === session.title
+                      !(titleDraft ?? "").trim() ||
+                      (titleDraft ?? "").trim() === sessionTitle
                     }
                   >
                     {renameBusy ? "Saving…" : "Save"}
@@ -1974,7 +1977,7 @@ export function SessionDetails(props: {
               </form>
             ) : (
               <div className="session-rename-row">
-                <strong>{session.title}</strong>
+                <strong>{displayTitle}</strong>
                 <button
                   className="text-button"
                   type="button"

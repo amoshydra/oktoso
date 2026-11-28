@@ -39,6 +39,10 @@ export function sessionKindTag(session: Session) {
  */
 export function SessionRow(props: SessionRowProps) {
   const { session } = props;
+  const title =
+    typeof session.title === "string" && session.title.trim()
+      ? session.title
+      : "Untitled session";
   return (
     <button
       className={`session-list-item ${session.unread ? "unread" : ""} ${
@@ -51,7 +55,7 @@ export function SessionRow(props: SessionRowProps) {
     >
       <span className={`session-status-dot ${session.status}`} />
       <span className="session-list-main">
-        <strong>{session.title}</strong>
+        <strong>{title}</strong>
         {props.metaPrefix ? (
           <span className="session-list-tags">{props.metaPrefix}</span>
         ) : null}

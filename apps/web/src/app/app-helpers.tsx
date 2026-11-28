@@ -188,6 +188,10 @@ export function searchResultLabel(
   session: Session,
   parentTitle?: string,
 ): string {
+  const title =
+    typeof session.title === "string" && session.title.trim()
+      ? session.title
+      : "Untitled session";
   const cues = [
     session.unread ? "unread" : undefined,
     session.attention
@@ -195,7 +199,7 @@ export function searchResultLabel(
       : undefined,
   ].filter(Boolean);
   return [
-    session.title,
+    title,
     session.parentRef ? "subagent" : undefined,
     parentTitle ? `of ${parentTitle}` : undefined,
     providerLabel(session.providerID),
