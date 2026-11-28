@@ -67,6 +67,8 @@ interface MomentContext {
   evidence: string;
   latestTurn?: "user" | "assistant";
   recommendation?: string;
+  /** The imperative clause of the recommendation, for the failure answer. */
+  recommendationAction?: string;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1_000;
@@ -95,6 +97,12 @@ const ACKNOWLEDGEMENT =
 const MAX_CONSTRAINT_CHARS = 200;
 
 export type ReplySurface = "web" | "g2";
+
+/** Test seam: the ablation harness toggles these; production uses the defaults. */
+export interface ReplyFeatures {
+  recommendationAction?: boolean;
+  failureActionRule?: boolean;
+}
 
 interface LintLimits {
   minWords: number;
@@ -228,7 +236,7 @@ Write JSON with six fields:
 
 Rules:
 - Always offer five usable suggestions, and six when every field is genuinely distinct. Never return all empty strings.
-- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. Bad: "Force Gradle to resolve the dependency." Good: "Use the cached 12.0.0." The opposite must be a route the environment can still take.
+- In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take.
 - In state "challenge" the user corrected the agent: answer acknowledges the correction and asks for action; never restate the corrected diagnosis as a new claim. Bad: "The drawer remounts on every event." Good: "You're right, fix the remount." Opposite defends the old diagnosis or names a different cause, and neither asks the question back.
 - A finished turn is still a conversation. In state "done", answer is a short acknowledgement, opposite closes the loop, and next, verify, extend, and ask are all required.
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
@@ -319,6 +327,7 @@ export class ReplyService {
     private readonly settings: AssistantSettingsService,
     private readonly sessions: SessionService,
     private readonly logger: Logger,
+    private readonly features: ReplyFeatures = {},
   ) {}
 
   /**
@@ -415,6 +424,8 @@ export class ReplyService {
         ? { originalRequest: messageText(originalRequest) }
         : {}),
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
+      includeRecommendationAction:
+        this.features.recommendationAction !== false,
     });
     const context =
       mode === "answer" && question
@@ -581,6 +592,8 @@ export class ReplyService {
         ? { originalRequest: messageText(originalRequest) }
         : {}),
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
+      includeRecommendationAction:
+        this.features.recommendationAction !== false,
     });
     const context =
       mode === "answer" && question
@@ -589,7 +602,7 @@ export class ReplyService {
     const moment = momentContext.moment;
     const systemPrompt =
       mode === "reply"
-        ? replySystemPrompt(surface)
+        ? replySystemPrompt(surface, this.features)
         : mode === "answer"
           ? ANSWER_SYSTEM_PROMPT
           : CHOICE_SYSTEM_PROMPT;
@@ -812,7 +825,10 @@ export class ReplyService {
       const result = await this.completion(
         config,
         [
-          { role: "system", content: replySystemPrompt(surface) },
+          {
+            role: "system",
+            content: replySystemPrompt(surface, this.features),
+          },
           { role: "user", content: context },
         ],
         { maxTokens: 320, schema: REPLY_SCHEMA },
@@ -1094,7 +1110,16 @@ export class ReplyService {
   }
 }
 
-function replySystemPrompt(_surface: ReplySurface): string {
+function replySystemPrompt(
+  _surface: ReplySurface,
+  features: ReplyFeatures = {},
+): string {
+  if (features.failureActionRule === false) {
+    return REPLY_SYSTEM_PROMPT.replace(
+      'When recommendation_action is present, answer is that action, phrased as a message. Bad: "That\'s the safest fix." Good: "Change the expectation to 2."',
+      'Bad: "Force Gradle to resolve the dependency." Good: "Use the cached 12.0.0."',
+    );
+  }
   return REPLY_SYSTEM_PROMPT;
 }
 
@@ -1228,6 +1253,7 @@ function buildMomentContext(input: {
   question?: ReplyAuditQuestion;
   originalRequest?: string;
   latestRequest?: string;
+  includeRecommendationAction?: boolean;
 }): MomentContext {
   const { messages, session, question } = input;
   const assistant = latestAssistantWithText(messages);
@@ -1353,6 +1379,10 @@ function buildMomentContext(input: {
       : undefined);
   const done = extractDone(lastAssistantText);
   const recommendation = extractRecommendation(lastAssistantText);
+  const recommendationAction =
+    recommendation && input.includeRecommendationAction !== false
+      ? clip(recommendation.split(/[—–:;]/)[0] ?? recommendation, 100)
+      : undefined;
   const constraints = extractConstraints([
     ...userTexts,
     ...(input.originalRequest ? [input.originalRequest] : []),
@@ -1384,6 +1414,7 @@ function buildMomentContext(input: {
     evidence,
     ...(latestTurn ? { latestTurn } : {}),
     ...(recommendation ? { recommendation } : {}),
+    ...(recommendationAction ? { recommendationAction } : {}),
   };
 }
 
@@ -1466,6 +1497,9 @@ function buildMomentPrompt(context: MomentContext): string {
     ...(context.latestTurn ? [`  latest_turn: ${context.latestTurn}`] : []),
     ...(context.recommendation
       ? [`  recommendation: ${context.recommendation}`]
+      : []),
+    ...(context.recommendationAction
+      ? [`  recommendation_action: ${context.recommendationAction}`]
       : []),
     `  last_user: ${context.lastUser || "(none)"}`,
     `  last_assistant_tail: ${context.lastAssistantTail || "(none)"}`,

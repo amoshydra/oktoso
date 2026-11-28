@@ -573,6 +573,42 @@ describe("ReplyService gate", () => {
     );
   });
 
+  it("can omit recommendation_action and its prompt rule", async () => {
+    const data = [
+      textMessage(
+        "m2",
+        "assistant",
+        "## Safest fix\n\nChange the expectation to 2 and fix the stale comment.\n\nNo files changed.",
+      ),
+      textMessage("m1", "user", "Run the tests and report the failure."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Change the expectation to 2.",
+          opposite: "Change the implementation instead.",
+          next: "Update test/invoice.test.js.",
+          verify: "Rerun node --test.",
+          extend: "Add a 1999 regression case.",
+          ask: "Which rounding rule is intended?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(
+      settings(),
+      sessions(data),
+      logger,
+      { recommendationAction: false, failureActionRule: false },
+    );
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).not.toContain("recommendation_action:");
+    expect(audit.systemPrompt).not.toContain("recommendation_action is present");
+    expect(audit.systemPrompt).toContain("Use the cached 12.0.0.");
+  });
+
   it("reads the recommendation under a 'Safest fix' heading", async () => {
     // Captured from a real failure report: the route was a markdown heading,
     // not an "I recommend" sentence, so the MOMENT lost it.
@@ -603,6 +639,9 @@ describe("ReplyService gate", () => {
 
     expect(audit.context).toContain(
       "recommendation: Change the expectation to 2 and fix the stale comment.",
+    );
+    expect(audit.context).toContain(
+      "recommendation_action: Change the expectation to 2 and fix the stale comment.",
     );
   });
 

@@ -129,6 +129,10 @@ moment:
   turn means the user has just sent an instruction while the run continued; the
   prompt asks for steering or queued messages that refine it, not a repeat of
   `last_assistant_tail`.
+- `recommendation_action` is the imperative clause of that recommendation, taken
+  before a dash, colon, or semicolon. The failure rules ask the answer to be
+  this action, which stopped the model from replying with a meta line like
+  "That's the safest fix." on a real session.
 - `recommendation` is a short extraction from the assistant's latest text when
   it says "the answer is", "I recommend", "go with", or "that's the answer".
   The prompt treats it as the current plan and asks the model not to replace it
@@ -214,6 +218,30 @@ Run it with `REPLY_ABLATION_MODELS` (comma-separated `label=model`) and
 the unseen set; `REPLY_ABLATION_CONDITIONS`, `REPLY_ABLATION_TIERS`, and
 `REPLY_ABLATION_TRIALS` narrow a run. Reports go to
 `/tmp/opencode/reply-check/`; nothing is committed.
+
+### recommendation_action, measured
+
+The block and the prompt rule were toggled separately on six frozen real
+failure transcripts (`scripts/fixtures/reply-failures.json`, sanitised, three
+trials each). `answer_is_route` means: the answer shares at least two content
+tokens with the recommendation action and is not a meta line ("That's the
+safest fix", "Got it", "Thanks").
+
+| block | prompt rule | route answers |
+|---|---|---:|
+| off | off | 0/18 (0%) |
+| off | on | 3/18 (17%) |
+| on | off | 1/18 (6%) |
+| on | on | 6/18 (33%) |
+
+The effect is real but small and fixture-dependent: the prompt rule alone does
+more than the block alone, and both together reach one third. Two of the six
+fixtures never produced a route, and the metric is token overlap, so a valid
+paraphrase can be counted as a miss. The single invoice transcript that
+motivated the change is the easy case; do not generalise from it.
+
+The toggle exists as a `ReplyFeatures` argument on `ReplyService`, used only by
+`scripts/reply-recommendation-check.ts`. Production keeps the defaults.
 
 ### From synthetic fixtures to real transcripts
 
