@@ -4320,6 +4320,9 @@ function SessionDetail(props: {
                         header={{
                           label: "Agent activity",
                           at: item.messages[0]?.createdAt ?? 0,
+                          endAt:
+                            item.messages.at(-1)?.completedAt ??
+                            item.messages.at(-1)?.createdAt,
                         }}
                       />
                     </div>

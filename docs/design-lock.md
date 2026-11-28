@@ -7,7 +7,7 @@ Status: **frozen**.
 - Date: 2026-11-28
 - Git tag: `design-v1.84`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
-- v1.84 scope: activity glyphs: a brain for reasoning and an eye for reading.
+- v1.84 scope: activity glyphs and time ranges, plus a stable composer status hint.
 - v1.83 scope: place the Move session action at the Directory field.
 - v1.82 scope: session move action and the reference copy control in Details.
 - v1.81 scope: composer balance: tools beside the chip, the model at rest, and a full-size text Send.
@@ -1805,6 +1805,30 @@ radius, or color token.
   grid does not overflow. The unit test pins `think` to brain and both `read`
   and `context` to eye.
 
+## Activity time range and composer hint (2026-11-28)
+
+- The Agent activity header prints the first and last clock time of the group
+  when the timestamps span more than a minute. A same-day range reads
+  `07:13 AM – 07:18 AM`; a cross-midnight range carries both dates; a
+  same-minute group collapses to one time. The chat grouped activity uses the
+  first message's creation and the last message's completion (or creation while
+  streaming); a single-message group uses that message's bounds; the assistant
+  dock uses the minimum step `at` and the maximum `at + duration`.
+- The composer's transient hint now sits with the left tool cluster instead of
+  in the auto-margined gap before the actions. The action cluster keeps its
+  right edge, so `Draft saved` does not move Send, Stop, Interrupt, or Queue.
+  A long hint shrinks with an ellipsis before it can meet the actions.
+- No new type role, spacing step, radius, or colour. The activity time keeps
+  tabular figures and nowrap.
+- Measured: the action cluster at 1200px keeps the same left and right edges
+  before and after `Draft saved` appears, and the 60px hint sits after the
+  inline tools. Activity headers with a same-day range fit at 1440 and 390px
+  without horizontal overflow.
+- Verification: unit tests cover same-day, same-minute, missing-end, and
+  cross-midnight activity labels; the chat e2e asserts the action cluster does
+  not move when the draft status appears, and the activity e2e covers the
+  rendered glyphs.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1896,4 +1920,4 @@ The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390
 
 The `design-v1.83` move-placement revision puts `Move session` on its own line below the Directory value, right-aligned; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. Long session names wrap in the Name row, and the Data export links align right. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the action below the path, the right-aligned exports, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
 
-The `design-v1.84` activity-glyph revision was reviewed in the expanded six-step activity grid at 1440 and 390px in dark and light: reasoning shows the brain, read and `Read session` show the eye, the 49px tiles keep their 18px glyph and one metric, and the grid reports no horizontal overflow. The unit mapping test pins `think` to `brain` and `read`/`context` to `eye`; the chat e2e asserts both glyph names in the rendered tiles. The full gates pass at 1,020 unit tests and 102 e2e tests, including the G2 suite.
+The `design-v1.84` activity revision was reviewed in the expanded six-step grid at 1440 and 390px in dark and light: reasoning shows the brain, read and `Read session` show the eye, and the header shows `07:13 AM – 07:21 AM` for a group that spans eight minutes. The 49px tiles keep their 18px glyph and one metric, and the grid reports no horizontal overflow. The composer hint now sits after the inline tools; at 1200px the action cluster keeps the same left and right edges before and after `Draft saved` appears. Unit tests cover the same-day, same-minute, missing-end, and cross-midnight range labels; the activity e2e asserts both glyph names, and the composer e2e asserts the action positions are unchanged. The full gates pass at 1,023 unit tests and 103 e2e tests, including the G2 suite.

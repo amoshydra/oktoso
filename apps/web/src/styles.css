@@ -3293,8 +3293,9 @@
 }
 
 .composer-hint {
-  flex: 0 0 auto;
-  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
   overflow: hidden;
   color: var(--faint);
   font-size: var(--text-xs);
@@ -4724,6 +4725,7 @@
 
 .agent-activity-time {
   margin-left: auto;
+  white-space: nowrap;
 }
 
 .agent-activity-error {

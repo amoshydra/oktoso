@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantTurn } from "@amoshydra/oktoso-contracts";
-import { historyLabel, timeLabel, turnMetaParts } from "./assistant-meta";
+import {
+  activityTimeLabel,
+  historyLabel,
+  timeLabel,
+  turnMetaParts,
+} from "./assistant-meta";
 
 function turn(context: AssistantTurn["context"]): AssistantTurn {
   return {
@@ -74,5 +79,32 @@ describe("assistant evidence line", () => {
   it("omits the clause when the answer used no compaction", () => {
     const parts = turnMetaParts(turn({ messages: 2, asOf: Date.now() }));
     expect(parts.some((part) => part.startsWith("history "))).toBe(false);
+  });
+});
+
+describe("activity time range", () => {
+  it("shows the first and last time on the same day", () => {
+    const start = new Date(2026, 10, 28, 7, 13).getTime();
+    const end = new Date(2026, 10, 28, 7, 18).getTime();
+    expect(activityTimeLabel(start, end)).toBe(
+      `${timeLabel(start)} – ${timeLabel(end)}`,
+    );
+  });
+
+  it("collapses a same-minute range and a missing end", () => {
+    const start = new Date(2026, 10, 28, 7, 13).getTime();
+    const end = new Date(2026, 10, 28, 7, 13, 40).getTime();
+    expect(activityTimeLabel(start, end)).toBe(timeLabel(start));
+    expect(activityTimeLabel(start)).toBe(timeLabel(start));
+  });
+
+  it("adds dates when the range crosses midnight", () => {
+    const start = new Date(2026, 10, 27, 23, 58).getTime();
+    const end = new Date(2026, 10, 28, 0, 4).getTime();
+    const label = activityTimeLabel(start, end);
+    expect(label).toContain("Nov 27");
+    expect(label).toContain("Nov 28");
+    expect(label).toContain(timeLabel(start));
+    expect(label).toContain(timeLabel(end));
   });
 });
