@@ -1929,6 +1929,79 @@ describe("notification settings", () => {
   });
 });
 
+describe("sound cues", () => {
+  it("saves device settings and schedules a preview", async () => {
+    await page!.addInitScript(() => {
+      const state = { starts: 0 };
+      (
+        window as unknown as { __soundCueStarts: { starts: number } }
+      ).__soundCueStarts = state;
+      class FakeAudioContext {
+        state = "running";
+        currentTime = 0;
+        destination = {};
+        createOscillator() {
+          return {
+            type: "sine",
+            frequency: { setValueAtTime() {} },
+            connect() {
+              return this;
+            },
+            start() {
+              state.starts += 1;
+            },
+            stop() {},
+          };
+        }
+        createGain() {
+          return {
+            gain: {
+              setValueAtTime() {},
+              exponentialRampToValueAtTime() {},
+            },
+            connect() {
+              return this;
+            },
+          };
+        }
+        resume() {
+          return Promise.resolve();
+        }
+      }
+      (window as unknown as { AudioContext: unknown }).AudioContext =
+        FakeAudioContext;
+    });
+
+    await page!.goto(`${BASE_URL}/settings`);
+    await page!.getByRole("heading", { name: "Sound cues" }).waitFor();
+
+    const enabled = page!.getByLabel("Enable sound cues");
+    await expect(enabled.isChecked()).resolves.toBe(true);
+    await enabled.uncheck();
+    await page!.getByLabel("Volume").selectOption("loud");
+    await page!.getByRole("button", { name: "Preview attention" }).click();
+    await expect
+      .poll(() =>
+        page!.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __soundCueStarts?: { starts: number };
+              }
+            ).__soundCueStarts?.starts ?? 0,
+        ),
+      )
+      .toBeGreaterThan(0);
+
+    await page!.reload();
+    await page!.getByRole("heading", { name: "Sound cues" }).waitFor();
+    await expect(enabled.isChecked()).resolves.toBe(false);
+    await expect(page!.getByLabel("Volume").inputValue()).resolves.toBe(
+      "loud",
+    );
+  });
+});
+
 describe("local data", () => {
   it("keeps the cache controls and survives a reload", async () => {
     await page!.goto(`${BASE_URL}/settings`);

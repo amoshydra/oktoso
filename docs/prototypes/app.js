@@ -1195,6 +1195,16 @@ function renderSettings() {
             <div class="settings-row"><span>Desktop notifications</span><span>Off</span></div>
           </section>
           <section class="settings-card">
+            <h3>Sound cues</h3>
+            <p>Short tones for attention and background work. Generated in the browser; nothing leaves the device.</p>
+            <div class="settings-row"><span>Sound cues</span><span>On</span></div>
+            <div class="settings-row"><span>Volume</span><span>Medium</span></div>
+            <div class="settings-row"><span>Needs attention</span><span>On</span></div>
+            <div class="settings-row"><span>Reply finished</span><span>On</span></div>
+            <div class="settings-row"><span>Errors</span><span>On</span></div>
+            <div class="settings-row"><span>Message sent</span><span>Off</span></div>
+          </section>
+          <section class="settings-card">
             <h3>Networking</h3>
             <p>The hub binds a host and port. WireGuard, Tailscale, DNS, and TLS sit outside the hub. Configure provider URLs directly.</p>
             <div class="settings-row"><span>Hub bind</span><span class="mono">127.0.0.1:8787</span></div>

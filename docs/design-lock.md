@@ -1,12 +1,13 @@
-# Design Lock — v1.91
+# Design Lock — v1.92
 
 Status: **frozen**.
 
-- Version: `design-v1.91`
-- Parent: `design-v1.90`
+- Version: `design-v1.92`
+- Parent: `design-v1.91`
 - Date: 2026-11-29
-- Git tag: `design-v1.91`
+- Git tag: `design-v1.92`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.92 scope: device-local in-app sound cues.
 - v1.91 scope: sent handoff rows sort individually by send time.
 - v1.90 scope: sent handoff message rows and handoff replies.
 - v1.89 scope: unread session state and unread-first Sessions grouping.
@@ -1962,6 +1963,33 @@ radius, or color token.
 - Pending, sending, and failed handoffs still stay at the end as action cards.
 - No new type role, spacing step, radius, control, or colour.
 
+## In-app sound cues (2026-11-29)
+
+- A Sound cues panel in Settings, device-local only. Master switch,
+  Soft/Medium/Loud volume, per-cue switches for Needs attention, Reply
+  finished, Error, and Message sent, plus a Preview button for each cue.
+  Attention, complete, and error default on; message sent defaults off.
+  Changes apply immediately and persist in localStorage.
+- The cue engine is a standalone client module (`sound-cues.ts`). It
+  synthesizes short Web Audio tones; there are no files, network requests, or
+  text/audio leaving the browser. The first pointer or key gesture unlocks the
+  context. Cues play only while the tab is visible; Web Push covers background
+  tabs.
+- New attention snapshots are classified once: a blocking item or automation
+  approval is attention, a new error is error, and a new unread item is
+  complete. The first snapshot seeds silently and existing IDs never re-cue.
+- No new type role, spacing step, radius, or colour token. The panel reuses
+  the settings panel, form grid, check field, select, and small button
+  grammar. The four preview buttons are 32px on desktop and wrap at 390px.
+- Measured at 1440 and 390px in dark and light: the panel is 1272px / 358px,
+  the document and panel report no horizontal overflow, and the preview
+  schedules the expected oscillators. The settings survive a reload.
+- Verification: unit tests cover setting normalization, volume clamping,
+  baseline classification, attention/error/complete priority, approvals, and
+  resolved IDs. The chat e2e saves the device settings, previews a cue through
+  a fake AudioContext, and reloads. The full gates pass at 1,081 unit tests and
+  112 e2e tests, including the G2 suite.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2068,3 +2096,5 @@ The `design-v1.89` unread revision was reviewed at 1440 and 390px in dark and li
 The `design-v1.90` sent-handoff row is covered by the chat e2e: a sent handoff appears as a `.chat-message.handoff` row with the target, message, evidence, and sent time, remains after the latest turn, and has no approval controls; a reply API call creates a pending handoff in the reverse direction with `threadId` and `replyTo`. The row and pending card were reviewed at 1440, 1024, 390, and 320px in dark and light: no horizontal overflow, and the row stays inside the transcript measure. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
 
 The `design-v1.91` ordering revision inserts each sent handoff row at its `sentAt` instead of appending all receipts after the latest turn. The chat e2e sends a handoff, adds a later prompt, and asserts the handoff row precedes the later message; the row remains a `.chat-message.handoff` message row. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
+
+The `design-v1.92` sound-cues revision was reviewed at 1440 and 390px in dark and light: the Sound cues panel is 1272px and 358px wide, the document and panel report no horizontal overflow, and the four preview buttons are 32px on desktop and wrap at 390. The panel reuses the settings panel, form grid, check field, select, and small button grammar. The chat e2e saves the device settings, previews attention through a fake AudioContext, and reloads to assert the saved switch and volume. Nine unit tests cover normalization, clamping, the silent baseline, attention/error/complete priority, approvals, and resolved IDs. The full gates pass at 1,081 unit tests and 112 e2e tests, including the G2 suite.
