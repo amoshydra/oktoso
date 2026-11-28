@@ -2537,3 +2537,28 @@ message with the full reply. No horizontal overflow or composer movement.
 the e2e test covers the transcript streaming label and the settled reply. The
 fake provider only delays the `Stream delay` prompt, so other sessions keep
 their normal timing.
+
+## Activity edit diff (2026-11-29)
+
+**Files.** `apps/web/src/app/ActivityDiff.tsx`,
+`apps/web/src/app/line-diff.ts`, `apps/web/src/app/line-diff.test.ts`,
+`apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/styles.css`,
+`packages/testing/src/fake-providers.ts`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The edit tool no longer falls back to Input/Output JSON. Its
+old/new strings render as a compact unified diff with a file header and
+`+N −M` counts. Each row has old and new line numbers, a `-`/`+` sign, and a
+10% semantic wash for removed/added lines; context stays neutral. Lines do not
+wrap, so long code scrolls horizontally inside the diff. An identical block
+reads `No text change.`
+
+**Measured.** At 1440 and 390px in dark and light, a four-row edit diff with one
+removed and one added line measures 216px including the step chrome. The
+document reports no horizontal overflow; the diff body owns any horizontal
+scroll. The file header, counts, and line-number columns stay aligned.
+
+**Verification.** Six `line-diff` unit tests cover context, replacement,
+insertion, deletion, empty sides, CRLF, and line numbers. The chat e2e expands
+the activity grid, opens the edit tile, asserts the file header and `+1 −1`, and
+reads the removed and added lines from the rendered diff. The fake activity step
+uses synthetic `auth.ts` content.

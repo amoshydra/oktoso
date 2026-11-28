@@ -1028,6 +1028,27 @@ describe("agent activity", () => {
       );
     expect(icons).toContain("brain");
     expect(icons).toContain("eye");
+
+    const editTile = activity.locator('.activity-tile[data-kind="edit"]').first();
+    await editTile.click();
+    const diff = activity.locator(".activity-diff");
+    await diff.waitFor({ timeout: 5_000 });
+    expect(await diff.locator(".activity-diff-head").innerText()).toContain(
+      "auth.ts",
+    );
+    expect(await diff.locator(".activity-diff-head").innerText()).toContain(
+      "+1 −1",
+    );
+    expect(await diff.locator(".activity-diff-line.remove").innerText()).toContain(
+      "const token = rotate();",
+    );
+    expect(await diff.locator(".activity-diff-line.add").innerText()).toContain(
+      "const token = rotateOnce();",
+    );
+    expect(await diff.locator(".activity-diff-line.context").count()).toBe(1);
+    expect(
+      await diff.locator(".activity-diff-body").getAttribute("role"),
+    ).toBe("group");
   });
 });
 
