@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
+import type { Message } from "@amoshydra/oktoso-contracts";
 import { createFakeProviderServer, type FakeProviderServer } from "@amoshydra/oktoso-testing";
-import { OpenWebUIAdapter } from "@amoshydra/oktoso-providers";
+import {
+  OpenWebUIAdapter,
+  type ProviderEvent,
+} from "@amoshydra/oktoso-providers";
 
 const servers: FakeProviderServer[] = [];
 
@@ -374,6 +378,56 @@ describe("OpenWebUIAdapter", () => {
       ]),
     );
     expect(result.messageID).toBeTruthy();
+  });
+
+  it("streams assistant deltas to the provider event sink", async () => {
+    const { adapter } = await createAdapter();
+    const events: ProviderEvent[] = [];
+    const subscription = new AbortController();
+    const unsubscribe = await adapter.subscribe(
+      (event) => events.push(event),
+      subscription.signal,
+    );
+    const signal = AbortSignal.timeout(10_000);
+    const created = await adapter.createSession(
+      { providerID: "openwebui", title: "Streaming smoke" },
+      signal,
+    );
+    const result = await adapter.sendMessage(
+      created.ref,
+      { text: "Stream me." },
+      signal,
+    );
+    unsubscribe();
+    subscription.abort();
+
+    expect(result.accepted).toBe(true);
+    const live = events
+      .filter(
+        (event) =>
+          event.type === "message.created" || event.type === "message.updated",
+      )
+      .map(
+        (event) =>
+          (event.data as { message?: Message } | undefined)?.message,
+      )
+      .filter((message): message is Message => Boolean(message));
+    expect(live.length).toBeGreaterThan(1);
+    expect(
+      live.some(
+        (message) =>
+          message.streaming === true &&
+          message.parts.some(
+            (part) => part.type === "text" && part.text.includes("Fake Open"),
+          ),
+      ),
+    ).toBe(true);
+    const final = live.at(-1);
+    expect(final?.streaming).not.toBe(true);
+    expect(final?.parts[0]).toMatchObject({
+      type: "text",
+      text: "Fake Open WebUI reply: Stream me.",
+    });
   });
 
   it("lists models as options", async () => {

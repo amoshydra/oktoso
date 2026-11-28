@@ -19,6 +19,7 @@ import type {
 import type {
   ProviderAdapter,
   ProviderAttachment,
+  ProviderEvent,
   ProviderResource,
   ProviderResourceOpen,
   ProviderResourceOptions,
@@ -26,6 +27,7 @@ import type {
 } from "../types";
 import { ProviderError } from "../errors";
 import { openProviderResource, readProviderResource } from "../http/resource";
+import { readSse } from "../http/sse";
 
 export interface OpenWebUIAdapterOptions {
   id: string;
@@ -139,11 +141,33 @@ export class OpenWebUIAdapter implements ProviderAdapter {
   private folderChatCache:
     | { at: number; byChat: Map<string, string> }
     | undefined;
+  private eventSink?: (event: ProviderEvent) => void;
+  private readonly liveStarted = new Map<string, number>();
+  private readonly liveCreated = new Set<string>();
+  private readonly liveText = new Map<string, string>();
 
   constructor(options: OpenWebUIAdapterOptions) {
     this.id = options.id;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.token = options.token;
+  }
+
+  async subscribe(
+    onEvent: Parameters<NonNullable<ProviderAdapter["subscribe"]>>[0],
+    signal: AbortSignal,
+  ): Promise<() => void> {
+    this.eventSink = onEvent;
+    const clear = () => {
+      if (this.eventSink === onEvent) this.eventSink = undefined;
+      this.liveStarted.clear();
+      this.liveCreated.clear();
+      this.liveText.clear();
+    };
+    signal.addEventListener("abort", clear, { once: true });
+    return () => {
+      clear();
+      signal.removeEventListener("abort", clear);
+    };
   }
 
   async health(signal: AbortSignal): Promise<ProviderHealth> {
@@ -1225,8 +1249,70 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       const message = await response.text().catch(() => "");
       throw this.httpError(response.status, message);
     }
+    const chatID = typeof body.chat_id === "string" ? body.chat_id : "";
+    const assistantID = typeof body.id === "string" ? body.id : "";
     if (response.body) {
-      await response.text().catch(() => "");
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream")) {
+        let text = "";
+        await readSse(
+          response.body,
+          (message) => {
+            if (message.data === "[DONE]") return;
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(message.data);
+            } catch {
+              return;
+            }
+            const delta = completionDelta(parsed);
+            if (!delta) return;
+            text += delta;
+            if (chatID && assistantID) {
+              const key = `${chatID}:${assistantID}`;
+              this.liveText.set(key, text);
+              this.emitLiveMessage(chatID, assistantID, text, false);
+            }
+          },
+          signal,
+        );
+      } else {
+        await response.text().catch(() => "");
+      }
+    }
+  }
+
+  private emitLiveMessage(
+    chatID: string,
+    assistantID: string,
+    text: string,
+    done: boolean,
+  ): void {
+    const key = `${chatID}:${assistantID}`;
+    const now = Date.now();
+    const createdAt = this.liveStarted.get(key) ?? now;
+    this.liveStarted.set(key, createdAt);
+    const first = !this.liveCreated.has(key);
+    if (first) this.liveCreated.add(key);
+    const sessionRef = `${this.id}:${chatID}`;
+    const message: Message = {
+      id: assistantID,
+      sessionRef,
+      role: "assistant",
+      parts: text ? [{ type: "text", text }] : [],
+      createdAt,
+      ...(done ? { completedAt: now } : { streaming: true }),
+    };
+    this.eventSink?.({
+      type: first ? "message.created" : "message.updated",
+      sessionRef,
+      data: { message },
+      at: now,
+    });
+    if (done) {
+      this.liveStarted.delete(key);
+      this.liveCreated.delete(key);
+      this.liveText.delete(key);
     }
   }
 
@@ -1239,12 +1325,21 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       const chat = await this.fetchChat(chatID, signal);
       const message = chat.chat.history?.messages?.[assistantID];
       if (message?.error) {
+        this.liveStarted.delete(`${chatID}:${assistantID}`);
+        this.liveCreated.delete(`${chatID}:${assistantID}`);
+        this.liveText.delete(`${chatID}:${assistantID}`);
         throw new ProviderError(
           "internal",
           `Open WebUI generation failed: ${errorText(message.error)}`,
         );
       }
-      if (message?.done) return;
+      if (message?.done) {
+        const key = `${chatID}:${assistantID}`;
+        const text =
+          contentText(message.content) || this.liveText.get(key) || "";
+        this.emitLiveMessage(chatID, assistantID, text, true);
+        return;
+      }
       await delay(750, signal);
     }
     throw new ProviderError("provider_offline", "Open WebUI completion was cancelled");
@@ -1334,6 +1429,33 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       { status },
     );
   }
+}
+
+/**
+ * Extract one assistant text delta from an OpenAI-compatible completion chunk.
+ * Open WebUI streams `choices[0].delta.content`; a few compatible servers use
+ * a top-level `delta.content` or `choices[0].text`.
+ */
+function completionDelta(value: unknown): string {
+  if (!value || typeof value !== "object") return "";
+  const record = value as Record<string, unknown>;
+  const choices = Array.isArray(record.choices) ? record.choices : [];
+  const choice = choices[0];
+  if (choice && typeof choice === "object") {
+    const row = choice as Record<string, unknown>;
+    const delta = row.delta;
+    if (delta && typeof delta === "object") {
+      const content = (delta as Record<string, unknown>).content;
+      if (typeof content === "string") return content;
+    }
+    if (typeof row.text === "string") return row.text;
+  }
+  const delta = record.delta;
+  if (delta && typeof delta === "object") {
+    const content = (delta as Record<string, unknown>).content;
+    if (typeof content === "string") return content;
+  }
+  return "";
 }
 
 function contentText(content: unknown): string {

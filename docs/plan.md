@@ -123,7 +123,7 @@ Acceptance:
 
 ## Milestone 3: Open WebUI
 
-Status: in progress. The adapter lists chats, resolves the current branch, maps messages, creates chats, sends prompts, uploads attachments to `/api/v1/files/`, waits for the asynchronous completion task, lists models, switches branches in chat, retries an answer as a sibling, edits a user message as an in-chat sibling, and maps Open WebUI folders to the session project label. Live validation is against Open WebUI 0.11.1. Provider-native mark-read, token-level streaming, and full failure discovery for old chats remain.
+Status: in progress. The adapter lists chats, resolves the current branch, maps messages, creates chats, sends prompts, uploads attachments to `/api/v1/files/`, streams completion chunks into live assistant messages, waits for the asynchronous completion task, lists models, switches branches in chat, retries an answer as a sibling, edits a user message as an in-chat sibling, and maps Open WebUI folders to the session project label. Live validation is against Open WebUI 0.11.1. Provider-native mark-read and full failure discovery for old chats remain.
 
 Goal: add the second provider and validate the normalized chat model.
 
