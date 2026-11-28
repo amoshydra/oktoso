@@ -2651,3 +2651,35 @@ sidebar use the same group and marker.
   sent time, no textarea, and no Send action; it sorts before a later user turn;
   the reply route returns a pending reverse handoff with `threadId` and
   `replyTo`.
+
+## In-app sound cues (2026-11-29)
+
+**Files.** `apps/web/src/app/sound-cues.ts`,
+`apps/web/src/app/sound-cues.test.ts`,
+`apps/web/src/app/settings-sound.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`,
+`docs/prototypes/app.js`, `docs/ui-ia.md`.
+
+**What changed.** Settings gains a device-local Sound cues panel: a master
+switch, Soft/Medium/Loud volume, per-cue switches for Needs attention, Reply
+finished, Error, and Message sent, and one Preview button per cue. The panel
+reuses the existing settings panel, form grid, check field, select, and small
+button grammar. The cues are synthesized with Web Audio in a standalone client
+module; no audio files, network requests, or hub state are involved.
+
+New attention snapshots map to one cue: blocking attention or an automation
+approval is the attention tone, a new error is the error tone, and a new unread
+item is the completion tone. The first snapshot is a silent baseline and
+existing IDs never re-cue. Cues play only while the tab is visible; Web Push
+covers hidden tabs. The first pointer or key gesture unlocks the audio engine.
+
+**Measured.** At 1440 and 390px in dark and light the panel is 1272px and
+358px wide, the document and panel report no horizontal overflow, and the four
+preview buttons are 32px on desktop and wrap at 390. The preview schedules two
+oscillators for the attention tone. The settings survive a reload.
+
+**Verification.** Nine unit tests cover normalization, volume clamping,
+baseline classification, attention/error/complete priority, approvals, and
+resolved IDs. The chat e2e saves the device settings, previews attention
+through a fake AudioContext, and reloads to assert the saved switch and volume.
+The existing responsive settings sweep still reports no overflow.

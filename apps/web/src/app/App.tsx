@@ -106,6 +106,12 @@ import {
 } from "./revalidation";
 import { hasSavedScroll, useScrollRestoration } from "./scroll";
 import { NotificationSettingsPanel } from "./settings-notifications";
+import { SoundSettingsPanel } from "./settings-sound";
+import {
+  installSoundUnlock,
+  newAttentionCue,
+  playSoundCue,
+} from "./sound-cues";
 import { AutomationSettingsPanel } from "./settings-automation";
 import { automationReasonLabel } from "./automation-copy";
 import { highlightParts } from "./search-highlight";
@@ -315,12 +321,16 @@ export function App() {
   const [assistantAvailable, setAssistantAvailable] = useState(false);
   const lastSeq = useRef(0);
   const attentionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const seenAttention = useRef<Set<string>>(new Set());
+  const soundSeeded = useRef(false);
   const contentRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const routeRef = useRef(route);
   routeRef.current = route;
   const autoDetailsKey = useRef<string | undefined>(undefined);
   const detailsPushed = useRef(false);
+
+  useEffect(() => installSoundUnlock(), []);
 
   useEffect(() => {
     if (!client) return;
@@ -570,9 +580,30 @@ export function App() {
     setProviders([]);
     setAttentionCount(0);
     setApprovalCount(0);
+    seenAttention.current = new Set();
+    soundSeeded.current = false;
     setEvents([]);
     setError(undefined);
   }, []);
+
+  const applyAttentionCues = useCallback(
+    (items: Attention[], approvals: AutomationApproval[]) => {
+      const next = newAttentionCue(
+        seenAttention.current,
+        items,
+        approvals.map((approval) => approval.id),
+      );
+      seenAttention.current = next.seen;
+      // The first snapshot is a baseline; do not chime for work that was
+      // already waiting when the app opened.
+      if (!soundSeeded.current) {
+        soundSeeded.current = true;
+        return;
+      }
+      if (next.cue) playSoundCue(next.cue);
+    },
+    [],
+  );
 
   const loadSnapshot = useCallback(async (hub: HubClient) => {
     const [
@@ -591,14 +622,17 @@ export function App() {
     setHealth(nextHealth);
     setProviders(nextProviders);
     setDiagnostics(nextDiagnostics);
-    if (nextAttention) setAttentionCount(nextAttention.data.length);
+    if (nextAttention) {
+      setAttentionCount(nextAttention.data.length);
+      applyAttentionCues(nextAttention.data, nextApprovals);
+    }
     setApprovalCount(nextApprovals.length);
     return {
       health: nextHealth,
       providers: nextProviders,
       diagnostics: nextDiagnostics,
     };
-  }, []);
+  }, [applyAttentionCues]);
 
   const checkProviders = useCallback(
     async (hub: HubClient, list: Provider[] = providers) => {
@@ -733,6 +767,7 @@ export function App() {
                 .then(([page, approvals]) => {
                   setAttentionCount(page.data.length);
                   setApprovalCount(approvals.length);
+                  applyAttentionCues(page.data, approvals);
                 })
                 .catch(() => undefined);
             }, 250);
@@ -760,7 +795,7 @@ export function App() {
       controller.abort();
       if (attentionTimer.current) clearTimeout(attentionTimer.current);
     };
-  }, [auth, client, loadSnapshot, signOut]);
+  }, [auth, applyAttentionCues, client, loadSnapshot, signOut]);
 
   const handleConnect = async (nextToken: string) => {
     setLoginBusy(true);
@@ -1348,6 +1383,7 @@ export function App() {
                 <AssistantSettingsPanel client={client as HubClient} />
                 <LocalDataSettingsPanel client={client as HubClient} />
                 <NotificationSettingsPanel client={client as HubClient} />
+                <SoundSettingsPanel />
                 <AutomationSettingsPanel
                   client={client as HubClient}
                   onOpenSession={(ref) =>
@@ -3071,6 +3107,7 @@ function SessionDetail(props: {
         },
         { idempotencyKey },
       );
+      playSoundCue("sent");
       setAttachments([]);
       if (queueDelivery) {
         await refreshInbox();
