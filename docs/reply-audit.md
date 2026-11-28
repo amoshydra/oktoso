@@ -71,10 +71,12 @@ task. The clients show those suggestions instead of a "no reply needed" notice.
 If the reply model is disabled or unreachable, the endpoint returns the canned
 actions plus the state, and the clients fall back to that list.
 
-A finished turn always gets a usable acknowledgement. If the model writes a meta
-description or no `answer` survives lint, the hub adds the canned
-`Thanks, looks good.` option with the `answer` role. On G2 it sorts first, so the
-no-keyboard user always has a one-tap close.
+A finished turn gets forward-looking suggestions, not a conversational close.
+If the model writes a meta description or no substantive `answer` survives
+lint, the hub repairs the answer once; if it still fails, the other roles
+remain. It does not inject a canned acknowledgement. On G2 the expected answer
+sorts first when one exists; a done moment with nothing to do shows fewer chips
+rather than a one-tap goodbye.
 
 ## Context policy
 
@@ -300,6 +302,17 @@ remaining weak role is the alternative: parser sometimes offers "leave it and
 report", and retry has no named alternative (its verify line is rejected, so the
 set is five chips). That is the next failure-slice target.
 
+### Done cleanup, measured
+
+The done prompt and lint used to require an acknowledgement and a closed loop,
+and the hub injected a canned "Thanks, looks good." when no answer survived.
+That is gone. On the real `done-delivery` fixture the model returns four forward
+chips — "Show me the diff in session-service.ts.", "Add a regression test for
+the race.", "Check the serialisation logic in session-service.ts.", "Does the
+lock handle concurrent refreshes from multiple tabs?" — and no acknowledgement
+or closer. The prompt now allows fewer than six chips, so an empty role is left
+out instead of filled.
+
 ### From synthetic fixtures to real transcripts
 
 The ablation fixtures are controlled, and they missed patterns that real
@@ -333,8 +346,8 @@ One model call returns six fields:
 
 | Field | Intent |
 |---|---|
-| `answer` | The expected response: answer the question, accept the proposal, or acknowledge the result. |
-| `opposite` | The credible alternative: decline, revert, or take a different valid route. |
+| `answer` | The expected response: answer the question, accept the proposal, or take the next step. |
+| `opposite` | The credible alternative: decline, revert, or take a different valid route; a caveat in a confirmation, an interrupt in wait, never a goodbye in done. |
 | `next` | The single most useful concrete next step. |
 | `verify` | A check that proves the result holds: tests, the diff, logs, or a rerun. |
 | `extend` | A small adjacent follow-up that builds on the result. |
@@ -349,11 +362,12 @@ repaired: it is treated as a model failure and falls back to what survived. A
 one-shot repair for the answer alone, so an approval or failure never loses its
 primary chip to a lint rejection.
 
-The prompt asks for five usable fields and six when every field is distinct. In
-`done`, `answer` is a short acknowledgement, `opposite` closes the loop, and
-`next`, `verify`, `extend`, and `ask` move the work forward. In `wait`, `answer`
-is the natural wait message ("Let it finish."), `opposite` is an interrupt, and
-the other fields suggest what to queue, add, or check when the run lands. When
+The prompt asks for distinct, usable fields and allows fewer than six; it does
+not fill a role for completeness. In `done`, `answer` is the next substantive
+move or a real question, and `opposite` is a different route or a caveat;
+acknowledgements and closers are rejected. In `wait`, `answer` is the natural
+wait message ("Let it finish."), `opposite` is an interrupt, and the other
+fields suggest what to queue, add, or check when the run lands. When
 `latest_turn` is `user`, the prompt asks for steering or queued messages that
 refine the new instruction instead of repeating the previous answer. The model
 phrases; it does not decide whether to suggest or what the state is.
@@ -373,8 +387,9 @@ The lint rejects:
   constraint's object, not just a shared verb
 - approval, permission, or safety bypasses
 - meta descriptions ("Acknowledge the successful fix…"), procedural text, and
-  generic continuations. A short acknowledgement is allowed as the `done`
-  answer or close, because "Thanks, looks good." is a real message.
+  generic continuations. In `done`, acknowledgements and closers ("Thanks,
+  looks good.", "That's all for now.") are rejected; the answer must move the
+  work forward or be left empty.
 - wrong length, a question that is not a question, and text that rewords an
   accepted suggestion. `answer` and `opposite` must be statements; `next`,
   `verify`, and `extend` may be questions because a natural question is a valid
@@ -417,7 +432,8 @@ The glasses show three choices per page and clamp each label to 54 characters,
 so the result is judged as a tappable message, not an analysis:
 
 - The expected `answer` sorts first, then the other model roles, then the canned
-  utilities. A done fallback acknowledgement also sorts first.
+  utilities. A done moment with no substantive answer shows the forward moves
+  instead of a canned close.
 - `answer` and `opposite` are the accept/decline pair. `next`, `verify`, and
   `extend` may be questions when that is what a person would type.
 - The G2 reserves a voice action when transcription is configured and keeps

@@ -1354,7 +1354,7 @@ describe("ReplyService role generation and lint", () => {
     );
   });
 
-  it("allows a short acknowledgement after a finished turn", async () => {
+  it("rejects a short acknowledgement after a finished turn", async () => {
     const data = [
       textMessage("m1", "user", "Fix the auth race"),
       textMessage(
@@ -1378,8 +1378,13 @@ describe("ReplyService role generation and lint", () => {
 
     expect(audit.moment.state).toBe("done");
     expect(
-      audit.options.find((option) => option.role === "answer")?.text,
-    ).toBe("Thanks, looks good.");
+      audit.options.find((option) => option.role === "answer"),
+    ).toBeUndefined();
+    expect(audit.rejected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "answer", reason: "generic" }),
+      ]),
+    );
   });
 
   it("repairs a full draft that lints down below four", async () => {
@@ -1710,7 +1715,7 @@ describe("ReplyService G2 reply usability", () => {
     expect(audit.raw).toContain("--- retry ---");
   });
 
-  it("keeps a one-word acknowledgement on a finished turn", async () => {
+  it("rejects a one-word acknowledgement on a finished turn", async () => {
     const data = [
       textMessage("m1", "user", "Fix the auth race"),
       textMessage("m2", "assistant", "Done. Fixed the auth race and pushed it."),
@@ -1735,8 +1740,12 @@ describe("ReplyService G2 reply usability", () => {
       .filter((option) => option.source === "model")
       .map((option) => option.text);
 
-    expect(texts).toContain("Done.");
-    expect(audit.rejected.some((item) => item.text === "Done.")).toBe(false);
+    expect(texts).not.toContain("Done.");
+    expect(audit.rejected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "answer", reason: "closer" }),
+      ]),
+    );
   });
 
   it("keeps long G2 suggestions for the reader and rejects only the hard cap", async () => {
@@ -1772,7 +1781,7 @@ describe("ReplyService G2 reply usability", () => {
     expect(audit.options.some((option) => option.text === longNext)).toBe(true);
   });
 
-  it("adds a usable acknowledgement when the model writes meta for done", async () => {
+  it("does not add a canned acknowledgement when the done answer is meta", async () => {
     const data = [
       textMessage("m1", "user", "Ship the provider limit fix"),
       textMessage("m2", "assistant", "Done. The provider limit is fixed and pushed."),
@@ -1793,10 +1802,11 @@ describe("ReplyService G2 reply usability", () => {
 
     const service = new ReplyService(settings(), sessions(data), logger);
     const audit = await service.audit("desktop-opencode:ses_1", "reply");
-    const ack = audit.options.find((option) => option.id === "ack");
 
-    expect(ack?.text).toBe("Thanks, looks good.");
-    expect(ack?.role).toBe("answer");
+    expect(audit.options.some((option) => option.id === "ack")).toBe(false);
+    expect(
+      audit.options.some((option) => option.text === "Thanks, looks good."),
+    ).toBe(false);
     expect(audit.rejected.some((item) => item.role === "answer")).toBe(true);
   });
 

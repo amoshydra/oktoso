@@ -17,6 +17,7 @@ import type {
   Session,
 } from "@amoshydra/oktoso-contracts";
 import type { Logger } from "../packages/hub/src/lib/logger";
+import { createSecretBox } from "../packages/hub/src/lib/secret-box";
 import type { AssistantSettingsService } from "../packages/hub/src/services/assistant-settings";
 import { ReplyService } from "../packages/hub/src/services/reply-service";
 import type { SessionService } from "../packages/hub/src/services/session-service";
@@ -259,11 +260,27 @@ async function readReplyConfig(): Promise<AssistantConfig["reply"]> {
     const state = JSON.parse(await readFile(path, "utf8")) as {
       settings?: { reply?: Partial<AssistantConfig["reply"]> };
     };
+    const rawKey = state.settings?.reply?.apiKey ?? "";
+    let apiKey = rawKey;
+    if (rawKey) {
+      try {
+        const hub = JSON.parse(
+          await readFile(`${homedir()}/.config/oktoso/hub.config.json`, "utf8"),
+        ) as { token?: string };
+        if (hub.token) {
+          const box = createSecretBox(hub.token);
+          if (box.isSealed(rawKey)) apiKey = box.open(rawKey) ?? "";
+        }
+      } catch {
+        // Leave the key as-is; the model will report the auth failure.
+      }
+    }
     return {
       ...fallback,
       ...state.settings?.reply,
       baseUrl: process.env.REPLY_BASE_URL ?? state.settings?.reply?.baseUrl ?? fallback.baseUrl,
       model: process.env.REPLY_MODEL ?? state.settings?.reply?.model ?? fallback.model,
+      apiKey: process.env.REPLY_API_KEY ?? apiKey,
       timeoutMs: Number(process.env.REPLY_TIMEOUT_MS ?? 90_000),
     };
   } catch {

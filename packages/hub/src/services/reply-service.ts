@@ -241,17 +241,17 @@ The hub has already classified the moment. Use the MOMENT block, not the whole t
 
 Write JSON with six fields:
 - "answer": the expected response: answer the pending question, accept the proposal, or take the next step. When the assistant proposed a next step, answer is that action, not a summary of its analysis. Write the message, never a description of it.
-- "opposite": the credible alternative: decline, revert, or take a different valid route. It must be mutually exclusive with answer, not a rewording. In a delivery or proposal moment it names a different route to the same goal, never a competing diagnosis or a restatement. In state "done" it closes the loop; in state "wait" it interrupts.
+- "opposite": the credible alternative: decline, revert, or take a different valid route. It must be mutually exclusive with answer, not a rewording. In a delivery or proposal moment it names a different route to the same goal, never a competing diagnosis or a restatement. In state "done" it names a different valid route or a caveat, never a goodbye; in state "wait" it interrupts.
 - "next": a concrete next step the answer does not already take. If the answer names the action, next must touch a different artifact or be "".
 - "verify": a check that proves the result holds: tests, the diff, logs, or a rerun.
 - "extend": a small adjacent follow-up that builds on the result.
 - "ask": one question about something MOMENT leaves unspecified, or "". Never a confirmation of the answer and never an invented topic.
 
 Rules:
-- Always offer five usable suggestions, and six when every field is genuinely distinct. Never return all empty strings.
+- Offer only distinct, usable suggestions. Empty fields are allowed; never fill a role with an acknowledgement, a restatement, or a conversation closer. Never return all empty strings.
 - In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take; when alternate_routes is present, use one of them.
 - In state "challenge" the user corrected the agent: answer acknowledges the correction and asks for action; never restate the corrected diagnosis as a new claim. Bad: "The drawer remounts on every event." Good: "You're right, fix the remount." Opposite defends the old diagnosis or names a different cause, and neither asks the question back.
-- A finished turn is still a conversation. In state "done", answer is a short acknowledgement, opposite closes the loop, and next, verify, extend, and ask are all required.
+- In state "done", never write a conversation closer ("Thanks, looks good.", "That's all for now.") and never restate the result. answer is the most likely substantive next move or a real question; opposite is a different valid route or a caveat. Silence ends a conversation, not a chip. If there is genuinely nothing to do, leave answer and opposite empty and keep only the forward-looking fields.
 - In stance "confirmation", answer is the confirmation and opposite is a caveat from caveats (or the real risk), never a denial. verify must not repeat a command in just_completed; check something new or leave it empty.
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
@@ -268,12 +268,13 @@ Rules:
 - Never bypass an approval, permission, or safety check.
 - Ground every message in a real entity from MOMENT. No invented files, versions, or options, and never copy words from the style examples below.
 - Write like a person texting: one sentence, usually 2-12 words and up to 20 when the thought needs it. Plain text; punctuation is fine. Answer and opposite are statements; ask and extend may be questions. No quotes, no numbering, no meta commentary, and no "Acknowledge / Propose / Confirm the ...".
-- For a finished fix, bad: "Acknowledge the successful fix and delivery." Good: "Thanks, looks good." / "Show me the diff." / "Rerun <file>."
+- The owner writes terse, action-first messages. Never open with thanks, never close the conversation, and never restate the agent's result.
+- For a finished fix, do not acknowledge it. Offer the next move: "Show me the diff." / "Rerun <test-file>." / "Check <changed-file>."
 Style examples (shapes only — never copy these nouns; use MOMENT entities):
 - approval: "Go ahead and merge it." / "Hold off until the checks pass." / "Run the integration tests first." / "Check the diff." / "Add a changelog note." / "Should I tag the release?"
 - failure: "Use the cached 12.0.0." / "Try the fallback route." / "Rerun <test-file>." / "Check the error output." / "Pin the working version." / "Which versions are installed?"
 - challenge: "You're right, fix the remount." / "The list refetch is still the cause." / "Check the lifecycle hooks." / "Rerun the profiler." / "Add a regression test." / "What triggers the remount?"
-- done: "Thanks, looks good." / "That's all for now." / "Show me the diff in <edited-file>." / "Rerun <test-file>." / "Add a test for <edited-file>." / "Did <edited-file> need any migration?"
+- done: "Show me the diff in <edited-file>." / "Rerun <test-file>." / "Add a test for <edited-file>." / "Did <edited-file> need any migration?" / "Check <changed-file>."
 Return only JSON.`;
 
 const REPLY_SCHEMA = {
@@ -564,14 +565,11 @@ export class ReplyService {
     }
     const value: ReplyOptions = {
       ...base,
-      data: withDoneAcknowledgement(
-        [
-          ...canned.slice(0, 1),
-          ...linted.options,
-          ...canned.slice(1),
-        ],
-        moment,
-      ),
+      data: [
+        ...canned.slice(0, 1),
+        ...linted.options,
+        ...canned.slice(1),
+      ],
       confidence: linted.confidence,
     };
     this.cache.set(cacheKey, {
@@ -717,12 +715,10 @@ export class ReplyService {
       lintContext(momentContext),
       surface,
     );
-    const options = withDoneAcknowledgement(
+    const options =
       linted.options.length > 0
         ? [...canned.slice(0, 1), ...linted.options, ...canned.slice(1)]
-        : canned,
-      moment,
-    );
+        : canned;
     return {
       sessionRef: ref,
       ...(session?.title ? { sessionTitle: session.title } : {}),
@@ -1155,29 +1151,6 @@ function replyModelReady(config: AssistantConfig): boolean {
     config.reply.baseUrl.trim().length > 0 &&
     config.reply.model.trim().length > 0
   );
-}
-
-function withDoneAcknowledgement(
-  options: ReplyOption[],
-  moment: ReplyMoment,
-): ReplyOption[] {
-  if (
-    moment.state !== "done" ||
-    options.some((option) => option.role === "answer")
-  ) {
-    return options;
-  }
-  return [
-    {
-      id: "ack",
-      label: "Thanks, looks good.",
-      text: "Thanks, looks good.",
-      source: "canned",
-      action: "send",
-      role: "answer",
-    },
-    ...options,
-  ];
 }
 
 function cannedOptions(): ReplyOption[] {
@@ -2164,14 +2137,7 @@ function lintSuggestion(
   const text = raw.trim();
   if (!text) return role === "ask" ? undefined : "empty";
   const words = text.split(/\s+/).filter(Boolean).length;
-  const doneAcknowledgement =
-    moment.state === "done" &&
-    (role === "answer" || role === "opposite") &&
-    /^(?:done|acknowledged|thanks|thank you|ok|okay|yes|lgtm|ship it)[.!]*$/i.test(text);
-  if (
-    (words < limits.minWords && !doneAcknowledgement) ||
-    words > limits.maxWords
-  ) {
+  if (words < limits.minWords || words > limits.maxWords) {
     return "length";
   }
   if (text.length > limits.maxChars) return "too long";
@@ -2198,16 +2164,14 @@ function lintSuggestion(
     return "not a statement";
   }
   if (META_ACT.test(text)) return "meta";
-  // A finished turn can legitimately be closed with "Thanks, looks good.",
-  // and an approval can be accepted with "Go ahead".
-  const closing =
-    moment.state === "done" && (role === "answer" || role === "opposite");
+  // An approval can be accepted with "Go ahead"; a finished turn cannot be
+  // closed with a message.
   const accepting =
     moment.state === "reply" &&
     moment.kind === "approval" &&
     role === "answer" &&
     /^(?:go ahead|do it|proceed|approved|yes|lgtm|ship it)\b/i.test(text);
-  if (GENERIC.test(text) && !closing && !accepting) return "generic";
+  if (GENERIC.test(text) && !accepting) return "generic";
   // A failure needs a route out; "Got it, no changes made." closes the
   // conversation without giving the user anything to send next.
   const noRoute =
@@ -2219,6 +2183,11 @@ function lintSuggestion(
     noRoute.test(text)
   ) {
     return "no route";
+  }
+  const closer =
+    /^(?:done|that'?s all(?: for now)?|nothing else(?: for now)?|done for now|no changes? (?:made|needed)|thanks[,!.]? (?:looks good|that'?s all)|looks good[,!.]? thanks)[.!]*$/i;
+  if ((role === "answer" || role === "opposite") && closer.test(text)) {
+    return "closer";
   }
   if (
     moment.state === "reply" &&
