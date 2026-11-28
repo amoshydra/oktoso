@@ -689,6 +689,21 @@ describe("chat sending", () => {
       .waitFor({ timeout: 10_000 });
   });
 
+  it("streams an Open WebUI reply before the send settles", async () => {
+    await openSession("Fake Open WebUI chat");
+    await page!.locator(".chat-composer textarea").fill("Stream delay");
+    await page!.getByRole("button", { name: "Send message" }).click();
+    await page!
+      .locator(".chat-message.assistant .streaming-label")
+      .waitFor({ state: "visible", timeout: 5_000 });
+    await page!
+      .getByText("Fake Open WebUI reply: Stream delay")
+      .waitFor({ timeout: 10_000 });
+    expect(
+      await page!.locator(".chat-message.assistant .streaming-label").count(),
+    ).toBe(0);
+  });
+
   it("shows Open WebUI folders and sends an attachment", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Sessions" }).click();

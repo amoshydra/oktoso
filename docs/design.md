@@ -330,7 +330,7 @@ Mapping notes:
 - An Open WebUI chat is a JSON document with a message tree: `history.currentId`, `history.messages`, `parentId`, `childrenIds`.
 - The canonical session is the Open WebUI chat. The adapter resolves the current branch into a linear message list and keeps branch metadata on the side.
 - The hub stores the provider's native chat ID. It does not reconstruct the tree from message text.
-- For replies, use stateless `POST /api/chat/completions` without `chat_id`, consume the SSE chunks, then write the resulting messages back with `POST /api/v1/chats/{id}`. This keeps streaming under hub control.
+- For replies, use stateless `POST /api/chat/completions` without `chat_id`, consume the SSE chunks, then write the resulting messages back with `POST /api/v1/chats/{id}`. This keeps streaming under hub control. The adapter parses `choices[0].delta.content` into live assistant `message.created`/`message.updated` events while the stream runs; `waitForCompletion` remains the completion barrier and the final provider message replaces the live text.
 - Native Socket.IO integration is a later improvement for exact UI behavior.
 - Open WebUI has no blocking approval model. Attention comes from unread state, streaming state, and errors.
 

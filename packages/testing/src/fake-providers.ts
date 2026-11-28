@@ -1555,12 +1555,39 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
         ? ((body.user_message as { id: string }).id)
         : ""
     ]?.content;
+    const reply = `Fake Open WebUI reply: ${userText ?? ""}`;
     if (assistant) {
-      assistant.content = `Fake Open WebUI reply: ${userText ?? ""}`;
+      assistant.content = reply;
       assistant.done = true;
       assistant.timestamp = Math.floor(Date.now() / 1000);
     }
     chat.updated_at = Math.floor(Date.now() / 1000);
+    if (body.stream === true && assistant) {
+      response.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      const parts = [reply.slice(0, 10), reply.slice(10, 24), reply.slice(24)].filter(Boolean);
+      const delayed = String(userText ?? "").includes("Stream delay");
+      const writePart = (index: number) => {
+        if (index >= parts.length) {
+          response.write("data: [DONE]\n\n");
+          response.end();
+          return;
+        }
+        response.write(
+          `data: ${JSON.stringify({
+            id: assistantID,
+            choices: [{ index: 0, delta: { content: parts[index] } }],
+          })}\n\n`,
+        );
+        if (delayed) setTimeout(() => writePart(index + 1), 250);
+        else writePart(index + 1);
+      };
+      writePart(0);
+      return;
+    }
     sendJson(response, 200, {
       status: true,
       task_ids: [`task_${chatID}`],

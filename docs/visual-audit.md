@@ -2501,3 +2501,27 @@ cover the capability gate and route. The chat e2e edits a middle and a first
 Open WebUI message, switches back through Previous message, and asserts no
 session navigation. The branch picker labels are role-aware for user and
 assistant siblings.
+
+## Open WebUI completion streaming (2026-11-28)
+
+**Files.** `packages/providers/src/openwebui/adapter.ts`,
+`packages/testing/src/fake-providers.ts`,
+`packages/hub/src/providers/openwebui-adapter.test.ts`,
+`tests/e2e/chat.e2e.ts`.
+
+**What changed.** The Open WebUI adapter now consumes completion
+`text/event-stream` chunks and emits live assistant `message.created` /
+`message.updated` events with accumulated text. The existing transcript
+streaming state renders the caret; the final provider message replaces the live
+text when the completion barrier returns. Non-SSE or empty streams keep the
+previous completion path. No layout, type, colour, or control changes.
+
+**Measured.** The live synthetic SSE fixture streams three chunks 250ms apart;
+the chat e2e sees the assistant streaming state before the final text arrives.
+The adapter test receives more than one live update and a final non-streaming
+message with the full reply. No horizontal overflow or composer movement.
+
+**Verification.** The adapter test covers the event sequence and final message;
+the e2e test covers the transcript streaming label and the settled reply. The
+fake provider only delays the `Stream delay` prompt, so other sessions keep
+their normal timing.
