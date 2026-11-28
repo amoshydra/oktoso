@@ -593,8 +593,8 @@ Assistant retrieval (internal to the hub; no public route)
   and is kept in the transcript. Queue waits for an idle boundary and is not in
   the provider transcript until delivered.
 - OpenCode advertises both `steer` and `queue`. Send always means steer while a
-  steer-capable turn runs, and the hint reads `Agent running · Ctrl/⌘ Enter to
-  steer`. Queue is a separate quiet action beside Send: it applies to the
+  steer-capable turn runs; the buttons carry the state and no shortcut hint is
+  printed. Queue is a separate quiet action beside Send: it applies to the
   current draft and never changes what Send does, so there is no mode to
   remember.
 - The hub passes `delivery` through to the provider. `SendResult.delivery`

@@ -2304,9 +2304,11 @@ secondary actions are icon-only (bulb, paperclip, mic, undo), and Send remains
 the only filled control. At 760px and below the icons collapse into `⋯` with
 full text. The idle `Ctrl/⌘ Enter` hint is removed; transient status stays.
 
-**Measured.** Bar 85px and three field rows before; 44px and one row at 849px
-and 1280px after; 52px at 390px with chip, `⋯`, and Send. Icons are 28px hit
-areas with 16px glyphs; the chip is 61px at rest and shows the agent label.
+**Measured.** Bar 85px and three field rows before; 44px and one row at 1200px
+and 849px after; 52px at 390px with chip, `⋯`, and Send. Icons are 32px hit
+areas with 20px glyphs at stroke 2; the chip uses 12px text, an 8px radius,
+symmetric 12px padding, and a down chevron. A running turn keeps zero bar
+overflow at 1100, 1000, 800, and 760px.
 
 **Verification.** The chat e2e asserts a single-row bar at 1440px, no
 horizontal overflow, the three sheet fields behind the chip, the mobile menu

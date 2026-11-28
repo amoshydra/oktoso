@@ -946,6 +946,57 @@ describe("composer layout", () => {
         (element) => element.scrollWidth - element.clientWidth,
       ),
     ).toBe(0);
+
+    // Legibility guard: the chip is 12px with an 8px control radius, and the
+    // bar icons render at 20px, not the old 16px faint glyphs.
+    expect(
+      await chip.evaluate((element) => getComputedStyle(element).fontSize),
+    ).toBe("12px");
+    expect(
+      await chip.evaluate((element) => getComputedStyle(element).borderRadius),
+    ).toBe("8px");
+    const iconWidth = await page!
+      .locator(".composer-icon svg")
+      .first()
+      .evaluate((element) => Math.round(element.getBoundingClientRect().width));
+    expect(iconWidth).toBe(20);
+  });
+
+  it("collapses icons before the running composer overflows", async () => {
+    const sessionRoute = /\/api\/v1\/sessions\/[^/]+$/;
+    await page!.route(sessionRoute, async (handler) => {
+      const response = await handler.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      body.status = "running";
+      await handler.fulfill({ response, json: body });
+    });
+    try {
+      await openSession("Fix auth race in gateway");
+      await page!
+        .getByRole("button", { name: "Interrupt the running agent" })
+        .waitFor({ timeout: 5_000 });
+      for (const width of [1200, 1000, 800, 760]) {
+        await page!.setViewportSize({ width, height: 900 });
+        await page!.waitForTimeout(250);
+        const metrics = await page!.evaluate(() => {
+          const bar = document.querySelector(".chat-composer-bar");
+          const icons = [...document.querySelectorAll(".composer-icon")];
+          return {
+            overflow: bar
+              ? bar.scrollWidth - bar.clientWidth
+              : -1,
+            visibleIcons: icons.filter(
+              (icon) => icon.getClientRects().length > 0,
+            ).length,
+          };
+        });
+        expect(metrics.overflow).toBe(0);
+        // Icons are inline above 1100px and collapse into `⋯` below it.
+        expect(metrics.visibleIcons).toBe(width > 1100 ? 3 : 0);
+      }
+    } finally {
+      await page!.unroute(sessionRoute);
+    }
   });
 
   it("floats the jump over the transcript without taking layout height", async () => {
