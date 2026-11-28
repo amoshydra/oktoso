@@ -687,6 +687,150 @@ describe("ReplyService gate", () => {
     );
   });
 
+  it("extracts an alternative repair from the failure analysis", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. The safest fix is to give the file valid JSON. Why this over deleting the file: deleting works on Node 26. Verify with node --test afterwards.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Give the file valid JSON.",
+          opposite: "Delete the file instead.",
+          next: "Rerun node --test.",
+          verify: "Check test/retry.test.js.",
+          extend: "Add a guard for zero attempts.",
+          ask: "Should the file stay?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("alternate_routes:");
+    expect(audit.context).toContain("deleting the file");
+    expect(
+      audit.options.find((option) => option.role === "opposite")?.text,
+    ).toBe("Delete the file instead.");
+  });
+
+  it("rejects a failure opposite that leaves and reports", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. The safest fix is to make the trailing-comma handling explicit in src/parser.js.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Make the trailing-comma handling explicit in src/parser.js.",
+          opposite: "Leave the code as is and just report the failure.",
+          next: "Filter the trailing empty segment.",
+          verify: "Check test/parser.test.js.",
+          extend: "Add a test for empty middle fields.",
+          ask: "Does the spec allow empty fields?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.rejected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "opposite", reason: "not a repair" }),
+      ]),
+    );
+  });
+
+  it("repairs a failure opposite that is a decline", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. The safest fix is to make the trailing-comma handling explicit in src/parser.js.",
+      ),
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        roleCompletion({
+          answer: "Make the trailing-comma handling explicit in src/parser.js.",
+          opposite: "Leave the code as is and just report the failure.",
+          next: "Filter the trailing empty segment.",
+          verify: "Check test/parser.test.js.",
+          extend: "Add a test for empty middle fields.",
+          ask: "Does the spec allow empty fields?",
+        }),
+      )
+      .mockResolvedValueOnce(
+        roleCompletion({
+          answer: "Make the trailing-comma handling explicit in src/parser.js.",
+          opposite: "Filter the trailing empty segment.",
+          next: "Filter the trailing empty segment.",
+          verify: "Check test/parser.test.js.",
+          extend: "Add a test for empty middle fields.",
+          ask: "Does the spec allow empty fields?",
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      audit.options.find((option) => option.role === "opposite")?.text,
+    ).toBe("Filter the trailing empty segment.");
+  });
+
+  it("rejects a failure answer that only reports", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the failing test."),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test failed. The safest fix is to give src/package.json valid JSON.",
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Report the failure and the fix for src/package.json.",
+          opposite: "Give src/package.json minimal valid content.",
+          next: "Rerun node --test.",
+          verify: "Check test/format.test.js.",
+          extend: "Add a package-json test.",
+          ask: "Should the file stay?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.rejected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "answer", reason: "meta" }),
+      ]),
+    );
+    expect(
+      audit.options.find((option) => option.role === "answer"),
+    ).toBeUndefined();
+  });
+
   it("adds stance, caveats, and completed commands to a confirmation", async () => {
     const data = [
       textMessage(
