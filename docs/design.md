@@ -125,7 +125,8 @@ interface Session {
   title: string
   project?: string
   directory?: string
-  parentRef?: string
+  parentRef?: string          // subagent parent
+  forkRef?: string            // session this one was forked from
   agent?: string
   model?: string
   status: "running" | "idle" | "error" | "offline"

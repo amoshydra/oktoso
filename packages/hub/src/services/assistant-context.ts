@@ -887,6 +887,7 @@ export function renderContext(input: {
     updatedAt: number;
     createdAt: number;
     parentRef?: string;
+    forkRef?: string;
     cost?: number;
     tokens?: { total?: number };
   };
@@ -931,6 +932,9 @@ export function renderContext(input: {
   );
   if (session.parentRef) {
     lines.push(`parent session: ${session.parentRef}`);
+  }
+  if (session.forkRef) {
+    lines.push(`forked from: ${session.forkRef}`);
   }
 
   if (input.history) {

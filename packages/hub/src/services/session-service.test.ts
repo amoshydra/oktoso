@@ -1033,6 +1033,92 @@ describe("SessionService lineage", () => {
     ]);
   });
 
+  it("tracks forks and nested forks as lineage children", async () => {
+    const root = base("test:a", { createdAt: 1, updatedAt: 1 });
+    const fork = base("test:f1", {
+      forkRef: root.ref,
+      createdAt: 2,
+      updatedAt: 2,
+    });
+    const nested = base("test:f2", {
+      forkRef: fork.ref,
+      createdAt: 3,
+      updatedAt: 3,
+    });
+    const subagent = base("test:s", {
+      parentRef: root.ref,
+      createdAt: 4,
+      updatedAt: 4,
+    });
+    const sessions = new SessionService(
+      makeRegistry([lineageAdapter([root, fork, nested, subagent])]),
+      logger,
+    );
+
+    const lineage = await sessions.lineage(fork.ref);
+
+    expect(lineage.root).toBe(root.ref);
+    expect(lineage.current).toBe(fork.ref);
+    expect(
+      lineage.nodes.map((node) => [
+        node.ref,
+        node.depth,
+        node.current,
+        node.forkRef,
+      ]),
+    ).toEqual([
+      [root.ref, 0, false, undefined],
+      [fork.ref, 1, true, root.ref],
+      [subagent.ref, 1, false, undefined],
+      [nested.ref, 2, false, fork.ref],
+    ]);
+  });
+
+  it("walks a fork of a subagent back to the family root", async () => {
+    const root = base("test:a", { createdAt: 1, updatedAt: 1 });
+    const subagent = base("test:s", {
+      parentRef: root.ref,
+      createdAt: 2,
+      updatedAt: 2,
+    });
+    const fork = base("test:f", {
+      forkRef: subagent.ref,
+      createdAt: 3,
+      updatedAt: 3,
+    });
+    const sessions = new SessionService(
+      makeRegistry([lineageAdapter([root, subagent, fork])]),
+      logger,
+    );
+
+    const lineage = await sessions.lineage(fork.ref);
+
+    expect(lineage.root).toBe(root.ref);
+    expect(
+      lineage.nodes.map((node) => [node.ref, node.depth, node.current]),
+    ).toEqual([
+      [root.ref, 0, false],
+      [subagent.ref, 1, false],
+      [fork.ref, 2, true],
+    ]);
+  });
+
+  it("stops at a cycle that crosses fork and parent edges", async () => {
+    const a = base("test:a", { forkRef: "test:b", createdAt: 1 });
+    const b = base("test:b", { parentRef: a.ref, createdAt: 2 });
+    const sessions = new SessionService(
+      makeRegistry([lineageAdapter([a, b])]),
+      logger,
+    );
+
+    const lineage = await sessions.lineage(a.ref);
+
+    expect(lineage.nodes.map((node) => node.ref).sort()).toEqual([
+      "test:a",
+      "test:b",
+    ]);
+  });
+
   it("stops at a cycle instead of looping", async () => {
     const a = base("test:a", { parentRef: "test:c", createdAt: 1 });
     const b = base("test:b", { parentRef: a.ref, createdAt: 2 });

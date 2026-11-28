@@ -1421,6 +1421,7 @@ export function SessionDetails(props: {
   onOpenSession: (ref: string) => void;
 }) {
   const { session, provider } = props;
+  const parentRef = session.parentRef ?? session.forkRef;
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [forking, setForking] = useState(false);
@@ -1949,8 +1950,8 @@ export function SessionDetails(props: {
           {session.model ? (
             <Detail label="Model" value={session.model} />
           ) : null}
-          {session.parentRef ? (
-            <Detail label="Parent session" value={session.parentRef} />
+          {parentRef ? (
+            <Detail label="Parent session" value={parentRef} />
           ) : null}
         </section>
 
@@ -2099,11 +2100,11 @@ export function SessionDetails(props: {
             Open in provider
           </a>
         ) : null}
-        {session.parentRef ? (
+        {parentRef ? (
           <button
             className="btn small"
             type="button"
-            onClick={() => props.onOpenSession(session.parentRef!)}
+            onClick={() => props.onOpenSession(parentRef)}
           >
             Open parent
           </button>
