@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import type {
   Provider,
   Session,
   SessionLineage,
+  SessionLineageNode,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
@@ -32,7 +34,7 @@ import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
 import { trapTabKey } from "./focus";
 import { Icon } from "./Icon";
-import { buildLineageTree, type LineageTreeNode } from "./lineage-tree";
+import { buildLineageTree, type LineageKind, type LineageTreeNode } from "./lineage-tree";
 import { QuestionAnswerCard } from "./InboxView";
 import { Markdown } from "./Markdown";
 import { formatBytes, formatChars, formatDuration } from "./metrics";
@@ -1407,6 +1409,119 @@ export function DateSeparator(props: { at: number }) {
   );
 }
 
+function LineageRow(props: {
+  node: SessionLineageNode;
+  kind: LineageKind;
+  current: boolean;
+  onOpenSession: (ref: string) => void;
+}) {
+  const { node, kind, current, onOpenSession } = props;
+  const label =
+    kind === "root" ? "Root session" : kind === "fork" ? "Fork" : "Subagent";
+  const ariaLabel = `${label}: ${node.title}`;
+  const content =
+    kind === "root" ? (
+      <span className="lineage-copy">
+        <span className="lineage-title">{node.title}</span>
+        <span className="lineage-meta">
+          root{node.project ? ` · ${node.project}` : ""}
+        </span>
+      </span>
+    ) : (
+      <>
+        <Icon
+          name={kind === "fork" ? "fork" : "subagent"}
+          size={kind === "fork" ? 14 : 10}
+          className={`lineage-type-icon ${kind}`}
+        />
+        <span className="lineage-copy">
+          <span className="lineage-title">{node.title}</span>
+        </span>
+      </>
+    );
+  const className = `lineage-node lineage-${kind}${current ? " current" : ""}`;
+
+  return current ? (
+    <div
+      className={className}
+      aria-current="true"
+      aria-label={ariaLabel}
+      title={node.ref}
+    >
+      {content}
+    </div>
+  ) : (
+    <button
+      className={className}
+      type="button"
+      aria-label={ariaLabel}
+      title={node.ref}
+      onClick={() => onOpenSession(node.ref)}
+    >
+      {content}
+    </button>
+  );
+}
+
+function LineageSubagentGroup(props: {
+  children: LineageTreeNode[];
+  parentTitle: string;
+  currentRef: string;
+  onOpenSession: (ref: string) => void;
+}) {
+  const { children, parentTitle, currentRef, onOpenSession } = props;
+  const bodyID = useId();
+  const containsCurrent = children.some(
+    (child) => child.node.ref === currentRef,
+  );
+  const [expanded, setExpanded] = useState(containsCurrent);
+  useEffect(() => {
+    if (containsCurrent) setExpanded(true);
+  }, [containsCurrent]);
+
+  const singular = children.length === 1;
+  const label = singular ? "Subagent" : "Subagents";
+  const noun = singular ? "subagent" : "subagents";
+
+  return (
+    <li className="lineage-item lineage-group">
+      <button
+        className="lineage-group-header"
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={bodyID}
+        aria-label={`${expanded ? "Hide" : "Show"} ${children.length} ${noun} of ${parentTitle}`}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className="lineage-group-label">{label}</span>
+        <span className="lineage-group-count">{children.length}</span>
+        <Icon
+          name={expanded ? "chevron-down" : "chevron-right"}
+          size={12}
+          className="lineage-group-chevron"
+        />
+      </button>
+      <div
+        className="lineage-subagent-body"
+        id={bodyID}
+        role="group"
+        aria-label={`${label} of ${parentTitle}`}
+        hidden={!expanded}
+      >
+        {children.map((child) => (
+          <LineageRow
+            key={child.node.ref}
+            node={child.node}
+            kind="subagent"
+            current={child.node.ref === currentRef}
+            onOpenSession={onOpenSession}
+          />
+        ))}
+      </div>
+    </li>
+  );
+}
+
 function LineageTreeItem(props: {
   node: LineageTreeNode;
   currentRef: string;
@@ -1414,60 +1529,28 @@ function LineageTreeItem(props: {
 }) {
   const { node, currentRef, onOpenSession } = props;
   const current = node.node.ref === currentRef;
-  const label =
-    node.kind === "root"
-      ? "Root session"
-      : node.kind === "fork"
-        ? "Fork"
-        : "Subagent";
-  const ariaLabel = `${label}: ${node.node.title}`;
-  const content =
-    node.kind === "root" ? (
-      <span className="lineage-copy">
-        <span className="lineage-title">{node.node.title}</span>
-        <span className="lineage-meta">
-          root{node.node.project ? ` · ${node.node.project}` : ""}
-        </span>
-      </span>
-    ) : (
-      <>
-        <Icon
-          name={node.kind === "fork" ? "fork" : "subagent"}
-          size={node.kind === "fork" ? 14 : 10}
-          className={`lineage-type-icon ${node.kind}`}
-        />
-        <span className="lineage-copy">
-          <span className="lineage-title">{node.node.title}</span>
-        </span>
-      </>
-    );
-  const className = `lineage-node lineage-${node.kind}${current ? " current" : ""}`;
+  const subagents = node.children.filter((child) => child.kind === "subagent");
+  const forks = node.children.filter((child) => child.kind !== "subagent");
 
   return (
     <li className={`lineage-item lineage-item-${node.kind}`}>
-      {current ? (
-        <div
-          className={className}
-          aria-current="true"
-          aria-label={ariaLabel}
-          title={node.node.ref}
-        >
-          {content}
-        </div>
-      ) : (
-        <button
-          className={className}
-          type="button"
-          aria-label={ariaLabel}
-          title={node.node.ref}
-          onClick={() => onOpenSession(node.node.ref)}
-        >
-          {content}
-        </button>
-      )}
-      {node.children.length > 0 ? (
+      <LineageRow
+        node={node.node}
+        kind={node.kind}
+        current={current}
+        onOpenSession={onOpenSession}
+      />
+      {subagents.length > 0 || forks.length > 0 ? (
         <ul className="lineage-children">
-          {node.children.map((child) => (
+          {subagents.length > 0 ? (
+            <LineageSubagentGroup
+              children={subagents}
+              parentTitle={node.node.title}
+              currentRef={currentRef}
+              onOpenSession={onOpenSession}
+            />
+          ) : null}
+          {forks.map((child) => (
             <LineageTreeItem
               key={child.node.ref}
               node={child}
