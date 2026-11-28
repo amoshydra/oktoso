@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ResourceUpdatedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   Attention,
   AttentionPage,
@@ -168,6 +168,10 @@ function toolText(result: unknown): string {
   return content?.[0]?.text ?? "";
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("Oktoso MCP server", () => {
   it("exposes read tools and hides writes by default", async () => {
     const { client, close } = await connect(fakeApi());
@@ -198,6 +202,76 @@ describe("Oktoso MCP server", () => {
         limit: 5,
       });
       expect(toolText(result)).toContain("Fix the auth race");
+    } finally {
+      await close();
+    }
+  });
+
+  it("infers the handoff source from the OpenCode session env", async () => {
+    vi.stubEnv("OPENCODE_SESSION_ID", "ses_abc");
+    const api = fakeApi({
+      proposeHandoff: vi.fn(async () => ({ id: "hnd_1" }) as Handoff),
+    });
+    const { client, close } = await connect(api);
+    try {
+      const result = await client.callTool({
+        name: "handoff_propose",
+        arguments: {
+          targetRef: "opencode:ses_target",
+          message: "Confirm the lease was released.",
+        },
+      });
+      expect(result.isError).toBeUndefined();
+      expect(api.proposeHandoff).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceRef: "opencode:ses_abc",
+          createdByRef: "opencode:ses_abc",
+        }),
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("accepts a full caller ref from the environment", async () => {
+    vi.stubEnv("OPENCODE_SESSION_ID", "");
+    vi.stubEnv("OKTOSO_SESSION_REF", "opencode:ses_abc");
+    const api = fakeApi({
+      proposeHandoff: vi.fn(async () => ({ id: "hnd_1" }) as Handoff),
+    });
+    const { client, close } = await connect(api);
+    try {
+      const result = await client.callTool({
+        name: "handoff_propose",
+        arguments: {
+          targetRef: "opencode:ses_target",
+          message: "Confirm the lease was released.",
+        },
+      });
+      expect(result.isError).toBeUndefined();
+      expect(api.proposeHandoff).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceRef: "opencode:ses_abc" }),
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("explains the sourceRef fallback when no caller is available", async () => {
+    vi.stubEnv("OPENCODE_SESSION_ID", "");
+    vi.stubEnv("OKTOSO_SESSION_REF", "");
+    const api = fakeApi();
+    const { client, close } = await connect(api);
+    try {
+      const result = await client.callTool({
+        name: "handoff_propose",
+        arguments: {
+          targetRef: "opencode:ses_target",
+          message: "Confirm the lease was released.",
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(toolText(result)).toContain("Pass sourceRef");
     } finally {
       await close();
     }
