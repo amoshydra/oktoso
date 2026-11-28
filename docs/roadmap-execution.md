@@ -426,8 +426,10 @@ Status: done.
   current provider is paged fresh up to 20 pages so sibling forks outside the
   recent-session cache still appear; `truncated` says when a cap cut it.
 - [x] Show forks, branches, and subagent children. The details panel renders a
-  nested family tree with branch and bot icons, subagents first, no depth tags,
-  and the current session marked. A single-session family renders no section.
+  nested family tree with branch and bot icons. Subagent groups start collapsed
+  behind a `SUBAGENTS n` header; the group containing the current session opens.
+  The group rail is lighter and ends in an L; the main child rail does too. A
+  single-session family renders no section.
 - [x] Open any node from the tree. Every non-current row is a button; the
   current row is not interactive.
 

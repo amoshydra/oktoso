@@ -1027,14 +1027,20 @@ instead of raw fences, without changing the transcript hierarchy.
 ## Lineage tree (2026-11-16, revised 2026-11-29)
 
 - Rows indent 16px per fork depth inside the details panel. A solid elbow
-  connects each row to the parent rail; the current row is not interactive.
+  connects each row to the parent rail; the main child rail now ends in an L
+  into its last child instead of continuing downward.
 - The current row uses the existing active grammar: raised surface, strong
   border, 2px accent inset.
 - The root row shows `root · project`. Fork rows use a 14px branch icon and
   12px/500 title; subagent rows use a 10px bot icon and 11px/400 title, no
-  depth, and sort first. No type badges.
-- The subagent row is 28px tall (40px on mobile); the fork row is 32px (44px on
-  mobile), so the subagent stays slightly shorter without losing the tap target.
+  depth. No type badges.
+- Subagent rows sit behind a 10px uppercase `SUBAGENTS n` group header with a
+  chevron. Groups start collapsed; the group containing the current session is
+  expanded. Expanding reveals an inset child list on a lighter rail
+  (`--border`) that ends in an L into its last row.
+- The subagent row is 28px tall (40px on mobile); the fork and group-header rows
+  are 32px and 28px (44px and 40px on mobile), so the subagent stays shorter
+  without losing the tap target.
 - Focus rings use the standard 2px accent outline with a 2px offset. Child rows
   use a 6px optical gap, two steps below the 8px scale, leaving 2px clearance
   from the neighboring row while keeping the tree compact.

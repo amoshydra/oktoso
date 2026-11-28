@@ -2057,19 +2057,32 @@ describe("session lineage", () => {
 
     await page!.getByRole("button", { name: "Details", exact: true }).click();
     await page!.locator(".chat-details").waitFor();
-    await page!.locator(".lineage-node").first().waitFor({ timeout: 10_000 });
-    expect(await page!.locator(".lineage-node").count()).toBe(4);
+    const group = page!.locator(".lineage-group-header");
+    await group.waitFor({ timeout: 10_000 });
+    await expect(group.getAttribute("aria-expanded")).resolves.toBe("false");
+    await expect(group.innerText()).resolves.toContain("SUBAGENT");
+    await expect(
+      page!.locator(".lineage-subagent-body").isVisible(),
+    ).resolves.toBe(false);
+    expect(await page!.locator(".lineage-node:visible").count()).toBe(3);
 
-    const firstChild = page!
-      .locator(".lineage-children > .lineage-item")
+    await group.click();
+    await expect(group.getAttribute("aria-expanded")).resolves.toBe("true");
+    await page!
+      .locator(".lineage-subagent-body .lineage-node")
+      .waitFor({ timeout: 5_000 });
+    expect(await page!.locator(".lineage-node:visible").count()).toBe(4);
+
+    const subagent = page!
+      .locator(".lineage-subagent-body .lineage-node")
       .first();
     await expect(
-      firstChild.locator(".lineage-type-icon.subagent").count(),
+      subagent.locator(".lineage-type-icon.subagent").count(),
     ).resolves.toBe(1);
-    await expect(firstChild.locator(".lineage-title").innerText()).resolves.toBe(
+    await expect(subagent.locator(".lineage-title").innerText()).resolves.toBe(
       "Run auth regression",
     );
-    await expect(firstChild.locator(".lineage-meta").count()).resolves.toBe(0);
+    await expect(subagent.locator(".lineage-meta").count()).resolves.toBe(0);
 
     const current = page!.locator('.lineage-node[aria-current="true"]');
     await expect(current.getAttribute("aria-label")).resolves.toContain("Fork:");
