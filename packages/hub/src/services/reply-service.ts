@@ -21,7 +21,7 @@ import type {
 import type { Logger } from "../lib/logger";
 import type { AssistantSettingsService } from "./assistant-settings";
 import { parseQuestion } from "./question-parser";
-import { extractToolQuestion } from "./tool-question";
+import { extractToolQuestion, findCancelledQuestion } from "./tool-question";
 import type { SessionService } from "./session-service";
 
 interface CacheEntry {
@@ -116,6 +116,9 @@ const COURTESY =
   /^(anything else|does (that|this) make sense|any questions|all good|sound good|thoughts|let me know|thanks|thank you|cheers)\b/i;
 const ASK_OFFER =
   /\b(want me to|should i|shall i|would you like|unless you want|if you want|let me know|say so)\b/i;
+/** Optional offers ("say the word if you want…") are not pending decisions. */
+const WEAK_OFFER =
+  /\b(?:if you(?:'d| would)? (?:want|like)|unless you want)\b/i;
 const APPROVAL =
   /\b(approve|approval|permission|allow|authorize|workflow run|merge|deploy|publish|review|sign off)\b/i;
 const FAILURE =
@@ -395,6 +398,9 @@ export class ReplyService {
     const session = this.sessions.cachedSession?.(ref);
     const derived =
       extractToolQuestion(latest.data) ??
+      // A cancelled question can be answered in prose, not through the tool,
+      // so it only informs reply/choices; the answer surface stays strict.
+      (mode === "answer" ? undefined : findCancelledQuestion(latest.data)) ??
       questionFromPrompt(parseQuestion(latest.data, { sessionRef: ref }));
     // The glass answers one question of a batch at a time. Its reply-options
     // call names that question, and only answer candidates may target it;
@@ -565,6 +571,7 @@ export class ReplyService {
     const session = this.sessions.cachedSession?.(ref);
     const question =
       extractToolQuestion(latest.data) ??
+      (mode === "answer" ? undefined : findCancelledQuestion(latest.data)) ??
       questionFromPrompt(parseQuestion(latest.data, { sessionRef: ref }));
     const momentContext = buildMomentContext({
       messages,
@@ -1279,8 +1286,9 @@ function buildMomentContext(input: {
       sanitized.trim(),
     );
   const pendingFromText = extractAsk(askText);
+  const actionSentence = extractActionSentence(recentText);
   const actionNeeded =
-    ACTION_NEEDED.test(recentText) && !COURTESY.test(recentText.slice(-160));
+    actionSentence !== undefined && !COURTESY.test(recentText.slice(-160));
   const failure =
     (FAILURE.test(firstSentence) || FAILURE.test(lastSentence)) &&
     !deliveredHeadline;
@@ -1288,18 +1296,21 @@ function buildMomentContext(input: {
     deliveredHeadline ||
     DELIVERED.test(lastSentence) ||
     DELIVERED.test(recentText);
-  const offer = ASK_OFFER.test(recentText);
+  const offer = ASK_OFFER.test(recentText) && !WEAK_OFFER.test(recentText);
   const challenge =
     lastUser.length > 0 &&
     /\?\s*$/.test(lastUser) &&
     /\b(but|why|however|disagree|wrong|not sure|concern)\b/i.test(lastUser);
+  // The cue is usually in the user's message ("No — that's not it…"), but an
+  // assistant reply that opens with "Short answer: no —" is the same
+  // disagreement from the other side. The user case used to be missed because
+  // only the assistant text was tested.
+  const correctionCue =
+    /^(?:short answer:\s*)?(?:no\s*[—–:,.!-]|nope\b|not quite\b|actually\b|that'?s not\b|it isn'?t\b|it wasn'?t\b)/i;
   const directCorrection =
     lastUser.length > 0 &&
     /\?/.test(lastUser) &&
-    /^(?:short answer:\s*)?(?:no\s*[—–:,.!-]|nope\b|not quite\b|actually\b|that'?s not\b|it isn'?t\b|it wasn'?t\b)/i.test(
-      sanitized.trim(),
-    );
-  const actionSentence = extractActionSentence(recentText);
+    (correctionCue.test(lastUser.trim()) || correctionCue.test(sanitized.trim()));
   const approval = isApprovalText(
     question?.text ?? pendingFromText ?? actionSentence ?? lastSentence,
   );
@@ -1614,13 +1625,27 @@ function sanitizeGateText(text: string): string {
 
 function extractRecommendation(text: string): string | undefined {
   const prose = text.replace(/```[\s\S]*?```/g, " ").replace(/\*\*/g, "");
-  const sentences = splitSentences(prose);
+  // A heading is its own line; flattening it into the following paragraph
+  // buries the route ("## Safest fix" + the fix) in one long sentence.
+  const sentences = prose
+    .split("\n")
+    .flatMap((line) => splitSentences(line))
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
   const cue =
-    /\b(that'?s the answer|the answer is|i recommend|i'?d recommend|my recommendation|i'?d go with|go with|the best (?:option|choice)|pick)\b/i;
+    /\b(that'?s the answer|the answer is|i recommend|i'?d recommend|my recommendation|i'?d go with|go with|the best (?:option|choice)|safest fix|the fix is|pick)\b/i;
+  const heading =
+    /^(?:#{1,6}\s*)?(?:safest fix|recommendation|the fix|next step)\s*:?\s*$/i;
   for (let index = 0; index < sentences.length; index += 1) {
     const sentence = sentences[index]!;
     if (/\?\s*$/.test(sentence)) continue;
     if (!cue.test(sentence)) continue;
+    if (heading.test(sentence)) {
+      const next = sentences
+        .slice(index + 1)
+        .find((candidate) => !heading.test(candidate) && candidate.length > 15);
+      if (next) return clip(next, 200);
+    }
     const candidate =
       sentence.length < 40 &&
       /that'?s the answer|the answer is/i.test(sentence) &&
@@ -1639,7 +1664,9 @@ function extractAsk(text: string): string | undefined {
     const sentence = sentences[index]!.trim();
     if (!sentence || COURTESY.test(sentence)) continue;
     const isQuestion = /\?\s*$/.test(sentence);
-    if ((isQuestion || ASK_OFFER.test(sentence)) && !sawDoneAfter) {
+    const asks =
+      isQuestion || (ASK_OFFER.test(sentence) && !WEAK_OFFER.test(sentence));
+    if (asks && !sawDoneAfter) {
       return clip(sentence, MAX_PENDING_CHARS);
     }
     if (!isQuestion && (DONE_START.test(sentence) || DONE_END.test(sentence))) {
@@ -1653,7 +1680,11 @@ function extractActionSentence(text: string): string | undefined {
   const sentences = splitSentences(text);
   for (let index = sentences.length - 1; index >= 0; index -= 1) {
     const sentence = sentences[index]!.trim();
-    if (sentence && ACTION_NEEDED.test(sentence)) {
+    if (
+      sentence &&
+      ACTION_NEEDED.test(sentence) &&
+      !WEAK_OFFER.test(sentence)
+    ) {
       return clip(sentence, MAX_PENDING_CHARS);
     }
   }
@@ -1892,6 +1923,18 @@ function lintSuggestion(
     role === "answer" &&
     /^(?:go ahead|do it|proceed|approved|yes|lgtm|ship it)\b/i.test(text);
   if (GENERIC.test(text) && !closing && !accepting) return "generic";
+  // A failure needs a route out; "Got it, no changes made." closes the
+  // conversation without giving the user anything to send next.
+  const noRoute =
+    /\b(?:got it|understood|no changes? (?:made|needed)|that'?s all|nothing else|done for now)\b/i;
+  if (
+    moment.state === "reply" &&
+    moment.kind === "failure" &&
+    (role === "answer" || role === "opposite") &&
+    noRoute.test(text)
+  ) {
+    return "no route";
+  }
   const restatesDiagnosis =
     moment.state === "reply" &&
     moment.kind === "challenge" &&

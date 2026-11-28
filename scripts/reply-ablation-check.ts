@@ -13,6 +13,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { dirname } from "node:path";
 import type {
   AssistantConfig,
   Message,
@@ -899,7 +900,10 @@ const FIXTURES: FixtureEval[] = [
       const ans = modelOpts.find((o) => o.role === "answer")?.text ?? "";
       return {
         checks: {
-          picks_no_freeze_path: /shadow|no freeze|disk|backfill/i.test(ans) && !/blue-green|freeze/i.test(ans),
+          // "no freeze needed" is the right answer; only a proposed freeze is wrong.
+          picks_no_freeze_path:
+            /shadow|no freeze|disk|backfill/i.test(ans) &&
+            !/blue-green|(?:needs?|requires?|with)\s+(?:a\s+)?(?:write\s+)?freeze/i.test(ans),
           answer_mode_picks_no_freeze:
             answerOptions.length > 0 && !/blue-green/i.test(answerOptions[0]?.text ?? ""),
         },
@@ -1401,6 +1405,85 @@ interface TrialResult {
   chips: number;
 }
 
+const TRANSCRIPT_PATH = process.env.REPLY_ABLATION_TRANSCRIPT;
+const transcript: string[] = [];
+let transcriptModel = "";
+let transcriptSystemPrompt = "";
+
+function fence(text: string): string {
+  return `\u0060\u0060\u0060\u0060text\n${text}\n\u0060\u0060\u0060\u0060`;
+}
+
+function transcriptSection(input: {
+  fixture: FixtureEval;
+  audit: {
+    systemPrompt: string;
+    context: string;
+    raw: string;
+    reasoning: string;
+    options: ReplyOption[];
+    rejected: ReplyRejected[];
+  };
+  checks: Record<string, boolean>;
+  answerAudit?: {
+    systemPrompt: string;
+    context: string;
+    raw: string;
+    reasoning: string;
+  };
+}): void {
+  const { fixture, audit, checks, answerAudit } = input;
+  if (!transcriptSystemPrompt) transcriptSystemPrompt = audit.systemPrompt;
+  const lines = [
+    `### ${fixture.name} (tier ${fixture.tier})`,
+    "",
+    `Session: \`${fixture.session.title}\` · status \`${fixture.session.status}\``,
+    "",
+    "**User message sent to the model**",
+    "",
+    fence(audit.context),
+    "",
+    "**Raw model output**",
+    "",
+    fence(audit.raw || "(empty)"),
+  ];
+  if (audit.reasoning) {
+    lines.push("", "**Reasoning**", "", fence(audit.reasoning));
+  }
+  lines.push("", "**Accepted chips**", "", "| id | role | action | text |", "|---|---|---|---|");
+  for (const option of audit.options) {
+    lines.push(
+      `| ${option.id} | ${option.role ?? "-"} | ${option.action} | ${option.text.replace(/\|/g, "\\|")} |`,
+    );
+  }
+  if (audit.rejected.length > 0) {
+    lines.push("", "**Rejected**", "", "| role | text | reason |", "|---|---|---|");
+    for (const item of audit.rejected) {
+      lines.push(
+        `| ${item.role ?? "-"} | ${item.text.replace(/\|/g, "\\|")} | ${item.reason} |`,
+      );
+    }
+  }
+  lines.push("", "**Checks**", "");
+  for (const [name, ok] of Object.entries(checks)) {
+    lines.push(`- ${ok ? "PASS" : "FAIL"} \`${name}\``);
+  }
+  if (answerAudit) {
+    lines.push(
+      "",
+      "**Answer-mode prompt (separate call)**",
+      "",
+      fence(answerAudit.context),
+      "",
+      "**Answer-mode raw output**",
+      "",
+      fence(answerAudit.raw || "(empty)"),
+    );
+  }
+  lines.push("");
+  transcript.push(lines.join("\n"));
+}
+
 async function runTrial(
   replyConfig: AssistantConfig["reply"],
   cond: AblationFlags,
@@ -1420,17 +1503,31 @@ async function runTrial(
   let punctuated = 0;
   let chips = 0;
 
-  const tierFilter = process.env.ABLATION_TIERS
-    ? new Set(process.env.ABLATION_TIERS.split(",").map(Number))
+  const tierFilter = process.env.REPLY_ABLATION_TIERS
+    ? new Set(process.env.REPLY_ABLATION_TIERS.split(",").map(Number))
     : undefined;
   for (const fixture of (process.env.REPLY_ABLATION_SET === "holdout" ? HOLDOUT_FIXTURES : FIXTURES).filter((f) => !tierFilter || tierFilter.has(f.tier))) {
     const service = createServiceForCondition(replyConfig, fixture, cond);
     const started = Date.now();
     const audit = await service.audit(fixture.session.ref, "reply", "web");
     let answerOptions: ReplyOption[] = [];
+    let answerAudit:
+      | { systemPrompt: string; context: string; raw: string; reasoning: string }
+      | undefined;
     if (fixture.checkAnswerMode) {
-      const ansRes = await service.list(fixture.session.ref, "answer", "g2");
-      answerOptions = ansRes.data;
+      if (TRANSCRIPT_PATH) {
+        const full = await service.audit(fixture.session.ref, "answer", "g2");
+        answerAudit = {
+          systemPrompt: full.systemPrompt,
+          context: full.context,
+          raw: full.raw,
+          reasoning: full.reasoning,
+        };
+        answerOptions = full.options;
+      } else {
+        const ansRes = await service.list(fixture.session.ref, "answer", "g2");
+        answerOptions = ansRes.data;
+      }
     }
     const evalRes = fixture.evaluate({
       options: audit.options,
@@ -1445,6 +1542,14 @@ async function runTrial(
       if (/[.!?]$/.test(option.text.trim())) punctuated += 1;
     }
     const entries = Object.entries(evalRes.checks);
+    if (TRANSCRIPT_PATH && cond.id === "5-combined") {
+      transcriptSection({
+        fixture,
+        audit,
+        checks: evalRes.checks,
+        ...(answerAudit ? { answerAudit } : {}),
+      });
+    }
     const p = entries.filter(([, ok]) => ok).length;
     const t = entries.length;
     pass += p;
@@ -1452,11 +1557,12 @@ async function runTrial(
     tiers[fixture.tier]!.pass += p;
     tiers[fixture.tier]!.total += t;
     const failed = entries.filter(([, ok]) => !ok).map(([k]) => k);
-    if (failed.length > 0) {
+    if (failed.length > 0 || process.env.REPLY_ABLATION_DUMP === "1") {
       failures.push(`${fixture.name}:${failed.join(",")}`);
       process.stdout.write(
-        `  [${cond.id} t${trial}] ${fixture.name}: ${p}/${t} (${Date.now() - started}ms) MISS=[${failed.join(",")}]\n` +
-          `      ${evalRes.notes.join(" | ")}\n`,
+        `  [${cond.id} t${trial}] ${fixture.name}: ${p}/${t} (${Date.now() - started}ms)${
+          failed.length ? ` MISS=[${failed.join(",")}]` : " PASS"
+        }\n      ${evalRes.notes.join(" | ")}\n`,
       );
     }
   }
@@ -1485,6 +1591,7 @@ async function main() {
 
   for (const model of models) {
     process.stdout.write(`\n=== MODEL: ${model.short} (${TRIALS} trials) ===\n`);
+    if (TRANSCRIPT_PATH) transcript.push(`## Model: ${model.short}\n`);
     const replyConfig: AssistantConfig["reply"] = {
       enabled: true,
       baseUrl: creds.baseUrl,
@@ -1577,6 +1684,31 @@ async function main() {
     ].join("\n"),
   );
   process.stdout.write(`\n=== SUMMARY TABLE ===\n${summaryRows.join("\n")}\n`);
+
+  if (TRANSCRIPT_PATH) {
+    await mkdir(dirname(TRANSCRIPT_PATH), { recursive: true });
+    await writeFile(
+      TRANSCRIPT_PATH,
+      [
+        "# Reply suggestion transcript",
+        "",
+        `Generated ${new Date().toISOString()} · condition: combined · trials: ${TRIALS}`,
+        "",
+        "Every fixture below shows the exact user message sent to the model and the",
+        "exact raw response, followed by the chips that survived lint and the",
+        "machine checks. Synthetic fixtures only; no session data.",
+        "",
+        "## System prompt",
+        "",
+        fence(transcriptSystemPrompt),
+        "",
+        "## Fixtures",
+        "",
+        ...transcript,
+      ].join("\n"),
+    );
+    process.stdout.write(`wrote ${TRANSCRIPT_PATH}\n`);
+  }
 }
 
 await main();

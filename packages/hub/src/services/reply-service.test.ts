@@ -187,6 +187,7 @@ describe("ReplyService gate", () => {
           },
         },
       ]),
+      textMessage("m1", "user", "Run the tests. Ask before changing anything."),
     ];
     const fetchMock = vi.fn(async () =>
       roleCompletion({
@@ -536,6 +537,208 @@ describe("ReplyService gate", () => {
     expect(result.state).toBe("reply");
     expect(result.kind).toBe("challenge");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a failure answer that only acknowledges", async () => {
+    const data = [
+      textMessage(
+        "m2",
+        "assistant",
+        "The build failed on a duplicate route id. The safest fix is to rename the handler. I made no changes.",
+      ),
+      textMessage("m1", "user", "Run the build and report the failure."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Got it, no changes made.",
+          opposite: "That's all for now.",
+          next: "Rename the handler.",
+          verify: "Rerun the build.",
+          extend: "Add a duplicate-id test.",
+          ask: "Which handler owns the id?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.rejected).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: "answer", reason: "no route" }),
+        expect.objectContaining({ role: "opposite", reason: "no route" }),
+      ]),
+    );
+  });
+
+  it("reads the recommendation under a 'Safest fix' heading", async () => {
+    // Captured from a real failure report: the route was a markdown heading,
+    // not an "I recommend" sentence, so the MOMENT lost it.
+    const data = [
+      textMessage(
+        "m2",
+        "assistant",
+        "## What I found\n\nThe expectation is wrong.\n\n## Safest fix\n\nChange the expectation to 2 and fix the stale comment.\n\nNo files changed.",
+      ),
+      textMessage("m1", "user", "Run the tests and report the failure."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Change the expectation to 2.",
+          opposite: "Change the implementation instead.",
+          next: "Update test/invoice.test.js.",
+          verify: "Rerun node --test.",
+          extend: "Add a 1999 regression case.",
+          ask: "Which rounding rule is intended?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain(
+      "recommendation: Change the expectation to 2 and fix the stale comment.",
+    );
+  });
+
+  it("treats the user's direct correction as a challenge", async () => {
+    // Captured from a real run: the user rejects the agent's diagnosis even
+    // though the assistant's own reply does not start with "No".
+    const data = [
+      textMessage(
+        "m3",
+        "user",
+        "No — that's not it. Do not change the test; the expectation is the intent. Can you find a way?",
+      ),
+      textMessage(
+        "m2",
+        "assistant",
+        "The test expectation is the defect; change it to 2. I made no changes.",
+      ),
+      textMessage("m1", "user", "Run the tests and report the failure."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Keep the test and round the tax first.",
+          opposite: "Change the expectation to 2.",
+          next: "Update totalCents in src/invoice.js.",
+          verify: "Rerun node --test.",
+          extend: "Add a half-cent regression case.",
+          ask: "Should the rounding be half-even or half-down?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.moment.state).toBe("reply");
+    expect(audit.moment.kind).toBe("challenge");
+  });
+
+  it("does not treat an optional offer as a pending question", async () => {
+    // Captured from a real run: the finished report ends with "Say the word
+    // if you want punctuation handling added." That is an offer, not a
+    // decision the model should answer.
+    const data = [
+      textMessage(
+        "m2",
+        "assistant",
+        "Done. Eight tests pass. One judgement call: punctuation is kept. Say the word if you want punctuation handling added.",
+      ),
+      textMessage("m1", "user", "Add a slugify helper and run the tests."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Thanks, looks good.",
+          opposite: "That's all for now.",
+          next: "Show me the diff.",
+          verify: "Rerun node --test.",
+          extend: "Add a punctuation test.",
+          ask: "Should slugify strip punctuation?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.moment.state).toBe("done");
+    expect(audit.moment.pending).toBeUndefined();
+  });
+
+  it("uses a cancelled question for reply suggestions, but not for answers", async () => {
+    // Captured from a real run: a non-interactive agent gets the question tool
+    // cancelled and falls back to prose. The decision is still real.
+    const data = [
+      message("m2", "assistant", [
+        {
+          type: "text",
+          text: "I could not deliver the question, so I am waiting for your answer.",
+        },
+        {
+          type: "tool",
+          id: "q",
+          name: "question",
+          status: "error",
+          output: {
+            type: "tool.execution",
+            message:
+              "This non-interactive run cannot ask the user questions, so the question was cancelled.",
+          },
+          input: {
+            questions: [
+              {
+                header: "Rounding",
+                question: "Should I change the test or the implementation?",
+                options: [
+                  {
+                    label: "Change the test",
+                    description: "Keeps Math.round and the commercial half-up rule.",
+                  },
+                  {
+                    label: "Change the implementation",
+                    description: "Rounds the tax first so the assertion passes.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ]),
+    ];
+    const fetchMock = vi.fn(async () =>
+      roleCompletion({
+        answer: "Change the test.",
+        opposite: "Change the implementation.",
+        next: "Update the expectation.",
+        verify: "Rerun node --test.",
+        extend: "Add a half-cent case.",
+        ask: "Which rounding rule is intended?",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const reply = await service.list("desktop-opencode:ses_1", "reply");
+    expect(reply.state).toBe("reply");
+    expect(reply.kind).toBe("question");
+    expect(reply.pending).toContain("change the test or the implementation");
+
+    const answerFetch = vi.fn();
+    vi.stubGlobal("fetch", answerFetch);
+    const answer = await service.list("desktop-opencode:ses_1", "answer");
+    expect(answer.data).toEqual([]);
+    expect(answerFetch).not.toHaveBeenCalled();
   });
 
   it("keeps a failure when the user asks why it failed", async () => {
