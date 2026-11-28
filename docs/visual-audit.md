@@ -2468,3 +2468,34 @@ both dates.
 cross-midnight range labels. The chat e2e asserts the action cluster does not
 move when the draft status appears, and the activity e2e asserts the brain and
 eye glyphs render.
+
+## In-chat editing for Open WebUI (2026-11-28)
+
+**Files.** `packages/contracts/src/{common,messages,openapi}.ts`,
+`packages/providers/src/{types,openwebui/adapter}.ts`,
+`packages/hub/src/{services/session-service,http/routes/sessions}.ts`,
+`packages/client/src/hub-client.ts`,
+`packages/hub/src/providers/openwebui-adapter.test.ts`,
+`apps/web/src/app/{App,TranscriptViews}.tsx`,
+`tests/e2e/chat.e2e.ts`, `docs/interaction-contract.md`, `docs/plan.md`.
+
+**What changed.** Open WebUI user messages gain a quiet `Edit` action. The inline
+editor saves in the same chat: a new user sibling is added under the same
+parent, a fresh assistant answer is regenerated, and the old branch stays
+reachable through the picker. Root user messages are handled by scanning root
+siblings. Attachments stay with the edited message. The branch picker now says
+`Message N of M` for user branches and keeps `Response N of M` for assistant
+branches. OpenCode keeps `Edit & fork`.
+
+**Measured.** At 1440px the inline editor is 603×165, `Save & resend` is
+105×32, and the branch arrows are 28×28. At 390px the editor is 305×204,
+`Save & resend` is 105×44, and the arrows are 44×44. The user picker reads
+`Message 2 of 2`; the transcript and editor report zero horizontal overflow.
+The edit path stays in the same session and title.
+
+**Verification.** Adapter tests cover a middle edit, a root edit, branch listing,
+the regenerated answer, and the parent-child links. Service and client tests
+cover the capability gate and route. The chat e2e edits a middle and a first
+Open WebUI message, switches back through Previous message, and asserts no
+session navigation. The branch picker labels are role-aware for user and
+assistant siblings.

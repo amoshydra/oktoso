@@ -1,6 +1,7 @@
 import type {
   BranchPoint,
   CreateSessionInput,
+  EditMessageInput,
   ForkInput,
   MessagePage,
   MessagesQuery,
@@ -878,6 +879,40 @@ export class SessionService {
     );
     const session = this.sessions.get(ref);
     if (session) this.sessions.set(ref, { ...session, status: "running" });
+    return result;
+  }
+
+  /**
+   * Edit a user message as an in-chat sibling and regenerate the answer.
+   *
+   * The provider owns the branch tree; the hub only gates the capability and
+   * invalidates the cached transcript so the new path is read back.
+   */
+  async editMessage(
+    ref: string,
+    input: EditMessageInput,
+    signal?: AbortSignal,
+  ): Promise<SendResult> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    if (!adapter.capabilities.branchEdit || !adapter.editMessage) {
+      throw notImplemented("This provider does not support editing messages");
+    }
+    this.assertProviderAvailable(adapter.id);
+    const operation = operationSignal(
+      this.registry,
+      adapter.id,
+      180_000,
+      5_000,
+    );
+    const result = await adapter.editMessage(
+      ref,
+      input,
+      signal ? AbortSignal.any([operation, signal]) : operation,
+    );
+    const session = this.sessions.get(ref);
+    if (session) this.sessions.set(ref, { ...session, status: "running" });
+    await this.transcripts?.forget(ref).catch(() => undefined);
     return result;
   }
 

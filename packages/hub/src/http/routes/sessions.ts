@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   zBranchSwitchInput,
   zCreateSessionInput,
+  zEditMessageInput,
   zForkInput,
   zInboxDeliveryInput,
   zMessagesQuery,
@@ -179,6 +180,19 @@ export function registerSessionRoutes(
     const result = await sessions.retryMessage(
       c.req.param("ref"),
       parsed.data.messageId,
+    );
+    return c.json(result, 202);
+  });
+
+  app.post("/api/v1/sessions/:ref/edit", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zEditMessageInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid edit input", { issues: parsed.error.issues });
+    }
+    const result = await sessions.editMessage(
+      c.req.param("ref"),
+      parsed.data,
     );
     return c.json(result, 202);
   });

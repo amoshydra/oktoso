@@ -613,6 +613,76 @@ describe("chat sending", () => {
     );
   });
 
+  it("edits an Open WebUI message as an in-chat user branch", async () => {
+    await openSession("Fake Open WebUI branches");
+    const original = page!.locator(".chat-message.user", {
+      hasText: "Continue alternative two.",
+    });
+    await original.waitFor({ timeout: 10_000 });
+    await original.getByRole("button", { name: "Edit message" }).click();
+    const editor = page!.locator(".message-edit textarea");
+    await editor.waitFor();
+    expect(await page!.locator(".message-edit-note").innerText()).toContain(
+      "regenerates the answer",
+    );
+    await editor.fill("Continue the revised branch.");
+    await page!.getByRole("button", { name: "Save & resend" }).click();
+
+    const edited = page!.locator(".chat-message.user", {
+      hasText: "Continue the revised branch.",
+    });
+    await edited.waitFor({ timeout: 10_000 });
+    await page!
+      .getByText("Fake Open WebUI reply: Continue the revised branch.")
+      .waitFor({ timeout: 10_000 });
+    expect(
+      await page!.locator(".topbar-title").innerText(),
+    ).toBe("Fake Open WebUI branches");
+    expect(
+      await page!.locator(".chat-message.user", {
+        hasText: "Continue alternative two.",
+      }).count(),
+    ).toBe(0);
+
+    const picker = edited.locator(".message-branch");
+    await picker.waitFor();
+    expect(await picker.getAttribute("aria-label")).toBe("Message 2 of 2");
+    await picker.getByRole("button", { name: "Previous message" }).click();
+    await page!
+      .locator(".chat-message.user", { hasText: "Continue alternative two." })
+      .waitFor({ timeout: 10_000 });
+    await page!
+      .getByText("Answer two.")
+      .waitFor({ timeout: 10_000 });
+  });
+
+  it("edits the first Open WebUI message as a root branch", async () => {
+    await openSession("Fake Open WebUI chat");
+    const original = page!.locator(".chat-message.user").first();
+    await original.waitFor({ timeout: 10_000 });
+    expect(await original.innerText()).toContain("Hello from Fake Open WebUI chat");
+    await original.getByRole("button", { name: "Edit message" }).click();
+    const editor = page!.locator(".message-edit textarea");
+    await editor.waitFor();
+    await editor.fill("Edited root message.");
+    await page!.getByRole("button", { name: "Save & resend" }).click();
+
+    const edited = page!.locator(".chat-message.user", {
+      hasText: "Edited root message.",
+    });
+    await edited.waitFor({ timeout: 10_000 });
+    await page!
+      .getByText("Fake Open WebUI reply: Edited root message.")
+      .waitFor({ timeout: 10_000 });
+    const picker = edited.locator(".message-branch");
+    await picker.waitFor();
+    expect(await picker.getAttribute("aria-label")).toBe("Message 2 of 2");
+    await picker.getByRole("button", { name: "Previous message" }).click();
+    await page!
+      .locator(".chat-message.user", { hasText: "Hello from Fake Open WebUI chat" })
+      .waitFor({ timeout: 10_000 });
+  });
+
   it("shows Open WebUI folders and sends an attachment", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Sessions" }).click();

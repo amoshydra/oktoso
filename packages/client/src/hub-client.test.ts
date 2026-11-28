@@ -516,6 +516,39 @@ describe("HubClient.moveSession", () => {
   });
 });
 
+describe("HubClient.editMessage", () => {
+  it("posts the target message and edited text", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(
+        JSON.stringify({ accepted: true, messageID: "assistant_sibling" }),
+        { status: 202, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const result = await hub.editMessage(
+      "openwebui:chat_auth",
+      "message_1",
+      "Edited message",
+    );
+
+    expect(captured?.url).toBe(
+      "http://hub/api/v1/sessions/openwebui%3Achat_auth/edit",
+    );
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      messageId: "message_1",
+      text: "Edited message",
+    });
+    expect(result).toEqual({ accepted: true, messageID: "assistant_sibling" });
+  });
+});
+
 describe("HubClient.startTemplate", () => {
   it("posts to the template start route and reads the bare session", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;

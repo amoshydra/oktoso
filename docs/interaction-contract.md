@@ -1,17 +1,18 @@
 # Chat interaction contract
 
-Status: accepted and implemented through sending states and edit-and-fork.
-This is the contract for chat actions that are not part of the provider
-transcript model.
+Status: accepted and implemented through sending states, edit-and-fork, and
+Open WebUI in-chat editing. This is the contract for chat actions that are not
+part of the provider transcript model.
 
 - Date: 2026-11-02
-- Design version: `design-v1.3`
+- Design version: `design-v1.85`
 - Implemented: copy, dictation, optimistic send with failed-send retry, OpenCode
   and Open WebUI attachments, Open WebUI in-chat branch switching and
-  retry-as-a-sibling, OpenCode session forks, OpenCode edit-and-fork, and
-  OpenCode last-turn undo/redo with opt-in file restore.
-- Deferred: Open WebUI undo (0.13.0 cannot persist a non-leaf `currentId`),
-  true in-chat editing for Open WebUI, and a full session-family tree UI.
+  retry-as-a-sibling, OpenCode session forks, OpenCode edit-and-fork, Open WebUI
+  user-sibling editing, and OpenCode last-turn undo/redo with opt-in file
+  restore.
+- Deferred: Open WebUI undo (0.13.0 cannot persist a non-leaf `currentId`) and
+  a full session-family tree UI.
 - Related: [`design.md`](design.md), [`ui-ia.md`](ui-ia.md),
   [`visual-audit.md`](visual-audit.md)
 - Spike evidence: the isolated `spike/assistant-ui` branch (not merged)
@@ -33,13 +34,12 @@ This contract separates three things that are easy to conflate:
 
 The implementation is split into capability-gated slices. The transcript copy
 action and hub-backed dictation shipped first. OpenCode and Open WebUI
-attachments, Open WebUI in-chat branch switching, OpenCode session forks,
-optimistic send, failed-send retry, and OpenCode edit-and-fork follow the same
-contract. Last-turn undo/redo follows it too: the hub exposes the staged
-boundary and never lets a client reach the provider's revert or branch API
-directly. Session file reading follows it too: the transcript renders a written
-file and the provider resolves the path. Open WebUI true in-chat editing remains
-gated off until its provider path exists.
+attachments, Open WebUI in-chat branch switching and user-sibling editing,
+OpenCode session forks, optimistic send, failed-send retry, and OpenCode
+edit-and-fork follow the same contract. Last-turn undo/redo follows it too: the
+hub exposes the staged boundary and never lets a client reach the provider's
+revert or branch API directly. Session file reading follows it too: the
+transcript renders a written file and the provider resolves the path.
 
 ## 2. Non-goals
 
@@ -195,7 +195,7 @@ An action belongs to a message and is capability-gated:
 |---|---|---|
 | Copy | Any assistant message with text | Yes |
 | Retry | Assistant reply with a regenerate path | No; needs provider support |
-| Edit | User message with a fork path | No; OpenCode uses edit-and-fork, Open WebUI deferred |
+| Edit | User message with a fork or user-sibling path | No; OpenCode uses edit-and-fork, Open WebUI uses an in-chat user sibling |
 | Feedback | Assistant reply | Provider-specific; opt-in |
 
 Unavailable actions are hidden or disabled with a reason that is available to
@@ -496,7 +496,6 @@ Assistant retrieval (internal to the hub; no public route)
 
 ### Later slices
 
-- True in-chat editing for Open WebUI as a user-sibling operation.
 - A session-family tree UI beyond the parent link.
 - Attachment forwarding for provider-native file stores that require a
   pre-upload step.
@@ -526,9 +525,9 @@ Assistant retrieval (internal to the hub; no public route)
 3. **Done:** Open WebUI in-chat siblings and OpenCode session forks.
 4. **Done:** optimistic send, failed-send retry, and OpenCode edit-and-fork.
 5. **Done:** readable file preview for write tools and session file reads.
-6. **Deferred:** true in-chat editing for Open WebUI and the full
-   session-family tree.
-7. **Production migration:** only after grouping and the frozen design hold
+6. **Done:** true in-chat editing for Open WebUI as a user sibling.
+7. **Deferred:** the full session-family tree.
+8. **Production migration:** only after grouping and the frozen design hold
    against live provider data.
 
 ## 10. Acceptance criteria
@@ -653,8 +652,22 @@ Assistant retrieval (internal to the hub; no public route)
   from the draft.
 - This is a session fork, not an in-chat sibling. The UI labels it
   **Edit & fork** and never presents it as a branch.
-- True in-chat editing for Open WebUI is deferred until the provider path can
-  create a user sibling safely.
+
+### In-chat editing
+
+- Open WebUI exposes `branchEdit`. Editing a user message creates a new user
+  sibling under the same parent in the current chat, followed by a fresh
+  assistant child; the chat's `currentId` moves to the new answer.
+- The editor is inline and prefilled. **Save & resend** stays in the same
+  session and regenerates the answer. Attachments on the edited message stay
+  attached because the editor changes text only.
+- The old branch stays reachable through the branch picker. User siblings are
+  labelled `Message N of M` with Previous/Next message; assistant siblings stay
+  `Response N of M`.
+- The first user message has no parent node. Its siblings are the root user
+  messages; the picker still appears on the first message and switches the root
+  path.
+- The edit action is hidden while the chat has an active response.
 
 ### Acceptance
 
@@ -662,6 +675,11 @@ Assistant retrieval (internal to the hub; no public route)
 - A failed send shows Retry; Retry reuses the same idempotency key.
 - A successful send leaves exactly one user message after reconciliation.
 - Edit & fork opens the new session with the edited text in the draft.
+- Editing an Open WebUI user message creates a user sibling in the same chat,
+  regenerates its answer, and leaves the previous branch reachable through the
+  picker.
+- Editing the first user message creates a root sibling and the picker reads
+  `Message N of M`.
 
 **Session files**
 
@@ -707,4 +725,5 @@ Assistant retrieval (internal to the hub; no public route)
 - Should the session family tree become a sidebar view or stay a parent link in
   details? Current decision: parent link first.
 - Should Open WebUI editing create a user sibling in the current chat, and if so
-  how should the branch picker represent user branches? Deferred.
+  how should the branch picker represent user branches? Current decision: yes;
+  the picker reads `Message N of M` and root user siblings are included.

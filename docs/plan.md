@@ -27,7 +27,7 @@ Acceptance:
 
 ## Milestone 1: Hub core and OpenCode
 
-Status: in progress. Phase 0 foundation, the hub core, and the OpenCode read/write slice are in place: contracts, config, owner/session auth, state, event bus, fake providers, authenticated shell, real session index, transcript, composer, prompt sending, new-session options/creation, interrupt, and provider event forwarding. `v0.1.11` shipped the chat interaction slice: message copy, hub-backed dictation, OpenCode attachments, Open WebUI in-chat branch switching and retry, OpenCode session forks, and a provider-order fix for refreshed transcripts. The latest chat slice adds optimistic send, failed-send retry, and OpenCode edit-and-fork. The contract is [`interaction-contract.md`](interaction-contract.md); the assistant-ui decision is [`package-evaluation.md`](package-evaluation.md). Remaining Milestone 1 item: true in-chat editing for Open WebUI. The session-family tree shipped in phase 5.
+Status: complete. Phase 0 foundation, the hub core, and the OpenCode read/write slice are in place: contracts, config, owner/session auth, state, event bus, fake providers, authenticated shell, real session index, transcript, composer, prompt sending, new-session options/creation, interrupt, and provider event forwarding. `v0.1.11` shipped the chat interaction slice: message copy, hub-backed dictation, OpenCode attachments, Open WebUI in-chat branch switching and retry, OpenCode session forks, and a provider-order fix for refreshed transcripts. The final chat slice adds optimistic send, failed-send retry, OpenCode edit-and-fork, and true in-chat editing for Open WebUI as a user sibling, including root message branches and a role-aware picker. The contract is [`interaction-contract.md`](interaction-contract.md); the assistant-ui decision is [`package-evaluation.md`](package-evaluation.md). The session-family tree shipped in phase 5.
 
 Goal: prove the hub with one provider and one client.
 
@@ -57,6 +57,7 @@ Deliverables:
   - `/api/v1/attachments` POST and `/api/v1/attachments/{id}` DELETE
   - `/api/v1/sessions/{ref}/branches` GET/POST
   - `/api/v1/sessions/{ref}/retry` POST
+  - `/api/v1/sessions/{ref}/edit` POST
   - `/api/v1/sessions/{ref}/fork` POST
   - `/api/v1/transcribe` POST
   - `/api/v1/sessions` POST
@@ -122,7 +123,7 @@ Acceptance:
 
 ## Milestone 3: Open WebUI
 
-Status: in progress. The adapter lists chats, resolves the current branch, maps messages, creates chats, sends prompts, uploads attachments to `/api/v1/files/`, waits for the asynchronous completion task, lists models, switches branches in chat, retries an answer as a sibling, and maps Open WebUI folders to the session project label. Live validation is against Open WebUI 0.11.1. Provider-native mark-read, token-level streaming, and full failure discovery for old chats remain.
+Status: in progress. The adapter lists chats, resolves the current branch, maps messages, creates chats, sends prompts, uploads attachments to `/api/v1/files/`, waits for the asynchronous completion task, lists models, switches branches in chat, retries an answer as a sibling, edits a user message as an in-chat sibling, and maps Open WebUI folders to the session project label. Live validation is against Open WebUI 0.11.1. Provider-native mark-read, token-level streaming, and full failure discovery for old chats remain.
 
 Goal: add the second provider and validate the normalized chat model.
 

@@ -314,6 +314,8 @@ components:
           type: boolean
         redo:
           type: boolean
+        branchEdit:
+          type: boolean
         move:
           type: boolean
         restoreFiles:
@@ -345,6 +347,7 @@ components:
         - retry
         - undo
         - redo
+        - branchEdit
         - move
         - restoreFiles
         - search
@@ -423,6 +426,8 @@ components:
               type: boolean
             redo:
               type: boolean
+            branchEdit:
+              type: boolean
             move:
               type: boolean
             restoreFiles:
@@ -454,6 +459,7 @@ components:
             - retry
             - undo
             - redo
+            - branchEdit
             - move
             - restoreFiles
             - search
@@ -4728,6 +4734,18 @@ components:
           minLength: 1
       required:
         - messageId
+    EditMessageInput:
+      type: object
+      properties:
+        messageId:
+          type: string
+          minLength: 1
+        text:
+          type: string
+          minLength: 1
+      required:
+        - messageId
+        - text
     HistoryMode:
       type: string
       enum:
@@ -7958,6 +7976,61 @@ paths:
                 $ref: "#/components/schemas/Error"
         "501":
           description: Provider does not support retry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/edit:
+    post:
+      tags:
+        - sessions
+      summary: Edit a user message as a sibling and regenerate
+      description: Creates a new user message sibling in the current provider branch tree and regenerates the assistant answer. The old branch stays reachable through the branch picker. Attachments on the edited message are preserved.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditMessageInput"
+      responses:
+        "202":
+          description: Edit accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+        "400":
+          description: Invalid edit input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Session or message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The chat already has an active response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Provider does not support in-chat editing
           content:
             application/json:
               schema:

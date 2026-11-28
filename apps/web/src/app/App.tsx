@@ -1822,7 +1822,14 @@ function SessionDetail(props: {
   const restoreFilesSupported = Boolean(
     sessionProvider?.capabilities.restoreFiles,
   );
-  const canEdit = Boolean(sessionProvider?.capabilities.fork);
+  const canBranchEdit = Boolean(sessionProvider?.capabilities.branchEdit);
+  const canForkEdit = Boolean(sessionProvider?.capabilities.fork);
+  const editMode = canBranchEdit
+    ? "branch"
+    : canForkEdit
+      ? "fork"
+      : undefined;
+  const canEdit = canBranchEdit ? session?.status !== "running" : canForkEdit;
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const toolsToggleRef = useRef<HTMLButtonElement | null>(null);
@@ -3233,14 +3240,30 @@ function SessionDetail(props: {
     setEditError(undefined);
     try {
       await editDraft.flush();
-      const forked = await props.client.forkSession(props.sessionRef, {
-        before: editingMessageID,
-      });
-      await props.client.saveDraft(forked.ref, editText.trim());
-      await editDraft.clear();
-      setEditingMessageID(undefined);
-      setEditText("");
-      props.onOpenSession(forked.ref);
+      if (editMode === "branch") {
+        await props.client.editMessage(
+          props.sessionRef,
+          editingMessageID,
+          editText.trim(),
+        );
+        await editDraft.clear();
+        setEditingMessageID(undefined);
+        setEditText("");
+        await refreshLatest(true, true);
+        await refreshBranches();
+        void refreshHistory();
+        atBottomRef.current = true;
+        setAtBottom(true);
+      } else {
+        const forked = await props.client.forkSession(props.sessionRef, {
+          before: editingMessageID,
+        });
+        await props.client.saveDraft(forked.ref, editText.trim());
+        await editDraft.clear();
+        setEditingMessageID(undefined);
+        setEditText("");
+        props.onOpenSession(forked.ref);
+      }
     } catch (reason) {
       setEditError(
         reason instanceof Error
@@ -4197,9 +4220,7 @@ function SessionDetail(props: {
                       client={props.client}
                       resource={resource}
                       branchPoint={branches.find(
-                        (point) =>
-                          point.messageId === item.message.id &&
-                          point.role === "assistant",
+                        (point) => point.messageId === item.message.id,
                       )}
                       branchBusy={branchBusy === item.message.id}
                       onSwitchBranch={(point, siblingId) =>
@@ -4217,6 +4238,7 @@ function SessionDetail(props: {
                       onRetryOptimistic={(message) => void retryOptimistic(message)}
                       onDiscardOptimistic={discardOptimistic}
                       canEdit={canEdit}
+                      editMode={editMode}
                       onEdit={(message) => beginEdit(message)}
                       editing={editingMessageID === item.message.id}
                       editText={editText}

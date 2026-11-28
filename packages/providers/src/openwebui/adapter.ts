@@ -1,6 +1,7 @@
 import type {
   BranchPoint,
   CreateSessionInput,
+  EditMessageInput,
   Message,
   MessagePage,
   MessagePart,
@@ -116,6 +117,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   retry: true,
   undo: false,
   redo: false,
+  branchEdit: true,
   move: false,
   restoreFiles: false,
   search: false,
@@ -418,6 +420,9 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       model,
       done: false,
     };
+    if (current) {
+      current.childrenIds = [...(current.childrenIds ?? []), userID];
+    }
 
     await this.request<OpenWebUIChat>(
       `/api/v1/chats/${encodeURIComponent(nativeID)}`,
@@ -430,6 +435,7 @@ export class OpenWebUIAdapter implements ProviderAdapter {
           history: {
             currentId: assistantID,
             messages: {
+              ...(current ? { [current.id]: current } : {}),
               [userID]: userMessage,
               [assistantID]: assistantMessage,
             },
@@ -487,8 +493,39 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     const chat = await this.fetchChat(nativeID, signal);
     const messages = chat.chat.history?.messages ?? {};
     const points: BranchPoint[] = [];
+    const branch = this.currentBranch(chat);
+    const root = branch[0];
 
-    for (const message of this.currentBranch(chat)) {
+    if (root && root.parentId == null) {
+      const roots = Object.values(messages)
+        .filter(
+          (message) =>
+            message.parentId == null && message.role === root.role,
+        )
+        .sort(
+          (left, right) =>
+            (left.timestamp ?? 0) - (right.timestamp ?? 0) ||
+            left.id.localeCompare(right.id),
+        );
+      const index = roots.findIndex((message) => message.id === root.id);
+      if (roots.length > 1 && index >= 0) {
+        points.push({
+          messageId: root.id,
+          parentId: null,
+          role:
+            root.role === "user"
+              ? "user"
+              : root.role === "assistant"
+                ? "assistant"
+                : "system",
+          siblingIds: roots.map((message) => message.id),
+          index,
+          count: roots.length,
+        });
+      }
+    }
+
+    for (const message of branch) {
       const parent = message.parentId ? messages[message.parentId] : undefined;
       const siblingIds = parent?.childrenIds ?? [];
       const index = siblingIds.indexOf(message.id);
@@ -645,6 +682,149 @@ export class OpenWebUIAdapter implements ProviderAdapter {
           memory: false,
         },
         ...(retryFiles.length > 0 ? { files: retryFiles } : {}),
+      },
+      signal,
+    );
+
+    await this.waitForCompletion(nativeID, assistantID, signal);
+    this.summaries.delete(nativeID);
+    return { accepted: true, messageID: assistantID };
+  }
+
+  /**
+   * Edit a user message as a sibling in the current chat.
+   *
+   * The edited text becomes a new user child of the same parent. A fresh
+   * assistant child is created under it and the chat's currentId moves there;
+   * the old branch stays reachable through the branch picker. Attachments on
+   * the original user message are preserved because the editor changes text
+   * only.
+   */
+  async editMessage(
+    ref: string,
+    input: EditMessageInput,
+    signal: AbortSignal,
+  ): Promise<SendResult> {
+    const nativeID = this.nativeID(ref);
+    const chat = await this.fetchChat(nativeID, signal);
+    const messages = chat.chat.history?.messages;
+    const target = messages?.[input.messageId];
+    if (!target || target.role !== "user") {
+      throw new ProviderError(
+        "invalid_request",
+        "Edit needs a user message",
+      );
+    }
+    const branch = this.currentBranch(chat);
+    const targetIndex = branch.findIndex((message) => message.id === target.id);
+    if (targetIndex < 0) {
+      throw new ProviderError(
+        "invalid_request",
+        "The message is not on the active branch",
+      );
+    }
+    const current = branch.at(-1);
+    if (current?.role === "assistant" && current.done === false) {
+      throw new ProviderError(
+        "conflict",
+        "This Open WebUI chat already has an active response",
+      );
+    }
+    const parent = target.parentId ? messages?.[target.parentId] : undefined;
+    if (target.parentId && !parent) {
+      throw new ProviderError(
+        "invalid_request",
+        "The edited message has no parent",
+      );
+    }
+    const model =
+      chat.chat.models?.[0] ??
+      target.models?.[0] ??
+      (await this.firstModel(signal));
+    if (!model) {
+      throw new ProviderError("invalid_request", "Open WebUI has no available models");
+    }
+
+    const userID = crypto.randomUUID();
+    const assistantID = crypto.randomUUID();
+    const now = Math.floor(Date.now() / 1000);
+    const files = Array.isArray(target.files) ? target.files : [];
+    const user: OpenWebUIMessage = {
+      id: userID,
+      role: "user",
+      content: input.text,
+      parentId: target.parentId ?? null,
+      childrenIds: [assistantID],
+      timestamp: now + 1,
+      models: [model],
+      ...(files.length > 0 ? { files } : {}),
+    };
+    const assistant: OpenWebUIMessage = {
+      id: assistantID,
+      role: "assistant",
+      content: "",
+      parentId: userID,
+      childrenIds: [],
+      timestamp: now + 2,
+      model,
+      done: false,
+    };
+    if (parent) {
+      parent.childrenIds = [...(parent.childrenIds ?? []), userID];
+    }
+
+    await this.request<OpenWebUIChat>(
+      `/api/v1/chats/${encodeURIComponent(nativeID)}`,
+      {},
+      signal,
+      "POST",
+      {
+        chat: {
+          history: {
+            currentId: assistantID,
+            messages: {
+              ...(parent ? { [parent.id]: parent } : {}),
+              [userID]: user,
+              [assistantID]: assistant,
+            },
+          },
+        },
+      },
+    );
+
+    const context = branch
+      .slice(0, targetIndex)
+      .map((message) => ({
+        role: message.role,
+        content: contentText(message.content),
+      }))
+      .filter(
+        (message): message is { role: string; content: string } =>
+          Boolean(message.role && message.content),
+      );
+    context.push({ role: "user", content: input.text });
+
+    await this.triggerCompletion(
+      {
+        chat_id: nativeID,
+        id: assistantID,
+        user_message: user,
+        messages: context,
+        model,
+        stream: true,
+        session_id: crypto.randomUUID(),
+        background_tasks: {
+          title_generation: false,
+          tags_generation: false,
+          follow_up_generation: false,
+        },
+        features: {
+          code_interpreter: false,
+          web_search: false,
+          image_generation: false,
+          memory: false,
+        },
+        ...(files.length > 0 ? { files } : {}),
       },
       signal,
     );

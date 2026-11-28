@@ -102,6 +102,7 @@ import {
   zHistoryMode,
   zHistoryPrompt,
   zRetryInput,
+  zEditMessageInput,
   zSessionHistory,
 } from "./index";
 
@@ -289,6 +290,10 @@ const BranchSwitchInputSchema = registry.register(
 );
 const ForkInputSchema = registry.register("ForkInput", zForkInput);
 const RetryInputSchema = registry.register("RetryInput", zRetryInput);
+const EditMessageInputSchema = registry.register(
+  "EditMessageInput",
+  zEditMessageInput,
+);
 const HistoryModeSchema = registry.register("HistoryMode", zHistoryMode);
 const HistoryFileChangeSchema = registry.register(
   "HistoryFileChange",
@@ -958,6 +963,27 @@ registry.registerPath({
     400: errorResponse("Invalid retry target"),
     404: errorResponse("Session or message not found"),
     501: errorResponse("Provider does not support retry"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/sessions/{ref}/edit",
+  tags: ["sessions"],
+  summary: "Edit a user message as a sibling and regenerate",
+  description:
+    "Creates a new user message sibling in the current provider branch tree and regenerates the assistant answer. The old branch stays reachable through the branch picker. Attachments on the edited message are preserved.",
+  request: {
+    params,
+    body: { content: json(EditMessageInputSchema), required: true },
+  },
+  responses: {
+    202: { description: "Edit accepted", content: json(SendResultSchema) },
+    400: errorResponse("Invalid edit input"),
+    404: errorResponse("Session or message not found"),
+    409: errorResponse("The chat already has an active response"),
+    501: errorResponse("Provider does not support in-chat editing"),
     502: errorResponse("Provider failure"),
   },
 });
