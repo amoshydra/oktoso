@@ -1678,21 +1678,27 @@ radius, or color token.
 - The chip names the agent and opens the existing Model & agent sheet, which
   owns Agent, Model, and Reasoning. The three inline fields are hidden on every
   width; the transcript header still prints project, agent, and model at rest.
-- Suggest, Attach, Dictate, and Undo are 28px icon buttons (16px glyph in the
-  shared 24px stroke grid) with `aria-label` and `title`. Icons are quiet by
-  default and only the Send button carries fill.
-- At 760px and below the icons collapse into `⋯`, and the menu shows the full
-  text: `Suggest a reply`, `Undo last turn` / `Undo one more turn`,
-  `Attach a file`, `Dictate`. The bar is then chip + `⋯` + Send.
-- The idle `Ctrl/⌘ Enter` hint is removed from the bar; the draft status is
+- Suggest, Attach, Dictate, and Undo are 20px glyphs in 32px hit areas with
+  stroke 2, `aria-label`, and `title`. Icons use `--muted`, not `--faint`;
+  Send is the only filled control.
+- The chip is a 36px control with 8px radius, 12px text, and 12px symmetric
+  padding; the chevron points down because the chip opens a sheet.
+- At 1100px and below the icons collapse into `⋯` before the running actions
+  can clip, and the menu shows the full text with matching icons: `Suggest a
+  reply`, `Undo last turn` / `Undo one more turn`, `Attach a file`, `Dictate`.
+  At 760px and below the bar is chip + `⋯` + Send with 44px targets.
+- Shortcut hints are removed from the bar, both idle (`Ctrl/⌘ Enter`) and
+  running (`Agent running · Ctrl/⌘ Enter to steer`). The draft status is
   still the textarea's description and renders only while saving, saved, on
   error, or while a run/attachment/dictation is in progress.
 - No new type role, spacing step, radius, or colour token. The chip reuses the
   pill radius and border-subtle; icons reuse `composer-voice`.
-- Measured at 849px and 1280px: the bar is 44px (was 85px with three wrapped
+- Measured at 1200px and 849px: the bar is 44px (was 85px with three wrapped
   fields), one row, no horizontal overflow; at 390px it is 52px with chip,
-  `⋯`, and Send. Verification: the composer e2e asserts one row at 1440, the
-  sheet fields on chip tap, the mobile menu labels, and the multi-undo flow.
+  `⋯`, and Send. A running turn adds Interrupt/Queue/Steer and still reports
+  zero bar overflow at 1100, 1000, 800, and 760px. Verification: the composer
+  e2e asserts one row at 1440, the sheet fields on chip tap, the mobile menu
+  labels, and the multi-undo flow.
 
 ## Change policy
 

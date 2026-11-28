@@ -16,6 +16,7 @@ export type IconName =
   | "x"
   | "chevron-left"
   | "chevron-right"
+  | "chevron-down"
   | "terminal"
   | "code"
   | "file"
@@ -81,6 +82,7 @@ const PATHS: Record<IconName, ReactNode> = {
   x: <path d="M18 6 6 18M6 6l12 12" />,
   "chevron-left": <path d="m15 18-6-6 6-6" />,
   "chevron-right": <path d="m9 18 6-6-6-6" />,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
   terminal: (
     <>
       <path d="M4 6h16v13H4z" />

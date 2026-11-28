@@ -3919,13 +3919,7 @@ function SessionDetail(props: {
             ? history?.mode === "revert"
               ? "Sending accepts the undo"
               : "Sending starts a new branch"
-          : draftStatus === "idle" && running
-            ? canSteer
-              ? "Agent running · Ctrl/⌘ Enter to steer"
-              : canQueue
-                ? "Agent running · Ctrl/⌘ Enter to queue"
-                : "Agent running · interrupt to send"
-            : draftStatusLabel(draftStatus);
+          : draftStatusLabel(draftStatus);
   const artifactPaths = useMemo(
     () => artifactPathsFromMessages(messages, session?.directory),
     [messages, session?.directory],
@@ -4995,7 +4989,7 @@ function SessionDetail(props: {
                         {contextChipLabel}
                       </span>
                       <Icon
-                        name="chevron-right"
+                        name="chevron-down"
                         size={12}
                         className="composer-context-chevron"
                       />
@@ -5033,7 +5027,7 @@ function SessionDetail(props: {
                         }
                         onClick={runSuggest}
                       >
-                        <Icon name="bulb" size={16} />
+                        <Icon name="bulb" size={20} />
                       </button>
                     ) : null}
                     {attachSupported ? (
@@ -5045,7 +5039,7 @@ function SessionDetail(props: {
                         disabled={uploadingAttachments > 0}
                         onClick={() => attachmentInputRef.current?.click()}
                       >
-                        <Icon name="paperclip" size={16} />
+                        <Icon name="paperclip" size={20} />
                       </button>
                     ) : null}
                     {dictationSupported ? (
@@ -5071,7 +5065,7 @@ function SessionDetail(props: {
                         }
                         onClick={toggleDictation}
                       >
-                        <Icon name="mic" size={16} />
+                        <Icon name="mic" size={20} />
                       </button>
                     ) : null}
                     {undoAvailable ? (
@@ -5090,7 +5084,7 @@ function SessionDetail(props: {
                         }
                         onClick={() => void undoLastTurn()}
                       >
-                        <Icon name="undo" size={16} />
+                        <Icon name="undo" size={20} />
                       </button>
                     ) : null}
                     {hasComposerTools ? (
@@ -5104,7 +5098,7 @@ function SessionDetail(props: {
                           aria-controls="composer-tools-menu"
                           onClick={() => setToolsOpen((open) => !open)}
                         >
-                          <Icon name="ellipsis" size={16} />
+                          <Icon name="ellipsis" size={20} />
                         </button>
                         {toolsOpen ? (
                           <div
@@ -5126,9 +5120,12 @@ function SessionDetail(props: {
                                   runSuggest();
                                 }}
                               >
-                                {suggestState === "loading"
-                                  ? "Reading…"
-                                  : "Suggest a reply"}
+                                <Icon name="bulb" size={16} />
+                                <span>
+                                  {suggestState === "loading"
+                                    ? "Reading…"
+                                    : "Suggest a reply"}
+                                </span>
                               </button>
                             ) : null}
                             {undoAvailable ? (
@@ -5141,11 +5138,14 @@ function SessionDetail(props: {
                                   }
                                   onClick={() => void undoLastTurn()}
                                 >
-                                  {historyBusy === "undo"
-                                    ? "Undoing…"
-                                    : history?.staged
-                                      ? "Undo one more turn"
-                                      : "Undo last turn"}
+                                  <Icon name="undo" size={16} />
+                                  <span>
+                                    {historyBusy === "undo"
+                                      ? "Undoing…"
+                                      : history?.staged
+                                        ? "Undo one more turn"
+                                        : "Undo last turn"}
+                                  </span>
                                 </button>
                                 {undoDisabledReason ? (
                                   <span className="composer-tools-note">
@@ -5165,7 +5165,8 @@ function SessionDetail(props: {
                                 }
                                 onClick={() => void send("queue")}
                               >
-                                Queue
+                                <Icon name="layers" size={16} />
+                                <span>Queue</span>
                               </button>
                             ) : null}
                             {attachSupported ? (
@@ -5177,9 +5178,12 @@ function SessionDetail(props: {
                                   attachmentInputRef.current?.click();
                                 }}
                               >
-                                {uploadingAttachments > 0
-                                  ? "Uploading…"
-                                  : "Attach a file"}
+                                <Icon name="paperclip" size={16} />
+                                <span>
+                                  {uploadingAttachments > 0
+                                    ? "Uploading…"
+                                    : "Attach a file"}
+                                </span>
                               </button>
                             ) : null}
                             {dictationSupported ? (
@@ -5200,13 +5204,16 @@ function SessionDetail(props: {
                                   toggleDictation();
                                 }}
                               >
-                                {dictation.phase === "starting"
-                                  ? "Starting…"
-                                  : dictation.phase === "recording"
-                                    ? "Stop dictation"
-                                    : dictation.phase === "transcribing"
-                                      ? "Transcribing…"
-                                      : "Dictate"}
+                                <Icon name="mic" size={16} />
+                                <span>
+                                  {dictation.phase === "starting"
+                                    ? "Starting…"
+                                    : dictation.phase === "recording"
+                                      ? "Stop dictation"
+                                      : dictation.phase === "transcribing"
+                                        ? "Transcribing…"
+                                        : "Dictate"}
+                                </span>
                               </button>
                             ) : null}
                           </div>
