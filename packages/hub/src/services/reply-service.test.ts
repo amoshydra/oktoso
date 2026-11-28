@@ -864,6 +864,40 @@ describe("ReplyService gate", () => {
     ).toBeUndefined();
   });
 
+  it("adds the user's recent questions and pattern to MOMENT", async () => {
+    const data = [
+      textMessage("m1", "user", "check this project, can we create an audio sink?"),
+      textMessage(
+        "m2",
+        "user",
+        "can you start it? how do we play audio to sonos?",
+      ),
+      textMessage("m3", "assistant", "Done. The audio sink is running."),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Show me the audio sink.",
+          opposite: "Check the latency first.",
+          next: "How do we play audio to Sonos?",
+          verify: "Check the sink status.",
+          extend: "Can we control the volume?",
+          ask: "Which Sonos speaker?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("user_intent:");
+    expect(audit.context).toContain("how do we play audio to sonos?");
+    expect(audit.context).toContain(
+      "2 of the last 2 user messages contained a question.",
+    );
+  });
+
   it("adds stance, caveats, and completed commands to a confirmation", async () => {
     const data = [
       textMessage(

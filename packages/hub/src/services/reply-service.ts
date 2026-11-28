@@ -73,6 +73,9 @@ interface MomentContext {
   alternateRoutes?: string[];
   /** Named routes in a proposal, with their tradeoffs. */
   routes?: Array<{ action: string; tradeoff?: string }>;
+  /** Recent user questions, and how often the user asks instead of directing. */
+  userQuestions?: string[];
+  userPattern?: string;
   stance?: "confirmation";
   claims?: string[];
   caveats?: string[];
@@ -260,6 +263,8 @@ Rules:
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
 - When the assistant proposes a concrete next step, answer is that action, phrased as a message. Never restate the diagnosis or the result; the user already read it. opposite is a different route to the same goal, not a competing explanation.
 - When routes is present, answer is the recommended route from routes, phrased as a message; opposite is a different route from routes; next may take a third. Never invent a route.
+- The user's next message is often a question about using, understanding, or challenging the result, not the next implementation step. Read user_intent. After a delivery, the likely follow-up is how to use or test it, why it behaves this way, or what an entity is. Put that question in next or ask, not only in implementation steps.
+- In a done or delivery moment, if the result introduces a new capability or user_intent shows questions, one of the first three chips must be the question the user is most likely to ask next. Do not fill all six with plan steps.
 - When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
 - activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
 - In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one. Do not verify a fact the last turn already measured; if activity or just_completed already proves it, verify the next change or leave it empty. Bad: "Check the proxy latency logs" after the last turn measured the proxy. Good: "Check the re-encoded file's far-seek latency."
@@ -1436,6 +1441,7 @@ function buildMomentContext(input: {
     messages,
     input.includeConfirmationContext !== false,
   );
+  const intent = userIntent(messages);
   const constraints = extractConstraints([
     ...userTexts,
     ...(input.originalRequest ? [input.originalRequest] : []),
@@ -1478,6 +1484,7 @@ function buildMomentContext(input: {
       : {}),
     ...(proposalRoutes.length > 1 ? { routes: proposalRoutes } : {}),
     ...confirmation,
+    ...intent,
   };
 }
 
@@ -1596,6 +1603,20 @@ function buildMomentPrompt(context: MomentContext): string {
       ? [
           "  just_completed:",
           ...context.justCompleted.map((item) => `    - ${item}`),
+        ]
+      : []),
+    ...(context.userPattern || (context.userQuestions?.length ?? 0) > 0
+      ? [
+          "  user_intent:",
+          ...(context.userPattern
+            ? [`    pattern: ${context.userPattern}`]
+            : []),
+          ...(context.userQuestions && context.userQuestions.length > 0
+            ? [
+                "    questions:",
+                ...context.userQuestions.map((item) => `      - ${item}`),
+              ]
+            : []),
         ]
       : []),
     `  last_user: ${context.lastUser || "(none)"}`,
@@ -2063,6 +2084,33 @@ function completedCommands(messages: Message[]): string[] {
     }
   }
   return unique(commands).slice(-2);
+}
+
+function userIntent(
+  messages: Message[],
+): Pick<MomentContext, "userQuestions" | "userPattern"> {
+  const userTexts = messages
+    .filter((message) => message.role === "user")
+    .map((message) => messageText(message))
+    .filter(Boolean);
+  const recent = userTexts.slice(-4);
+  const questions = unique(
+    recent
+      .slice(-3)
+      .flatMap((text) => splitSentences(text))
+      .filter((sentence) => /\?\s*$/.test(sentence.trim()))
+      .map((sentence) => clip(sentence.replace(/\s+/g, " ").trim(), 160))
+      .filter(Boolean),
+  ).slice(-3);
+  const questionCount = recent.filter((text) => /\?/.test(text)).length;
+  return {
+    ...(questions.length > 0 ? { userQuestions: questions } : {}),
+    ...(recent.length > 0
+      ? {
+          userPattern: `${questionCount} of the last ${recent.length} user message${recent.length === 1 ? "" : "s"} contained a question.`,
+        }
+      : {}),
+  };
 }
 
 function confirmationContext(
