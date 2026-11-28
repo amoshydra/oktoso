@@ -3042,6 +3042,31 @@
   text-overflow: ellipsis;
 }
 
+.composer-context-model {
+  color: var(--muted);
+}
+
+@media (max-width: 1100px) {
+  /* A running turn adds Stop and Steer; drop the model before the row clips. */
+  .chat-composer-bar.running .composer-context-model {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 849px) {
+  /* The desktop sidebar leaves the bar narrow just above the mobile layout. */
+  .composer-context-chip {
+    max-width: 170px;
+  }
+}
+
+@media (max-width: 760px) {
+  /* The agent alone keeps the chip usable at phone width. */
+  .composer-context-model {
+    display: none;
+  }
+}
+
 .composer-context-chevron {
   flex: none;
   color: var(--muted);
@@ -3346,18 +3371,19 @@
   margin-left: auto;
 }
 
-.composer-send {
-  display: inline-flex;
+.composer-inline-tools {
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
-.composer-send-icon {
-  display: none;
-  flex: none;
-  width: 16px;
-  height: 16px;
+/* One filled control with a text label: 44px at every width. The extra class
+   beats `.btn` and the mobile `.composer-actions .btn` sizing. */
+.composer-actions .btn.composer-send {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
 }
 
 .composer-attachments {
@@ -5763,13 +5789,35 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   }
 
   /* The chip + running actions run out of room around 1100px; the icons
-     collapse into the tools menu before anything clips. */
+     collapse into the tools menu before anything clips. The empty wrapper
+     would still add two gaps between the chip and the actions. */
+  .composer-inline-tools {
+    display: none;
+  }
+
   .composer-voice.composer-desktop-tool {
     display: none;
   }
 
   .composer-tools {
     display: inline-flex;
+  }
+
+  /* The text actions are gone, so Stop uses the same square as mobile. */
+  .composer-interrupt-long,
+  .composer-interrupt-short {
+    display: none;
+  }
+
+  .composer-stop-square {
+    display: inline-block;
+  }
+
+  .composer-actions .btn.composer-interrupt {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
   }
 
   .composer-option select {
@@ -6023,22 +6071,6 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
     margin-left: 0;
   }
 
-  .composer-interrupt-long,
-  .composer-interrupt-short {
-    display: none;
-  }
-
-  .composer-stop-square {
-    display: inline-block;
-  }
-
-  .composer-actions .btn.composer-interrupt {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
-
   .composer-suggest-chip,
   .composer-suggest-dismiss,
   .composer-suggest-retry {
@@ -6073,21 +6105,6 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
 
   .composer-actions .btn.small {
     min-height: 44px;
-  }
-
-  .composer-actions .composer-send {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
-
-  .composer-send-label {
-    display: none;
-  }
-
-  .composer-send-icon {
-    display: block;
   }
 
   .composer-queued-summary {

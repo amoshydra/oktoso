@@ -8,17 +8,17 @@
   },
   "sources": {
     "docs/prototypes/index.html": "712a7ae09bea141e22a6540d49729868a4507f1177ba6d04b17a394e34f9c56d",
-    "docs/prototypes/app.js": "09e865908a78866e93ee0c48e57a71f3549053698b8064360144eb88c7219435",
-    "docs/prototypes/styles.css": "55cbdf908ffdf3ee6aaa508af34dc6e9e74d196bdf97ab72dde0e79087a6acd1",
+    "docs/prototypes/app.js": "e8ca6dea7aedf0b4abcb28d56a3eef29bdd2e45dde272a58473ddec5ebf0c3e7",
+    "docs/prototypes/styles.css": "6c0d6df8cc88cef5b646023c6305feade6c640efffd83202e2cd89aba3f5c109",
     "docs/prototypes/fonts/ibm-plex-mono-latin-400-normal.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
     "docs/prototypes/fonts/ibm-plex-mono-latin-500-normal.woff2": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22",
     "docs/prototypes/fonts/ibm-plex-mono-latin-600-normal.woff2": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83",
     "docs/prototypes/fonts/inter-latin-wght-normal.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "docs/brand/banner.html": "518d4827de1ed6256787886ddee1719f65fd82574c0064d20ce3998ed72ff179",
-    "apps/web/src/app/App.tsx": "32840cbd6f168697b22305ba6846a014cb48f8fa94b82eaad4a73e295bf066a6",
+    "apps/web/src/app/App.tsx": "ecf29bc1dd54128cc9bcca3ecacb66b3662a8a2610f8e8095405b4b84f6ccaa3",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
     "apps/web/src/app/markdown.ts": "1944e6d25cf87e6311e383a7d23211449c214cff32c19458d908c2c7bbde564e",
-    "apps/web/src/styles.css": "4ff74eb602ec3062f62afa2f2c2eb99aa468ea0a09842365c4edcd5887dc2825",
+    "apps/web/src/styles.css": "91beda79d69df74bef31a0120e6ebeadec7c461e2bea4f657675d1e6e5a06887",
     "packages/ui/src/tokens.css": "8d5fb0250d99761e84119d7a756b5eb5571fe905aaaea7d56ce603428678d449",
     "packages/ui/src/base.css": "c2618249480b726427b61a544bab8f5ddadb2236020c2a9208b06ed548d4ccf1"
   },
@@ -29,7 +29,7 @@
       "height": 900
     },
     "docs/screenshots/session.png": {
-      "sha256": "35a0e1034e936c25f801b7ea9ab78183934f6c351b819ec5449e55a046924c13",
+      "sha256": "c4e13f088f88cee8f93cd705f472913329a16ef2cf2a51b3c380486aa193141f",
       "width": 1440,
       "height": 1100
     },

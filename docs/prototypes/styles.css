@@ -1635,8 +1635,22 @@ html[data-theme="light"] .message-body pre {
 .composer-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.composer-inline-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.composer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .composer-bar .spacer {
@@ -1658,14 +1672,18 @@ html[data-theme="light"] .message-body pre {
 }
 
 .send-btn {
-  width: 32px;
-  height: 32px;
+  min-width: 88px;
+  height: 44px;
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--on-accent);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .send-btn:hover {
@@ -1678,31 +1696,120 @@ html[data-theme="light"] .message-body pre {
 }
 
 .composer-context-chip {
-  display: none;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  max-width: 150px;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  gap: 6px;
+  min-width: 0;
+  max-width: 200px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.composer-context-chip:hover {
+  border-color: var(--border-strong);
+}
+
+.composer-context-chip svg {
+  flex: none;
   color: var(--muted);
-  font-size: var(--text-xs);
+}
+
+.composer-context-label {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.composer-context-chip strong {
+.composer-context-agent {
   color: var(--text);
+}
+
+.composer-context-model {
+  color: var(--muted);
+}
+
+.composer-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.composer-icon:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.composer-icon:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.composer-icon svg {
+  display: block;
+  stroke-width: 2;
+}
+
+.composer-interrupt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-sm);
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.composer-interrupt:hover {
+  background: var(--surface-3);
+}
+
+.composer-stop-square {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
 .composer-tools-toggle {
   display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+}
+
+.composer-tools-toggle:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .composer-tools-menu {
@@ -2268,6 +2375,33 @@ html[data-theme="light"] .message-body pre {
   .session-table-row .project-label {
     display: none;
   }
+
+  .composer-inline-tools {
+    display: none;
+  }
+
+  .composer-tools-toggle {
+    display: inline-flex;
+  }
+
+  .composer-bar.running .composer-context-model {
+    display: none;
+  }
+
+  .composer-interrupt {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .composer-interrupt-long {
+    display: none;
+  }
+
+  .composer-stop-square {
+    display: inline-block;
+  }
 }
 
 @media (max-width: 760px) {
@@ -2280,18 +2414,18 @@ html[data-theme="light"] .message-body pre {
     min-height: 44px;
   }
 
-  .composer-undo {
-    display: none;
-  }
-
-  .composer-select,
-  .composer-attach,
-  .composer-voice {
+  .composer-select {
     display: none;
   }
 
   .composer-context-chip {
     display: inline-flex;
+    min-height: 44px;
+    max-width: 96px;
+  }
+
+  .composer-context-model {
+    display: none;
   }
 
   .composer-tools-toggle {
