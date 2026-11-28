@@ -8,7 +8,7 @@ import type {
 import type { SessionService } from "./session-service";
 import { parseQuestion } from "./question-parser";
 import { isDestructiveText, isSensitiveText } from "../lib/destructive";
-import { findToolQuestion, type ToolQuestion } from "./tool-question";
+import { findToolQuestions, type ToolQuestion } from "./tool-question";
 
 export interface QuestionServiceOptions {
   ttlMs?: number;
@@ -30,34 +30,20 @@ const MAX_SUMMARY_REFS = 10;
 
 function toolQuestionPrompt(
   latest: Message,
-  tool: ToolQuestion,
+  tools: ToolQuestion[],
   sessionRef: string,
   now: number,
 ): QuestionPrompt {
-  const risks = tool.choices.map((choice) => ({
-    destructive: isDestructiveText(choice.label),
-    sensitive: isSensitiveText(choice.label),
-  }));
-  const anyDestructive = risks.some((risk) => risk.destructive);
-  const anySensitive = risks.some((risk) => risk.sensitive);
-  const choices: AnswerChoice[] = tool.choices.map((choice, index) => ({
-    id: `${latest.id}:tool:${index}`,
-    label:
-      choice.label.length > 80
-        ? `${choice.label.slice(0, 79)}…`
-        : choice.label,
-    text: choice.label,
-    ...(choice.description ? { description: choice.description } : {}),
-    kind: "choice",
-    source: "explicit",
-    ...(risks[index]?.destructive
-      ? { destructive: true, requiresConfirmation: true }
-      : {}),
-    ...(risks[index]?.sensitive ? { sensitive: true } : {}),
-  }));
   const revision = createHash("sha256")
     .update(
-      `${latest.id}:${tool.text}:${choices.map((choice) => `${choice.text}:${choice.description ?? ""}`).join("|")}`,
+      `${latest.id}:${tools
+        .map(
+          (tool) =>
+            `${tool.text}:${tool.choices
+              .map((choice) => `${choice.label}:${choice.description ?? ""}`)
+              .join("|")}`,
+        )
+        .join("~")}`,
     )
     .digest("hex")
     .slice(0, 12);
@@ -66,9 +52,32 @@ function toolQuestionPrompt(
     messageId: latest.id,
     revision,
     askedAt: latest.createdAt,
-    questions: [
-      {
-        id: `${latest.id}:tool`,
+    // One tool call can carry a batch; keep every question so the batch
+    // screen can step through them instead of silently dropping the rest.
+    questions: tools.map((tool, questionIndex) => {
+      const risks = tool.choices.map((choice) => ({
+        destructive: isDestructiveText(choice.label),
+        sensitive: isSensitiveText(choice.label),
+      }));
+      const anyDestructive = risks.some((risk) => risk.destructive);
+      const anySensitive = risks.some((risk) => risk.sensitive);
+      const choices: AnswerChoice[] = tool.choices.map((choice, index) => ({
+        id: `${latest.id}:tool:${questionIndex}:${index}`,
+        label:
+          choice.label.length > 80
+            ? `${choice.label.slice(0, 79)}…`
+            : choice.label,
+        text: choice.label,
+        ...(choice.description ? { description: choice.description } : {}),
+        kind: "choice",
+        source: "explicit",
+        ...(risks[index]?.destructive
+          ? { destructive: true, requiresConfirmation: true }
+          : {}),
+        ...(risks[index]?.sensitive ? { sensitive: true } : {}),
+      }));
+      return {
+        id: `${latest.id}:tool:${questionIndex}`,
         text: tool.text,
         ...(tool.header && tool.header !== tool.text
           ? { context: tool.header }
@@ -83,10 +92,10 @@ function toolQuestionPrompt(
           : anySensitive
             ? "sensitive"
             : "normal",
-        confidence: "high",
-        source: "explicit",
-      },
-    ],
+        confidence: "high" as const,
+        source: "explicit" as const,
+      };
+    }),
     generatedAt: now,
   };
 }
@@ -132,11 +141,11 @@ export class QuestionService {
       return null;
     }
 
-    const match = findToolQuestion(page.data);
+    const match = findToolQuestions(page.data);
     if (match) {
       const toolValue = toolQuestionPrompt(
         match.message,
-        match.question,
+        match.questions,
         ref,
         this.now(),
       );
