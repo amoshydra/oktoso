@@ -644,6 +644,49 @@ describe("ReplyService gate", () => {
     ).toBe("Give the file valid JSON that states the module format explicitly.");
   });
 
+  it("keeps a measurement with echo labels in just_completed", async () => {
+    const data = [
+      message("m2", "assistant", [
+        {
+          type: "tool",
+          id: "t1",
+          name: "shell",
+          status: "completed",
+          input: {
+            command:
+              'cd /home/me/project && echo "local:"; curl -s http://127.0.0.1:4096/clip.mp4 -o /dev/null',
+          },
+        },
+        {
+          type: "text",
+          text: "Everything is local. The proxy is the bottleneck.",
+        },
+      ]),
+      textMessage("m1", "user", "What is the bottleneck?"),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Measure the re-encoded file.",
+          opposite: "Fix the proxy path first.",
+          next: "Check the re-encoded file's latency.",
+          verify: "Check the re-encoded file's size.",
+          extend: "Add a seek benchmark.",
+          ask: "Which file first?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("just_completed:");
+    expect(audit.context).toContain(
+      "curl -s http://127.0.0.1:4096/clip.mp4",
+    );
+  });
+
   it("adds stance, caveats, and completed commands to a confirmation", async () => {
     const data = [
       textMessage(

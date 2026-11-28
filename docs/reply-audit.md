@@ -131,11 +131,13 @@ moment:
   turn means the user has just sent an instruction while the run continued; the
   prompt asks for steering or queued messages that refine it, not a repeat of
   `last_assistant_tail`.
-- `stance`, `claims`, `caveats`, `open_questions`, and `just_completed` appear
-  for a confirmation moment (a yes/no question with a yes/no answer). Caveats
-  are sentences from the answer that name a limit, risk, or unfinished state;
-  `just_completed` lists shell calls that already ran. The prompt asks the
-  opposite to be a caveat and verify not to repeat a completed command.
+- `stance`, `claims`, `caveats`, and `open_questions` appear for a
+  confirmation moment (a yes/no question with a yes/no answer). Caveats are
+  sentences from the answer that name a limit, risk, or unfinished state.
+  `just_completed` lists shell calls that already ran, independent of the
+  moment; a measurement command with echo labels is kept, while read-only
+  inspection commands are filtered. The prompt asks the opposite to be a
+  caveat, and both verify and next not to repeat a completed check.
 - `recommendation_action` is the imperative clause of that recommendation. A
   `path — action` clause keeps the path, and a `label: action` clause takes the
   action. The failure rules ask the answer to be this action, which stopped the

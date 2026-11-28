@@ -164,7 +164,7 @@ const UNSAFE_TEXT =
 const UNSAFE_TEXT_ALT =
   /\bwithout\b[^.]*\b(?:approval|review|permission|guard|check)\b/i;
 const INTERNAL_RUNNING =
-  /(?:^|&&|;|\|)\s*(?:jq|grep|rg|cat|sed|awk|head|tail|ls|find|pwd|echo|printf|which|stat|file|git\s+(?:status|diff|log|show|grep))\b/i;
+  /(?:^|&&|;|\|)\s*(?:jq|grep|rg|cat|sed|awk|head|tail|ls|find|pwd|which|stat|file|git\s+(?:status|diff|log|show|grep))\b/i;
 
 const GENERIC =
   /^(?:proceed with the current approach|continue with the current approach|keep going|sounds good|looks good|that works|do it|go ahead|carry on|great|perfect|nice|thanks|i accept|accepted|approved|lgtm|ship it)(?=[\s,.]|$)/i;
@@ -263,6 +263,7 @@ Rules:
 - When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
 - activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
 - In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one. Do not verify a fact the last turn already measured; if activity or just_completed already proves it, verify the next change or leave it empty. Bad: "Check the proxy latency logs" after the last turn measured the proxy. Good: "Check the re-encoded file's far-seek latency."
+- next must not repeat a check or measurement in just_completed either. If the last turn already measured a fact, next names the next change, not another check of the same fact. Bad: "Check the proxy latency logs" after the proxy was measured. Good: "Check the re-encoded file's far-seek latency."
 - Answer the assistant's own question; never repeat it back as a suggestion.
 - Keep every field a distinct intent. Never reword another field, and never restate the same object with a different verb: "Switch to the mirror" and "Execute the pull using the mirror" are one chip.
 - Never name a file, version, PR, or option that is not in MOMENT. If unsure, describe the action without naming it.
