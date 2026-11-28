@@ -1,12 +1,13 @@
-# Design Lock — v1.90
+# Design Lock — v1.91
 
 Status: **frozen**.
 
-- Version: `design-v1.90`
-- Parent: `design-v1.89`
+- Version: `design-v1.91`
+- Parent: `design-v1.90`
 - Date: 2026-11-29
-- Git tag: `design-v1.90`
+- Git tag: `design-v1.91`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.91 scope: sent handoff rows sort individually by send time.
 - v1.90 scope: sent handoff message rows and handoff replies.
 - v1.89 scope: unread session state and unread-first Sessions grouping.
 - v1.88 scope: distinct activity family hues.
@@ -1953,6 +1954,14 @@ radius, or color token.
 - Sent rows append after the latest turn and date separators are rebuilt. No
   new type role, spacing step, radius, control, or colour is introduced.
 
+## Sent handoff ordering (2026-11-29)
+
+- Supersedes the v1.90 append-at-end rule: each sent handoff row is inserted at
+  its `sentAt` among the transcript messages, with date separators rebuilt.
+  Later turns follow it. It remains a hub-owned message row, not an action card.
+- Pending, sending, and failed handoffs still stay at the end as action cards.
+- No new type role, spacing step, radius, control, or colour.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2057,3 +2066,5 @@ The `design-v1.88` activity-palette revision was reviewed in the expanded activi
 The `design-v1.89` unread revision was reviewed at 1440 and 390px in dark and light: the Sessions page pins an `UNREAD` group with a count and rule above the rest, an older unread root sorts above a newer read session, the row keeps its status dot and gains a 5px accent dot before the accent time, and the chat sidebar keeps its day groups with the same cue. The unread row is 51px, the group head is 15px, and the page, panel, and group report no horizontal overflow. Accent contrast is 9.56:1 dark / 6.70:1 light on the panel surface and 8.76:1 / 6.25:1 on the card surface. The chat e2e serves a synthetic Sessions page and asserts the group count/order, visible dots, accent time, read row, Root child cue, and Subagents group; a second e2e sends a prompt, waits for the reply, asserts a read call, and returns to the list read. The hub read marker is monotonic, so a slow initial mark-read cannot lower a newer one. The full gates pass at 1,061 unit tests and 109 e2e tests, including the G2 suite.
 
 The `design-v1.90` sent-handoff row is covered by the chat e2e: a sent handoff appears as a `.chat-message.handoff` row with the target, message, evidence, and sent time, remains after the latest turn, and has no approval controls; a reply API call creates a pending handoff in the reverse direction with `threadId` and `replyTo`. The row and pending card were reviewed at 1440, 1024, 390, and 320px in dark and light: no horizontal overflow, and the row stays inside the transcript measure. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
+
+The `design-v1.91` ordering revision inserts each sent handoff row at its `sentAt` instead of appending all receipts after the latest turn. The chat e2e sends a handoff, adds a later prompt, and asserts the handoff row precedes the later message; the row remains a `.chat-message.handoff` message row. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.

@@ -2776,7 +2776,7 @@ describe("handoff", () => {
       );
       if (!handoff || !later) return false;
       return Boolean(
-        later.compareDocumentPosition(handoff) &
+        handoff.compareDocumentPosition(later) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       );
     }, "After the handoff");
