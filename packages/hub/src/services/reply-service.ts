@@ -234,8 +234,8 @@ const REPLY_SYSTEM_PROMPT = `You write short messages a user can send to an AI c
 The hub has already classified the moment. Use the MOMENT block, not the whole transcript.
 
 Write JSON with six fields:
-- "answer": the expected response: answer the pending question, accept the proposal, or acknowledge the result. Write the message, never a description of it.
-- "opposite": the credible alternative: decline, revert, or take a different valid route. It must be mutually exclusive with answer, not a rewording. In state "done" it closes the loop; in state "wait" it interrupts.
+- "answer": the expected response: answer the pending question, accept the proposal, or take the next step. When the assistant proposed a next step, answer is that action, not a summary of its analysis. Write the message, never a description of it.
+- "opposite": the credible alternative: decline, revert, or take a different valid route. It must be mutually exclusive with answer, not a rewording. In a delivery or proposal moment it names a different route to the same goal, never a competing diagnosis or a restatement. In state "done" it closes the loop; in state "wait" it interrupts.
 - "next": a concrete next step the answer does not already take. If the answer names the action, next must touch a different artifact or be "".
 - "verify": a check that proves the result holds: tests, the diff, logs, or a rerun.
 - "extend": a small adjacent follow-up that builds on the result.
@@ -250,9 +250,10 @@ Rules:
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
+- When the assistant proposes a concrete next step, answer is that action, phrased as a message. Never restate the diagnosis or the result; the user already read it. opposite is a different route to the same goal, not a competing explanation.
 - When choice_details is present, use its tradeoffs to pick the choice that satisfies constraints and user_goal.
 - activity is the agent's own record: edited paths, ran commands, and failed lines that may name a file.
-- In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one.
+- In verify, name the most specific path in activity, never the command name. Bad: "Rerun the build command." Good: "Check scripts/build-assets.ts." Bad: "Check the output." Good: "Check src/app/routes.ts." Name a test file when the failure names one. Do not verify a fact the last turn already measured; if activity or just_completed already proves it, verify the next change or leave it empty. Bad: "Check the proxy latency logs" after the last turn measured the proxy. Good: "Check the re-encoded file's far-seek latency."
 - Answer the assistant's own question; never repeat it back as a suggestion.
 - Keep every field a distinct intent. Never reword another field, and never restate the same object with a different verb: "Switch to the mirror" and "Execute the pull using the mirror" are one chip.
 - Never name a file, version, PR, or option that is not in MOMENT. If unsure, describe the action without naming it.
@@ -1343,6 +1344,13 @@ function buildMomentContext(input: {
     DELIVERED.test(lastSentence) ||
     DELIVERED.test(recentText);
   const offer = ASK_OFFER.test(recentText) && !WEAK_OFFER.test(recentText);
+  // A concrete next step is a proposal, even when it is prefixed with a soft
+  // "if you want"; it is not a finished turn. Without this, the done prompt
+  // answers it with an acknowledgement and a conversation closer.
+  const proposal =
+    /\b(?:the (?:safest )?next step|next step is|i'?d start with|first step|proceed with)\b/i.test(
+      lastAssistantText,
+    );
   const challenge =
     lastUser.length > 0 &&
     /\?\s*$/.test(lastUser) &&
@@ -1382,6 +1390,9 @@ function buildMomentContext(input: {
     state = "reply";
     kind = "challenge";
   } else if (delivered && offer) {
+    state = "reply";
+    kind = "delivery";
+  } else if (proposal) {
     state = "reply";
     kind = "delivery";
   } else if (delivered) {
@@ -1713,7 +1724,7 @@ function extractRecommendation(text: string): string | undefined {
     .map((sentence) => sentence.trim())
     .filter(Boolean);
   const cue =
-    /\b(that'?s the answer|the answer is|i recommend|i'?d recommend|my recommendation|i'?d go with|go with|the best (?:option|choice)|safest fix|the fix is|pick)\b/i;
+    /\b(that'?s the answer|the answer is|i recommend|i'?d recommend|my recommendation|i'?d go with|go with|the best (?:option|choice)|safest fix|the fix is|next step|first step|pick)\b/i;
   const heading =
     /^(?:#{1,6}\s*)?(?:safest fix|recommendation|the fix|next step)\s*:?\s*$/i;
   for (let index = 0; index < sentences.length; index += 1) {
