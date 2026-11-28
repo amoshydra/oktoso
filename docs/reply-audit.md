@@ -501,6 +501,24 @@ After the completed-measurement rule (the echo-labelled command now reaches
 (trial 3). The one-tap count moved with the model's wording (5/9 in that run),
 not with the route rule.
 
+### Prefix replay, measured
+
+The prefix replay reads a real transcript and, at each user turn, runs the
+pipeline on the prefix ending just before the next user message. The target is
+the message the user actually sent, not an expected route.
+
+On a 187-message audio-sink session with 9 user turns (8 prefixes, 3 trials),
+the strict token match gave **top-1 0/24, top-3 0/24, full 0/24**. The actual
+replies were mostly new questions or redirects — usage, packaging, language
+choice, latency — while the chips were the assistant's next implementation
+steps: run the test, show the diff, add a systemd unit, tag the release. More
+context from 1 to 8 user turns did not change that direction.
+
+The match is strict, the actual reply is one sample, and the report keeps the
+actual reply beside the chips for a human label. The near-misses are partial at
+best. The gap is user-intent modeling: the feature predicts the agent's plan,
+not the user's next question.
+
 ## Prompt check harness
 
 `scripts/reply-prompt-check.ts` runs the real pipeline over six fixture moments
