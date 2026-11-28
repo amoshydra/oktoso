@@ -156,9 +156,15 @@ When the user asks you to hand work to another session, use handoff_propose.
 It creates a pending card in the source session; it does not send until the
 owner approves it there. This is the cross-session message path; sessions_send
 is only available to a write-scoped token and is not required for a handoff.
-When proposing, put the full context and acceptance criteria in message, and a
-compact evidence reference (queue entry, log line, commit, or run ID) in
-evidence.`;
+Do not search for sessions_send. The source session is inferred from the
+calling OpenCode session; pass sourceRef only when that inference fails.
+
+Use this handoff shape:
+- Ask: the question or action in one to three sentences.
+- Evidence: durable IDs, timestamps, commit, or log lines.
+- Reply with: the exact format or facts you need returned.
+- Do not: edits, restarts, or other side effects to avoid.
+Keep the human-reviewed message short; put detailed IDs in evidence.`;
 
 function textResult(value: unknown): CallToolResult {
   return {
@@ -181,7 +187,13 @@ function errorResult(error: unknown): CallToolResult {
 
 function callerSessionID(extra: ToolExtra): string | undefined {
   const value = extra._meta?.["ai.opencode/sessionID"];
-  return typeof value === "string" && value ? value : undefined;
+  if (typeof value === "string" && value) return value;
+  // The stdio bridge is launched by the calling OpenCode session, so the
+  // environment is a reliable fallback when the client omits tool metadata.
+  const env =
+    process.env.OPENCODE_SESSION_ID?.trim() ||
+    process.env.OKTOSO_SESSION_REF?.trim();
+  return env || undefined;
 }
 
 /** Resolve an OpenCode caller ID to a hub session ref for handoff provenance. */
@@ -191,6 +203,15 @@ async function callerSourceRef(
 ): Promise<string | undefined> {
   const caller = callerSessionID(extra);
   if (!caller) return undefined;
+  // A full ref can be checked directly; a bare native ID needs the index.
+  if (caller.includes(":")) {
+    try {
+      const found = await api.session(caller);
+      if (found?.ref) return found.ref;
+    } catch {
+      // Fall through to the search path.
+    }
+  }
   try {
     const page = await api.sessions({ q: caller, limit: 50 });
     const found = page.data.find(
@@ -553,7 +574,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "Propose a cross-session handoff",
         description:
-          "Use this to deliver a message to another session. It creates a pending card in the source session's chat; the owner reviews and approves it there. This tool never sends immediately. sessions_send is only available to a write-scoped token and is not required for a handoff.",
+          "Use this to deliver a message to another session. It creates a pending card in the source session's chat; the owner reviews and approves it there. This tool never sends immediately. sessions_send is only available to a write-scoped token and is not required for a handoff. Do not search for sessions_send. The source session is inferred from the calling OpenCode session; pass sourceRef only when inference fails. Put the ask first, then the evidence and the exact reply format.",
         inputSchema: {
           targetRef: z.string().describe("Target session ref"),
           message: z
@@ -561,7 +582,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
             .min(1)
             .max(8_000)
             .describe(
-              "Exact instruction to send after approval; include context, evidence, and acceptance criteria",
+              "Exact instruction to send after approval; put the ask first, then context and the expected reply format",
             ),
           reason: z.string().max(500).optional(),
           evidence: z
@@ -574,7 +595,9 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
           sourceRef: z
             .string()
             .optional()
-            .describe("Source session ref; inferred from the caller when omitted"),
+            .describe(
+              "Optional source session ref; inferred from the calling OpenCode session when possible",
+            ),
         },
         annotations: { readOnlyHint: false },
       },
@@ -583,7 +606,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
         const source = sourceRef ?? callerRef;
         if (!source) {
           return errorResult(
-            "Could not resolve the caller session. Pass sourceRef with the source session ref.",
+            "Could not resolve the caller session. Pass sourceRef with the source session ref (for example, provider:ses_…).",
           );
         }
         const caller = callerSessionID(extra);

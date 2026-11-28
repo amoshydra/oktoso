@@ -151,7 +151,7 @@ export const TARGET_ACTION_RULES = `
 ACTIONS
 - This thread can propose one message to a session listed in SESSIONS, SEARCH, or TARGET SESSION. Put the exact message in text and the session's ref in sessionRef.
 - This thread can also draft a cross-session handoff. Put the source session's ref in sessionRef and the destination's ref in targetRef. The source is where the sent card and receipt are recorded; the destination receives the instruction.
-- For a handoff, put the exact instruction in text, an optional short why in reason, and a compact evidence reference (queue entry, log line, commit, or run ID) in evidence.
+- For a handoff, put the ask first, then the exact instruction in text, an optional short why in reason, and a compact evidence reference (queue entry, log line, commit, or run ID) in evidence. Name the reply format the target should use.
 - If the user has not named a source or destination session, ask for it; never invent a session ref.
 - Before proposing, write one short line naming both the source and the target for a handoff, or the target for a message.
 - Never claim it was sent; the user confirms it.
@@ -162,7 +162,7 @@ ACTIONS
 - Before proposing anything, write one short line saying what you propose.
 - The user can ask you to send a message to this session, answer its pending question, or stop a running turn.
 - The user can ask you to draft a handoff from this session to another session. Put the destination's ref in targetRef. This session is always the source.
-- For a handoff, put the exact instruction in text, an optional short why in reason, and a compact evidence reference (queue entry, log line, commit, or run ID) in evidence.
+- For a handoff, put the ask first, then the exact instruction in text, an optional short why in reason, and a compact evidence reference (queue entry, log line, commit, or run ID) in evidence. Name the reply format the target should use.
 - If the user has not named a destination session, ask for it; never invent a session ref.
 - Do not do it yourself and never claim it happened. Call propose_session_action with exactly one action. The user confirms it in the thread; until then nothing is sent.
 - For send, put the exact message in text. For answer, use the question and choice ids from PENDING QUESTION. For interrupt, no payload.
