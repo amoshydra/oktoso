@@ -441,6 +441,32 @@ so the result is judged as a tappable message, not an analysis:
 - A suggestion that only names the agent's internal shell command is not a G2
   reply; read-only inspection commands are filtered from `running`.
 
+### G2-weighted eval
+
+`scripts/reply-g2-eval.ts` runs the real suggestions for the frozen proposal
+fixtures (`scripts/fixtures/reply-proposals.json`) and scores only the first
+three chips — the ones the glasses show. The bar is 54 characters for a
+one-tap send; longer text still sends, but opens REVIEW.
+
+The first fixture is the proxy turn (re-encode, proxy fix/bypass, cached
+preview). Three trials:
+
+| metric | result |
+|---|---|
+| first chip is the answer | 3/3 |
+| top three sendable | 9/9 |
+| one-tap (≤54 chars) | 4/9 |
+| primary route covered | 3/3 |
+| alternative routes covered | 1/3 |
+
+The content is right: the answer is the re-encode route, the opposite is the
+proxy route, and all nine chips are sendable after REVIEW. Two G2 gaps remain:
+
+- the top answer is 76 characters, so the first tap opens REVIEW instead of
+  sending; a G2-specific short version is needed for one-tap;
+- the cached-preview route is in the analysis but not in the top three; the
+  proposal route extraction is the fix.
+
 ## Prompt check harness
 
 `scripts/reply-prompt-check.ts` runs the real pipeline over six fixture moments
