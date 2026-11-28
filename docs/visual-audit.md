@@ -111,7 +111,7 @@ The first pass fixed the contrast failure. The second pass treated contrast as a
 The remaining problems were hierarchy, rhythm, and semantics:
 
 1. **Hierarchy was flat.** Page title, card title, session title, metadata, and badge text were all within a few pixels of one another. The interface was readable but the eye had no clear entry point.
-2. **Color carried conflicting meanings.** OpenCode used a mint close to success, Hermes used the warning amber, and Open WebUI used an accent-like blue. Provider identity, session status, attention, and unread could all appear as tiny dots in the same row.
+2. **Color carried conflicting meanings.** OpenCode used a mint close to success, Hermes used the warning amber, and Open WebUI used an accent-like blue. Provider identity, session status, attention, and unread could all appear as tiny dots in the same row. The current rule keeps provider marks neutral, gives status its one dot, attention its one amber marker, and unread one trailing read-state dot.
 3. **Typography was a continuum.** The stylesheet used 17 font sizes, including 8px, 9.5px, 10.5px, 12.5px, and 13.5px. That is accumulation, not a system.
 4. **Spacing was locally tuned.** More than 50 padding combinations made cards and controls feel subtly uneven.
 5. **Edge cases broke the polish.** Inputs had a double focus ring. Mobile filters clipped a chip. The mobile modal pushed its primary action below the fold.
@@ -121,12 +121,12 @@ The remaining problems were hierarchy, rhythm, and semantics:
 - **Six type roles:** 10, 11, 12, 14, 16, and 20px. Body and chat prose are 14px. Page and card titles are 16px. Only 400, 500, 600, and 700 weights remain.
 - **Typefaces:** Inter Variable for the UI and IBM Plex Mono for code and identifiers, self-hosted through Fontsource. The six-size scale and weight rules are unchanged.
 - **A stronger page frame:** the topbar owns the page title. Duplicate content headings were removed, and page content now aligns to the topbar instead of floating in a centered column.
-- **State color is exclusive:** provider marks are neutral in lists. Provider accents appear only on the Providers screen. Unread is title weight, not a second dot. Attention has one amber marker.
+- **State color is exclusive:** provider marks are neutral in lists. Provider accents appear only on the Providers screen. Status keeps one dot and attention one amber marker. Unread is a read state, revised on 2026-11-29 to a 5px accent dot with accent time in the trailing metadata plus the 600-weight title; it never recolors the status dot.
 - **A spacing and radius system:** 4, 8, 12, 16, 24, and 32px spacing; 4, 8, 12, 16, and pill radii. Optical 2px exceptions remain for rails and count badges.
 - **One focus language:** buttons and links get a 2px accent outline. Inputs get the same outline at a tighter offset. Their old box-shadow rings were removed.
 - **Responsive containment:** details becomes a right-side overlay below 1320px and a column above it. Filter chips wrap below 420px. Provider machine names drop below 480px. The external chat action drops below 360px. Form fields are 16px to avoid browser zoom. Modal footers are pinned while the form body scrolls.
 - **Inline credential hints:** the provider form explains where its secret comes from with the existing muted hint type at 12px, so no new control, color, or component enters the system. Prose stays on the shared 1.5 line height and inline commands use IBM Plex Mono.
-- **Accessibility labels:** session status, unread, and needs-attention states now have screen-reader text instead of relying on a colored dot.
+- **Accessibility labels:** session status, unread, and needs-attention states now have screen-reader text instead of relying on a colored dot. The unread dot is decorative; the accessible name carries the state.
 
 The card border remains softer than the control border. Cards are structural; controls must clear 3:1. Pushing every card edge to 3:1 would turn the interface into a wireframe.
 
@@ -2584,3 +2584,44 @@ reviewed at 1440 and 390px in dark and light with no layout change.
 **Verification.** The chat e2e expands the activity grid, collects every visible
 tile icon color, asserts the set has no duplicates, and asserts edit and think
 differ. The existing glyph, diff, range, and streaming assertions still pass.
+
+## Unread sessions (2026-11-29)
+
+**Files.** `apps/web/src/app/SessionRow.tsx`, `SessionsView.tsx`,
+`SessionTree.tsx`, `SessionUnreadGroup.tsx`, `session-tree.ts`,
+`session-tree.test.ts`, `App.tsx`, `apps/web/src/styles.css`,
+`packages/hub/src/services/session-service.ts`,
+`packages/hub/src/services/session-service.test.ts`,
+`packages/testing/src/fake-providers.ts`, `tests/e2e/chat.e2e.ts`,
+`docs/prototypes/app.js`, `docs/prototypes/styles.css`.
+
+**What changed.** Unread is now a read-state cue rather than title weight
+alone. The Sessions page pins an `UNREAD` group above the rest: unread root
+branches sort newest first, a root's unread flag moves its branch, and a
+child's unread flag stays inside the family with `N unread` in the parent
+meta. The rest stays newest first. The group head is a 10px accent label, a
+hairline rule, and a tabular count. Each unread row keeps the 600-weight title
+and adds a 5px accent dot before the accent relative time (`● 2m`); the status
+dot is untouched. The chat sidebar keeps its day groups and shows the cue;
+search keeps relevance order.
+
+Watching a run now keeps it read: after a run settles with the transcript at
+the bottom and the tab visible, the client marks the session read again, so the
+active session does not become unread while the reader is looking at it. A
+scrolled-away or hidden session stays unread.
+
+**Measured.** At 1440 and 390px in dark and light, three synthetic sessions
+(one unread, two read) render a 51px row, a 15px group head, and no page or
+panel horizontal overflow. The unread time is `--accent`; the read time is
+`--muted`/`--faint`. Accent contrast is 9.56:1 dark / 6.70:1 light on the panel
+surface and 8.76:1 / 6.25:1 on the card surface, so the 10px label, 11px time,
+and 5px dot all clear their floors. The chat sidebar shows one unread dot and
+zero on the active row.
+
+**Verification.** Unit tests cover the unread partition (order preserved, a
+branch stays intact) and the child label (`N subagents · N running · N
+unread`). The chat e2e serves a synthetic session page, asserts the unread
+group count/order, the visible dots, the accent time, the read row without a
+dot, the Root child cue, the Subagents group, and that a watched reply triggers
+a read call and returns to the list read. The prototype Sessions table and
+sidebar use the same group and marker.

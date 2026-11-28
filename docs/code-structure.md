@@ -474,6 +474,7 @@ Attention IDs must be stable and URL-safe. Keep the native request ID in the pay
 
 - `POST /api/v1/sessions/{ref}/read` updates a hub marker immediately.
 - If the provider supports mark-viewed, call it asynchronously and reconcile.
+- Opening a session marks it read. A visible transcript at the bottom marks read again after a run settles, so watching a run does not leave it unread; a scrolled-away transcript or hidden tab stays unread.
 - Read state survives restart.
 - The hub emits a `session.read` event so other clients clear unread without polling.
 - Provider-native unread timestamps remain authoritative when available.

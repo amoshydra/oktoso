@@ -1,12 +1,13 @@
-# Design Lock — v1.88
+# Design Lock — v1.89
 
 Status: **frozen**.
 
-- Version: `design-v1.88`
-- Parent: `design-v1.87`
+- Version: `design-v1.89`
+- Parent: `design-v1.88`
 - Date: 2026-11-29
-- Git tag: `design-v1.88`
+- Git tag: `design-v1.89`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.89 scope: unread session state and unread-first Sessions grouping.
 - v1.88 scope: distinct activity family hues.
 - v1.87 scope: the agent activity edit diff viewer.
 - v1.86 scope: lineage tree hierarchy: branch/bot icons, labeled collapsed subagent groups, no depth tags, 28px subagent rows, 6px optical row gap, and lighter group rails ending in L.
@@ -1904,6 +1905,39 @@ radius, or color token.
   tile icon color is distinct, and asserts edit and think differ. The grid was
   reviewed at 1440 and 390px in dark and light.
 
+## Unread sessions (2026-11-29)
+
+- Unread is a read state, not a third status. The status dot keeps its color;
+  attention keeps its one amber marker. An unread row keeps the 600-weight
+  title and adds a 5px accent dot before the relative time, with the time in
+  accent (`● 2m`). The dot is decorative; the accessible name carries unread.
+- The Sessions page pins an `UNREAD` group above the rest: a 10px accent label,
+  a hairline rule, and a tabular count. Unread root branches sort newest first;
+  a root's unread flag moves its whole branch; a child's unread flag stays in
+  the family and adds `N unread` to the parent meta. The rest stays newest
+  first, and the group head disappears when empty.
+- The chat sidebar keeps its day groups and shows the row cue; search keeps
+  relevance order and shows the same cue. The Inbox remains the 24-hour triage
+  queue for blocking items and recent unread.
+- Opening a session marks it read. A visible transcript at the bottom marks
+  read again after a run settles, so a watched run does not become unread; a
+  scrolled-away transcript or hidden tab stays unread.
+- No new type role, spacing step, radius, or colour token. The group reuses the
+  10px/700 uppercase label, 11px time, 5px optical dot, `--accent`, and the
+  existing session list gap.
+- Measured at 1440 and 390px in dark and light: three synthetic sessions (one
+  unread, two read) render a 51px row, a 15px group head, and no page or panel
+  horizontal overflow. Accent contrast is 9.56:1 dark / 6.70:1 light on the
+  panel surface and 8.76:1 / 6.25:1 on the card surface; the 5px dot, 10px
+  label, and 11px time clear their floors. The chat sidebar shows one unread
+  dot and zero on the active row.
+- Verification: unit tests cover the unread partition and the child label
+  (`N subagents · N running · N unread`). The chat e2e serves a synthetic
+  Sessions page, asserts the group count/order, visible dots, accent time, and
+  the Root/Subagents cues; a second e2e sends a prompt, waits for the reply,
+  asserts a read call, and returns to the list read. The prototype Sessions
+  table and sidebar use the same group and marker.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2004,3 +2038,5 @@ The `design-v1.86` lineage revision was reviewed at 300px in dark and light: the
 The `design-v1.87` activity-edit revision was reviewed at 1440 and 390px in dark and light: an edit step opens a unified diff with a file header, `+N −M` counts, old/new line numbers, and one removed and one added line; the four-row diff measures 216px including the step chrome, and the document reports no horizontal overflow. Long lines scroll inside the diff body. `line-diff` unit tests cover context, replacement, insertion, deletion, empty sides, CRLF, and line numbers; the chat e2e opens the edit tile and reads the diff. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
 
 The `design-v1.88` activity-palette revision was reviewed in the expanded activity grid at 1440 and 390px in dark and light: edit is green rather than purple, image is olive rather than gold, and every visible tile icon color is distinct. The 6% family wash keeps icon contrast between 6.84:1 and 8.59:1 in dark and 3.92:1 and 5.86:1 in light. The chat e2e asserts the unique color set and the edit/think difference. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
+
+The `design-v1.89` unread revision was reviewed at 1440 and 390px in dark and light: the Sessions page pins an `UNREAD` group with a count and rule above the rest, an older unread root sorts above a newer read session, the row keeps its status dot and gains a 5px accent dot before the accent time, and the chat sidebar keeps its day groups with the same cue. The unread row is 51px, the group head is 15px, and the page, panel, and group report no horizontal overflow. Accent contrast is 9.56:1 dark / 6.70:1 light on the panel surface and 8.76:1 / 6.25:1 on the card surface. The chat e2e serves a synthetic Sessions page and asserts the group count/order, visible dots, accent time, read row, Root child cue, and Subagents group; a second e2e sends a prompt, waits for the reply, asserts a read call, and returns to the list read. The hub read marker is monotonic, so a slow initial mark-read cannot lower a newer one. The full gates pass at 1,061 unit tests and 109 e2e tests, including the G2 suite.

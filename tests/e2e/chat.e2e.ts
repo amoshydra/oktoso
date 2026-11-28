@@ -3021,3 +3021,198 @@ describe("drafts", () => {
     await page!.locator(".message-edit").getByRole("button", { name: "Cancel" }).click();
   });
 });
+
+describe("sessions unread", () => {
+  it("pins unread roots above newer read sessions", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    const now = Date.now();
+    const session = (
+      providerID: string,
+      nativeID: string,
+      title: string,
+      updatedAt: number,
+      unread: boolean,
+      status: string,
+      project: string,
+    ) => ({
+      ref: `${providerID}:${nativeID}`,
+      providerID,
+      nativeID,
+      title,
+      project,
+      directory: `/home/me/${project}`,
+      status,
+      unread,
+      updatedAt,
+      createdAt: now - 3_600_000,
+    });
+    const readNewer = session(
+      "desktop-opencode",
+      "ses_auth",
+      "Fix auth race in gateway",
+      now - 2 * 60_000,
+      false,
+      "running",
+      "oktoso",
+    );
+    const unreadOlder = session(
+      "desktop-opencode",
+      "ses_index",
+      "Refactor session index",
+      now - 18 * 60_000,
+      true,
+      "idle",
+      "oktoso-api",
+    );
+    const unreadOldest = session(
+      "openwebui",
+      "chat_q4",
+      "Q4 planning",
+      now - 22 * 60_000,
+      true,
+      "idle",
+      "Product",
+    );
+    const unreadChild = {
+      ...session(
+        "desktop-opencode",
+        "ses_child_unread",
+        "Review token rotation",
+        now - 17 * 60_000,
+        true,
+        "idle",
+        "oktoso",
+      ),
+      parentRef: "desktop-opencode:ses_index",
+    };
+    const readChild = {
+      ...session(
+        "desktop-opencode",
+        "ses_child_read",
+        "Check the refresh fix",
+        now - 60_000,
+        false,
+        "idle",
+        "oktoso",
+      ),
+      parentRef: "desktop-opencode:ses_auth",
+    };
+    const sessionsRoute = /\/api\/v1\/sessions(?:\?.*)?$/;
+    await current.route(sessionsRoute, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (
+        request.method() !== "GET" ||
+        url.pathname !== "/api/v1/sessions"
+      ) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [readNewer, unreadOlder, unreadOldest, readChild, unreadChild],
+          cursor: { next: null, previous: null },
+        }),
+      });
+    });
+
+    await current.getByRole("button", { name: "Sessions", exact: true }).click();
+    const panel = current.locator(".sessions-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    const group = panel.locator(".session-unread-group");
+    await group.waitFor({ timeout: 5_000 });
+
+    expect(
+      await group.locator(".session-unread-count").innerText(),
+    ).toBe("2");
+    expect(
+      await group
+        .locator(".session-list-item:visible .session-list-main strong")
+        .allInnerTexts(),
+    ).toEqual(["Refactor session index", "Q4 planning"]);
+    expect(
+      await group.locator(".session-unread-dot:visible").count(),
+    ).toBe(2);
+
+    const readRow = panel.locator(".session-list-item", {
+      hasText: "Fix auth race in gateway",
+    });
+    await readRow.waitFor({ timeout: 5_000 });
+    expect(await readRow.locator(".session-unread-dot").count()).toBe(0);
+
+    const titles = await panel
+      .locator(".session-list-item:visible .session-list-main strong")
+      .allInnerTexts();
+    expect(titles.indexOf("Refactor session index")).toBeLessThan(
+      titles.indexOf("Fix auth race in gateway"),
+    );
+    await expect(panel.locator(".panel-head p").innerText()).resolves.toContain(
+      "unread first, then newest",
+    );
+
+    const unreadColor = await group
+      .locator(".session-list-time .mono")
+      .first()
+      .evaluate((node) => getComputedStyle(node).color);
+    const readColor = await readRow
+      .locator(".session-list-time .mono")
+      .evaluate((node) => getComputedStyle(node).color);
+    expect(unreadColor).not.toBe(readColor);
+
+    const scope = panel.getByRole("group", { name: "Session scope" });
+    await scope.getByRole("button", { name: "Root", exact: true }).click();
+    await expect(
+      group
+        .locator(".session-list-item", { hasText: "Refactor session index" })
+        .innerText(),
+    ).resolves.toContain("1 unread");
+
+    await scope.getByRole("button", { name: "Subagents", exact: true }).click();
+    expect(
+      await group
+        .locator(".session-list-item:visible .session-list-main strong")
+        .allInnerTexts(),
+    ).toEqual(["Review token rotation"]);
+    expect(
+      await panel
+        .locator(".session-list-item:visible .session-list-main strong")
+        .allInnerTexts(),
+    ).toEqual(["Review token rotation", "Check the refresh fix"]);
+
+    await current.unroute(sessionsRoute);
+  });
+
+  it("keeps a watched reply from becoming unread", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    await openSession("Fix auth race in gateway");
+    await current.waitForTimeout(1_000);
+
+    let reads = 0;
+    const readRoute = /\/api\/v1\/sessions\/[^/]+\/read$/;
+    await current.route(readRoute, async (route) => {
+      reads += 1;
+      await route.continue();
+    });
+
+    await sendPrompt("Mark this read");
+    await current
+      .getByText("Fake reply: Mark this read")
+      .waitFor({ timeout: 10_000 });
+    await expect.poll(() => reads, { timeout: 5_000 }).toBeGreaterThan(0);
+
+    await current.getByRole("button", { name: "Sessions", exact: true }).click();
+    const panel = current.locator(".sessions-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    const replied = panel.getByRole("button", {
+      name: /^Fix auth race in gateway,/,
+    });
+    await replied.waitFor({ timeout: 5_000 });
+    expect(await replied.locator(".session-unread-dot").count()).toBe(0);
+
+    await current.unroute(readRoute);
+  });
+});

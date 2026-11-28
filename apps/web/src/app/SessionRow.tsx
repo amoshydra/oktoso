@@ -77,13 +77,21 @@ export function SessionRow(props: SessionRowProps) {
           </span>
         ) : null}
         {session.unread ? <span className="sr-only">Unread</span> : null}
-        {props.timeAt !== undefined ? (
-          <time className="mono" dateTime={new Date(props.timeAt).toISOString()}>
-            {props.time}
-          </time>
-        ) : (
-          <span className="mono">{props.time}</span>
-        )}
+        <span className="session-list-time">
+          {session.unread ? (
+            <span className="session-unread-dot" aria-hidden="true" />
+          ) : null}
+          {props.timeAt !== undefined ? (
+            <time
+              className="mono"
+              dateTime={new Date(props.timeAt).toISOString()}
+            >
+              {props.time}
+            </time>
+          ) : (
+            <span className="mono">{props.time}</span>
+          )}
+        </span>
       </span>
     </button>
   );

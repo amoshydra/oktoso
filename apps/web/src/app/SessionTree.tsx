@@ -1,7 +1,7 @@
 import type { Session } from "@amoshydra/oktoso-contracts";
 import { Icon } from "./Icon";
 import { SessionRow, sessionKindTag } from "./SessionRow";
-import type { SessionTreeNode } from "./session-tree";
+import { branchChildLabel, type SessionTreeNode } from "./session-tree";
 
 export interface SessionTreeLabels {
   provider: (id: string) => string;
@@ -60,12 +60,7 @@ function SessionTreeBranch(props: {
   const hasChildren = node.children.length > 0;
   const open = props.expanded.has(session.ref);
   const childID = `subagents-${session.ref.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
-  const running = node.children.filter(
-    (child) => child.session.status === "running",
-  ).length;
-  const childLabel = `${node.children.length} subagent${
-    node.children.length === 1 ? "" : "s"
-  }${running > 0 ? ` · ${running} running` : ""}`;
+  const childLabel = branchChildLabel(node);
 
   return (
     <div className="session-tree-branch" data-depth={depth}>

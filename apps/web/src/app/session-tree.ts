@@ -73,6 +73,41 @@ export function buildSessionTree(sessions: Session[]): SessionTree {
 }
 
 /**
+ * Split a newest-first list into unread and read items without reordering
+ * either side. The Sessions page pins the unread side above the rest.
+ */
+export function partitionUnread<T>(
+  items: T[],
+  isUnread: (item: T) => boolean,
+): { unread: T[]; read: T[] } {
+  const unread: T[] = [];
+  const read: T[] = [];
+  for (const item of items) {
+    if (isUnread(item)) unread.push(item);
+    else read.push(item);
+  }
+  return { unread, read };
+}
+
+/**
+ * The quiet child summary on a parent row. Counts are direct children, the
+ * same unit as the subagent total; running and unread are additive cues, not
+ * a replacement for the total.
+ */
+export function branchChildLabel(node: SessionTreeNode): string | undefined {
+  if (node.children.length === 0) return undefined;
+  const running = node.children.filter(
+    (child) => child.session.status === "running",
+  ).length;
+  const unread = node.children.filter((child) => child.session.unread).length;
+  return `${node.children.length} subagent${
+    node.children.length === 1 ? "" : "s"
+  }${running > 0 ? ` · ${running} running` : ""}${
+    unread > 0 ? ` · ${unread} unread` : ""
+  }`;
+}
+
+/**
  * Keep a root when it or any descendant matches. A parent that only matches
  * through a child is kept as context, with only the matching children.
  */

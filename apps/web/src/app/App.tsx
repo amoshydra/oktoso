@@ -1667,6 +1667,7 @@ function SessionDetail(props: {
   const restoreScroll = useRef(hasSavedScroll("transcript"));
   const [atBottom, setAtBottom] = useState(() => !restoreScroll.current);
   const atBottomRef = useRef(atBottom);
+  const markedReadAt = useRef(0);
   const [showJump, setShowJump] = useState(false);
   const jumpTimer = useRef<number | undefined>(undefined);
   const focusBarRef = useRef<HTMLDivElement | null>(null);
@@ -2460,7 +2461,7 @@ function SessionDetail(props: {
           writeSessionCache(nextSession);
           return nextSession;
         });
-      const [, page] = await Promise.all([
+      const [nextSession, page] = await Promise.all([
         sessionPromise,
         props.client.messages(props.sessionRef, {
           limit: MESSAGE_PAGE_SIZE,
@@ -2475,6 +2476,7 @@ function SessionDetail(props: {
       );
       setOlderCursor((current) => (replace ? page.cursor.next : current ?? page.cursor.next));
       if (stick) pendingScroll.current = { mode: "bottom" };
+      return nextSession;
     },
     [props.client, props.sessionRef],
   );
@@ -3596,8 +3598,9 @@ function SessionDetail(props: {
     setShowJump(false);
     setScrollable(false);
     refreshLatest(true)
-      .then(() => {
+      .then((next) => {
         if (!cancelled) {
+          markedReadAt.current = next.updatedAt;
           void props.client.markRead(props.sessionRef).catch(() => undefined);
         }
       })
@@ -3696,11 +3699,32 @@ function SessionDetail(props: {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = undefined;
-        void refreshLatest(false, replaceTranscript).catch(() => undefined);
+        void refreshLatest(false, replaceTranscript)
+          .then((next) => {
+            if (
+              next.status !== "running" &&
+              atBottomRef.current &&
+              !stepPanelOpen &&
+              document.visibilityState === "visible" &&
+              next.updatedAt > markedReadAt.current
+            ) {
+              markedReadAt.current = next.updatedAt;
+              void props.client
+                .markRead(props.sessionRef)
+                .catch(() => undefined);
+            }
+          })
+          .catch(() => undefined);
         if (needsHistory) void refreshHistory();
       }, 400);
     }
-  }, [props.events, props.sessionRef, refreshLatest, refreshHistory]);
+  }, [
+    props.events,
+    props.sessionRef,
+    refreshLatest,
+    refreshHistory,
+    stepPanelOpen,
+  ]);
 
   useEffect(
     () => () => {

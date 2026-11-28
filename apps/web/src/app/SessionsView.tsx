@@ -17,10 +17,14 @@ import { readRouteCacheEntry, writeRouteCache } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
 import { SessionRow, sessionKindTag } from "./SessionRow";
 import { SessionTree, type SessionTreeLabels } from "./SessionTree";
+import { SessionUnreadGroup } from "./SessionUnreadGroup";
 import {
+  branchChildLabel,
   buildSessionTree,
   countTreeSessions,
   filterSessionTree,
+  partitionUnread,
+  type SessionTreeNode,
 } from "./session-tree";
 import {
   ATTENTION_LABELS,
@@ -313,6 +317,18 @@ export function SessionsView(props: {
         .sort((left, right) => right.updatedAt - left.updatedAt),
     [sessions],
   );
+  const rootGroups = useMemo(
+    () => partitionUnread(tree.nodes, (node) => node.session.unread),
+    [tree.nodes],
+  );
+  const subagentGroups = useMemo(
+    () => partitionUnread(subagentSessions, (session) => session.unread),
+    [subagentSessions],
+  );
+  const orphanGroups = useMemo(
+    () => partitionUnread(tree.orphans, (session) => session.unread),
+    [tree.orphans],
+  );
   const parentTitles = useMemo(
     () =>
       new Map(
@@ -366,6 +382,39 @@ export function SessionsView(props: {
       onOpen={() => props.onOpen(session.ref)}
     />
   );
+  const rootRow = (node: SessionTreeNode) => {
+    const kindTag = sessionKindTag(node.session);
+    const childLabel = branchChildLabel(node);
+    return (
+      <SessionRow
+        key={node.session.ref}
+        session={node.session}
+        provider={providerLabel(node.session.providerID)}
+        time={relativeTime(node.latestAt)}
+        timeAt={node.latestAt}
+        ariaLabel={searchResultLabel(node.session)}
+        attention={
+          node.session.attention
+            ? {
+                type: node.session.attention.type,
+                label: ATTENTION_LABELS[node.session.attention.type],
+              }
+            : undefined
+        }
+        metaPrefix={
+          kindTag || childLabel ? (
+            <>
+              {kindTag}
+              {childLabel ? (
+                <span className="session-child-count">{childLabel}</span>
+              ) : null}
+            </>
+          ) : undefined
+        }
+        onOpen={() => props.onOpen(node.session.ref)}
+      />
+    );
+  };
 
   const load = async (
     next?: string,
@@ -428,8 +477,8 @@ export function SessionsView(props: {
     <>
       <div className="page-toolbar">
         <p className="page-lead">
-          Sessions from every connected provider. Open one to read the
-          transcript or reply; the separate inbox handles unread work and
+          Sessions from every connected provider. Unread sessions stay at the
+          top; open one to mark it read. The Inbox handles decisions and
           failures.
         </p>
         <div className="page-toolbar-actions">
@@ -505,7 +554,7 @@ export function SessionsView(props: {
                 : scope === "root"
                   ? `${tree.nodes.length} root sessions`
                   : `${subagentSessions.length} subagents`}{" "}
-              · newest first
+              · unread first, then newest
             </p>
           </div>
           <div
@@ -538,19 +587,37 @@ export function SessionsView(props: {
           <div className="empty">No sessions returned by the provider.</div>
         ) : scope === "all" ? (
           <div className="session-list">
-            <SessionTree
-              nodes={tree.nodes}
-              expanded={expanded}
-              onToggle={toggle}
-              onOpen={props.onOpen}
-              labels={labels}
-            />
+            {rootGroups.unread.length > 0 ? (
+              <SessionUnreadGroup
+                count={rootGroups.unread.length}
+                hasRest={
+                  rootGroups.read.length > 0 || tree.orphans.length > 0
+                }
+              >
+                <SessionTree
+                  nodes={rootGroups.unread}
+                  expanded={expanded}
+                  onToggle={toggle}
+                  onOpen={props.onOpen}
+                  labels={labels}
+                />
+              </SessionUnreadGroup>
+            ) : null}
+            {rootGroups.read.length > 0 ? (
+              <SessionTree
+                nodes={rootGroups.read}
+                expanded={expanded}
+                onToggle={toggle}
+                onOpen={props.onOpen}
+                labels={labels}
+              />
+            ) : null}
             {tree.orphans.length > 0 ? (
               <div className="session-tree-orphans">
                 <div className="session-tree-section-label">
                   Subagents without a loaded parent
                 </div>
-                {tree.orphans.map(sessionRow)}
+                {[...orphanGroups.unread, ...orphanGroups.read].map(sessionRow)}
               </div>
             ) : null}
           </div>
@@ -559,42 +626,21 @@ export function SessionsView(props: {
             {tree.nodes.length === 0 ? (
               <div className="empty">No root sessions in the loaded page.</div>
             ) : (
-              tree.nodes.map((node) => {
-                const kindTag = sessionKindTag(node.session);
-                return (
-                  <SessionRow
-                    key={node.session.ref}
-                    session={node.session}
-                    provider={providerLabel(node.session.providerID)}
-                    time={relativeTime(node.latestAt)}
-                    timeAt={node.latestAt}
-                    ariaLabel={searchResultLabel(node.session)}
-                    attention={
-                      node.session.attention
-                        ? {
-                            type: node.session.attention.type,
-                            label:
-                              ATTENTION_LABELS[node.session.attention.type],
-                          }
-                        : undefined
-                    }
-                    metaPrefix={
-                      kindTag || node.children.length > 0 ? (
-                        <>
-                          {kindTag}
-                          {node.children.length > 0 ? (
-                            <span className="session-child-count">
-                              {node.children.length} subagent
-                              {node.children.length === 1 ? "" : "s"}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : undefined
-                    }
-                    onOpen={() => props.onOpen(node.session.ref)}
-                  />
-                );
-              })
+              <>
+                {rootGroups.unread.length > 0 ? (
+                  <SessionUnreadGroup
+                    count={rootGroups.unread.length}
+                    hasRest={rootGroups.read.length > 0}
+                  >
+                    {rootGroups.unread.map(rootRow)}
+                  </SessionUnreadGroup>
+                ) : null}
+                {rootGroups.read.length > 0 ? (
+                  <div className="session-list">
+                    {rootGroups.read.map(rootRow)}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         ) : (
@@ -602,7 +648,21 @@ export function SessionsView(props: {
             {subagentSessions.length === 0 ? (
               <div className="empty">No subagents in the loaded page.</div>
             ) : (
-              subagentSessions.map(sessionRow)
+              <>
+                {subagentGroups.unread.length > 0 ? (
+                  <SessionUnreadGroup
+                    count={subagentGroups.unread.length}
+                    hasRest={subagentGroups.read.length > 0}
+                  >
+                    {subagentGroups.unread.map(sessionRow)}
+                  </SessionUnreadGroup>
+                ) : null}
+                {subagentGroups.read.length > 0 ? (
+                  <div className="session-list">
+                    {subagentGroups.read.map(sessionRow)}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         )}

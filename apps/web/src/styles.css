@@ -1094,6 +1094,40 @@
   gap: 6px;
 }
 
+.session-unread-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.session-unread-group.is-only {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.session-unread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.session-unread-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.session-unread-count {
+  font-variant-numeric: tabular-nums;
+}
+
 .session-tree-branch {
   display: flex;
   flex-direction: column;
@@ -1596,6 +1630,29 @@
 
 .session-list-item.unread strong {
   font-weight: 600;
+}
+
+.session-list-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.session-unread-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.session-list-item.unread .session-list-time .mono {
+  color: var(--accent);
+}
+
+.chat-sidebar .session-list-item.unread .session-list-time .mono {
+  color: var(--accent);
 }
 
 .session-status-dot {

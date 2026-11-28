@@ -571,8 +571,8 @@ function renderSessionListInner(groups) {
                   </span>
                 </span>
                 <span class="session-flags">
-                  <span class="session-time">${relative(session.updated)}</span>
-                  ${item ? '<span class="attention-mini" role="img" aria-label="Needs attention" title="Needs attention"></span>' : ''}
+                  <span class="session-time${session.unread ? ' unread' : ''}">${session.unread ? '<span class="unread-dot" aria-hidden="true"></span>' : ''}${relative(session.updated)}</span>
+                  ${item && item.type !== 'unread' ? '<span class="attention-mini" role="img" aria-label="Needs attention" title="Needs attention"></span>' : ''}
                 </span>
                 <span class="sr-only">${esc(session.status)}${session.unread ? ', unread' : ''}${item ? ', needs attention' : ''}</span>
               </button>`;
@@ -801,8 +801,31 @@ function renderAttentionCard(item) {
   `;
 }
 
+function renderSessionTableRow(session) {
+  const provider = providerByID(session.providerID);
+  const item = attentionForSession(session.ref);
+  const attention =
+    item && item.type !== 'unread'
+      ? '<span class="attention-mini" role="img" aria-label="Needs attention" title="Needs attention"></span>'
+      : '';
+  return `
+    <div class="session-table-row ${session.unread ? 'unread' : ''}" data-session="${esc(session.ref)}">
+      <div class="session-table-title">
+        <span class="session-dot ${esc(session.status)}" aria-hidden="true"></span>
+        <strong>${esc(session.title)}</strong>
+        ${attention}
+        ${session.unread ? '<span class="sr-only">Unread</span>' : ''}
+      </div>
+      <span class="provider-badge ${providerClass(provider?.type || '')} hide-mobile"><i></i>${esc(providerLabel(provider))}</span>
+      <span class="project-label hide-mobile">${esc(session.project)}</span>
+      <span class="session-time${session.unread ? ' unread' : ''}">${session.unread ? '<span class="unread-dot" aria-hidden="true"></span>' : ''}${relative(session.updated)}</span>
+    </div>`;
+}
+
 function renderSessions() {
   const list = filteredSessions();
+  const unread = list.filter((session) => session.unread);
+  const read = list.filter((session) => !session.unread);
   const sub = `${list.length} session${list.length === 1 ? '' : 's'}`;
 
   return `
@@ -811,30 +834,23 @@ function renderSessions() {
       <div class="page wide">
         ${state.newSessionOpen ? renderNewSessionPanel() : ''}
         <div class="page-head">
-          <p class="page-desc">Every session across your providers. Open one to read the transcript, reply, or inspect details.</p>
+          <p class="page-desc">Every session across your providers. Unread sessions stay at the top; open one to mark it read.</p>
         </div>
         <div class="session-table">
           <div class="session-table-head">
             <span>Session</span><span>Provider</span><span>Project</span><span>Updated</span>
           </div>
-          ${list
-            .map((session) => {
-              const provider = providerByID(session.providerID);
-              const item = attentionForSession(session.ref);
-              return `
-                <div class="session-table-row ${session.unread ? 'unread' : ''}" data-session="${esc(session.ref)}">
-                  <div class="session-table-title">
-                    <span class="session-dot ${esc(session.status)}" aria-hidden="true"></span>
-                    <strong>${esc(session.title)}</strong>
-                    ${item ? '<span class="attention-mini" role="img" aria-label="Needs attention" title="Needs attention"></span>' : ''}
-                    ${session.unread ? '<span class="sr-only">Unread</span>' : ''}
-                  </div>
-                  <span class="provider-badge ${providerClass(provider?.type || '')} hide-mobile"><i></i>${esc(providerLabel(provider))}</span>
-                  <span class="project-label hide-mobile">${esc(session.project)}</span>
-                  <span class="session-time">${relative(session.updated)}</span>
-                </div>`;
-            })
-            .join('')}
+          ${
+            unread.length > 0
+              ? `<div class="session-table-group">
+                  <span>Unread</span>
+                  <span class="line" aria-hidden="true"></span>
+                  <span>${unread.length}</span>
+                </div>
+                ${unread.map((session) => renderSessionTableRow(session)).join('')}`
+              : ''
+          }
+          ${read.map((session) => renderSessionTableRow(session)).join('')}
         </div>
       </div>
     </div>
