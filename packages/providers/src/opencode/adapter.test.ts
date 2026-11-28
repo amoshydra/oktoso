@@ -1025,6 +1025,61 @@ describe("OpenCodeAdapter.renameSession", () => {
   });
 });
 
+describe("OpenCodeAdapter.moveSession", () => {
+  it("posts the target directory and returns the moved session", async () => {
+    let moved: unknown;
+    let directory = "/home/me/oktoso";
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      let raw = "";
+      request.on("data", (chunk) => {
+        raw += chunk;
+      });
+      request.on("end", () => {
+        if (
+          url.pathname === "/api/session/ses_test/move" &&
+          request.method === "POST"
+        ) {
+          const body = raw ? (JSON.parse(raw) as { directory?: string }) : {};
+          moved = body;
+          directory = body.directory ?? directory;
+          response.writeHead(204);
+          response.end();
+          return;
+        }
+        if (url.pathname === "/api/session/ses_test") {
+          json(response, 200, {
+            data: {
+              ...session({ updated: 2000 }),
+              location: { directory },
+            },
+          });
+          return;
+        }
+        json(response, 404, { _tag: "SessionNotFoundError" });
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const adapter = new OpenCodeAdapter({
+      id: "opencode",
+      baseUrl: `http://127.0.0.1:${port}`,
+      username: "opencode",
+      password: "secret",
+    });
+
+    const updated = await adapter.moveSession(
+      "opencode:ses_test",
+      { directory: "/home/me/other" },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(moved).toEqual({ directory: "/home/me/other" });
+    expect(updated.directory).toBe("/home/me/other");
+  });
+});
+
 describe("openCodeSessionStatus", () => {
   it("stays idle after a completed run", () => {
     expect(

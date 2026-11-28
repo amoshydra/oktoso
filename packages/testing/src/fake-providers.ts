@@ -881,6 +881,27 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     response.end();
     return;
   }
+  const moveMatch = path.match(/^\/api\/session\/([^/]+)\/move$/);
+  if (moveMatch && request.method === "POST") {
+    const session = OPENCODE_SESSIONS.find((item) => item.id === moveMatch[1]);
+    if (!session) {
+      sendJson(response, 404, { _tag: "SessionNotFoundError", message: "Session not found" });
+      return;
+    }
+    const body = await readBody(request);
+    if (typeof body.directory !== "string" || !body.directory.startsWith("/")) {
+      sendJson(response, 400, {
+        _tag: "InvalidRequestError",
+        message: "directory must be absolute",
+      });
+      return;
+    }
+    session.location.directory = body.directory;
+    broadcastEvent("session.updated", { sessionID: session.id });
+    response.writeHead(204);
+    response.end();
+    return;
+  }
   if (path === "/api/session" && request.method === "POST") {
     const body = await readBody(request);
     const now = Date.now();

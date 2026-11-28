@@ -75,6 +75,7 @@ import {
   zSendInput,
   zSendResult,
   zSession,
+  zSessionMoveInput,
   zSessionPage,
   zSessionSelectionInput,
   zAttentionSummary,
@@ -170,6 +171,10 @@ const SessionSelectionInputSchema = registry.register(
 const SessionRenameInputSchema = registry.register(
   "SessionRenameInput",
   zSessionRenameInput,
+);
+const SessionMoveInputSchema = registry.register(
+  "SessionMoveInput",
+  zSessionMoveInput,
 );
 const DraftSchema = registry.register("Draft", zDraft);
 const DraftInputSchema = registry.register("DraftInput", zDraftInput);
@@ -680,6 +685,26 @@ registry.registerPath({
     400: errorResponse("Invalid title"),
     404: errorResponse("Session not found"),
     501: errorResponse("Provider does not support renaming sessions"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/sessions/{ref}/move",
+  tags: ["sessions"],
+  summary: "Move a session to another project directory",
+  description:
+    "Changes the provider-side working directory while keeping the transcript. The provider must advertise `move`; OpenCode applies the move at a safe delivery boundary.",
+  request: {
+    params,
+    body: { content: json(SessionMoveInputSchema), required: true },
+  },
+  responses: {
+    200: { description: "Moved session", content: json(SessionSchema) },
+    400: errorResponse("Invalid directory"),
+    404: errorResponse("Session not found"),
+    501: errorResponse("Provider does not support moving sessions"),
     502: errorResponse("Provider failure"),
   },
 });

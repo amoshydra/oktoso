@@ -1,12 +1,13 @@
-# Design Lock — v1.81
+# Design Lock — v1.82
 
 Status: **frozen**.
 
-- Version: `design-v1.81`
-- Parent: `design-v1.80`
+- Version: `design-v1.82`
+- Parent: `design-v1.81`
 - Date: 2026-11-28
-- Git tag: `design-v1.81`
+- Git tag: `design-v1.82`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.82 scope: session move action and the reference copy control in Details.
 - v1.81 scope: composer balance: tools beside the chip, the model at rest, and a full-size text Send.
 - v1.80 scope: composer density: one row, context chip, and icon-only actions.
 - v1.79 scope: multi-step undo and redo in the composer.
@@ -1736,6 +1737,34 @@ radius, or color token.
   the 390px stop cluster. The static prototype composer and the two brand
   screenshots are regenerated from the same rules.
 
+## Session move and reference copy (2026-11-28)
+
+- Supersedes the footer `Copy reference` action. The session reference row
+  carries a quiet copy control on its right: 28×28 on desktop, 44×44 on mobile,
+  a 16px glyph, and no border or fill. It swaps to a check in the success
+  colour, and the live notice reads `Session reference copied.` for 1.5 seconds.
+- `Move session` is a footer action gated by `provider.capabilities.move`. It
+  opens an inline form at the end of the details body with the current directory
+  prefilled, an absolute-path input, the provider's known directories as
+  suggestions, a note that the transcript stays, and Move/Cancel. Escape cancels
+  without closing details. The action is disabled while the session runs with
+  `Move waits for the current run to finish`.
+- The hub gains `POST /api/v1/sessions/:ref/move`. OpenCode calls its native
+  `/api/session/:id/move`; the transcript is preserved, and the hub invalidates
+  the session's file-root and artifact caches so previews follow the new
+  directory. Providers without `move` return `501` and hide the action.
+- No new type role, spacing step, or radius. The copy control uses the existing
+  quiet icon grammar; Move uses the existing small button.
+- Measured: details 300px at 1440px; copy 28×28 and the reference row 56px. At
+  390 and 320px copy is 44×44 and the row is 72px; the move input is 39px on
+  desktop and 44px on mobile; form buttons are 32px and 44px. The details panel
+  reports no horizontal overflow at 1440, 1024, 390, or 320px.
+- Verification: the chat e2e asserts the footer copy button is gone, the
+  reference control reaches its copied label, and the move form updates the
+  Directory row and notice. Adapter, service, and client tests cover the move
+  body and the capability gate. The static prototype and brand session
+  screenshot include the reference copy control and the Move session action.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1822,3 +1851,5 @@ The `design-v1.74` assistant-back revision stores the assistant scope in the his
 The `design-v1.78` band-removal revision deletes the `.chat-jump-band` wrapper and its surface gradient. The pill is a direct absolutely positioned button with no background block, padding band, border, or divider; the chat e2e asserts it is absolute, does not change panel height or composer position, and stays inside the transcript. The full gates pass at 999 unit tests and 96 e2e tests, including 13 G2 tests.
 
 The `design-v1.81` composer-balance revision was reviewed in dark at 1440 (brand capture), 1200, 849, 390, 360, and 320px, and in light at 1200 and 390px; the app was measured at 1000, 900, 800, and 761px. The chip carries `Agent · Model` at rest, the secondary tools sit beside it, and Send is an 88×44 text button at every width. At 1100px and below the tools collapse into `⋯`, Stop becomes a 44px square, and a running turn drops the model; the running row reports zero overflow at 1200, 1000, 900, 849, 800, 761, 760, 390, 360, and 320px. The chat e2e asserts the chip text, tool adjacency, Send's size/text/no-icon/right anchor, the model drop, and the mobile `Steer` label. The static prototype and both brand screenshots were regenerated from the same rules. The full gates pass at 1,014 unit tests and 100 e2e tests, including the G2 suite.
+
+The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390, and 320px and in light at 1440px: the reference row carries the quiet copy control (28×28, 44×44 on mobile), the footer drops `Copy reference`, and `Move session` opens an inline absolute-path form with the current directory prefilled. The details panel reports zero horizontal overflow at all four widths; the move input is 39px on desktop and 44px on mobile. The chat e2e asserts the old copy button is absent, the control reaches its copied label, and the move updates the Directory row and `Session moved.` notice. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.

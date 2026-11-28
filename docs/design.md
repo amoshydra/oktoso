@@ -285,9 +285,10 @@ Endpoints:
 | Stage revert | `POST /api/session/{sessionID}/revert/stage` with `{ "messageID", "files": false }` |
 | Commit revert | `POST /api/session/{sessionID}/revert/commit` |
 | Clear revert | `DELETE /api/session/{sessionID}/revert` |
+| Move session | `POST /api/session/{sessionID}/move` with `{ directory }` |
 | Read file | `GET /api/fs/read/{path}?location[directory]={session directory}` |
 
-Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `permissions`, `forms`, `attachments`, `files`, `rename`. No search across messages.
+Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `permissions`, `forms`, `attachments`, `files`, `rename`, `move`. No search across messages.
 
 Mapping notes:
 
@@ -436,6 +437,7 @@ PATCH  /api/v1/sessions/:ref/inbox/:id
 DELETE /api/v1/sessions/:ref/inbox/:id
 POST   /api/v1/sessions
 POST   /api/v1/sessions/:ref/selection
+POST   /api/v1/sessions/:ref/move
 POST   /api/v1/sessions/:ref/interrupt
 POST   /api/v1/sessions/:ref/compact
 GET    /api/v1/sessions/:ref/history
@@ -482,6 +484,13 @@ client-editable list.
 `files.previewRoots` in the hub config is the explicit operator escape hatch for
 scratch directories such as `/tmp/opencode`. It stays in the host config file
 (no settings API) and is never derived from message prose.
+
+`POST /api/v1/sessions/:ref/move` changes the provider-side working directory
+and returns the updated session. OpenCode implements it with
+`POST /api/session/{sessionID}/move`; the transcript stays, and the hub clears
+the session's file-root and artifact caches so subsequent previews and relative
+mentions resolve against the new directory. Providers without `move` return
+`501`.
 
 `GET /api/v1/attachments` is a binary, authenticated proxy for provider-hosted
 images and files. It is not part of the JSON OpenAPI contract: it requires a

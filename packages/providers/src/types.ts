@@ -14,6 +14,7 @@ import type {
   Session,
   SessionHistory,
   SessionListQuery,
+  SessionMoveInput,
   SessionPage,
   SessionSelectionInput,
 } from "@amoshydra/oktoso-contracts";
@@ -214,6 +215,12 @@ export interface ProviderAdapter {
   ): Promise<void>;
   markRead?(ref: string, signal: AbortSignal): Promise<void>;
   renameSession?(ref: string, title: string, signal: AbortSignal): Promise<Session>;
+  /** Move the session to another project directory, keeping its transcript. */
+  moveSession?(
+    ref: string,
+    input: SessionMoveInput,
+    signal: AbortSignal,
+  ): Promise<Session>;
   readResource?(
     url: string,
     signal: AbortSignal,
@@ -261,6 +268,7 @@ export const emptyCapabilities: ProviderCapabilities = {
   retry: false,
   undo: false,
   redo: false,
+  move: false,
   restoreFiles: false,
   search: false,
   options: false,

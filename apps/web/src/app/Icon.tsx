@@ -29,7 +29,9 @@ export type IconName =
   | "bulb"
   | "paperclip"
   | "mic"
-  | "undo";
+  | "undo"
+  | "copy"
+  | "check";
 
 const PATHS: Record<IconName, ReactNode> = {
   activity: <path d="M3 12h4l2.5-7 4 14 2.5-7H21" />,
@@ -165,6 +167,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     </>
   ),
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  check: <path d="m5 12 4 4L19 6" />,
 };
 
 export function Icon({

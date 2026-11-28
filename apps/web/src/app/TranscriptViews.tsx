@@ -1409,7 +1409,13 @@ export function SessionDetails(props: {
   const [titleDraft, setTitleDraft] = useState(session.title);
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string>();
+  const [moving, setMoving] = useState(false);
+  const [moveDirectory, setMoveDirectory] = useState(session.directory ?? "");
+  const [moveDirectories, setMoveDirectories] = useState<string[]>([]);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState<string>();
   const renameButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moveButtonRef = useRef<HTMLButtonElement | null>(null);
   const asideRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const restoreOnClose = useRef(false);
@@ -1445,7 +1451,27 @@ export function SessionDetails(props: {
     setRenaming(false);
     setTitleDraft(session.title);
     setRenameError(undefined);
-  }, [session.ref, session.title]);
+    setMoving(false);
+    setMoveDirectory(session.directory ?? "");
+    setMoveError(undefined);
+  }, [session.ref, session.title, session.directory]);
+
+  useEffect(() => {
+    if (!moving || !provider?.capabilities.options) return;
+    let cancelled = false;
+    props.client
+      .options(session.providerID)
+      .then((next) => {
+        if (!cancelled) setMoveDirectories(next.directories);
+      })
+      .catch(() => {
+        // The manual path remains usable when the catalog is unavailable.
+        if (!cancelled) setMoveDirectories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [moving, props.client, provider?.capabilities.options, session.providerID]);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1319px)");
@@ -1509,12 +1535,69 @@ export function SessionDetails(props: {
 
   const copyReference = async () => {
     setNotice(undefined);
-    try {
-      await navigator.clipboard.writeText(session.ref);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
+    const copied = await copyTextToClipboard(session.ref);
+    if (!copied) {
       setNotice("Could not copy the session reference.");
+      return;
+    }
+    setCopied(true);
+    setNotice("Session reference copied.");
+    window.setTimeout(() => {
+      setCopied(false);
+      setNotice((current) =>
+        current === "Session reference copied." ? undefined : current,
+      );
+    }, 1500);
+  };
+
+  const startMove = () => {
+    setMoveDirectory(session.directory ?? "");
+    setMoveError(undefined);
+    setNotice(undefined);
+    setMoving(true);
+  };
+
+  const cancelMove = () => {
+    if (moveBusy) return;
+    setMoving(false);
+    setMoveDirectory(session.directory ?? "");
+    setMoveError(undefined);
+    window.requestAnimationFrame(() => moveButtonRef.current?.focus());
+  };
+
+  const saveMove = async () => {
+    if (moveBusy) return;
+    const directory = moveDirectory.trim();
+    if (!directory) {
+      setMoveError("Enter a directory.");
+      return;
+    }
+    if (!directory.startsWith("/")) {
+      setMoveError("Use an absolute directory path.");
+      return;
+    }
+    if (directory === session.directory) {
+      setMoveError("The session is already in that directory.");
+      return;
+    }
+    setMoveBusy(true);
+    setMoveError(undefined);
+    setNotice(undefined);
+    try {
+      const updated = await props.client.moveSession(session.ref, directory);
+      props.onSessionUpdated(updated);
+      setMoveDirectory(updated.directory ?? directory);
+      setMoving(false);
+      setNotice("Session moved.");
+      window.requestAnimationFrame(() => moveButtonRef.current?.focus());
+    } catch (reason) {
+      setMoveError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to move the session.",
+      );
+    } finally {
+      setMoveBusy(false);
     }
   };
 
@@ -1713,7 +1796,25 @@ export function SessionDetails(props: {
           {provider?.baseUrl ? (
             <Detail label="Endpoint" value={provider.baseUrl} />
           ) : null}
-          <Detail label="Session reference" value={session.ref} />
+          <div className="detail">
+            <span>Session reference</span>
+            <div className="detail-value-row">
+              <strong className="mono">{session.ref}</strong>
+              <button
+                className={`icon-btn detail-copy ${copied ? "copied" : ""}`}
+                type="button"
+                aria-label={
+                  copied
+                    ? "Session reference copied"
+                    : "Copy session reference"
+                }
+                title={copied ? "Copied" : "Copy session reference"}
+                onClick={() => void copyReference()}
+              >
+                <Icon name={copied ? "check" : "copy"} size={16} />
+              </button>
+            </div>
+          </div>
           <Detail label="Native ID" value={session.nativeID} />
         </section>
 
@@ -1868,6 +1969,77 @@ export function SessionDetails(props: {
             ) : null}
           </section>
         ) : null}
+
+        {moving ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">Move session</div>
+            <form
+              id="session-move-form"
+              className="session-move-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveMove();
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                cancelMove();
+              }}
+            >
+              <label className="sr-only" htmlFor="session-move-input">
+                New project directory
+              </label>
+              <input
+                id="session-move-input"
+                className="session-move-input"
+                list="session-move-directories"
+                value={moveDirectory}
+                autoFocus
+                disabled={moveBusy}
+                placeholder="/home/me/project"
+                onChange={(event) =>
+                  setMoveDirectory(event.currentTarget.value)
+                }
+              />
+              <datalist id="session-move-directories">
+                {moveDirectories.map((directory) => (
+                  <option value={directory} key={directory} />
+                ))}
+              </datalist>
+              <p className="session-move-note">
+                The transcript stays. Future turns and file previews use this
+                directory.
+              </p>
+              <div className="session-rename-actions">
+                <button
+                  className="btn small primary"
+                  type="submit"
+                  disabled={
+                    moveBusy ||
+                    !moveDirectory.trim() ||
+                    moveDirectory.trim() === session.directory
+                  }
+                >
+                  {moveBusy ? "Moving…" : "Move"}
+                </button>
+                <button
+                  className="btn ghost small"
+                  type="button"
+                  disabled={moveBusy}
+                  onClick={cancelMove}
+                >
+                  Cancel
+                </button>
+              </div>
+              {moveError ? (
+                <span className="form-error" role="alert">
+                  {moveError}
+                </span>
+              ) : null}
+            </form>
+          </section>
+        ) : null}
       </div>
 
       <div className="chat-details-actions">
@@ -1881,13 +2053,6 @@ export function SessionDetails(props: {
             Open in provider
           </a>
         ) : null}
-        <button
-          className="btn small"
-          type="button"
-          onClick={() => void copyReference()}
-        >
-          {copied ? "Copied" : "Copy reference"}
-        </button>
         {session.parentRef ? (
           <button
             className="btn small"
@@ -1905,6 +2070,26 @@ export function SessionDetails(props: {
             onClick={() => void forkSession()}
           >
             {forking ? "Forking…" : "Fork session"}
+          </button>
+        ) : null}
+        {provider?.capabilities.move ? (
+          <button
+            className="btn small"
+            type="button"
+            ref={moveButtonRef}
+            aria-expanded={moving}
+            aria-controls={moving ? "session-move-form" : undefined}
+            disabled={
+              moving || moveBusy || session.status === "running"
+            }
+            title={
+              session.status === "running"
+                ? "Move waits for the current run to finish"
+                : undefined
+            }
+            onClick={startMove}
+          >
+            Move session
           </button>
         ) : null}
         <button

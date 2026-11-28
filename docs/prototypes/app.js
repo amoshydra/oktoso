@@ -33,6 +33,7 @@ const icons = {
   bulb: '<path d="M12 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z"/><path d="M10 18h4M10.5 21h3"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 };
 
 function icon(name, size = 18) {
@@ -390,6 +391,7 @@ const state = {
   restoreConfirmOpen: false,
   composerMenuOpen: false,
   newSessionOpen: false,
+  moveOpen: false,
 };
 
 const app = document.getElementById('app');
@@ -1059,12 +1061,28 @@ function renderDetails() {
     <div class="details-section">
       <div class="details-label">Session</div>
       <div class="details-value">${esc(session.title)}</div>
-      <div class="details-value mono" style="margin-top:3px">${esc(session.ref)}</div>
+      <div class="details-value mono session-ref-row" style="margin-top:3px">
+        <span>${esc(session.ref)}</span>
+        <button class="icon-btn details-copy" type="button" data-copy-ref aria-label="Copy session reference" title="Copy session reference">${icon('copy', 15)}</button>
+      </div>
     </div>
     <div class="details-section">
       <div class="details-label">Workspace</div>
       <div class="details-value">${esc(session.project)}</div>
       <div class="details-value mono" style="margin-top:3px">${esc(session.directory)}</div>
+      ${
+        state.moveOpen
+          ? `<form class="session-move-form" id="session-move-form">
+              <label class="details-label" for="session-move-input">Move session</label>
+              <input class="session-move-input" id="session-move-input" name="directory" value="${esc(session.directory)}" aria-label="New project directory">
+              <p class="session-move-note">The transcript stays. Future turns and file previews use this directory.</p>
+              <div class="session-move-actions">
+                <button class="btn small primary" type="submit">Move</button>
+                <button class="btn ghost small" type="button" data-move-cancel>Cancel</button>
+              </div>
+            </form>`
+          : ''
+      }
     </div>
     <div class="details-section">
       <div class="details-label">Run</div>
@@ -1082,7 +1100,7 @@ function renderDetails() {
     }
     <div class="details-actions">
       <button class="btn small" data-open-provider>${icon('external', 13)} Open in ${esc(providerLabel(provider))}</button>
-      <button class="btn small" data-copy-ref>Copy session reference</button>
+      <button class="btn small" data-move-session ${session.status === 'running' ? 'disabled title="Move waits for the current run to finish"' : ''}>Move session</button>
       <button class="btn small" data-interrupt>Interrupt session</button>
     </div>
   `;
@@ -1265,6 +1283,7 @@ function openSession(ref) {
   state.undoPromptOpen = false;
   state.filesRestored = false;
   state.restoreConfirmOpen = false;
+  state.moveOpen = false;
   renderApp();
 }
 
@@ -1438,6 +1457,7 @@ function createSessionFromForm() {
   closeNewSession();
   state.selectedRef = ref;
   state.view = 'chat';
+  state.moveOpen = false;
   renderApp();
   toast('Session created');
 }
@@ -1541,6 +1561,16 @@ document.addEventListener('click', (event) => {
   }
   if (target.matches('[data-copy-ref]')) {
     copyText(selectedSession().ref);
+    return;
+  }
+  if (target.matches('[data-move-session]')) {
+    state.moveOpen = true;
+    renderApp();
+    return;
+  }
+  if (target.matches('[data-move-cancel]')) {
+    state.moveOpen = false;
+    renderApp();
     return;
   }
   if (target.matches('[data-interrupt]')) {
@@ -1663,6 +1693,22 @@ document.addEventListener('submit', (event) => {
   if (event.target.id === 'new-session-form') {
     event.preventDefault();
     createSessionFromForm();
+  }
+  if (event.target.id === 'session-move-form') {
+    event.preventDefault();
+    const input = document.getElementById('session-move-input');
+    const directory = input?.value.trim() ?? '';
+    if (!directory.startsWith('/')) {
+      toast('Use an absolute directory path');
+      return;
+    }
+    const session = selectedSession();
+    session.directory = directory;
+    session.project =
+      directory.split('/').filter(Boolean).at(-1) || session.project;
+    state.moveOpen = false;
+    renderApp();
+    toast('Session moved');
   }
 });
 

@@ -17,6 +17,7 @@ import type {
   Session,
   SessionHistory,
   SessionListQuery,
+  SessionMoveInput,
   SessionPage,
   SessionStatus,
 } from "@amoshydra/oktoso-contracts";
@@ -215,6 +216,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   retry: true,
   undo: true,
   redo: true,
+  move: true,
   restoreFiles: true,
   search: false,
   options: true,
@@ -1222,6 +1224,22 @@ export class OpenCodeAdapter implements ProviderAdapter {
       signal,
       "PATCH",
       { title },
+    );
+    return this.getSession(ref, signal);
+  }
+
+  async moveSession(
+    ref: string,
+    input: SessionMoveInput,
+    signal: AbortSignal,
+  ): Promise<Session> {
+    const nativeID = this.nativeID(ref);
+    await this.request<void>(
+      `/api/session/${encodeURIComponent(nativeID)}/move`,
+      {},
+      signal,
+      "POST",
+      { directory: input.directory },
     );
     return this.getSession(ref, signal);
   }

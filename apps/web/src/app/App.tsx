@@ -5348,6 +5348,7 @@ function SessionDetail(props: {
               setSession(next);
               writeSessionCache(next);
               props.onSessionChange(next);
+              void refreshFileRoots();
             }}
             onOpenSession={props.onOpenSession}
           />

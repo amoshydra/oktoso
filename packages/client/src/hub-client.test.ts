@@ -473,6 +473,49 @@ describe("HubClient.setSessionSelection", () => {
   });
 });
 
+describe("HubClient.moveSession", () => {
+  it("posts the target directory and returns the moved session", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const session = {
+      ref: "desktop-opencode:ses_auth",
+      providerID: "desktop-opencode",
+      nativeID: "ses_auth",
+      title: "Fix auth race",
+      project: "3d-kitchen",
+      directory: "/home/me/3d-kitchen",
+      status: "idle",
+      unread: false,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(JSON.stringify(session), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const moved = await hub.moveSession(
+      session.ref,
+      "/home/me/3d-kitchen",
+    );
+
+    expect(captured?.url).toBe(
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/move",
+    );
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      directory: "/home/me/3d-kitchen",
+    });
+    expect(moved.directory).toBe("/home/me/3d-kitchen");
+  });
+});
+
 describe("HubClient.startTemplate", () => {
   it("posts to the template start route and reads the bare session", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;
