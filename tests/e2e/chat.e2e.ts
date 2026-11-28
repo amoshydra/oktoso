@@ -1441,15 +1441,28 @@ describe("navigation history", () => {
       const row = [...document.querySelectorAll(".chat-details .detail")].find(
         (item) => item.querySelector("span")?.textContent === "Directory",
       );
+      const value = row?.querySelector("strong");
       const action = row?.querySelector(".detail-move");
       const rowRect = row?.getBoundingClientRect();
+      const valueRect = value?.getBoundingClientRect();
       const actionRect = action?.getBoundingClientRect();
+      const links = document.querySelector(".details-links");
+      const linkButtons = [...(links?.querySelectorAll("button") ?? [])];
+      const linksRect = links?.getBoundingClientRect();
+      const lastLinkRect = linkButtons.at(-1)?.getBoundingClientRect();
       return {
         rowRight: rowRect ? Math.round(rowRect.right) : -1,
         actionRight: actionRect ? Math.round(actionRect.right) : -2,
+        actionBelow: Boolean(
+          valueRect && actionRect && actionRect.top >= valueRect.bottom,
+        ),
+        linksRight: linksRect ? Math.round(linksRect.right) : -3,
+        lastLinkRight: lastLinkRect ? Math.round(lastLinkRect.right) : -4,
       };
     });
     expect(alignment.actionRight).toBe(alignment.rowRight);
+    expect(alignment.actionBelow).toBe(true);
+    expect(alignment.lastLinkRight).toBe(alignment.linksRight);
 
     const target = "/home/me/oktoso-api";
     try {

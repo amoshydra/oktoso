@@ -1893,28 +1893,30 @@ export function SessionDetails(props: {
                   ) : null}
                 </form>
               ) : (
-                <div className="detail-value-row">
+                <>
                   <strong className="mono">
                     {session.directory ?? "Not set"}
                   </strong>
                   {provider?.capabilities.move ? (
-                    <button
-                      className="text-button detail-move"
-                      type="button"
-                      ref={moveButtonRef}
-                      aria-controls="session-move-form"
-                      disabled={session.status === "running"}
-                      title={
-                        session.status === "running"
-                          ? "Move waits for the current run to finish"
-                          : "Move this session to another project directory"
-                      }
-                      onClick={startMove}
-                    >
-                      Move session
-                    </button>
+                    <div className="detail-action-row">
+                      <button
+                        className="text-button detail-move"
+                        type="button"
+                        ref={moveButtonRef}
+                        aria-controls="session-move-form"
+                        disabled={session.status === "running"}
+                        title={
+                          session.status === "running"
+                            ? "Move waits for the current run to finish"
+                            : "Move this session to another project directory"
+                        }
+                        onClick={startMove}
+                      >
+                        Move session
+                      </button>
+                    </div>
                   ) : null}
-                </div>
+                </>
               )}
             </div>
           ) : null}

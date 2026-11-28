@@ -1892,6 +1892,7 @@
 .details-links {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-3);
 }
 
@@ -5583,19 +5584,19 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
 
 .session-rename-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
 }
 
 .session-rename-row strong {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 500;
+  line-height: 1.5;
+  white-space: normal;
 }
 
 .session-rename-form {
@@ -5634,6 +5635,12 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.detail-action-row {
+  display: flex;
+  justify-content: flex-end;
   min-width: 0;
 }
 
