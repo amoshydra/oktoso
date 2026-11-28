@@ -289,43 +289,42 @@ export function transcriptItemAt(item: TranscriptItem): number {
 }
 
 /**
- * Append sent handoff receipts after the latest turn.
+ * Merge sent handoff receipts into the transcript at their sent time.
  *
  * The provider transcript stays authoritative; a hub-owned receipt is a
- * message-like row, not an action card. Pending and failed handoffs are not
- * merged: they stay in the action area. Date separators are rebuilt so a
- * receipt on a day with no provider message still gets one.
+ * message-like row, not an action card, and each receipt sorts individually
+ * with the messages around it. Pending and failed handoffs are not merged:
+ * they stay in the action area. Date separators are rebuilt so a receipt on a
+ * day with no provider message still gets one.
  */
 export function mergeHandoffs(
   items: TranscriptItem[],
   handoffs: Handoff[],
 ): TranscriptItem[] {
   if (handoffs.length === 0) return items;
-  const merged = [...items];
+  const entries: Array<{ at: number; item: TranscriptItem; order: number }> =
+    [];
+  items.forEach((item, index) => {
+    if (item.kind === "date") return;
+    entries.push({ at: transcriptItemAt(item), item, order: index });
+  });
+  handoffs.forEach((handoff, index) => {
+    entries.push({
+      at: handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt,
+      item: { kind: "handoff", handoff, key: `handoff:${handoff.id}` },
+      order: items.length + index,
+    });
+  });
+  entries.sort((left, right) => left.at - right.at || left.order - right.order);
+  const merged: TranscriptItem[] = [];
   let lastDay = "";
-  for (let index = merged.length - 1; index >= 0; index -= 1) {
-    const item = merged[index]!;
-    if (item.kind === "date") continue;
-    lastDay = new Date(transcriptItemAt(item)).toDateString();
-    break;
-  }
-  const ordered = [...handoffs].sort(
-    (left, right) =>
-      (left.sentAt ?? left.updatedAt ?? left.createdAt) -
-      (right.sentAt ?? right.updatedAt ?? right.createdAt),
-  );
-  for (const handoff of ordered) {
-    const at = handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt;
-    const day = new Date(at).toDateString();
+  for (const entry of entries) {
+    const day = new Date(entry.at).toDateString();
     if (day !== lastDay) {
-      merged.push({ kind: "date", at, key: `date:${day}` });
+      merged.push({ kind: "date", at: entry.at, key: `date:${day}` });
       lastDay = day;
     }
-    merged.push({
-      kind: "handoff",
-      handoff,
-      key: `handoff:${handoff.id}`,
-    });
+    merged.push(entry.item);
   }
   return merged;
 }

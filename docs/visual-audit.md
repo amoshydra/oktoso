@@ -2628,8 +2628,9 @@ sidebar use the same group and marker.
 
 ## Sent handoff rows (2026-11-29)
 
-- A sent handoff now reads as an ordinary hub-owned message row after the
-  latest turn instead of a card with actions. The role line carries a 10px
+- A sent handoff reads as an ordinary hub-owned message row inserted at its
+  sent time instead of a card with actions. This supersedes the v1.90
+  append-at-end rule; later turns follow the receipt. The role line carries a 10px
   `Handoff` label and the time; the target title uses the 12px/600 detail role,
   provider and ref use the 11px faint role, the message uses the 14px body
   role, and the footer carries the tabular sent time. The left rule is the
@@ -2647,6 +2648,6 @@ sidebar use the same group and marker.
   exceeded the viewport width. The pending card remained below the row and
   kept its 44px mobile actions.
 - Verified in the chat e2e: the sent row has the target, message, evidence,
-  sent time, no textarea, and no Send action; it stays after the latest turn;
+  sent time, no textarea, and no Send action; it sorts before a later user turn;
   the reply route returns a pending reverse handoff with `threadId` and
   `replyTo`.
