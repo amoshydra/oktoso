@@ -5667,6 +5667,24 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   outline-offset: 1px;
 }
 
+.detail-move {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.detail-move:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.detail-move:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .session-move-form {
   display: flex;
   flex-direction: column;
@@ -6053,6 +6071,10 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #7a6a2a; 
   }
 
   .session-move-input {
+    min-height: 44px;
+  }
+
+  .detail-move {
     min-height: 44px;
   }
 

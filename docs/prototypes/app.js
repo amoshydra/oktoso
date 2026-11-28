@@ -88,7 +88,7 @@ const providers = [
     baseUrl: '192.0.2.2:4096',
     status: 'online',
     version: '2.0.22',
-    caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms'],
+    caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms', 'move'],
     mark: 'OC',
   },
   {
@@ -99,7 +99,7 @@ const providers = [
     baseUrl: '192.0.2.3:4096',
     status: 'online',
     version: '2.0.22',
-    caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms'],
+    caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms', 'move'],
     mark: 'OC',
   },
   {
@@ -1071,6 +1071,11 @@ function renderDetails() {
       <div class="details-value">${esc(session.project)}</div>
       <div class="details-value mono" style="margin-top:3px">${esc(session.directory)}</div>
       ${
+        !state.moveOpen && provider?.caps?.includes('move')
+          ? `<button class="details-move" type="button" data-move-session ${session.status === 'running' ? 'disabled title="Move waits for the current run to finish"' : ''}>Move session</button>`
+          : ''
+      }
+      ${
         state.moveOpen
           ? `<form class="session-move-form" id="session-move-form">
               <label class="details-label" for="session-move-input">Move session</label>
@@ -1100,7 +1105,6 @@ function renderDetails() {
     }
     <div class="details-actions">
       <button class="btn small" data-open-provider>${icon('external', 13)} Open in ${esc(providerLabel(provider))}</button>
-      <button class="btn small" data-move-session ${session.status === 'running' ? 'disabled title="Move waits for the current run to finish"' : ''}>Move session</button>
       <button class="btn small" data-interrupt>Interrupt session</button>
     </div>
   `;

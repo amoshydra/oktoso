@@ -1823,8 +1823,100 @@ export function SessionDetails(props: {
           {session.project ? (
             <Detail label="Project" value={session.project} mono={false} />
           ) : null}
-          {session.directory ? (
-            <Detail label="Directory" value={session.directory} />
+          {session.directory || provider?.capabilities.move ? (
+            <div className="detail">
+              <span>{moving ? "Move session" : "Directory"}</span>
+              {moving ? (
+                <form
+                  id="session-move-form"
+                  className="session-move-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveMove();
+                  }}
+                  onKeyDownCapture={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelMove();
+                  }}
+                >
+                  <label className="sr-only" htmlFor="session-move-input">
+                    New project directory
+                  </label>
+                  <input
+                    id="session-move-input"
+                    className="session-move-input"
+                    list="session-move-directories"
+                    value={moveDirectory}
+                    autoFocus
+                    disabled={moveBusy}
+                    placeholder="/home/me/project"
+                    onChange={(event) =>
+                      setMoveDirectory(event.currentTarget.value)
+                    }
+                  />
+                  <datalist id="session-move-directories">
+                    {moveDirectories.map((directory) => (
+                      <option value={directory} key={directory} />
+                    ))}
+                  </datalist>
+                  <p className="session-move-note">
+                    The transcript stays. Future turns and file previews use
+                    this directory.
+                  </p>
+                  <div className="session-rename-actions">
+                    <button
+                      className="btn small primary"
+                      type="submit"
+                      disabled={
+                        moveBusy ||
+                        !moveDirectory.trim() ||
+                        moveDirectory.trim() === session.directory
+                      }
+                    >
+                      {moveBusy ? "Moving…" : "Move"}
+                    </button>
+                    <button
+                      className="btn ghost small"
+                      type="button"
+                      disabled={moveBusy}
+                      onClick={cancelMove}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {moveError ? (
+                    <span className="form-error" role="alert">
+                      {moveError}
+                    </span>
+                  ) : null}
+                </form>
+              ) : (
+                <>
+                  <strong className="mono">
+                    {session.directory ?? "Not set"}
+                  </strong>
+                  {provider?.capabilities.move ? (
+                    <button
+                      className="text-button detail-move"
+                      type="button"
+                      ref={moveButtonRef}
+                      aria-controls="session-move-form"
+                      disabled={session.status === "running"}
+                      title={
+                        session.status === "running"
+                          ? "Move waits for the current run to finish"
+                          : "Move this session to another project directory"
+                      }
+                      onClick={startMove}
+                    >
+                      Move session
+                    </button>
+                  ) : null}
+                </>
+              )}
+            </div>
           ) : null}
           {session.agent ? (
             <Detail label="Agent" value={session.agent} mono={false} />
@@ -1969,77 +2061,6 @@ export function SessionDetails(props: {
             ) : null}
           </section>
         ) : null}
-
-        {moving ? (
-          <section className="chat-details-section">
-            <div className="chat-details-label">Move session</div>
-            <form
-              id="session-move-form"
-              className="session-move-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void saveMove();
-              }}
-              onKeyDownCapture={(event) => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.stopPropagation();
-                cancelMove();
-              }}
-            >
-              <label className="sr-only" htmlFor="session-move-input">
-                New project directory
-              </label>
-              <input
-                id="session-move-input"
-                className="session-move-input"
-                list="session-move-directories"
-                value={moveDirectory}
-                autoFocus
-                disabled={moveBusy}
-                placeholder="/home/me/project"
-                onChange={(event) =>
-                  setMoveDirectory(event.currentTarget.value)
-                }
-              />
-              <datalist id="session-move-directories">
-                {moveDirectories.map((directory) => (
-                  <option value={directory} key={directory} />
-                ))}
-              </datalist>
-              <p className="session-move-note">
-                The transcript stays. Future turns and file previews use this
-                directory.
-              </p>
-              <div className="session-rename-actions">
-                <button
-                  className="btn small primary"
-                  type="submit"
-                  disabled={
-                    moveBusy ||
-                    !moveDirectory.trim() ||
-                    moveDirectory.trim() === session.directory
-                  }
-                >
-                  {moveBusy ? "Moving…" : "Move"}
-                </button>
-                <button
-                  className="btn ghost small"
-                  type="button"
-                  disabled={moveBusy}
-                  onClick={cancelMove}
-                >
-                  Cancel
-                </button>
-              </div>
-              {moveError ? (
-                <span className="form-error" role="alert">
-                  {moveError}
-                </span>
-              ) : null}
-            </form>
-          </section>
-        ) : null}
       </div>
 
       <div className="chat-details-actions">
@@ -2070,26 +2091,6 @@ export function SessionDetails(props: {
             onClick={() => void forkSession()}
           >
             {forking ? "Forking…" : "Fork session"}
-          </button>
-        ) : null}
-        {provider?.capabilities.move ? (
-          <button
-            className="btn small"
-            type="button"
-            ref={moveButtonRef}
-            aria-expanded={moving}
-            aria-controls={moving ? "session-move-form" : undefined}
-            disabled={
-              moving || moveBusy || session.status === "running"
-            }
-            title={
-              session.status === "running"
-                ? "Move waits for the current run to finish"
-                : undefined
-            }
-            onClick={startMove}
-          >
-            Move session
           </button>
         ) : null}
         <button
