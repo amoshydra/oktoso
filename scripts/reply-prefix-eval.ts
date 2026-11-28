@@ -88,6 +88,80 @@ const STOP = new Set([
   "files",
 ]);
 
+const QUESTION_STOP = new Set([
+  ...STOP,
+  "what",
+  "why",
+  "how",
+  "when",
+  "where",
+  "which",
+  "who",
+  "will",
+  "would",
+  "should",
+  "could",
+  "can",
+  "does",
+  "did",
+  "doing",
+  "is",
+  "are",
+  "was",
+  "were",
+  "you",
+  "me",
+  "my",
+  "it",
+  "to",
+  "of",
+  "in",
+  "on",
+  "a",
+  "an",
+  "do",
+  "not",
+  "but",
+  "ok",
+  "okay",
+  "just",
+  "like",
+  "need",
+  "want",
+  "use",
+  "using",
+  "this",
+  "that",
+  "these",
+  "those",
+  "there",
+  "then",
+  "than",
+  "them",
+  "they",
+  "have",
+  "has",
+  "had",
+  "your",
+  "our",
+  "we",
+  "i",
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "about",
+  "if",
+  "so",
+  "or",
+  "at",
+  "by",
+  "be",
+  "been",
+  "being",
+]);
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function textOf(message: Message | undefined): string {
@@ -131,7 +205,24 @@ function jaccard(left: Set<string>, right: Set<string>): number {
  * or the two share most of their content. A miss is not proof the chip was bad;
  * the table keeps the actual reply next to the chip for the human label.
  */
-function matchLevel(actual: string, chip: string): "exact" | "close" | "none" {
+function questionMatch(actual: string, chip: string): boolean {
+  if (!/\?/.test(actual) || !/\?/.test(chip)) return false;
+  const words = (text: string) =>
+    new Set(
+      normalize(text)
+        .split(" ")
+        .filter((word) => word.length >= 3 && !QUESTION_STOP.has(word)),
+    );
+  const actualWords = words(actual);
+  const chipWords = words(chip);
+  if (actualWords.size === 0 || chipWords.size === 0) return false;
+  return [...chipWords].some((word) => actualWords.has(word));
+}
+
+function matchLevel(
+  actual: string,
+  chip: string,
+): "exact" | "close" | "question" | "none" {
   const a = normalize(actual);
   const c = normalize(chip);
   if (!a || !c) return "none";
@@ -147,6 +238,7 @@ function matchLevel(actual: string, chip: string): "exact" | "close" | "none" {
   const shorter = a.length <= c.length ? a : c;
   const longer = a.length <= c.length ? c : a;
   if (shorter.length >= 12 && longer.includes(shorter)) return "close";
+  if (questionMatch(actual, chip)) return "question";
   return "none";
 }
 
@@ -265,7 +357,7 @@ const lines: string[] = [
   "",
   `Session: ${title} · messages: ${messages.length} · user turns: ${users.length} · prefixes: ${maxPrefix} · trials: ${TRIALS}`,
   "",
-  "The target is the user message that actually came next. `close` is a token check, not a human label; the actual reply is shown beside the chips.",
+  "The target is the user message that actually came next. `close` is a token check; `question` means both sides ask a question and share a key word; neither is a human label. The actual reply is shown beside the chips.",
   "",
 ];
 
@@ -273,6 +365,10 @@ let totalTrials = 0;
 let top1Hits = 0;
 let top3Hits = 0;
 let fullHits = 0;
+let strictTop1 = 0;
+let strictTop3 = 0;
+let strictFull = 0;
+const strictMatch = (match: string) => match === "exact" || match === "close";
 
 for (let k = 1; k <= maxPrefix; k += 1) {
   const target = users[k]!;
@@ -334,10 +430,17 @@ for (let k = 1; k <= maxPrefix; k += 1) {
     const full = model.some(
       (option) => matchLevel(actual, option.text) !== "none",
     );
+    const top3Strict = topMatches.some((item) => strictMatch(item.match));
+    const fullStrict = model.some((option) =>
+      strictMatch(matchLevel(actual, option.text)),
+    );
     totalTrials += 1;
     if (first.match !== "none") top1Hits += 1;
     if (top3) top3Hits += 1;
     if (full) fullHits += 1;
+    if (strictMatch(first.match)) strictTop1 += 1;
+    if (top3Strict) strictTop3 += 1;
+    if (fullStrict) strictFull += 1;
     bestTop1 ||= first.match !== "none";
     bestTop3 ||= top3;
     bestFull ||= full;
@@ -354,6 +457,7 @@ for (let k = 1; k <= maxPrefix; k += 1) {
       ),
       "",
       `Top-1: ${first.match}; top-3: ${top3 ? "hit" : "miss"}; full set: ${full ? "hit" : "miss"}.`,
+      `Strict: top-1 ${strictMatch(first.match) ? "hit" : "miss"}; top-3 ${top3Strict ? "hit" : "miss"}; full ${fullStrict ? "hit" : "miss"}.`,
       "",
     );
   }
@@ -368,9 +472,9 @@ lines.push(
   "## Aggregate",
   "",
   `- Trials: **${totalTrials}**.`,
-  `- Top-1 match: **${top1Hits}/${totalTrials}**.`,
-  `- Top-3 match: **${top3Hits}/${totalTrials}**.`,
-  `- Full-set match: **${fullHits}/${totalTrials}**.`,
+  `- Top-1 strict: **${strictTop1}/${totalTrials}**; with question intent: **${top1Hits}/${totalTrials}**.`,
+  `- Top-3 strict: **${strictTop3}/${totalTrials}**; with question intent: **${top3Hits}/${totalTrials}**.`,
+  `- Full-set strict: **${strictFull}/${totalTrials}**; with question intent: **${fullHits}/${totalTrials}**.`,
   "",
   "## Context growth",
   "",

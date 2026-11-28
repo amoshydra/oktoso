@@ -147,6 +147,10 @@ moment:
   "Options" bullets, each with its tradeoff. `answer` takes the recommended
   route, `opposite` a different one, and `next` may take a third; the model may
   not invent a route.
+- `user_intent` holds the last three user questions and a pattern: how many of
+  the last four user messages contained a question. The prompt asks for the
+  user's likely next question in the first three chips after a delivery, not
+  only another implementation step.
 - `recommendation` is a short extraction from the assistant's latest text when
   it says "the answer is", "I recommend", "go with", or "that's the answer".
   The prompt treats it as the current plan and asks the model not to replace it
@@ -521,6 +525,15 @@ The match is strict, the actual reply is one sample, and the report keeps the
 actual reply beside the chips for a human label. The near-misses are partial at
 best. The gap is user-intent modeling: the feature predicts the agent's plan,
 not the user's next question.
+
+A first user-intent pass adds the recent questions and pattern to MOMENT and
+asks for the likely next question in the first three chips. On the same four
+sessions (71 valid trials; one generation failed): full-set question intent
+**9/71**, top-3 **4/71**, top-1 **1/71**. The full set improved from the 3/72
+strict baseline, but the model placed the question in `ask` (sixth) rather than
+`next` (third), so the first page barely moved. One session lost two strict
+hits when the question displaced a plan step; the tradeoff is real. The next
+step is to force the `next` slot or reorder the G2 for question-heavy moments.
 
 ## Prompt check harness
 
