@@ -1,0 +1,1369 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Oktoso · Handoff auto-approval prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      :root {
+        --ha-max: 1320px;
+      }
+
+      body.ha-body {
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-ui);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .ha-top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+        min-height: 64px;
+        padding: var(--space-3) var(--space-5);
+        border-bottom: 1px solid var(--border-subtle);
+        background: color-mix(in srgb, var(--bg) 92%, transparent);
+        backdrop-filter: blur(14px);
+      }
+
+      .ha-title {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-width: 0;
+      }
+
+      .ha-mark {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        flex: none;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        color: var(--accent);
+        background: var(--surface-2);
+        font-weight: 700;
+      }
+
+      .ha-title h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+
+      .ha-title p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-top-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .ha-chip {
+        padding: 3px var(--space-2);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .ha-theme {
+        min-height: 32px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        background: var(--surface);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .ha-theme:hover {
+        background: var(--surface-2);
+      }
+
+      .ha-theme:focus-visible,
+      .ha-switch:focus-visible,
+      .ha-segment:focus-visible,
+      .ha-btn:focus-visible,
+      .ha-link:focus-visible,
+      .ha-input:focus-visible,
+      .ha-message-toggle:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .ha-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+        gap: var(--space-5);
+        width: min(var(--ha-max), calc(100% - 32px));
+        margin: 0 auto;
+        padding: var(--space-5) 0 var(--space-6);
+        align-items: start;
+      }
+
+      .ha-panel {
+        min-width: 0;
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .ha-panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-bottom: var(--space-4);
+      }
+
+      .ha-eyebrow {
+        margin: 0 0 2px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ha-panel-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+
+      .ha-panel-head p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .ha-panel-head .ha-state {
+        flex: none;
+        padding: 3px var(--space-2);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-pill);
+        color: var(--success);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-panel-head .ha-state.off {
+        color: var(--muted);
+      }
+
+      .ha-switch-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-3) 0;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-switch-row:first-of-type {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .ha-label {
+        display: block;
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .ha-help {
+        max-width: 360px;
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-switch {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        flex: none;
+        margin-top: 2px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-pill);
+        background: var(--surface-3);
+        cursor: pointer;
+      }
+
+      .ha-switch::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--muted);
+        transition: transform 140ms ease, background 140ms ease;
+      }
+
+      .ha-switch[aria-checked="true"] {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 24%, var(--surface-3));
+      }
+
+      .ha-switch[aria-checked="true"]::after {
+        transform: translateX(20px);
+        background: var(--accent);
+      }
+
+      .ha-state-line {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-state-line strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .ha-policy {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        margin-top: var(--space-3);
+      }
+
+      .ha-field {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+
+      .ha-field > span,
+      .ha-radio-label {
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-input {
+        width: 100%;
+        min-height: 36px;
+        padding: 7px var(--space-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        background: var(--surface-2);
+        font: inherit;
+        font-size: var(--text-sm);
+      }
+
+      .ha-segments {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1);
+        margin-top: var(--space-2);
+      }
+
+      .ha-segment {
+        min-height: 32px;
+        padding: 0 var(--space-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--muted);
+        background: var(--surface-2);
+        font: inherit;
+        font-size: var(--text-xs);
+        cursor: pointer;
+      }
+
+      .ha-segment[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--text);
+        background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+      }
+
+      .ha-summary {
+        margin-top: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--border-subtle);
+        border-left: 2px solid var(--accent);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .ha-summary .ha-eyebrow {
+        margin-bottom: 4px;
+      }
+
+      .ha-summary p {
+        margin: 0;
+        font-size: var(--text-sm);
+      }
+
+      .ha-advanced {
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-advanced summary {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        color: var(--accent);
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .ha-advanced summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .ha-advanced-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        margin-top: var(--space-3);
+      }
+
+      .ha-advanced-grid .ha-field:last-child,
+      .ha-advanced-grid .ha-field.wide {
+        grid-column: 1 / -1;
+      }
+
+      .ha-radio-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        margin-top: 4px;
+      }
+
+      .ha-radio {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+        font-size: var(--text-sm);
+      }
+
+      .ha-radio input {
+        accent-color: var(--accent);
+      }
+
+      .ha-usage {
+        margin-top: var(--space-4);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-section-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        margin-bottom: var(--space-2);
+      }
+
+      .ha-section-label .ha-eyebrow {
+        margin: 0;
+      }
+
+      .ha-reset {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .ha-usage-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px var(--space-2);
+        margin-top: var(--space-2);
+      }
+
+      .ha-usage-row span {
+        font-size: var(--text-xs);
+      }
+
+      .ha-usage-row .ha-usage-value {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .ha-bar {
+        grid-column: 1 / -1;
+        height: 4px;
+        overflow: hidden;
+        border-radius: var(--radius-pill);
+        background: var(--surface-3);
+      }
+
+      .ha-bar i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+      }
+
+      .ha-bar.warn i {
+        background: var(--warning);
+      }
+
+      .ha-recent {
+        margin-top: var(--space-4);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-recent-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        padding: var(--space-2) 0;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-recent-row:first-of-type {
+        border-top: 0;
+      }
+
+      .ha-recent-main {
+        min-width: 0;
+      }
+
+      .ha-recent-main strong {
+        display: block;
+        overflow: hidden;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ha-recent-main span {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ha-link,
+      .ha-message-toggle {
+        padding: 0;
+        border: 0;
+        color: var(--accent);
+        background: none;
+        font: inherit;
+        font-size: var(--text-xs);
+        cursor: pointer;
+      }
+
+      .ha-settings-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        margin-top: var(--space-4);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-actions-right {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-left: auto;
+      }
+
+      .ha-btn {
+        min-height: 32px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        background: var(--surface-2);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .ha-btn.primary {
+        border-color: var(--accent);
+        color: var(--on-accent);
+        background: var(--accent);
+        font-weight: 600;
+      }
+
+      .ha-btn.quiet {
+        border-color: transparent;
+        color: var(--muted);
+        background: transparent;
+      }
+
+      .ha-btn:hover {
+        filter: brightness(1.08);
+      }
+
+      .ha-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      /* Session column */
+
+      .ha-session {
+        display: flex;
+        min-height: 700px;
+        flex-direction: column;
+      }
+
+      .ha-session-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-bottom: var(--space-3);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .ha-session-title {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
+      .ha-session-title h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+
+      .ha-session-title p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-dot {
+        width: 8px;
+        height: 8px;
+        flex: none;
+        border-radius: 50%;
+        background: var(--success);
+      }
+
+      .ha-thread-meter {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-2) 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-thread-meter strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .ha-thread-meter .ha-link {
+        margin-left: auto;
+      }
+
+      .ha-transcript {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+        padding: var(--space-3) 0 var(--space-4);
+      }
+
+      .ha-message {
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-message:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .ha-role {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ha-role time {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-weight: 400;
+        letter-spacing: 0;
+        text-transform: none;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ha-message p {
+        margin: 0;
+        color: var(--text);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .ha-message.user .ha-message-body {
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--accent);
+        border-radius: var(--radius-md);
+        background: var(--surface-2);
+      }
+
+      .ha-handoff-sent,
+      .ha-handoff-card {
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--success);
+        border-radius: var(--radius-md);
+        background: var(--surface-2);
+      }
+
+      .ha-handoff-card {
+        border-left-color: var(--accent);
+        background: var(--surface);
+      }
+
+      .ha-handoff-top {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-bottom: var(--space-2);
+      }
+
+      .ha-type {
+        padding: 2px 6px;
+        border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border));
+        border-radius: var(--radius-xs);
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-handoff-status {
+        margin-left: auto;
+        color: var(--success);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-handoff-status.pending {
+        color: var(--warning);
+      }
+
+      .ha-target {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-2);
+      }
+
+      .ha-target strong {
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .ha-target span {
+        overflow-wrap: anywhere;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .ha-handoff-message {
+        margin: var(--space-2) 0 0;
+        color: var(--text);
+        font-size: var(--text-base);
+        line-height: 1.5;
+        white-space: pre-wrap;
+      }
+
+      .ha-evidence,
+      .ha-meta,
+      .ha-reason {
+        margin: var(--space-1) 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-meta {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ha-reason {
+        color: var(--muted);
+      }
+
+      .ha-blocked {
+        margin: var(--space-2) 0 0;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+        border-radius: var(--radius-sm);
+        color: var(--warning);
+        background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-auto-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 6px;
+        border: 1px solid color-mix(in srgb, var(--success) 42%, var(--border));
+        border-radius: var(--radius-pill);
+        color: var(--success);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-per-thread {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .ha-per-thread input {
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        accent-color: var(--accent);
+      }
+
+      .ha-per-thread label {
+        color: var(--text);
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .ha-per-thread p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-handoff-textarea {
+        width: 100%;
+        min-height: 72px;
+        margin-top: var(--space-2);
+        padding: var(--space-2);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        background: var(--surface-2);
+        font: inherit;
+        font-size: var(--text-base);
+        line-height: 1.5;
+        resize: vertical;
+      }
+
+      .ha-card-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+      }
+
+      .ha-note {
+        margin-top: var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ha-toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 20;
+        max-width: min(360px, calc(100vw - 32px));
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--success);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        box-shadow: var(--shadow-md);
+        color: var(--text);
+        font-size: var(--text-sm);
+        opacity: 0;
+        transform: translateY(8px);
+        pointer-events: none;
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .ha-toast.on {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @media (max-width: 1100px) {
+        .ha-layout {
+          grid-template-columns: minmax(0, 1fr);
+          max-width: 760px;
+        }
+
+        .ha-session {
+          min-height: 0;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .ha-top {
+          padding: var(--space-2) var(--space-4);
+        }
+
+        .ha-top-actions .ha-chip {
+          display: none;
+        }
+
+        .ha-layout {
+          width: calc(100% - 24px);
+          padding-top: var(--space-3);
+        }
+
+        .ha-panel {
+          padding: var(--space-3);
+        }
+
+        .ha-policy,
+        .ha-advanced-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .ha-advanced-grid .ha-field:last-child,
+        .ha-advanced-grid .ha-field.wide {
+          grid-column: auto;
+        }
+
+        .ha-theme,
+        .ha-segment,
+        .ha-btn,
+        .ha-input,
+        .ha-switch {
+          min-height: 44px;
+        }
+
+        .ha-switch {
+          width: 48px;
+          height: 44px;
+          border: 0;
+          background: transparent;
+        }
+
+        .ha-switch::before {
+          content: "";
+          position: absolute;
+          top: 8px;
+          left: 0;
+          width: 48px;
+          height: 28px;
+          border: 1px solid var(--border-strong);
+          border-radius: var(--radius-pill);
+          background: var(--surface-3);
+        }
+
+        .ha-switch::after {
+          top: 11px;
+          left: 3px;
+          width: 20px;
+          height: 20px;
+        }
+
+        .ha-switch[aria-checked="true"] {
+          border-color: transparent;
+          background: transparent;
+        }
+
+        .ha-switch[aria-checked="true"]::before {
+          border-color: var(--accent);
+          background: color-mix(in srgb, var(--accent) 24%, var(--surface-3));
+        }
+
+        .ha-switch[aria-checked="true"]::after {
+          transform: translateX(20px);
+          background: var(--accent);
+        }
+
+        .ha-handoff-textarea,
+        .ha-input {
+          font-size: 16px;
+        }
+
+        .ha-settings-actions {
+          align-items: stretch;
+        }
+
+        .ha-actions-right {
+          width: 100%;
+          margin-left: 0;
+        }
+
+        .ha-actions-right .ha-btn {
+          flex: 1;
+        }
+
+        .ha-toast {
+          right: 12px;
+          bottom: 12px;
+        }
+
+        .ha-link,
+        .ha-message-toggle,
+        .ha-advanced summary {
+          display: inline-flex;
+          align-items: center;
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 420px) {
+        .ha-title p {
+          display: none;
+        }
+
+        .ha-panel-head {
+          flex-wrap: wrap;
+        }
+
+        .ha-panel-head .ha-state {
+          margin-left: 0;
+        }
+
+        .ha-per-thread {
+          gap: var(--space-1);
+        }
+
+        .ha-card-actions .ha-btn {
+          flex: 1;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="ha-body">
+    <header class="ha-top">
+      <div class="ha-title">
+        <span class="ha-mark" aria-hidden="true">H</span>
+        <div>
+          <h1>Handoff auto-approval</h1>
+          <p>Settings policy and the states around an automatic reply.</p>
+        </div>
+      </div>
+      <div class="ha-top-actions">
+        <span class="ha-chip">Prototype · static data</span>
+        <button class="ha-theme" id="theme-toggle" type="button">Light</button>
+      </div>
+    </header>
+
+    <main class="ha-layout">
+      <section class="ha-panel ha-settings" aria-labelledby="settings-title">
+        <div class="ha-panel-head">
+          <div>
+            <p class="ha-eyebrow">Settings · Handoffs</p>
+            <h2 id="settings-title">Auto-approve replies</h2>
+            <p>Let agents answer each other only inside the limits you choose.</p>
+          </div>
+          <span class="ha-state" id="policy-state">On</span>
+        </div>
+
+        <div class="ha-switch-row">
+          <div>
+            <span class="ha-label">Auto-approve replies</span>
+            <p class="ha-help" id="auto-help">Only text replies in question threads. Everything else waits for you.</p>
+          </div>
+          <button
+            class="ha-switch"
+            id="auto-switch"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            aria-labelledby="settings-title"
+            aria-describedby="auto-help"
+          ></button>
+        </div>
+        <p class="ha-state-line" id="policy-line"><strong>On</strong> · Same project · Conservative preset</p>
+
+        <div class="ha-policy">
+          <label class="ha-field">
+            <span>Scope</span>
+            <select class="ha-input" id="scope">
+              <option selected>Same project</option>
+              <option>Trusted projects</option>
+              <option>All projects</option>
+            </select>
+          </label>
+          <div class="ha-field">
+            <span>Preset</span>
+            <div class="ha-segments" role="group" aria-label="Preset">
+              <button class="ha-segment" type="button" data-preset="conservative" aria-pressed="true">Conservative</button>
+              <button class="ha-segment" type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
+              <button class="ha-segment" type="button" data-preset="custom" aria-pressed="false">Custom</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ha-summary">
+          <p class="ha-eyebrow">Policy summary</p>
+          <p id="policy-summary">Question threads only · text replies · up to 2 per thread · 6 per hour per pair · synthetic notice.</p>
+        </div>
+
+        <details class="ha-advanced" id="advanced">
+          <summary>Advanced limits</summary>
+          <div class="ha-advanced-grid">
+            <label class="ha-field">
+              <span>Max depth</span>
+              <input class="ha-input" id="limit-depth" type="number" min="1" max="4" value="2" />
+            </label>
+            <label class="ha-field">
+              <span>Per thread</span>
+              <input class="ha-input" id="limit-thread" type="number" min="1" max="6" value="2" />
+            </label>
+            <label class="ha-field">
+              <span>Per pair · hour</span>
+              <input class="ha-input" id="limit-pair-hour" type="number" min="1" max="30" value="6" />
+            </label>
+            <label class="ha-field">
+              <span>Per pair · day</span>
+              <input class="ha-input" id="limit-pair-day" type="number" min="1" max="100" value="20" />
+            </label>
+            <label class="ha-field">
+              <span>Per target · hour</span>
+              <input class="ha-input" id="limit-target-hour" type="number" min="1" max="30" value="6" />
+            </label>
+            <label class="ha-field">
+              <span>Per target · day</span>
+              <input class="ha-input" id="limit-target-day" type="number" min="1" max="100" value="20" />
+            </label>
+            <label class="ha-field">
+              <span>Distinct targets · hour</span>
+              <input class="ha-input" id="limit-targets" type="number" min="1" max="10" value="3" />
+            </label>
+            <label class="ha-field">
+              <span>Cooldown · seconds</span>
+              <input class="ha-input" id="limit-cooldown" type="number" min="0" max="300" value="30" />
+            </label>
+            <label class="ha-field">
+              <span>Max reply size · chars</span>
+              <input class="ha-input" id="limit-chars" type="number" min="200" max="8000" value="2000" />
+            </label>
+            <label class="ha-field">
+              <span>Token budget · thread</span>
+              <input class="ha-input" id="limit-tokens" type="number" min="1000" max="500000" step="1000" value="50000" />
+            </label>
+            <label class="ha-field">
+              <span>Thread TTL · hours</span>
+              <input class="ha-input" id="limit-ttl" type="number" min="1" max="168" value="24" />
+            </label>
+            <div class="ha-field">
+              <span class="ha-radio-label">Delivery</span>
+              <div class="ha-radio-row">
+                <label class="ha-radio"><input type="radio" name="delivery" value="synthetic" checked /> Synthetic notice</label>
+                <label class="ha-radio"><input type="radio" name="delivery" value="turn" /> Start a turn</label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="ha-usage">
+          <div class="ha-section-label">
+            <p class="ha-eyebrow">Usage this hour</p>
+            <span class="ha-reset">Resets in 12 min</span>
+          </div>
+          <div class="ha-usage-row">
+            <span>Orchestrator ↔ Render worker</span>
+            <span class="ha-usage-value">3 / 6</span>
+            <div class="ha-bar"><i style="width: 50%"></i></div>
+          </div>
+          <div class="ha-usage-row">
+            <span>Distinct targets</span>
+            <span class="ha-usage-value">2 / 3</span>
+            <div class="ha-bar"><i style="width: 67%"></i></div>
+          </div>
+          <div class="ha-usage-row">
+            <span>Auto replies sent</span>
+            <span class="ha-usage-value">4 / 40</span>
+            <div class="ha-bar"><i style="width: 10%"></i></div>
+          </div>
+        </div>
+
+        <div class="ha-recent">
+          <div class="ha-section-label">
+            <p class="ha-eyebrow">Recent auto-approved</p>
+          </div>
+          <div class="ha-recent-row">
+            <div class="ha-recent-main">
+              <strong>Orchestrator → Render worker</strong>
+              <span>depth 1 of 2 · 2 min ago</span>
+            </div>
+            <button class="ha-link" type="button" data-toast="Thread paused.">Pause</button>
+          </div>
+          <div class="ha-recent-row">
+            <div class="ha-recent-main">
+              <strong>Render worker → Orchestrator</strong>
+              <span>depth 2 of 2 · 18 min ago</span>
+            </div>
+            <button class="ha-link" type="button" data-toast="Thread paused.">Pause</button>
+          </div>
+        </div>
+
+        <div class="ha-settings-actions">
+          <button class="ha-btn quiet" type="button" id="pause-all">Pause all auto-replies</button>
+          <div class="ha-actions-right">
+            <button class="ha-btn" type="button" data-toast="Changes discarded.">Discard</button>
+            <button class="ha-btn primary" type="button" data-toast="Handoff policy saved.">Save</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ha-panel ha-session" aria-labelledby="session-title">
+        <div class="ha-session-head">
+          <div class="ha-session-title">
+            <span class="ha-dot" aria-hidden="true"></span>
+            <div>
+              <h2 id="session-title">Orchestrator</h2>
+              <p>OpenCode · idle · automatic replies on</p>
+            </div>
+          </div>
+          <span class="ha-chip">Session</span>
+        </div>
+
+        <div class="ha-thread-meter">
+          <span>Thread with <strong>Render worker</strong></span>
+          <span>·</span>
+          <span>Auto replies <strong>1 of 2</strong></span>
+          <button class="ha-link" type="button" id="pause-thread">Pause thread</button>
+        </div>
+
+        <div class="ha-transcript">
+          <article class="ha-message user">
+            <div class="ha-role"><span>You</span><time>10:18 AM</time></div>
+            <div class="ha-message-body"><p>Can you confirm the lease was released?</p></div>
+          </article>
+
+          <article class="ha-handoff-sent">
+            <div class="ha-handoff-top">
+              <span class="ha-type">Handoff</span>
+              <span class="ha-handoff-status">Sent</span>
+            </div>
+            <div class="ha-target">
+              <strong>To Render worker</strong>
+              <span>render · OpenCode · desktop-agent:ses_example</span>
+            </div>
+            <p class="ha-handoff-message">Please confirm whether the GPU lease appeared in the orchestrator log and paste the grant/release lines.</p>
+            <p class="ha-evidence">Evidence: lease ae0e…  ·  job 4e59…</p>
+            <p class="ha-meta">Sent 10:19 AM · Session receipt queued for its next turn.</p>
+            <p class="ha-meta">Auto replies 1 of 2 · <button class="ha-message-toggle" type="button" id="pause-thread-2">Pause thread</button></p>
+          </article>
+
+          <article class="ha-message user">
+            <div class="ha-role"><span>Render worker</span><time>10:24 AM</time><span class="ha-auto-chip">Auto</span></div>
+            <div class="ha-message-body"><p>Yes — the lease was released cleanly. The grant and release lines are in the log excerpt.</p></div>
+            <p class="ha-meta">Auto-approved reply · depth 1 of 2</p>
+          </article>
+
+          <article class="ha-handoff-card">
+            <div class="ha-handoff-top">
+              <span class="ha-type">Handoff</span>
+              <span class="ha-handoff-status pending">Pending</span>
+            </div>
+            <div class="ha-target">
+              <strong>To Render worker</strong>
+              <span>render · OpenCode · desktop-agent:ses_example</span>
+            </div>
+            <p class="ha-handoff-message">Please send the log excerpt for the next lease.</p>
+            <p class="ha-blocked">Auto-approval paused: this pair has used 6 of 6 replies this hour. Approve once, or raise the limit.</p>
+            <div class="ha-card-actions">
+              <button class="ha-btn primary" type="button" data-approve>Approve once</button>
+              <button class="ha-btn" type="button" id="open-settings">Open handoff settings</button>
+            </div>
+          </article>
+
+          <article class="ha-handoff-card">
+            <div class="ha-handoff-top">
+              <span class="ha-type">Handoff</span>
+              <span class="ha-handoff-status pending">Draft</span>
+            </div>
+            <div class="ha-target">
+              <strong>To Render worker</strong>
+              <span>render · OpenCode · desktop-agent:ses_example</span>
+            </div>
+            <textarea class="ha-handoff-textarea" aria-label="Handoff message">Please check whether the next lease appears in the log.</textarea>
+            <div class="ha-per-thread">
+              <input id="thread-auto" type="checkbox" checked />
+              <div>
+                <label for="thread-auto">Auto-approve replies in this thread</label>
+                <p>Up to 2 replies, then you review. The global policy still applies.</p>
+              </div>
+            </div>
+            <div class="ha-card-actions">
+              <button class="ha-btn primary" type="button" data-toast="Handoff sent.">Send handoff</button>
+              <button class="ha-btn" type="button" data-toast="Handoff cancelled.">Cancel</button>
+            </div>
+            <p class="ha-note">The reply handle is added by the hub after the handoff is sent.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <div class="ha-toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const themeButton = document.getElementById("theme-toggle");
+      const autoSwitch = document.getElementById("auto-switch");
+      const policyState = document.getElementById("policy-state");
+      const policyLine = document.getElementById("policy-line");
+      const policySummary = document.getElementById("policy-summary");
+      const scope = document.getElementById("scope");
+      const advanced = document.getElementById("advanced");
+      const threadAuto = document.getElementById("thread-auto");
+      const pauseAll = document.getElementById("pause-all");
+      const toast = document.getElementById("toast");
+      let toastTimer;
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("on");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("on"), 2600);
+      }
+
+      function policyText() {
+        const on = autoSwitch.getAttribute("aria-checked") === "true";
+        if (!on) return "Off · every reply waits for you.";
+        return `On · ${scope.value} · Conservative preset`;
+      }
+
+      function syncPolicy() {
+        const on = autoSwitch.getAttribute("aria-checked") === "true";
+        policyState.textContent = on ? "On" : "Off";
+        policyState.classList.toggle("off", !on);
+        policyLine.innerHTML = on
+          ? `<strong>On</strong> · ${scope.value} · Conservative preset`
+          : `<strong>Off</strong> · every reply waits for you`;
+        policySummary.textContent = on
+          ? "Question threads only · text replies · up to 2 per thread · 6 per hour per pair · synthetic notice."
+          : "Automatic replies are off. Every handoff reply waits for your approval.";
+        threadAuto.disabled = !on;
+        pauseAll.disabled = !on;
+      }
+
+      themeButton.addEventListener("click", () => {
+        const light = document.documentElement.dataset.theme === "light";
+        document.documentElement.dataset.theme = light ? "dark" : "light";
+        themeButton.textContent = light ? "Light" : "Dark";
+      });
+
+      autoSwitch.addEventListener("click", () => {
+        const next = autoSwitch.getAttribute("aria-checked") !== "true";
+        autoSwitch.setAttribute("aria-checked", String(next));
+        if (!next) advanced.open = false;
+        syncPolicy();
+      });
+
+      scope.addEventListener("change", syncPolicy);
+
+      document.querySelectorAll("[data-preset]").forEach((button) => {
+        button.addEventListener("click", () => {
+          document.querySelectorAll("[data-preset]").forEach((entry) => {
+            entry.setAttribute("aria-pressed", String(entry === button));
+          });
+          if (button.dataset.preset === "custom") advanced.open = true;
+          showToast(`${button.textContent} preset selected.`);
+        });
+      });
+
+      document.getElementById("open-settings").addEventListener("click", () => {
+        advanced.open = true;
+        document.querySelector(".ha-settings").scrollIntoView({ behavior: "smooth", block: "start" });
+        autoSwitch.focus();
+      });
+
+      document.querySelector("[data-approve]").addEventListener("click", (event) => {
+        const card = event.currentTarget.closest(".ha-handoff-card");
+        card.innerHTML = `<div class="ha-handoff-top"><span class="ha-type">Handoff</span><span class="ha-handoff-status">Sent once</span></div>
+          <div class="ha-target"><strong>To Render worker</strong><span>render · OpenCode · desktop-agent:ses_example</span></div>
+          <p class="ha-handoff-message">Please send the log excerpt for the next lease.</p>
+          <p class="ha-meta">Approved once by you. Automatic replies remain paused for this pair.</p>`;
+        showToast("Reply approved once.");
+      });
+
+      pauseAll.addEventListener("click", () => {
+        autoSwitch.setAttribute("aria-checked", "false");
+        syncPolicy();
+        showToast("All automatic replies paused.");
+      });
+
+      document.querySelectorAll("[data-toast]").forEach((button) => {
+        button.addEventListener("click", () => showToast(button.dataset.toast));
+      });
+
+      [document.getElementById("pause-thread"), document.getElementById("pause-thread-2")].forEach((button) => {
+        button.addEventListener("click", () => {
+          showToast("Automatic replies paused for this thread.");
+          document.querySelector(".ha-thread-meter").insertAdjacentHTML(
+            "beforeend",
+            '<span class="ha-chip" style="margin-left:auto">Paused</span>'
+          );
+        });
+      });
+
+      syncPolicy();
+    </script>
+  </body>
+</html>
