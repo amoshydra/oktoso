@@ -12,6 +12,28 @@ export function timeLabel(ts: number): string {
   });
 }
 
+/**
+ * The first and last clock time of an activity group.
+ *
+ * A same-minute range collapses to one time. A range that crosses midnight
+ * carries the date on both ends so the reader never has to guess the day.
+ */
+export function activityTimeLabel(start: number, end?: number): string {
+  if (end === undefined || end <= start) return timeLabel(start);
+  const first = timeLabel(start);
+  const last = timeLabel(end);
+  if (first === last) return first;
+  if (startOfDay(start) === startOfDay(end)) {
+    return `${first} – ${last}`;
+  }
+  const date = (ts: number) =>
+    new Date(ts).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+  return `${date(start)} ${first} – ${date(end)} ${last}`;
+}
+
 export function dayLabel(ts: number): string {
   const day = startOfDay(ts);
   const today = startOfDay(Date.now());

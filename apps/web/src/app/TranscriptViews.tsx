@@ -62,6 +62,7 @@ import {
   safeExternalURL,
   statusLabel,
 } from "./app-helpers";
+import { activityTimeLabel } from "./assistant-meta";
 
 export interface BackgroundItem {
   key: string;
@@ -596,7 +597,11 @@ export function TranscriptMessage(props: {
                       onOpenSession={props.onOpenSession}
                       onStepOpenChange={props.onStepOpenChange}
                       subagentStatus={props.subagentStatus}
-                      header={{ label: "Agent activity" }}
+                      header={{
+                        label: "Agent activity",
+                        at: message.createdAt,
+                        endAt: message.completedAt,
+                      }}
                     />
                   ),
                 )}
@@ -751,7 +756,7 @@ export function ActivityTiles(props: {
   onOpenSession?: (ref: string) => void;
   onStepOpenChange?: (open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
-  header?: { label: string; at?: number };
+  header?: { label: string; at?: number; endAt?: number };
 }) {
   const resolved = useMemo(
     () =>
@@ -778,7 +783,9 @@ export function ActivityTiles(props: {
       items={items}
       label={props.header?.label ?? "Steps"}
       {...(props.header?.at !== undefined
-        ? { time: formatTime(props.header.at) }
+        ? {
+            time: activityTimeLabel(props.header.at, props.header.endAt),
+          }
         : {})}
       {...(props.onStepOpenChange
         ? { onStepOpenChange: props.onStepOpenChange }

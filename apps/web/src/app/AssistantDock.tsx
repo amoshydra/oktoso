@@ -30,7 +30,12 @@ import {
 import { FilePreview } from "./FilePreview";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
-import { dayLabel, timeLabel, turnMetaParts } from "./assistant-meta";
+import {
+  activityTimeLabel,
+  dayLabel,
+  timeLabel,
+  turnMetaParts,
+} from "./assistant-meta";
 import {
   draftSlotStatusText,
   useDraftSlot,
@@ -767,11 +772,19 @@ function ActivityBlock({
   at: number;
 }) {
   const items = useMemo(() => itemsFromAssistantSteps(steps), [steps]);
+  const firstAt =
+    steps.length > 0 ? Math.min(...steps.map((step) => step.at)) : at;
+  const lastAt =
+    steps.length > 0
+      ? Math.max(
+          ...steps.map((step) => step.at + (step.durationMs ?? 0)),
+        )
+      : at;
   return (
     <ActivityGrid
       items={items}
       label="Agent activity"
-      time={timeLabel(at)}
+      time={activityTimeLabel(firstAt, lastAt)}
       renderDetail={({
         item,
         onClose,

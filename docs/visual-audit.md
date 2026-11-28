@@ -2442,3 +2442,29 @@ running dot are unchanged, and the tile labels still carry the meaning.
 **Verification.** The unit test pins `think` to `brain` and both `read` and
 `context` to `eye`. The chat e2e expands the activity grid and asserts the
 rendered tiles include both `data-icon="brain"` and `data-icon="eye"`.
+
+## Activity time range and composer hint (2026-11-28)
+
+**Files.** `apps/web/src/app/assistant-meta.ts`,
+`apps/web/src/app/AssistantDock.tsx`,
+`apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The Agent activity header shows the first and last time of a
+group when the group spans more than a minute. The chat grouped block uses the
+first message creation and last message completion (creation while streaming);
+a single-message block uses that message's bounds; the assistant dock uses the
+minimum step start and maximum step end. The composer's transient status hint
+now sits after the inline tools rather than in the pre-action gap.
+
+**Measured.** At 1200px the action cluster keeps the same left and right edges
+before and after `Draft saved` appears; the 60px hint starts after the inline
+tools. Same-day activity ranges were reviewed at 1440 and 390px in dark and
+light, including the 49px tile grid; the header reports no horizontal overflow.
+A same-minute range collapses to one time, and a cross-midnight range carries
+both dates.
+
+**Verification.** Unit tests cover same-day, same-minute, missing-end, and
+cross-midnight range labels. The chat e2e asserts the action cluster does not
+move when the draft status appears, and the activity e2e asserts the brain and
+eye glyphs render.

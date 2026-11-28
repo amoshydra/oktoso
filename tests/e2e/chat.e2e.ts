@@ -1033,6 +1033,52 @@ describe("composer layout", () => {
     expect(iconWidth).toBe(20);
   });
 
+  it("keeps the action cluster fixed when the draft status appears", async () => {
+    await clearSessionHistory();
+    await page!.setViewportSize({ width: 1200, height: 900 });
+    await openSession("Fix auth race in gateway");
+    await page!.waitForTimeout(300);
+    const before = await page!.evaluate(() => {
+      const actions = document
+        .querySelector(".composer-actions")!
+        .getBoundingClientRect();
+      return {
+        left: Math.round(actions.left),
+        right: Math.round(actions.right),
+      };
+    });
+
+    await page!.locator(".chat-composer textarea").fill("Status layout check");
+    await page!.waitForFunction(
+      () =>
+        document.querySelector(".composer-hint")?.textContent?.trim() ===
+        "Draft saved",
+      undefined,
+      { timeout: 5_000 },
+    );
+    const after = await page!.evaluate(() => {
+      const actions = document
+        .querySelector(".composer-actions")!
+        .getBoundingClientRect();
+      return {
+        left: Math.round(actions.left),
+        right: Math.round(actions.right),
+        hint: document.querySelector(".composer-hint")?.textContent?.trim(),
+      };
+    });
+    expect(after.left).toBe(before.left);
+    expect(after.right).toBe(before.right);
+    expect(after.hint).toBe("Draft saved");
+
+    const token = await page!.evaluate(() =>
+      sessionStorage.getItem("oktoso-token"),
+    );
+    await page!.request.delete(
+      `${BASE_URL}/api/v1/sessions/${encodeURIComponent("desktop-opencode:ses_auth")}/draft`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+  });
+
   it("collapses icons before the running composer overflows", async () => {
     const sessionRoute = /\/api\/v1\/sessions\/[^/]+$/;
     await page!.route(sessionRoute, async (handler) => {
