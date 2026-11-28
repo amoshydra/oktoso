@@ -1893,7 +1893,7 @@ export function SessionDetails(props: {
                   ) : null}
                 </form>
               ) : (
-                <>
+                <div className="detail-value-row">
                   <strong className="mono">
                     {session.directory ?? "Not set"}
                   </strong>
@@ -1914,7 +1914,7 @@ export function SessionDetails(props: {
                       Move session
                     </button>
                   ) : null}
-                </>
+                </div>
               )}
             </div>
           ) : null}

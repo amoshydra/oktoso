@@ -1768,9 +1768,10 @@ radius, or color token.
 
 ## Move session at the directory field (2026-11-28)
 
-- Supersedes the v1.82 footer placement. The Directory row carries a quiet
-  `Move session` text action under the path; activating it replaces the row with
-  the inline move form. The footer no longer carries a Move action.
+- Supersedes the v1.82 footer placement. The Directory row carries a quiet,
+  right-aligned `Move session` text action beside the path; activating it
+  replaces the row with the inline move form. The footer no longer carries a
+  Move action.
 - The action keeps the Directory context visible and uses the existing quiet
   text grammar: 11px, underline, 28px target on desktop and 44px on mobile. It is
   disabled while the session runs with `Move waits for the current run to
@@ -1782,9 +1783,10 @@ radius, or color token.
 - Measured: the details column is 300px at 1440px; the Move action is 28px high
   and the form input 39px. At 390 and 320px the action is 44px, the input 44px,
   and the form buttons 44px. No horizontal overflow at any of the four widths.
-- Verification: the chat e2e opens the Directory action, moves the session, and
-  reads the updated Directory row and notice. The prototype and brand session
-  screenshot place the action under the directory instead of in the footer.
+- Verification: the chat e2e asserts the action's right edge matches the
+  Directory row, opens it, moves the session, and reads the updated Directory
+  row and notice. The prototype and brand session screenshot right-align the
+  action on the Directory value row.
 
 ## Change policy
 
@@ -1875,4 +1877,4 @@ The `design-v1.81` composer-balance revision was reviewed in dark at 1440 (brand
 
 The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390, and 320px and in light at 1440px: the reference row carries the quiet copy control (28×28, 44×44 on mobile), the footer drops `Copy reference`, and `Move session` opens an inline absolute-path form with the current directory prefilled. The details panel reports zero horizontal overflow at all four widths; the move input is 39px on desktop and 44px on mobile. The chat e2e asserts the old copy button is absent, the control reaches its copied label, and the move updates the Directory row and `Session moved.` notice. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
 
-The `design-v1.83` move-placement revision puts `Move session` under the Directory path; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the Directory action, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
+The `design-v1.83` move-placement revision puts `Move session` right-aligned on the Directory value row; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the Directory action, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
