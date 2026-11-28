@@ -115,6 +115,9 @@ function fakeApi(overrides: Partial<McpHubApi> = {}): McpHubApi {
     proposeHandoff: vi.fn(async () => {
       throw new Error("not implemented");
     }),
+    replyHandoff: vi.fn(async () => {
+      throw new Error("not implemented");
+    }),
     question: vi.fn(async (): Promise<QuestionPrompt | null> => null),
     attention: vi.fn(
       async (): Promise<AttentionPage> => ({ data: [attention] }),
@@ -182,6 +185,7 @@ describe("Oktoso MCP server", () => {
       expect(names).toContain("providers_check");
       expect(names).toContain("sessions_messages");
       expect(names).toContain("attention_list");
+      expect(names).toContain("handoff_reply");
       expect(names).not.toContain("sessions_send");
       expect(names).not.toContain("attention_act");
     } finally {
@@ -251,6 +255,37 @@ describe("Oktoso MCP server", () => {
       expect(result.isError).toBeUndefined();
       expect(api.proposeHandoff).toHaveBeenCalledWith(
         expect.objectContaining({ sourceRef: "opencode:ses_abc" }),
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("replies to a handoff with the calling source", async () => {
+    vi.stubEnv("OPENCODE_SESSION_ID", "ses_abc");
+    const api = fakeApi({
+      replyHandoff: vi.fn(async () => ({ id: "hnd_reply" }) as Handoff),
+    });
+    const { client, close } = await connect(api);
+    try {
+      const result = await client.callTool({
+        name: "handoff_reply",
+        arguments: {
+          handoffId: "hnd_parent",
+          message: "The lease was released.",
+          evidence: "lease ae0e52fd",
+        },
+      });
+      expect(result.isError).toBeUndefined();
+      expect(api.replyHandoff).toHaveBeenCalledWith(
+        expect.objectContaining({
+          handoffId: "hnd_parent",
+          sourceRef: "opencode:ses_abc",
+          createdBy: "agent",
+          createdByRef: "opencode:ses_abc",
+          message: "The lease was released.",
+          evidence: "lease ae0e52fd",
+        }),
       );
     } finally {
       await close();

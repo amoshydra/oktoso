@@ -2520,6 +2520,33 @@
   border-left-color: var(--success);
 }
 
+/* A sent handoff is a hub-owned message row, not an action card. */
+.chat-message.handoff .chat-message-parts {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--success);
+  border-radius: var(--radius-md);
+}
+
+.handoff-message-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.handoff-message-target {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.handoff-message-route {
+  overflow-wrap: anywhere;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .handoff-target-title {
   display: block;
   margin: var(--space-1) 0;

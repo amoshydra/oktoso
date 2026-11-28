@@ -38,6 +38,15 @@ export async function runMcpCommand(
         ...(input.evidence ? { evidence: input.evidence } : {}),
       });
     },
+    replyHandoff: (input) =>
+      client.replyHandoff(input.handoffId, {
+        ...(input.sourceRef ? { sourceRef: input.sourceRef } : {}),
+        message: input.message,
+        ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.evidence ? { evidence: input.evidence } : {}),
+        createdBy: "agent",
+        ...(input.createdByRef ? { createdByRef: input.createdByRef } : {}),
+      }),
     question: (ref) => client.question(ref),
     attention: (query) => client.attention(query),
     sendMessage: (ref, input, options) =>

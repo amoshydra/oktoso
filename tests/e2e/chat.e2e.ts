@@ -2689,9 +2689,11 @@ describe("handoff", () => {
     );
 
     await card.getByRole("button", { name: "Send handoff" }).click();
-    const receipt = page!.locator(
-      '.chat-panel .handoff-card[data-status="sent"]',
-    );
+    const receipt = page!
+      .locator('.chat-panel .chat-message.handoff[data-status="sent"]', {
+        hasText: "Implement the THREED_LAUNCH_OPTIONS follow-up.",
+      })
+      .last();
     await receipt.waitFor({ state: "visible", timeout: 10_000 });
     await expect(receipt.innerText()).resolves.toContain("Sent");
     await expect(receipt.innerText()).resolves.toContain(
@@ -2753,11 +2755,11 @@ describe("handoff", () => {
     await page!.reload();
     await page!.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
     await page!
-      .locator('.chat-panel .handoff-card[data-status="sent"]')
+      .locator('.chat-panel .chat-message.handoff[data-status="sent"]')
       .waitFor({ state: "visible", timeout: 10_000 });
     await expect(
       page!
-        .locator('.chat-panel .handoff-card[data-status="sent"]')
+        .locator('.chat-panel .chat-message.handoff[data-status="sent"]')
         .innerText(),
     ).resolves.toContain("Implement the THREED_LAUNCH_OPTIONS follow-up.");
 
@@ -2767,18 +2769,78 @@ describe("handoff", () => {
       .waitFor({ timeout: 10_000 });
     const ordered = await page!.locator(".chat-panel").evaluate((panel, text) => {
       const handoff = panel.querySelector(
-        '.handoff-card[data-status="sent"]',
+        '.chat-message.handoff[data-status="sent"]',
       );
       const later = [...panel.querySelectorAll(".chat-message.user")].find(
         (element) => element.textContent?.includes(text),
       );
       if (!handoff || !later) return false;
       return Boolean(
-        handoff.compareDocumentPosition(later) &
+        later.compareDocumentPosition(handoff) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       );
     }, "After the handoff");
     expect(ordered).toBe(true);
+  });
+
+  it("replies to a sent handoff in the same thread", async () => {
+    const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      data: {
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: "Did the lease release?",
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const parent = (await created.json()) as {
+      data: { id: string; threadId?: string };
+    };
+    const parentId = parent.data.id;
+
+    const approved = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs/${parentId}/approve`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: {},
+      },
+    );
+    expect(approved.ok()).toBe(true);
+
+    const replied = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs/${parentId}/reply`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: {
+          sourceRef: "desktop-opencode:ses_index",
+          message: "Yes. The lease released cleanly.",
+          evidence: "lease ae0e52fd",
+        },
+      },
+    );
+    expect(replied.ok()).toBe(true);
+    const reply = (await replied.json()) as {
+      data: {
+        id: string;
+        sourceRef: string;
+        targetRef: string;
+        status: string;
+        threadId?: string;
+        replyTo?: string;
+      };
+    };
+    expect(reply.data).toMatchObject({
+      sourceRef: "desktop-opencode:ses_index",
+      targetRef: "desktop-opencode:ses_auth",
+      status: "pending",
+      threadId: parent.data.threadId ?? parentId,
+      replyTo: parentId,
+    });
+    const cancelled = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs/${reply.data.id}/cancel`,
+      { headers: { Authorization: `Bearer ${TOKEN}` } },
+    );
+    expect(cancelled.ok()).toBe(true);
   });
 
   it("collapses and expands a long sent handoff message", async () => {
@@ -2806,8 +2868,8 @@ describe("handoff", () => {
     await pending.getByRole("button", { name: "Send handoff" }).click();
 
     const sent = page!
-      .locator('.chat-panel .handoff-card[data-status="sent"]', {
-        hasText: "long evidence",
+      .locator('.chat-panel .chat-message.handoff[data-status="sent"]', {
+        hasText: "END-OF-HANDOFF",
       })
       .last();
     await sent.waitFor({ state: "visible", timeout: 10_000 });
@@ -2874,6 +2936,7 @@ describe("handoff", () => {
       .toBe("cancelled");
     await page!
       .locator(".chat-message.user", { hasText: "Moving on" })
+      .last()
       .waitFor({ timeout: 10_000 });
   });
 });

@@ -705,7 +705,7 @@ describe("session assistant", () => {
 
     await page!.keyboard.press("Escape");
     const sentCard = page!.locator(
-      '.chat-panel .handoff-card[data-status="sent"]',
+      '.chat-panel .chat-message.handoff[data-status="sent"]',
     );
     await sentCard.waitFor({ timeout: 10_000 });
     await expect(sentCard.innerText()).resolves.toContain(

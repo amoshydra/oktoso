@@ -2625,3 +2625,28 @@ group count/order, the visible dots, the accent time, the read row without a
 dot, the Root child cue, the Subagents group, and that a watched reply triggers
 a read call and returns to the list read. The prototype Sessions table and
 sidebar use the same group and marker.
+
+## Sent handoff rows (2026-11-29)
+
+- A sent handoff now reads as an ordinary hub-owned message row after the
+  latest turn instead of a card with actions. The role line carries a 10px
+  `Handoff` label and the time; the target title uses the 12px/600 detail role,
+  provider and ref use the 11px faint role, the message uses the 14px body
+  role, and the footer carries the tabular sent time. The left rule is the
+  semantic success colour.
+- Status is not carried by colour alone: the role line says `Handoff` and the
+  footer says `Sent <time>`, so the row remains readable without the success
+  rule.
+- Pending, sending, and failed handoffs remain action cards at the end. The
+  owner still approves every outbound handoff, including a reply.
+- A reply is a pending handoff in the reverse direction. `threadId` and
+  `replyTo` are provenance only; there is no thread container, indentation, or
+  new navigation.
+- The row was reviewed at 1440, 1024, 390, and 320px in dark and light. The
+  row stayed inside the transcript measure at every width; the document never
+  exceeded the viewport width. The pending card remained below the row and
+  kept its 44px mobile actions.
+- Verified in the chat e2e: the sent row has the target, message, evidence,
+  sent time, no textarea, and no Send action; it stays after the latest turn;
+  the reply route returns a pending reverse handoff with `threadId` and
+  `replyTo`.

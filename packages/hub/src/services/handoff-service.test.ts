@@ -39,6 +39,7 @@ function setup(
     messageID: "msg_1",
   },
   queueResult: boolean | Error = true,
+  idFactory: () => string = () => "hnd_test",
 ) {
   const store = new MemoryStateStore();
   const send = vi.fn(async () => sendResult);
@@ -103,7 +104,7 @@ function setup(
       },
     } as unknown as EventBus,
     now: () => 1_000,
-    idFactory: () => "hnd_test",
+    idFactory,
   });
   return { service, store, send, publish, queueSynthetic, emitMessage };
 }
@@ -142,6 +143,79 @@ describe("HandoffService", () => {
       { handoff },
       { sessionRef: source.ref },
     );
+  });
+
+  it("sets a thread root id on a new handoff", async () => {
+    const { service } = setup();
+    const handoff = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Implement THREED_LAUNCH_OPTIONS.",
+    });
+    expect(handoff.threadId).toBe("hnd_test");
+    expect(handoff.replyTo).toBeUndefined();
+  });
+
+  it("replies to a sent handoff in the same thread", async () => {
+    const ids = ["hnd_parent", "hnd_reply"];
+    const { service } = setup(undefined, undefined, () => ids.shift() ?? "hnd_extra");
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Did the lease release?",
+    });
+    await service.approve(parent.id);
+    const reply = await service.reply(parent.id, {
+      sourceRef: target.ref,
+      message: "Yes. The lease released cleanly.",
+      evidence: "lease ae0e52fd",
+    });
+    expect(reply).toMatchObject({
+      id: "hnd_reply",
+      sourceRef: target.ref,
+      sourceTitle: "3D Kitchen",
+      targetRef: source.ref,
+      targetTitle: "GPU Orchestrator",
+      status: "pending",
+      threadId: parent.id,
+      replyTo: parent.id,
+      message: "Yes. The lease released cleanly.",
+      evidence: "lease ae0e52fd",
+    });
+    expect(service.list({ sourceRef: target.ref })).toHaveLength(1);
+    expect(service.list({ threadId: parent.id })).toHaveLength(2);
+  });
+
+  it("rejects a reply from a session that is not the original target", async () => {
+    const ids = ["hnd_parent", "hnd_reply"];
+    const { service } = setup(undefined, undefined, () => ids.shift() ?? "hnd_extra");
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Did the lease release?",
+    });
+    await service.approve(parent.id);
+    await expect(
+      service.reply(parent.id, {
+        sourceRef: source.ref,
+        message: "Wrong sender.",
+      }),
+    ).rejects.toThrow(/Only the target session/);
+  });
+
+  it("rejects a reply before the parent is sent", async () => {
+    const { service } = setup();
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Not sent yet.",
+    });
+    await expect(
+      service.reply(parent.id, {
+        sourceRef: target.ref,
+        message: "Too early.",
+      }),
+    ).rejects.toThrow(/Only a sent handoff/);
   });
 
   it("resolves the source from a caller native session ID", async () => {

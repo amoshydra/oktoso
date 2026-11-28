@@ -60,6 +60,10 @@ export function withProviderPolicy(
       assert(input.targetRef);
       return api.proposeHandoff(input);
     },
+    async replyHandoff(input) {
+      if (input.sourceRef) assert(input.sourceRef);
+      return api.replyHandoff(input);
+    },
     async question(ref) {
       assert(ref);
       return api.question(ref);
@@ -174,6 +178,9 @@ export function withSessionPolicy(
       return api.messages(ref, query);
     },
     proposeHandoff: async () => {
+      throw new Error("A session-scoped token cannot create handoffs");
+    },
+    replyHandoff: async () => {
       throw new Error("A session-scoped token cannot create handoffs");
     },
     question: (ref) => {
