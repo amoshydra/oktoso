@@ -89,9 +89,11 @@ function tokens(text: string): Set<string> {
 }
 
 function routeOf(context: string): string {
-  const line = context
-    .split("\n")
-    .find((row) => row.startsWith("  recommendation_action:") || row.startsWith("  recommendation:"));
+  const rows = context.split("\n");
+  // Prefer the imperative action; the recommendation can be a path or a label.
+  const line =
+    rows.find((row) => row.startsWith("  recommendation_action:")) ??
+    rows.find((row) => row.startsWith("  recommendation:"));
   if (!line) return "";
   return line
     .replace(/^  recommendation(?:_action)?:\s*/, "")
