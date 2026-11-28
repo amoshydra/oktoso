@@ -266,9 +266,9 @@ The sessions view is the full browsing surface.
 - Project or directory basename.
 - Agent and model when available.
 - Relative update time, rendered as a `<time>` element whose `dateTime` carries the absolute update time.
-- Unread is title weight, never another dot.
+- Unread is a read state, not a run status: the title stays 600 weight, the trailing time carries a 5px accent dot and renders in accent (`● 2m`), and the accessible name carries `unread`. The status dot keeps its own color.
 - Attention badge when the session is blocked.
-- A subagent row is indented under its parent, carries a 10px `SUBAGENT` tag, and keeps the same dot, title, provider, project, time, and status grammar. A parent row shows `N subagents` in its meta, and `N running` when any child is live.
+- A subagent row is indented under its parent, carries a 10px `SUBAGENT` tag, and keeps the same dot, title, provider, project, time, status, and unread grammar. A parent row shows `N subagents` in its meta, plus `N running` and `N unread` for direct children when either is non-zero.
 - A fork keeps its own root row and carries a 10px `FORK` tag. It is a sibling session, not a subagent, and joins the family through lineage rather than the disclosure tree.
 - A parent with subagents has a chevron disclosure at the right edge of the card: 32px on desktop, 44px on mobile. The chevron is a separate control; the rest of the card still opens the parent session. Children indent 16px, with a quiet 1px rail.
 - The tree is two levels in practice but supports more. A child that has its own children gets the same disclosure.
@@ -278,7 +278,9 @@ The sessions view is the full browsing surface.
 - The Sessions list defaults to the tree: root sessions first, their subagents nested and collapsed behind the disclosure.
 - `All` is the tree. `Root` is a strict roots-only filter that still shows the child count. `Subagents` is a flat list of children for inspection.
 - The scope chips are one flex group. At 760px and below they move below the session summary on their own row instead of competing with the count text.
-- The header count reads `N sessions · M subagents`. A parent is ordered by the newest update in its branch, so a running child lifts its parent.
+- The header count reads `N sessions · M subagents`; the line ends `unread first, then newest`. A parent is ordered by the newest update in its branch, so a running child lifts its parent.
+- The Sessions list pins an `Unread` group above the rest when any loaded root is unread. The group head reads `UNREAD` with a count and a rule; unread roots sort newest first, then the rest stays newest first. A root's unread flag moves its whole branch; a child's unread flag stays inside the family and only adds `N unread` to the parent. The group disappears when empty.
+- The chat sidebar keeps its day groups and shows the row cue without pinning unread. Search keeps relevance order and shows the same cue.
 - Subagents whose parent is not in the loaded page appear under `Subagents without a loaded parent`, with the same tag.
 - The chat sidebar uses the same tree inside its day groups. It expands the active session's parent automatically, and keeps a family under the parent's day even when a child updates later.
 
@@ -293,6 +295,7 @@ The sessions view is the full browsing surface.
 ### Grouping
 
 - Default: Pinned, Today, Yesterday, Earlier.
+- The Sessions page pins Unread above the rest; the chat sidebar keeps its day groups and marks unread in place.
 - Optional: group by provider or project.
 - Collapsed groups remember their state per device.
 
@@ -627,7 +630,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - At 420px and below the `PROVIDER` and `STATUS` labels own their line, so wrapped chips align with the label instead of starting under its right edge.
 - At 1100px and above the search input, provider filter, and status filter share one toolbar row; the input can grow to 640px. Below that they wrap in source order.
 - A `Scope` control selects **Sessions** or **Messages**; the choice lives in the URL (`?scope=messages`) so the back stack restores it.
-- Sessions searches titles, projects, directories, and agents through the hub session cache. Provider and status filters mirror the Sessions view; results show title, provider, project or directory, status, and unread or attention cues.
+- Sessions searches titles, projects, directories, and agents through the hub session cache. Provider and status filters mirror the Sessions view; results show title, provider, project or directory, status, the unread marker, and attention cues.
 - Messages searches the transcript cache through `GET /api/v1/search`. Provider and status filters apply. Results show the session title, provider, project, role, and the matching excerpt with the query highlighted in `<mark>`. Opening a message hit adds `?message=<id>` to the session URL, scrolls that message into view, and shows the focus bar with `Fork from here`.
 - Message search needs the transcript cache: when it is off, the view says so and points at Settings → Local data. While the index catches up, the summary says so and an empty result explains it.
 - Both scopes keep the query, provider, and status in the URL. Typing replaces the history entry; changing a filter or the scope adds one.
@@ -719,7 +722,7 @@ Provider identity and state are separate systems. In session lists and inbox car
 - Open WebUI: blue `#9cc0ff` dark, `#2f4fb5` light
 - Hermes: amber `#ffd166` dark, `#8a5200` light
 
-State color is reserved for status and attention. Unread is shown by title weight, not another dot. A session has one status dot; attention has one amber marker.
+State color is reserved for status and attention. Unread is a read state, not a third status: a session keeps one status dot, attention keeps one amber marker, and unread uses a 5px accent dot with accent time in the trailing metadata plus the 600-weight title. The Sessions page pins unread roots in an `Unread` group.
 
 ### Contrast and elevation
 

@@ -475,6 +475,52 @@ describe("SessionService read markers", () => {  it("keeps a session read across
     await sessions.refresh();
     expect((await sessions.list({})).data[0]?.unread).toBe(true);
   });
+
+  it("does not lower a read marker when an older snapshot finishes later", async () => {
+    const session: Session = {
+      ref: "test:ses_slow_read",
+      providerID: "test",
+      nativeID: "ses_slow_read",
+      title: "Slow read marker",
+      status: "idle",
+      unread: true,
+      updatedAt: 100,
+      createdAt: 50,
+    };
+    const adapter = {
+      id: "test",
+      listSessions: async () => ({
+        data: [{ ...session }],
+        cursor: { next: null, previous: null },
+      }),
+      getSession: async () => ({ ...session }),
+      markRead: async () => undefined,
+    } as unknown as ProviderAdapter;
+    const registry = {
+      adapters: () => [adapter],
+      adapter: (id: string) => (id === "test" ? adapter : undefined),
+      timeoutMs: () => 15_000,
+    } as unknown as ProviderRegistry;
+    const store = new MemoryStateStore();
+    const sessions = new SessionService(registry, logger, {
+      store,
+      ttlMs: 60_000,
+    });
+
+    await sessions.refresh();
+    await sessions.markRead(session.ref);
+    expect(store.getState().readMarkers[session.ref]).toMatchObject({
+      updatedAt: 100,
+    });
+
+    await store.update((state) => {
+      state.readMarkers[session.ref] = { readAt: 1_000, updatedAt: 200 };
+    });
+    await sessions.markRead(session.ref);
+    expect(store.getState().readMarkers[session.ref]).toMatchObject({
+      updatedAt: 200,
+    });
+  });
   it("can exclude child sessions from the session list", async () => {
     const root: Session = {
       ref: "test:ses_root",

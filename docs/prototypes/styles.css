@@ -558,10 +558,26 @@ svg {
 }
 
 .session-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   color: var(--faint);
   font-size: var(--text-xs);
   margin-top: 3px;
   white-space: nowrap;
+}
+
+.session-time.unread {
+  color: var(--accent);
+}
+
+.unread-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
 
 .session-flags {
@@ -1079,6 +1095,25 @@ svg {
 .session-table-row {
   border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
+}
+
+.session-table-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.session-table-group .line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
 }
 
 .session-table-row:last-child {
