@@ -1431,7 +1431,7 @@ function LineageRow(props: {
       <>
         <Icon
           name={kind === "fork" ? "fork" : "subagent"}
-          size={kind === "fork" ? 14 : 10}
+          size={kind === "fork" ? 14 : 12}
           className={`lineage-type-icon ${kind}`}
         />
         <span className="lineage-copy">
