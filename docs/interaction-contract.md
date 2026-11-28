@@ -405,6 +405,15 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   `parentRef`; the provider keeps fork and subagent edges separate.
 - The web details panel exposes `Fork session` and `Open parent`.
 
+`GET /api/v1/sessions/{ref}/lineage`
+
+- Walks `parentRef` (subagent) and `forkRef` (fork) edges to the root, then
+  collects descendants from the hub's recent-session cache merged with a fresh
+  page walk of the current session's provider.
+- The page walk covers up to 20 pages (4,000 sessions), so a sibling fork
+  older than the newest 200 cached rows still joins the family. `truncated` is
+  true when the scan, ancestor depth, or node count cap stops the walk.
+
 `GET /api/v1/sessions/{ref}/files?path=`
 
 - Reads a file the session may preview. The scope is the session directory,

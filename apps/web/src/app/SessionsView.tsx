@@ -15,7 +15,7 @@ import { Icon } from "./Icon";
 import { readSessionsCache, writeSessionsCache } from "./offline-cache";
 import { readRouteCacheEntry, writeRouteCache } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
-import { SessionRow } from "./SessionRow";
+import { SessionRow, sessionKindTag } from "./SessionRow";
 import { SessionTree, type SessionTreeLabels } from "./SessionTree";
 import {
   buildSessionTree,
@@ -244,9 +244,7 @@ export function ChatSidebar(props: {
                           }
                         : undefined
                     }
-                    metaPrefix={
-                      <span className="session-subagent-tag">Subagent</span>
-                    }
+                    metaPrefix={sessionKindTag(session)}
                     onOpen={() => props.onOpen(session.ref)}
                   />
                 ))}
@@ -364,11 +362,7 @@ export function SessionsView(props: {
             }
           : undefined
       }
-      metaPrefix={
-        session.parentRef ? (
-          <span className="session-subagent-tag">Subagent</span>
-        ) : undefined
-      }
+      metaPrefix={sessionKindTag(session)}
       onOpen={() => props.onOpen(session.ref)}
     />
   );
@@ -565,33 +559,42 @@ export function SessionsView(props: {
             {tree.nodes.length === 0 ? (
               <div className="empty">No root sessions in the loaded page.</div>
             ) : (
-              tree.nodes.map((node) => (
-                <SessionRow
-                  key={node.session.ref}
-                  session={node.session}
-                  provider={providerLabel(node.session.providerID)}
-                  time={relativeTime(node.latestAt)}
-                  timeAt={node.latestAt}
-                  ariaLabel={searchResultLabel(node.session)}
-                  attention={
-                    node.session.attention
-                      ? {
-                          type: node.session.attention.type,
-                          label: ATTENTION_LABELS[node.session.attention.type],
-                        }
-                      : undefined
-                  }
-                  metaPrefix={
-                    node.children.length > 0 ? (
-                      <span className="session-child-count">
-                        {node.children.length} subagent
-                        {node.children.length === 1 ? "" : "s"}
-                      </span>
-                    ) : undefined
-                  }
-                  onOpen={() => props.onOpen(node.session.ref)}
-                />
-              ))
+              tree.nodes.map((node) => {
+                const kindTag = sessionKindTag(node.session);
+                return (
+                  <SessionRow
+                    key={node.session.ref}
+                    session={node.session}
+                    provider={providerLabel(node.session.providerID)}
+                    time={relativeTime(node.latestAt)}
+                    timeAt={node.latestAt}
+                    ariaLabel={searchResultLabel(node.session)}
+                    attention={
+                      node.session.attention
+                        ? {
+                            type: node.session.attention.type,
+                            label:
+                              ATTENTION_LABELS[node.session.attention.type],
+                          }
+                        : undefined
+                    }
+                    metaPrefix={
+                      kindTag || node.children.length > 0 ? (
+                        <>
+                          {kindTag}
+                          {node.children.length > 0 ? (
+                            <span className="session-child-count">
+                              {node.children.length} subagent
+                              {node.children.length === 1 ? "" : "s"}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                    onOpen={() => props.onOpen(node.session.ref)}
+                  />
+                );
+              })
             )}
           </div>
         ) : (

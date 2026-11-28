@@ -1,6 +1,6 @@
 import type { Session } from "@amoshydra/oktoso-contracts";
 import { Icon } from "./Icon";
-import { SessionRow } from "./SessionRow";
+import { SessionRow, sessionKindTag } from "./SessionRow";
 import type { SessionTreeNode } from "./session-tree";
 
 export interface SessionTreeLabels {
@@ -80,9 +80,7 @@ function SessionTreeBranch(props: {
           attention={props.labels.attention?.(session)}
           metaPrefix={
             <>
-              {depth > 0 ? (
-                <span className="session-subagent-tag">Subagent</span>
-              ) : null}
+              {sessionKindTag(session)}
               {hasChildren ? (
                 <span className="session-child-count">{childLabel}</span>
               ) : null}

@@ -102,6 +102,8 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_LINEAGE_DEPTH = 25;
 const MAX_LINEAGE_NODES = 100;
+/** Lineage pages the current provider; 20 pages of 200 is the scan cap. */
+const MAX_LINEAGE_SCAN_PAGES = 20;
 const FILE_ROOT_TTL_MS = 60_000;
 const FILE_ARTIFACT_TTL_MS = 15_000;
 const MAX_FILE_ACCESS_ENTRIES = 100;
@@ -1012,6 +1014,41 @@ export class SessionService {
   }
 
   /**
+   * Page the current session's provider so lineage sees fresh family members,
+   * including forks outside the recent-session cache. The cache keeps the
+   * newest 200 sessions, which is enough for the list but can hide a sibling
+   * fork.
+   */
+  private async scanProviderSessions(
+    providerID: string,
+  ): Promise<{ sessions: Session[]; capped: boolean }> {
+    const adapter = this.registry.adapter(providerID);
+    if (!adapter || !adapter.capabilities.list) {
+      return { sessions: [], capped: false };
+    }
+    const sessions: Session[] = [];
+    let cursor: string | undefined;
+    try {
+      for (let page = 0; page < MAX_LINEAGE_SCAN_PAGES; page += 1) {
+        const result = await adapter.listSessions(
+          { limit: MAX_LIMIT, ...(cursor ? { cursor } : {}) },
+          operationSignal(this.registry, adapter.id, this.syncTimeoutMs, 5_000),
+        );
+        sessions.push(...result.data);
+        cursor = result.cursor.next ?? undefined;
+        if (!cursor) return { sessions, capped: false };
+      }
+    } catch (error) {
+      this.logger.warn("Lineage scan failed", {
+        providerID,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { sessions, capped: true };
+    }
+    return { sessions, capped: true };
+  }
+
+  /**
    * Resolves the family of one session through subagent and fork edges: its
    * ancestors up to the root, then every descendant the hub can see. Cycles
    * and runaway depth are cut, and the result says when a cap truncated it.
@@ -1038,11 +1075,16 @@ export class SessionService {
     }
     const root = chain[0]!;
 
-    // Descendants come from the hub's merged list; a paged provider may hide
-    // some, which is what `truncated` reports.
-    const page = await this.list({ limit: 200 });
+    // Descendants come from the hub's merged recent-session cache plus a fresh
+    // page walk of the current provider. The cache alone can hide a sibling
+    // fork, either because it is older than the newest 200 rows or because the
+    // cache is inside its refresh window.
+    const page = await this.list({ limit: MAX_LIMIT });
     const known = new Map<string, Session>();
     for (const session of [...chain, ...page.data]) known.set(session.ref, session);
+    const scan = await this.scanProviderSessions(current.providerID);
+    for (const session of scan.sessions) known.set(session.ref, session);
+    let truncated = scan.capped;
     const children = new Map<string, Session[]>();
     for (const session of known.values()) {
       const parentRef = familyParentRef(session);
@@ -1055,7 +1097,6 @@ export class SessionService {
       siblings.sort((left, right) => left.createdAt - right.createdAt);
     }
 
-    let truncated = page.data.length >= 200;
     const visited = new Set<string>([root.ref]);
     const queue: Array<{ session: Session; depth: number }> = [
       { session: root, depth: 0 },
