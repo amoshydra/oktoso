@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="styles.css" />
     <style>
       :root {
-        --ha-max: 1320px;
+        --ha-max: 728px;
       }
 
       body.ha-body {
@@ -25,9 +25,10 @@
         top: 0;
         z-index: 10;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: var(--space-4);
+        gap: var(--space-3) var(--space-4);
         min-height: 64px;
         padding: var(--space-3) var(--space-5);
         border-bottom: 1px solid var(--border-subtle);
@@ -73,16 +74,33 @@
         gap: var(--space-2);
       }
 
-      .ha-chip {
-        padding: 3px var(--space-2);
+      .ha-tabs {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: 2px;
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-pill);
+        background: var(--surface);
+      }
+
+      .ha-tab {
+        min-height: 32px;
+        padding: 0 var(--space-3);
+        border: 0;
+        border-radius: var(--radius-pill);
         color: var(--muted);
-        font-size: var(--text-2xs);
-        font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        background: transparent;
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
         white-space: nowrap;
+      }
+
+      .ha-tab[aria-selected="true"] {
+        color: var(--on-accent);
+        background: var(--accent);
+        font-weight: 600;
       }
 
       .ha-theme {
@@ -102,36 +120,34 @@
       }
 
       .ha-theme:focus-visible,
+      .ha-tab:focus-visible,
       .ha-switch:focus-visible,
       .ha-segment:focus-visible,
       .ha-btn:focus-visible,
       .ha-link:focus-visible,
       .ha-input:focus-visible,
-      .ha-message-toggle:focus-visible {
+      .ha-handoff-textarea:focus-visible,
+      .ha-advanced summary:focus-visible,
+      .ha-check:focus-within {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
 
-      .ha-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
-        gap: var(--space-5);
+      .ha-main {
+        width: 100%;
+        padding: var(--space-5) 0 var(--space-6);
+      }
+
+      .ha-view[hidden] {
+        display: none;
+      }
+
+      .ha-read {
         width: min(var(--ha-max), calc(100% - 32px));
         margin: 0 auto;
-        padding: var(--space-5) 0 var(--space-6);
-        align-items: start;
       }
 
-      .ha-panel {
-        min-width: 0;
-        padding: var(--space-4);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--surface);
-        box-shadow: var(--shadow-sm);
-      }
-
-      .ha-panel-head {
+      .ha-page-head {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
@@ -140,7 +156,7 @@
       }
 
       .ha-eyebrow {
-        margin: 0 0 2px;
+        margin: 0 0 3px;
         color: var(--faint);
         font-size: var(--text-2xs);
         font-weight: 700;
@@ -148,32 +164,45 @@
         text-transform: uppercase;
       }
 
-      .ha-panel-head h2 {
+      .ha-page-head h2 {
         margin: 0;
         font-size: var(--text-lg);
         line-height: 1.3;
       }
 
-      .ha-panel-head p {
-        margin: 4px 0 0;
+      .ha-page-head p:not(.ha-eyebrow) {
+        max-width: 560px;
+        margin: 5px 0 0;
         color: var(--muted);
         font-size: var(--text-sm);
       }
 
-      .ha-panel-head .ha-state {
+      .ha-status {
         flex: none;
         padding: 3px var(--space-2);
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-pill);
-        color: var(--success);
+        color: var(--muted);
         font-size: var(--text-2xs);
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
       }
 
-      .ha-panel-head .ha-state.off {
-        color: var(--muted);
+      .ha-status.on {
+        color: var(--success);
+      }
+
+      .ha-status.paused {
+        color: var(--warning);
+      }
+
+      .ha-card {
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
       }
 
       .ha-switch-row {
@@ -181,13 +210,7 @@
         align-items: flex-start;
         justify-content: space-between;
         gap: var(--space-3);
-        padding: var(--space-3) 0;
-        border-top: 1px solid var(--border-subtle);
-      }
-
-      .ha-switch-row:first-of-type {
-        border-top: 0;
-        padding-top: 0;
+        padding: 0 0 var(--space-3);
       }
 
       .ha-label {
@@ -197,7 +220,7 @@
       }
 
       .ha-help {
-        max-width: 360px;
+        max-width: 520px;
         margin: 3px 0 0;
         color: var(--muted);
         font-size: var(--text-xs);
@@ -255,6 +278,8 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-3);
         margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
       }
 
       .ha-field {
@@ -263,8 +288,7 @@
         min-width: 0;
       }
 
-      .ha-field > span,
-      .ha-radio-label {
+      .ha-field > span {
         color: var(--muted);
         font-size: var(--text-xs);
       }
@@ -279,6 +303,11 @@
         background: var(--surface-2);
         font: inherit;
         font-size: var(--text-sm);
+      }
+
+      .ha-input:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
       }
 
       .ha-segments {
@@ -319,9 +348,17 @@
         margin-bottom: 4px;
       }
 
-      .ha-summary p {
+      .ha-summary p:not(.ha-eyebrow) {
         margin: 0;
         font-size: var(--text-sm);
+      }
+
+      .ha-summary.off {
+        border-left-color: var(--border-strong);
+      }
+
+      .ha-summary.paused {
+        border-left-color: var(--warning);
       }
 
       .ha-advanced {
@@ -330,7 +367,8 @@
         border-top: 1px solid var(--border-subtle);
       }
 
-      .ha-advanced summary {
+      .ha-advanced summary,
+      .ha-technical summary {
         display: inline-flex;
         align-items: center;
         gap: var(--space-1);
@@ -339,21 +377,48 @@
         cursor: pointer;
       }
 
-      .ha-advanced summary:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
+      .ha-group {
+        margin-top: var(--space-4);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
       }
 
-      .ha-advanced-grid {
+      .ha-group:first-of-type {
+        margin-top: var(--space-3);
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .ha-group h3 {
+        margin: 0 0 var(--space-2);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ha-group p {
+        margin: 0 0 var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-3);
-        margin-top: var(--space-3);
       }
 
-      .ha-advanced-grid .ha-field:last-child,
-      .ha-advanced-grid .ha-field.wide {
+      .ha-grid .wide {
         grid-column: 1 / -1;
+      }
+
+      .ha-technical {
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border-subtle);
       }
 
       .ha-radio-row {
@@ -367,11 +432,14 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        min-height: 32px;
         color: var(--text);
         font-size: var(--text-sm);
       }
 
       .ha-radio input {
+        width: 16px;
+        height: 16px;
         accent-color: var(--accent);
       }
 
@@ -413,6 +481,11 @@
         color: var(--muted);
         font-variant-numeric: tabular-nums;
         text-align: right;
+      }
+
+      .ha-usage-row.is-alert .ha-usage-value {
+        color: var(--warning);
+        font-weight: 600;
       }
 
       .ha-bar {
@@ -474,6 +547,9 @@
 
       .ha-link,
       .ha-message-toggle {
+        display: inline-flex;
+        align-items: center;
+        min-height: 32px;
         padding: 0;
         border: 0;
         color: var(--accent);
@@ -483,7 +559,12 @@
         cursor: pointer;
       }
 
-      .ha-settings-actions {
+      .ha-advanced > summary,
+      .ha-technical > summary {
+        min-height: 32px;
+      }
+
+      .ha-actions {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -494,11 +575,9 @@
         border-top: 1px solid var(--border-subtle);
       }
 
-      .ha-actions-right {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        margin-left: auto;
+      .ha-actions-note {
+        color: var(--muted);
+        font-size: var(--text-xs);
       }
 
       .ha-btn {
@@ -535,13 +614,7 @@
         cursor: not-allowed;
       }
 
-      /* Session column */
-
-      .ha-session {
-        display: flex;
-        min-height: 700px;
-        flex-direction: column;
-      }
+      /* Session views */
 
       .ha-session-head {
         display: flex;
@@ -579,24 +652,6 @@
         background: var(--success);
       }
 
-      .ha-thread-meter {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        padding: var(--space-2) 0;
-        color: var(--muted);
-        font-size: var(--text-xs);
-      }
-
-      .ha-thread-meter strong {
-        color: var(--text);
-        font-weight: 600;
-      }
-
-      .ha-thread-meter .ha-link {
-        margin-left: auto;
-      }
-
       .ha-transcript {
         display: flex;
         flex-direction: column;
@@ -610,13 +665,14 @@
       }
 
       .ha-message:first-child {
-        border-top: 0;
         padding-top: 0;
+        border-top: 0;
       }
 
       .ha-role {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: var(--space-2);
         margin-bottom: 6px;
         color: var(--muted);
@@ -635,65 +691,38 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .ha-message p {
+      .ha-message-body {
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface-2);
+      }
+
+      .ha-message.you .ha-message-body {
+        border-left: 2px solid var(--accent);
+      }
+
+      .ha-message.incoming .ha-message-body {
+        border-left: 0;
+      }
+
+      .ha-message-body p {
         margin: 0;
         color: var(--text);
         font-size: var(--text-base);
         line-height: 1.5;
       }
 
-      .ha-message.user .ha-message-body {
-        padding: var(--space-3) var(--space-4);
-        border: 1px solid var(--border);
-        border-left: 2px solid var(--accent);
-        border-radius: var(--radius-md);
-        background: var(--surface-2);
-      }
-
-      .ha-handoff-sent,
-      .ha-handoff-card {
-        padding: var(--space-3) var(--space-4);
-        border: 1px solid var(--border);
+      .ha-handoff-row .ha-message-body {
         border-left: 2px solid var(--success);
-        border-radius: var(--radius-md);
-        background: var(--surface-2);
       }
 
-      .ha-handoff-card {
-        border-left-color: var(--accent);
-        background: var(--surface);
-      }
-
-      .ha-handoff-top {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        margin-bottom: var(--space-2);
-      }
-
-      .ha-type {
-        padding: 2px 6px;
-        border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border));
-        border-radius: var(--radius-xs);
-        color: var(--accent);
-        background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-        font-size: var(--text-2xs);
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-      }
-
-      .ha-handoff-status {
-        margin-left: auto;
-        color: var(--success);
-        font-size: var(--text-2xs);
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-      }
-
-      .ha-handoff-status.pending {
-        color: var(--warning);
+      .ha-handoff-row .ha-handoff-message {
+        margin: var(--space-2) 0 0;
+        color: var(--text);
+        font-size: var(--text-base);
+        line-height: 1.5;
+        white-space: pre-wrap;
       }
 
       .ha-target {
@@ -714,17 +743,8 @@
         font-size: var(--text-xs);
       }
 
-      .ha-handoff-message {
-        margin: var(--space-2) 0 0;
-        color: var(--text);
-        font-size: var(--text-base);
-        line-height: 1.5;
-        white-space: pre-wrap;
-      }
-
       .ha-evidence,
-      .ha-meta,
-      .ha-reason {
+      .ha-meta {
         margin: var(--space-1) 0 0;
         color: var(--faint);
         font-size: var(--text-xs);
@@ -733,21 +753,6 @@
 
       .ha-meta {
         font-variant-numeric: tabular-nums;
-      }
-
-      .ha-reason {
-        color: var(--muted);
-      }
-
-      .ha-blocked {
-        margin: var(--space-2) 0 0;
-        padding: var(--space-2) var(--space-3);
-        border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
-        border-radius: var(--radius-sm);
-        color: var(--warning);
-        background: color-mix(in srgb, var(--warning) 8%, var(--surface));
-        font-size: var(--text-xs);
-        line-height: 1.45;
       }
 
       .ha-auto-chip {
@@ -763,37 +768,108 @@
         text-transform: uppercase;
       }
 
-      .ha-per-thread {
+      .ha-thread-control {
         display: flex;
         align-items: flex-start;
-        gap: var(--space-2);
-        margin-top: var(--space-3);
-        padding-top: var(--space-3);
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-top: var(--space-2);
+        padding-top: var(--space-2);
         border-top: 1px solid var(--border-subtle);
       }
 
-      .ha-per-thread input {
-        width: 16px;
-        height: 16px;
+      .ha-check {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: var(--space-1) 0;
+        cursor: pointer;
+      }
+
+      .ha-check input {
+        width: 18px;
+        height: 18px;
+        flex: none;
         margin-top: 2px;
         accent-color: var(--accent);
       }
 
-      .ha-per-thread label {
+      .ha-check span {
         color: var(--text);
         font-size: var(--text-sm);
-        cursor: pointer;
       }
 
-      .ha-per-thread p {
+      .ha-check-help {
+        display: block;
         margin: 2px 0 0;
         color: var(--muted);
         font-size: var(--text-xs);
       }
 
+      .ha-check input:disabled + span {
+        color: var(--muted);
+      }
+
+      .ha-thread-control .ha-link {
+        flex: none;
+        min-height: 32px;
+      }
+
+      .ha-pending {
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--accent);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .ha-pending-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-bottom: var(--space-2);
+      }
+
+      .ha-type {
+        padding: 2px 6px;
+        border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border));
+        border-radius: var(--radius-xs);
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-pending-status {
+        margin-left: auto;
+        color: var(--warning);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .ha-blocked {
+        margin: var(--space-2) 0 0;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
+        border-radius: var(--radius-sm);
+        color: var(--text);
+        background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ha-blocked strong {
+        color: var(--text);
+      }
+
       .ha-handoff-textarea {
         width: 100%;
-        min-height: 72px;
+        min-height: 96px;
         margin-top: var(--space-2);
         padding: var(--space-2);
         border: 1px solid var(--border-strong);
@@ -809,14 +885,24 @@
       .ha-card-actions {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         gap: var(--space-2);
         margin-top: var(--space-3);
       }
 
       .ha-note {
-        margin-top: var(--space-2);
+        margin: var(--space-2) 0 0;
         color: var(--muted);
         font-size: var(--text-xs);
+      }
+
+      .ha-empty {
+        padding: var(--space-4);
+        border: 1px dashed var(--border);
+        border-radius: var(--radius-md);
+        color: var(--muted);
+        font-size: var(--text-sm);
+        text-align: center;
       }
 
       .ha-toast {
@@ -844,15 +930,10 @@
         transform: translateY(0);
       }
 
-      @media (max-width: 1100px) {
-        .ha-layout {
-          grid-template-columns: minmax(0, 1fr);
-          max-width: 760px;
-        }
-
-        .ha-session {
-          min-height: 0;
-        }
+      .ha-usage.is-highlight {
+        outline: 2px solid var(--accent);
+        outline-offset: 4px;
+        border-radius: var(--radius-sm);
       }
 
       @media (max-width: 760px) {
@@ -860,34 +941,57 @@
           padding: var(--space-2) var(--space-4);
         }
 
-        .ha-top-actions .ha-chip {
+        .ha-title p {
           display: none;
         }
 
-        .ha-layout {
-          width: calc(100% - 24px);
+        .ha-top-actions {
+          flex-wrap: wrap;
+          gap: var(--space-1);
+        }
+
+        .ha-tabs {
+          order: 3;
+          flex-basis: 100%;
+          width: 100%;
+          justify-content: space-between;
+        }
+
+        .ha-tab {
+          min-height: 44px;
+          flex: 1;
+        }
+
+        .ha-theme {
+          min-height: 44px;
+        }
+
+        .ha-main {
           padding-top: var(--space-3);
         }
 
-        .ha-panel {
+        .ha-read {
+          width: calc(100% - 24px);
+        }
+
+        .ha-card {
           padding: var(--space-3);
         }
 
         .ha-policy,
-        .ha-advanced-grid {
+        .ha-grid {
           grid-template-columns: minmax(0, 1fr);
         }
 
-        .ha-advanced-grid .ha-field:last-child,
-        .ha-advanced-grid .ha-field.wide {
+        .ha-grid .wide {
           grid-column: auto;
         }
 
         .ha-theme,
+        .ha-tab,
         .ha-segment,
         .ha-btn,
-        .ha-input,
-        .ha-switch {
+        .ha-input {
           min-height: 44px;
         }
 
@@ -937,16 +1041,17 @@
           font-size: 16px;
         }
 
-        .ha-settings-actions {
-          align-items: stretch;
+        .ha-link,
+        .ha-message-toggle,
+        .ha-advanced summary,
+        .ha-technical summary,
+        .ha-thread-control .ha-link {
+          display: inline-flex;
+          align-items: center;
+          min-height: 44px;
         }
 
-        .ha-actions-right {
-          width: 100%;
-          margin-left: 0;
-        }
-
-        .ha-actions-right .ha-btn {
+        .ha-card-actions .ha-btn {
           flex: 1;
         }
 
@@ -954,35 +1059,24 @@
           right: 12px;
           bottom: 12px;
         }
-
-        .ha-link,
-        .ha-message-toggle,
-        .ha-advanced summary {
-          display: inline-flex;
-          align-items: center;
-          min-height: 44px;
-        }
       }
 
       @media (max-width: 420px) {
-        .ha-title p {
-          display: none;
-        }
-
-        .ha-panel-head {
+        .ha-page-head {
           flex-wrap: wrap;
         }
 
-        .ha-panel-head .ha-state {
-          margin-left: 0;
-        }
-
-        .ha-per-thread {
+        .ha-thread-control {
+          flex-direction: column;
           gap: var(--space-1);
         }
 
-        .ha-card-actions .ha-btn {
-          flex: 1;
+        .ha-thread-control .ha-link {
+          align-self: flex-start;
+        }
+
+        .ha-radio {
+          min-height: 44px;
         }
       }
 
@@ -1002,261 +1096,333 @@
         <span class="ha-mark" aria-hidden="true">H</span>
         <div>
           <h1>Handoff auto-approval</h1>
-          <p>Settings policy and the states around an automatic reply.</p>
+          <p>Settings policy and the two sides of a reply.</p>
         </div>
       </div>
       <div class="ha-top-actions">
-        <span class="ha-chip">Prototype · static data</span>
-        <button class="ha-theme" id="theme-toggle" type="button">Light</button>
+        <div class="ha-tabs" role="tablist" aria-label="Prototype view">
+          <button class="ha-tab" type="button" role="tab" id="tab-settings" aria-selected="true" aria-controls="panel-settings" data-view="settings">Settings</button>
+          <button class="ha-tab" type="button" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source" data-view="source" tabindex="-1">Source</button>
+          <button class="ha-tab" type="button" role="tab" id="tab-reply" aria-selected="false" aria-controls="panel-reply" data-view="reply" tabindex="-1">Reply</button>
+        </div>
+        <button class="ha-theme" id="theme-toggle" type="button" aria-label="Switch to light theme">Light</button>
       </div>
     </header>
 
-    <main class="ha-layout">
-      <section class="ha-panel ha-settings" aria-labelledby="settings-title">
-        <div class="ha-panel-head">
-          <div>
-            <p class="ha-eyebrow">Settings · Handoffs</p>
-            <h2 id="settings-title">Auto-approve replies</h2>
-            <p>Let agents answer each other only inside the limits you choose.</p>
-          </div>
-          <span class="ha-state" id="policy-state">On</span>
-        </div>
-
-        <div class="ha-switch-row">
-          <div>
-            <span class="ha-label">Auto-approve replies</span>
-            <p class="ha-help" id="auto-help">Only text replies in question threads. Everything else waits for you.</p>
-          </div>
-          <button
-            class="ha-switch"
-            id="auto-switch"
-            type="button"
-            role="switch"
-            aria-checked="true"
-            aria-labelledby="settings-title"
-            aria-describedby="auto-help"
-          ></button>
-        </div>
-        <p class="ha-state-line" id="policy-line"><strong>On</strong> · Same project · Conservative preset</p>
-
-        <div class="ha-policy">
-          <label class="ha-field">
-            <span>Scope</span>
-            <select class="ha-input" id="scope">
-              <option selected>Same project</option>
-              <option>Trusted projects</option>
-              <option>All projects</option>
-            </select>
-          </label>
-          <div class="ha-field">
-            <span>Preset</span>
-            <div class="ha-segments" role="group" aria-label="Preset">
-              <button class="ha-segment" type="button" data-preset="conservative" aria-pressed="true">Conservative</button>
-              <button class="ha-segment" type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
-              <button class="ha-segment" type="button" data-preset="custom" aria-pressed="false">Custom</button>
+    <main class="ha-main">
+      <section class="ha-view" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
+        <div class="ha-read">
+          <div class="ha-page-head">
+            <div>
+              <p class="ha-eyebrow">Settings</p>
+              <h2>Handoffs</h2>
+              <p>Choose when agents can answer each other without your approval. Changes apply immediately; Pause all is always available.</p>
             </div>
+            <span class="ha-status off" id="settings-status">Off</span>
           </div>
-        </div>
 
-        <div class="ha-summary">
-          <p class="ha-eyebrow">Policy summary</p>
-          <p id="policy-summary">Question threads only · text replies · up to 2 per thread · 6 per hour per pair · synthetic notice.</p>
-        </div>
+          <div class="ha-card">
+            <div class="ha-switch-row">
+              <div>
+                <span class="ha-label">Auto-approve replies</span>
+                <p class="ha-help" id="auto-help">Only text replies in question threads. Everything else waits for you.</p>
+              </div>
+              <button class="ha-switch" id="auto-switch" type="button" role="switch" aria-checked="false" aria-labelledby="auto-label" aria-describedby="auto-help"></button>
+            </div>
+            <span class="sr-only" id="auto-label">Auto-approve replies</span>
+            <p class="ha-state-line" id="policy-line"><strong>Off</strong> · every reply waits for you</p>
 
-        <details class="ha-advanced" id="advanced">
-          <summary>Advanced limits</summary>
-          <div class="ha-advanced-grid">
-            <label class="ha-field">
-              <span>Max depth</span>
-              <input class="ha-input" id="limit-depth" type="number" min="1" max="4" value="2" />
-            </label>
-            <label class="ha-field">
-              <span>Per thread</span>
-              <input class="ha-input" id="limit-thread" type="number" min="1" max="6" value="2" />
-            </label>
-            <label class="ha-field">
-              <span>Per pair · hour</span>
-              <input class="ha-input" id="limit-pair-hour" type="number" min="1" max="30" value="6" />
-            </label>
-            <label class="ha-field">
-              <span>Per pair · day</span>
-              <input class="ha-input" id="limit-pair-day" type="number" min="1" max="100" value="20" />
-            </label>
-            <label class="ha-field">
-              <span>Per target · hour</span>
-              <input class="ha-input" id="limit-target-hour" type="number" min="1" max="30" value="6" />
-            </label>
-            <label class="ha-field">
-              <span>Per target · day</span>
-              <input class="ha-input" id="limit-target-day" type="number" min="1" max="100" value="20" />
-            </label>
-            <label class="ha-field">
-              <span>Distinct targets · hour</span>
-              <input class="ha-input" id="limit-targets" type="number" min="1" max="10" value="3" />
-            </label>
-            <label class="ha-field">
-              <span>Cooldown · seconds</span>
-              <input class="ha-input" id="limit-cooldown" type="number" min="0" max="300" value="30" />
-            </label>
-            <label class="ha-field">
-              <span>Max reply size · chars</span>
-              <input class="ha-input" id="limit-chars" type="number" min="200" max="8000" value="2000" />
-            </label>
-            <label class="ha-field">
-              <span>Token budget · thread</span>
-              <input class="ha-input" id="limit-tokens" type="number" min="1000" max="500000" step="1000" value="50000" />
-            </label>
-            <label class="ha-field">
-              <span>Thread TTL · hours</span>
-              <input class="ha-input" id="limit-ttl" type="number" min="1" max="168" value="24" />
-            </label>
-            <div class="ha-field">
-              <span class="ha-radio-label">Delivery</span>
-              <div class="ha-radio-row">
-                <label class="ha-radio"><input type="radio" name="delivery" value="synthetic" checked /> Synthetic notice</label>
-                <label class="ha-radio"><input type="radio" name="delivery" value="turn" /> Start a turn</label>
+            <div class="ha-policy">
+              <label class="ha-field">
+                <span>Scope</span>
+                <select class="ha-input" id="scope">
+                  <option selected>Same project</option>
+                  <option>Trusted projects</option>
+                  <option>All projects</option>
+                </select>
+              </label>
+              <div class="ha-field">
+                <span>Preset</span>
+                <div class="ha-segments" role="group" aria-label="Preset">
+                  <button class="ha-segment" type="button" data-preset="conservative" aria-pressed="true">Conservative</button>
+                  <button class="ha-segment" type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
+                  <button class="ha-segment" type="button" data-preset="custom" aria-pressed="false">Custom</button>
+                </div>
               </div>
             </div>
-          </div>
-        </details>
 
-        <div class="ha-usage">
-          <div class="ha-section-label">
-            <p class="ha-eyebrow">Usage this hour</p>
-            <span class="ha-reset">Resets in 12 min</span>
-          </div>
-          <div class="ha-usage-row">
-            <span>Orchestrator ↔ Render worker</span>
-            <span class="ha-usage-value">3 / 6</span>
-            <div class="ha-bar"><i style="width: 50%"></i></div>
-          </div>
-          <div class="ha-usage-row">
-            <span>Distinct targets</span>
-            <span class="ha-usage-value">2 / 3</span>
-            <div class="ha-bar"><i style="width: 67%"></i></div>
-          </div>
-          <div class="ha-usage-row">
-            <span>Auto replies sent</span>
-            <span class="ha-usage-value">4 / 40</span>
-            <div class="ha-bar"><i style="width: 10%"></i></div>
-          </div>
-        </div>
-
-        <div class="ha-recent">
-          <div class="ha-section-label">
-            <p class="ha-eyebrow">Recent auto-approved</p>
-          </div>
-          <div class="ha-recent-row">
-            <div class="ha-recent-main">
-              <strong>Orchestrator → Render worker</strong>
-              <span>depth 1 of 2 · 2 min ago</span>
+            <div class="ha-summary off" id="policy-summary-box">
+              <p class="ha-eyebrow">Policy summary</p>
+              <p id="policy-summary" role="status">Automatic replies are off. Every handoff reply waits for your approval.</p>
             </div>
-            <button class="ha-link" type="button" data-toast="Thread paused.">Pause</button>
-          </div>
-          <div class="ha-recent-row">
-            <div class="ha-recent-main">
-              <strong>Render worker → Orchestrator</strong>
-              <span>depth 2 of 2 · 18 min ago</span>
-            </div>
-            <button class="ha-link" type="button" data-toast="Thread paused.">Pause</button>
-          </div>
-        </div>
 
-        <div class="ha-settings-actions">
-          <button class="ha-btn quiet" type="button" id="pause-all">Pause all auto-replies</button>
-          <div class="ha-actions-right">
-            <button class="ha-btn" type="button" data-toast="Changes discarded.">Discard</button>
-            <button class="ha-btn primary" type="button" data-toast="Handoff policy saved.">Save</button>
+            <details class="ha-advanced" id="advanced">
+              <summary>Advanced limits</summary>
+              <p class="ha-note">Question threads only. A pair is both directions between the same two sessions. Manual approvals do not use the automatic budget.</p>
+
+              <section class="ha-group">
+                <h3>How many replies</h3>
+                <div class="ha-grid">
+                  <label class="ha-field">
+                    <span>Automatic replies per thread</span>
+                    <input class="ha-input" id="limit-thread" type="number" min="1" max="6" value="2" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Maximum reply size · chars</span>
+                    <input class="ha-input" id="limit-chars" type="number" min="200" max="8000" value="2000" />
+                  </label>
+                </div>
+              </section>
+
+              <section class="ha-group">
+                <h3>How often</h3>
+                <p>Counted over a sliding hour and day. The pair budget covers both directions.</p>
+                <div class="ha-grid">
+                  <label class="ha-field">
+                    <span>Per pair · hour</span>
+                    <input class="ha-input" id="limit-pair-hour" type="number" min="1" max="30" value="6" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Per pair · day</span>
+                    <input class="ha-input" id="limit-pair-day" type="number" min="1" max="100" value="20" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Per target · hour</span>
+                    <input class="ha-input" id="limit-target-hour" type="number" min="1" max="30" value="6" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Per target · day</span>
+                    <input class="ha-input" id="limit-target-day" type="number" min="1" max="100" value="20" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Distinct targets · hour</span>
+                    <input class="ha-input" id="limit-targets" type="number" min="1" max="10" value="3" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Per source · day</span>
+                    <input class="ha-input" id="limit-source-day" type="number" min="1" max="200" value="40" />
+                  </label>
+                </div>
+              </section>
+
+              <section class="ha-group">
+                <h3>Delivery</h3>
+                <div class="ha-radio-row">
+                  <label class="ha-radio"><input type="radio" name="delivery" value="synthetic" checked /> Synthetic notice</label>
+                  <label class="ha-radio"><input type="radio" name="delivery" value="turn" /> Start a turn</label>
+                </div>
+                <p class="ha-note" id="delivery-help">Synthetic notices do not start a turn. Start a turn spends the target model and may run its tools.</p>
+              </section>
+
+              <details class="ha-technical" id="technical">
+                <summary>Technical limits</summary>
+                <div class="ha-grid">
+                  <label class="ha-field">
+                    <span>Cooldown · seconds</span>
+                    <input class="ha-input" id="limit-cooldown" type="number" min="0" max="300" value="30" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Token budget · thread</span>
+                    <input class="ha-input" id="limit-tokens" type="number" min="1000" max="500000" step="1000" value="50000" />
+                  </label>
+                  <label class="ha-field">
+                    <span>Thread TTL · hours</span>
+                    <input class="ha-input" id="limit-ttl" type="number" min="1" max="168" value="24" />
+                  </label>
+                </div>
+              </details>
+            </details>
+
+            <div class="ha-usage" id="usage">
+              <div class="ha-section-label">
+                <p class="ha-eyebrow">Usage</p>
+                <span class="ha-reset">Hour resets in 12 min · day resets in 7 h</span>
+              </div>
+              <div class="ha-usage-row is-alert" id="pair-usage">
+                <span>Pair · both directions</span>
+                <span class="ha-usage-value" id="pair-hour-value">6 / 6 this hour</span>
+                <div class="ha-bar warn" aria-hidden="true"><i id="pair-hour-bar" style="width: 100%"></i></div>
+              </div>
+              <div class="ha-usage-row">
+                <span>Pair · today</span>
+                <span class="ha-usage-value" id="pair-day-value">14 / 20</span>
+                <div class="ha-bar" aria-hidden="true"><i id="pair-day-bar" style="width: 70%"></i></div>
+              </div>
+              <div class="ha-usage-row">
+                <span>This target · this hour</span>
+                <span class="ha-usage-value" id="target-hour-value">4 / 6</span>
+                <div class="ha-bar" aria-hidden="true"><i id="target-hour-bar" style="width: 67%"></i></div>
+              </div>
+              <div class="ha-usage-row">
+                <span>Distinct targets · this hour</span>
+                <span class="ha-usage-value" id="targets-value">2 / 3</span>
+                <div class="ha-bar" aria-hidden="true"><i id="targets-bar" style="width: 67%"></i></div>
+              </div>
+              <div class="ha-usage-row">
+                <span>This source · today</span>
+                <span class="ha-usage-value" id="auto-day-value">8 / 40</span>
+                <div class="ha-bar" aria-hidden="true"><i id="auto-day-bar" style="width: 20%"></i></div>
+              </div>
+            </div>
+
+            <div class="ha-recent">
+              <div class="ha-section-label">
+                <p class="ha-eyebrow">Recent auto-approved</p>
+              </div>
+              <div class="ha-recent-row">
+                <div class="ha-recent-main">
+                  <strong>Orchestrator → Render worker</strong>
+                  <span>reply 1 of 2 · 2 min ago</span>
+                </div>
+                <button class="ha-link" type="button" data-toast="Thread paused." aria-label="Pause thread with Render worker">Pause</button>
+              </div>
+              <div class="ha-recent-row">
+                <div class="ha-recent-main">
+                  <strong>Render worker → Orchestrator</strong>
+                  <span>reply 2 of 2 · 18 min ago</span>
+                </div>
+                <button class="ha-link" type="button" data-toast="Thread paused." aria-label="Pause thread with Orchestrator">Pause</button>
+              </div>
+            </div>
+
+            <div class="ha-actions">
+              <button class="ha-btn quiet" type="button" id="pause-all">Pause all auto-replies</button>
+              <span class="ha-actions-note">Changes apply immediately</span>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="ha-panel ha-session" aria-labelledby="session-title">
-        <div class="ha-session-head">
-          <div class="ha-session-title">
-            <span class="ha-dot" aria-hidden="true"></span>
-            <div>
-              <h2 id="session-title">Orchestrator</h2>
-              <p>OpenCode · idle · automatic replies on</p>
-            </div>
-          </div>
-          <span class="ha-chip">Session</span>
-        </div>
-
-        <div class="ha-thread-meter">
-          <span>Thread with <strong>Render worker</strong></span>
-          <span>·</span>
-          <span>Auto replies <strong>1 of 2</strong></span>
-          <button class="ha-link" type="button" id="pause-thread">Pause thread</button>
-        </div>
-
-        <div class="ha-transcript">
-          <article class="ha-message user">
-            <div class="ha-role"><span>You</span><time>10:18 AM</time></div>
-            <div class="ha-message-body"><p>Can you confirm the lease was released?</p></div>
-          </article>
-
-          <article class="ha-handoff-sent">
-            <div class="ha-handoff-top">
-              <span class="ha-type">Handoff</span>
-              <span class="ha-handoff-status">Sent</span>
-            </div>
-            <div class="ha-target">
-              <strong>To Render worker</strong>
-              <span>render · OpenCode · desktop-agent:ses_example</span>
-            </div>
-            <p class="ha-handoff-message">Please confirm whether the GPU lease appeared in the orchestrator log and paste the grant/release lines.</p>
-            <p class="ha-evidence">Evidence: lease ae0e…  ·  job 4e59…</p>
-            <p class="ha-meta">Sent 10:19 AM · Session receipt queued for its next turn.</p>
-            <p class="ha-meta">Auto replies 1 of 2 · <button class="ha-message-toggle" type="button" id="pause-thread-2">Pause thread</button></p>
-          </article>
-
-          <article class="ha-message user">
-            <div class="ha-role"><span>Render worker</span><time>10:24 AM</time><span class="ha-auto-chip">Auto</span></div>
-            <div class="ha-message-body"><p>Yes — the lease was released cleanly. The grant and release lines are in the log excerpt.</p></div>
-            <p class="ha-meta">Auto-approved reply · depth 1 of 2</p>
-          </article>
-
-          <article class="ha-handoff-card">
-            <div class="ha-handoff-top">
-              <span class="ha-type">Handoff</span>
-              <span class="ha-handoff-status pending">Pending</span>
-            </div>
-            <div class="ha-target">
-              <strong>To Render worker</strong>
-              <span>render · OpenCode · desktop-agent:ses_example</span>
-            </div>
-            <p class="ha-handoff-message">Please send the log excerpt for the next lease.</p>
-            <p class="ha-blocked">Auto-approval paused: this pair has used 6 of 6 replies this hour. Approve once, or raise the limit.</p>
-            <div class="ha-card-actions">
-              <button class="ha-btn primary" type="button" data-approve>Approve once</button>
-              <button class="ha-btn" type="button" id="open-settings">Open handoff settings</button>
-            </div>
-          </article>
-
-          <article class="ha-handoff-card">
-            <div class="ha-handoff-top">
-              <span class="ha-type">Handoff</span>
-              <span class="ha-handoff-status pending">Draft</span>
-            </div>
-            <div class="ha-target">
-              <strong>To Render worker</strong>
-              <span>render · OpenCode · desktop-agent:ses_example</span>
-            </div>
-            <textarea class="ha-handoff-textarea" aria-label="Handoff message">Please check whether the next lease appears in the log.</textarea>
-            <div class="ha-per-thread">
-              <input id="thread-auto" type="checkbox" checked />
+      <section class="ha-view" id="panel-source" role="tabpanel" aria-labelledby="tab-source" hidden>
+        <div class="ha-read">
+          <div class="ha-session-head">
+            <div class="ha-session-title">
+              <span class="ha-dot" aria-hidden="true"></span>
               <div>
-                <label for="thread-auto">Auto-approve replies in this thread</label>
-                <p>Up to 2 replies, then you review. The global policy still applies.</p>
+                <h2>Orchestrator</h2>
+                <p id="source-subtitle">OpenCode · idle · automatic replies off</p>
               </div>
             </div>
-            <div class="ha-card-actions">
-              <button class="ha-btn primary" type="button" data-toast="Handoff sent.">Send handoff</button>
-              <button class="ha-btn" type="button" data-toast="Handoff cancelled.">Cancel</button>
+            <span class="ha-status off" id="source-status">Off</span>
+          </div>
+
+          <div class="ha-transcript">
+            <article class="ha-message you">
+              <div class="ha-role"><span>You</span><time>10:18 AM</time></div>
+              <div class="ha-message-body"><p>Can you confirm the lease was released?</p></div>
+            </article>
+
+            <article class="ha-message ha-handoff-row">
+              <div class="ha-role"><span>Handoff</span><time>10:19 AM</time></div>
+              <div class="ha-message-body">
+                <div class="ha-target">
+                  <strong>To Render worker</strong>
+                  <span>render · OpenCode · desktop-agent:ses_example</span>
+                </div>
+                <p class="ha-handoff-message">Please confirm whether the GPU lease appeared in the orchestrator log and paste the grant/release lines.</p>
+                <p class="ha-evidence">Evidence: lease ae0e… · job 4e59…</p>
+                <p class="ha-meta">Sent 10:19 AM · Session receipt queued for its next turn.</p>
+                <div class="ha-thread-control">
+                  <label class="ha-check">
+                    <input id="thread-auto" type="checkbox" aria-describedby="thread-help" />
+                    <span>Auto-approve replies in this thread
+                      <span class="ha-check-help" id="thread-help">Turn on automatic replies in Settings to use this control.</span>
+                    </span>
+                  </label>
+                  <button class="ha-link" id="thread-pause" type="button" aria-label="Pause thread with Render worker" disabled>Pause thread</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="ha-message incoming" id="source-auto-row" hidden>
+              <div class="ha-role"><span>Render worker</span><time>10:24 AM</time><span class="ha-auto-chip">Auto</span></div>
+              <div class="ha-message-body"><p>Yes — the lease was released cleanly. The grant and release lines are in the log excerpt.</p></div>
+              <p class="ha-meta">Auto-approved reply · depth 1 of 2</p>
+            </article>
+
+            <article class="ha-message incoming" id="source-current-auto" hidden>
+              <div class="ha-role"><span>Render worker</span><time>10:31 AM</time><span class="ha-auto-chip">Auto</span></div>
+              <div class="ha-message-body"><p>Here is the log excerpt for the next lease.</p></div>
+              <p class="ha-meta">Auto-approved reply · depth 2 of 2</p>
+            </article>
+
+            <article class="ha-message incoming" id="source-current-manual" hidden>
+              <div class="ha-role"><span>Render worker</span><time>10:31 AM</time></div>
+              <div class="ha-message-body"><p id="source-current-manual-text">Here is the log excerpt for the next lease.</p></div>
+              <p class="ha-meta">Approved once by you.</p>
+            </article>
+
+            <div class="ha-empty" id="source-no-reply" hidden>No reply has arrived yet. Approve the pending reply in the Reply view.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ha-view" id="panel-reply" role="tabpanel" aria-labelledby="tab-reply" hidden>
+        <div class="ha-read">
+          <div class="ha-session-head">
+            <div class="ha-session-title">
+              <span class="ha-dot" aria-hidden="true"></span>
+              <div>
+                <h2>Render worker</h2>
+                <p id="reply-subtitle">OpenCode · idle · automatic replies off</p>
+              </div>
             </div>
-            <p class="ha-note">The reply handle is added by the hub after the handoff is sent.</p>
-          </article>
+            <span class="ha-status off" id="reply-status">Off</span>
+          </div>
+
+          <div class="ha-transcript">
+            <article class="ha-message incoming">
+              <div class="ha-role"><span>Orchestrator</span><time>10:19 AM</time></div>
+              <div class="ha-message-body"><p>Please confirm whether the GPU lease appeared in the orchestrator log and paste the grant/release lines.</p></div>
+              <p class="ha-meta">Handoff-ID: hnd_… · reply with handoff_reply</p>
+            </article>
+
+            <article class="ha-message ha-handoff-row" id="reply-auto-row" hidden>
+              <div class="ha-role"><span>Handoff</span><time>10:24 AM</time><span class="ha-auto-chip">Auto</span></div>
+              <div class="ha-message-body">
+                <div class="ha-target"><strong>To Orchestrator</strong><span>orchestrator · OpenCode · desktop-agent:ses_example</span></div>
+                <p class="ha-handoff-message">Yes — the lease was released cleanly. The grant and release lines are in the log excerpt.</p>
+                <p class="ha-meta">Auto-approved reply · depth 1 of 2</p>
+              </div>
+            </article>
+
+            <article class="ha-message ha-handoff-row" id="reply-current-auto" hidden>
+              <div class="ha-role"><span>Handoff</span><time>10:31 AM</time><span class="ha-auto-chip">Auto</span></div>
+              <div class="ha-message-body">
+                <div class="ha-target"><strong>To Orchestrator</strong><span>orchestrator · OpenCode · desktop-agent:ses_example</span></div>
+                <p class="ha-handoff-message">Here is the log excerpt for the next lease.</p>
+                <p class="ha-meta">Auto-approved reply · depth 2 of 2</p>
+              </div>
+            </article>
+
+            <article class="ha-pending" id="reply-pending">
+              <div class="ha-pending-head">
+                <span class="ha-type">Handoff</span>
+                <span class="ha-pending-status">Needs approval</span>
+              </div>
+              <div class="ha-target">
+                <strong>To Orchestrator</strong>
+                <span>orchestrator · OpenCode · desktop-agent:ses_example</span>
+              </div>
+              <label class="ha-field" style="margin-top: 8px">
+                <span>Reply from Render worker</span>
+                <textarea class="ha-handoff-textarea" id="reply-text">Here is the log excerpt for the next lease.</textarea>
+              </label>
+              <p class="ha-blocked" id="reply-reason"><strong>Automatic replies are off.</strong> Approve once, or enable them in Settings.</p>
+              <div class="ha-card-actions">
+                <button class="ha-btn primary" type="button" id="approve-reply">Approve once</button>
+                <button class="ha-btn" type="button" id="open-settings">Open settings</button>
+              </div>
+              <p class="ha-note">Manual approvals do not use the automatic reply budget.</p>
+            </article>
+
+            <article class="ha-message incoming" id="reply-current-manual" hidden>
+              <div class="ha-role"><span>Orchestrator</span><time>10:31 AM</time></div>
+              <div class="ha-message-body"><p id="reply-current-manual-text">Here is the log excerpt for the next lease.</p></div>
+              <p class="ha-meta">Reply approved once by you.</p>
+            </article>
+
+          </div>
         </div>
       </section>
     </main>
@@ -1264,16 +1430,54 @@
     <div class="ha-toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
-      const themeButton = document.getElementById("theme-toggle");
-      const autoSwitch = document.getElementById("auto-switch");
-      const policyState = document.getElementById("policy-state");
-      const policyLine = document.getElementById("policy-line");
-      const policySummary = document.getElementById("policy-summary");
-      const scope = document.getElementById("scope");
-      const advanced = document.getElementById("advanced");
-      const threadAuto = document.getElementById("thread-auto");
-      const pauseAll = document.getElementById("pause-all");
-      const toast = document.getElementById("toast");
+      const PRESETS = {
+        conservative: {
+          scope: "Same project", thread: 2, chars: 2000, pairHour: 6, pairDay: 20,
+          targetHour: 6, targetDay: 20, targets: 3, sourceDay: 40, cooldown: 30, tokens: 50000,
+          ttl: 24, delivery: "synthetic",
+        },
+        balanced: {
+          scope: "Same project", thread: 3, chars: 3000, pairHour: 12, pairDay: 40,
+          targetHour: 12, targetDay: 40, targets: 5, sourceDay: 80, cooldown: 15, tokens: 100000,
+          ttl: 48, delivery: "synthetic",
+        },
+      };
+
+      const state = {
+        enabled: false,
+        paused: false,
+        preset: "conservative",
+        scope: "Same project",
+        thread: 2,
+        chars: 2000,
+        pairHour: 6,
+        pairDay: 20,
+        targetHour: 6,
+        targetDay: 20,
+        targets: 3,
+        sourceDay: 40,
+        cooldown: 30,
+        tokens: 50000,
+        ttl: 24,
+        delivery: "synthetic",
+        threadAuto: false,
+        threadPaused: false,
+        manualSent: false,
+        currentReply: "Here is the log excerpt for the next lease.",
+      };
+
+      const counters = {
+        pairHour: 6,
+        pairDay: 14,
+        targetHour: 4,
+        targetDay: 9,
+        targets: 2,
+        thread: 1,
+        autoDay: 8,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const toast = $("toast");
       let toastTimer;
 
       function showToast(message) {
@@ -1283,87 +1487,315 @@
         toastTimer = setTimeout(() => toast.classList.remove("on"), 2600);
       }
 
-      function policyText() {
-        const on = autoSwitch.getAttribute("aria-checked") === "true";
-        if (!on) return "Off · every reply waits for you.";
-        return `On · ${scope.value} · Conservative preset`;
+      function statusText() {
+        if (!state.enabled) return "Off";
+        return state.paused ? "Paused" : "On";
       }
 
-      function syncPolicy() {
-        const on = autoSwitch.getAttribute("aria-checked") === "true";
-        policyState.textContent = on ? "On" : "Off";
-        policyState.classList.toggle("off", !on);
-        policyLine.innerHTML = on
-          ? `<strong>On</strong> · ${scope.value} · Conservative preset`
-          : `<strong>Off</strong> · every reply waits for you`;
-        policySummary.textContent = on
-          ? "Question threads only · text replies · up to 2 per thread · 6 per hour per pair · synthetic notice."
-          : "Automatic replies are off. Every handoff reply waits for your approval.";
-        threadAuto.disabled = !on;
-        pauseAll.disabled = !on;
+      function statusClass() {
+        if (!state.enabled) return "off";
+        return state.paused ? "paused" : "on";
       }
 
-      themeButton.addEventListener("click", () => {
-        const light = document.documentElement.dataset.theme === "light";
-        document.documentElement.dataset.theme = light ? "dark" : "light";
-        themeButton.textContent = light ? "Light" : "Dark";
-      });
+      function applyPreset(name) {
+        if (name === "custom") {
+          state.preset = "custom";
+          $("advanced").open = true;
+          render();
+          return;
+        }
+        const preset = PRESETS[name];
+        if (!preset) return;
+        Object.assign(state, preset, { preset: name });
+        render();
+      }
 
-      autoSwitch.addEventListener("click", () => {
-        const next = autoSwitch.getAttribute("aria-checked") !== "true";
-        autoSwitch.setAttribute("aria-checked", String(next));
-        if (!next) advanced.open = false;
-        syncPolicy();
-      });
+      function allowed() {
+        return (
+          state.enabled &&
+          !state.paused &&
+          state.threadAuto &&
+          !state.threadPaused &&
+          counters.pairHour < state.pairHour &&
+          counters.pairDay < state.pairDay &&
+          counters.targetHour < state.targetHour &&
+          counters.targetDay < state.targetDay &&
+          counters.autoDay < state.sourceDay
+        );
+      }
 
-      scope.addEventListener("change", syncPolicy);
+      function blockedReason() {
+        if (!state.enabled) {
+          return "<strong>Automatic replies are off.</strong> Approve once, or enable them in Settings.";
+        }
+        if (state.paused) {
+          return "<strong>All automatic replies are paused.</strong> Resume them in Settings, or approve this reply once.";
+        }
+        if (!state.threadAuto) {
+          return "<strong>This thread is not set to auto-approve.</strong> Enable it on the source handoff row, or approve once.";
+        }
+        if (state.threadPaused) {
+          return "<strong>This thread is paused.</strong> Resume it on the source handoff row, or approve once.";
+        }
+        if (counters.thread >= state.thread) {
+          return `<strong>Thread limit reached.</strong> This thread has used ${counters.thread} of ${state.thread} automatic replies.`;
+        }
+        if (counters.pairHour >= state.pairHour) {
+          return `<strong>Limit reached.</strong> This pair has used ${counters.pairHour} of ${state.pairHour} automatic replies this hour. Manual approvals do not use the automatic budget.`;
+        }
+        if (counters.targetHour >= state.targetHour) {
+          return `<strong>Limit reached.</strong> This session has received ${counters.targetHour} of ${state.targetHour} automatic replies this hour.`;
+        }
+        if (counters.pairDay >= state.pairDay) {
+          return `<strong>Daily limit reached.</strong> This pair has used ${counters.pairDay} of ${state.pairDay} automatic replies today.`;
+        }
+        if (counters.autoDay >= state.sourceDay) {
+          return `<strong>Source daily limit reached.</strong> This session has used ${counters.autoDay} of ${state.sourceDay} automatic replies today.`;
+        }
+        return "<strong>Automatic reply available.</strong> This reply can send without a click after the cooldown.";
+      }
 
-      document.querySelectorAll("[data-preset]").forEach((button) => {
-        button.addEventListener("click", () => {
-          document.querySelectorAll("[data-preset]").forEach((entry) => {
-            entry.setAttribute("aria-pressed", String(entry === button));
-          });
-          if (button.dataset.preset === "custom") advanced.open = true;
-          showToast(`${button.textContent} preset selected.`);
+      function setStatus(id, text, className) {
+        const element = $(id);
+        element.textContent = text;
+        element.className = `ha-status ${className}`;
+      }
+
+      function setBar(id, value, limit) {
+        const percent = limit > 0 ? Math.min(100, Math.round((value / limit) * 100)) : 0;
+        $(id).style.width = `${percent}%`;
+      }
+
+      function render() {
+        const status = statusText();
+        const className = statusClass();
+        setStatus("settings-status", status, className);
+        setStatus("source-status", status, className);
+        setStatus("reply-status", status, className);
+        $("auto-switch").setAttribute("aria-checked", String(state.enabled));
+        $("source-subtitle").textContent = `OpenCode · idle · automatic replies ${status.toLowerCase()}`;
+        $("reply-subtitle").textContent = `OpenCode · idle · automatic replies ${status.toLowerCase()}`;
+        $("policy-line").innerHTML = state.enabled
+          ? state.paused
+            ? "<strong>Paused</strong> · automatic replies are stopped until you resume"
+            : `<strong>On</strong> · ${state.scope} · ${state.preset === "custom" ? "Custom" : state.preset[0].toUpperCase() + state.preset.slice(1)} preset`
+          : "<strong>Off</strong> · every reply waits for you";
+
+        const summaryBox = $("policy-summary-box");
+        summaryBox.classList.toggle("off", !state.enabled);
+        summaryBox.classList.toggle("paused", state.enabled && state.paused);
+        $("policy-summary").textContent = !state.enabled
+          ? "Automatic replies are off. Every handoff reply waits for your approval."
+          : state.paused
+            ? "All automatic replies are paused. Resume when you are ready; pending replies stay available."
+            : `Question threads only · text replies · up to ${state.thread} per thread · ${state.pairHour} per hour per pair · ${state.delivery === "synthetic" ? "synthetic notice" : "starts a turn"}.`;
+
+        $("scope").value = state.scope;
+        document.querySelectorAll("[data-preset]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.preset === state.preset));
+        });
+
+        $("limit-thread").value = state.thread;
+        $("limit-chars").value = state.chars;
+        $("limit-pair-hour").value = state.pairHour;
+        $("limit-pair-day").value = state.pairDay;
+        $("limit-target-hour").value = state.targetHour;
+        $("limit-target-day").value = state.targetDay;
+        $("limit-targets").value = state.targets;
+        $("limit-source-day").value = state.sourceDay;
+        $("limit-cooldown").value = state.cooldown;
+        $("limit-tokens").value = state.tokens;
+        $("limit-ttl").value = state.ttl;
+        document.querySelectorAll('input[name="delivery"]').forEach((radio) => {
+          radio.checked = radio.value === state.delivery;
+        });
+        $("delivery-help").textContent = state.delivery === "synthetic"
+          ? "Synthetic notices do not start a turn. The source owner sees the reply on the next run."
+          : "Starting a turn spends the target model and may run its tools. Use this only for trusted pairs.";
+
+        $("pair-hour-value").textContent = `${counters.pairHour} / ${state.pairHour} this hour`;
+        $("pair-day-value").textContent = `${counters.pairDay} / ${state.pairDay}`;
+        $("target-hour-value").textContent = `${counters.targetHour} / ${state.targetHour}`;
+        $("targets-value").textContent = `${counters.targets} / ${state.targets}`;
+        $("auto-day-value").textContent = `${counters.autoDay} / ${state.sourceDay}`;
+        $("pair-usage").classList.toggle("is-alert", counters.pairHour >= state.pairHour);
+        setBar("pair-hour-bar", counters.pairHour, state.pairHour);
+        setBar("pair-day-bar", counters.pairDay, state.pairDay);
+        setBar("target-hour-bar", counters.targetHour, state.targetHour);
+        setBar("targets-bar", counters.targets, state.targets);
+        setBar("auto-day-bar", counters.autoDay, state.sourceDay);
+
+        $("pause-all").textContent = state.paused ? "Resume all auto-replies" : "Pause all auto-replies";
+        $("pause-all").disabled = !state.enabled;
+
+        const threadAuto = $("thread-auto");
+        threadAuto.checked = state.threadAuto;
+        threadAuto.disabled = !state.enabled;
+        $("thread-pause").disabled = !state.enabled || !state.threadAuto;
+        $("thread-pause").textContent = state.threadPaused ? "Resume thread" : "Pause thread";
+        $("thread-pause").setAttribute(
+          "aria-label",
+          state.threadPaused ? "Resume thread with Render worker" : "Pause thread with Render worker",
+        );
+        $("thread-help").textContent = !state.enabled
+          ? "Turn on automatic replies in Settings to use this control."
+          : state.paused
+            ? "Paused by the global policy."
+            : state.threadPaused
+              ? "This thread is paused. Resume to allow automatic replies."
+              : !state.threadAuto
+                ? "Automatic replies are off for this thread."
+                : `${counters.thread} of ${state.thread} auto replies used · then you review.`;
+
+        const currentAllowed = allowed();
+        const hasHistory = state.enabled && state.threadAuto;
+        $("source-auto-row").hidden = !hasHistory;
+        $("reply-auto-row").hidden = !hasHistory;
+        $("source-current-auto").hidden = !currentAllowed;
+        $("reply-current-auto").hidden = !currentAllowed;
+        $("reply-pending").hidden = currentAllowed || state.manualSent;
+        $("reply-current-manual").hidden = !state.manualSent;
+        $("source-current-manual").hidden = !state.manualSent;
+        $("source-no-reply").hidden = hasHistory || state.manualSent;
+        $("reply-reason").innerHTML = blockedReason();
+        if (state.manualSent) {
+          $("source-current-manual-text").textContent = state.currentReply;
+          $("reply-current-manual-text").textContent = state.currentReply;
+        }
+      }
+
+      function setView(view) {
+        const valid = ["settings", "source", "reply"].includes(view) ? view : "settings";
+        document.querySelectorAll("[data-view]").forEach((tab) => {
+          const active = tab.dataset.view === valid;
+          tab.setAttribute("aria-selected", String(active));
+          tab.tabIndex = active ? 0 : -1;
+        });
+        for (const panel of ["settings", "source", "reply"]) {
+          $(`panel-${panel}`).hidden = panel !== valid;
+        }
+        if (location.hash !== `#${valid}`) history.replaceState(null, "", `#${valid}`);
+      }
+
+      document.querySelectorAll("[data-view]").forEach((tab) => {
+        tab.addEventListener("click", () => setView(tab.dataset.view));
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const tabs = [...document.querySelectorAll("[data-view]")];
+          const index = tabs.indexOf(tab);
+          const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+          setView(next.dataset.view);
+          next.focus();
         });
       });
 
-      document.getElementById("open-settings").addEventListener("click", () => {
-        advanced.open = true;
-        document.querySelector(".ha-settings").scrollIntoView({ behavior: "smooth", block: "start" });
-        autoSwitch.focus();
+      $("theme-toggle").addEventListener("click", () => {
+        const light = document.documentElement.dataset.theme === "light";
+        document.documentElement.dataset.theme = light ? "dark" : "light";
+        $("theme-toggle").textContent = light ? "Light" : "Dark";
+        $("theme-toggle").setAttribute("aria-label", light ? "Switch to light theme" : "Switch to dark theme");
       });
 
-      document.querySelector("[data-approve]").addEventListener("click", (event) => {
-        const card = event.currentTarget.closest(".ha-handoff-card");
-        card.innerHTML = `<div class="ha-handoff-top"><span class="ha-type">Handoff</span><span class="ha-handoff-status">Sent once</span></div>
-          <div class="ha-target"><strong>To Render worker</strong><span>render · OpenCode · desktop-agent:ses_example</span></div>
-          <p class="ha-handoff-message">Please send the log excerpt for the next lease.</p>
-          <p class="ha-meta">Approved once by you. Automatic replies remain paused for this pair.</p>`;
-        showToast("Reply approved once.");
+      $("auto-switch").addEventListener("click", () => {
+        state.enabled = !state.enabled;
+        if (!state.enabled) {
+          state.paused = false;
+          state.threadAuto = false;
+          state.threadPaused = false;
+        }
+        render();
       });
 
-      pauseAll.addEventListener("click", () => {
-        autoSwitch.setAttribute("aria-checked", "false");
-        syncPolicy();
-        showToast("All automatic replies paused.");
+      $("pause-all").addEventListener("click", () => {
+        if (!state.enabled) return;
+        state.paused = !state.paused;
+        render();
+        showToast(state.paused ? "All automatic replies paused." : "All automatic replies resumed.");
+      });
+
+      $("scope").addEventListener("change", () => {
+        state.scope = $("scope").value;
+        state.preset = "custom";
+        render();
+      });
+
+      document.querySelectorAll("[data-preset]").forEach((button) => {
+        button.addEventListener("click", () => applyPreset(button.dataset.preset));
+      });
+
+      const fields = [
+        ["limit-thread", "thread", 1, 6],
+        ["limit-chars", "chars", 200, 8000],
+        ["limit-pair-hour", "pairHour", 1, 30],
+        ["limit-pair-day", "pairDay", 1, 100],
+        ["limit-target-hour", "targetHour", 1, 30],
+        ["limit-target-day", "targetDay", 1, 100],
+        ["limit-targets", "targets", 1, 10],
+        ["limit-source-day", "sourceDay", 1, 200],
+        ["limit-cooldown", "cooldown", 0, 300],
+        ["limit-tokens", "tokens", 1000, 500000],
+        ["limit-ttl", "ttl", 1, 168],
+      ];
+      for (const [id, key, min, max] of fields) {
+        $(id).addEventListener("change", () => {
+          const parsed = Number($(id).value);
+          state[key] = Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : min;
+          state.preset = "custom";
+          render();
+        });
+      }
+
+      document.querySelectorAll('input[name="delivery"]').forEach((radio) => {
+        radio.addEventListener("change", () => {
+          state.delivery = radio.value;
+          state.preset = "custom";
+          render();
+        });
+      });
+
+      $("thread-auto").addEventListener("change", () => {
+        state.threadAuto = $("thread-auto").checked;
+        if (state.threadAuto) state.threadPaused = false;
+        render();
+      });
+
+      $("thread-pause").addEventListener("click", () => {
+        state.threadPaused = !state.threadPaused;
+        render();
+        showToast(state.threadPaused ? "Thread paused." : "Thread resumed.");
+      });
+
+      $("approve-reply").addEventListener("click", () => {
+        const text = $("reply-text").value.trim();
+        if (!text) {
+          showToast("The reply is empty.");
+          return;
+        }
+        state.currentReply = text;
+        state.manualSent = true;
+        render();
+        showToast("Reply approved once. Manual approvals do not use the automatic budget.");
+      });
+
+      $("open-settings").addEventListener("click", () => {
+        setView("settings");
+        $("advanced").open = true;
+        $("technical")?.setAttribute("open", "");
+        $("usage").classList.add("is-highlight");
+        $("usage").scrollIntoView({ behavior: "smooth", block: "center" });
+        $("limit-pair-hour").focus();
+        setTimeout(() => $("usage").classList.remove("is-highlight"), 2200);
       });
 
       document.querySelectorAll("[data-toast]").forEach((button) => {
         button.addEventListener("click", () => showToast(button.dataset.toast));
       });
 
-      [document.getElementById("pause-thread"), document.getElementById("pause-thread-2")].forEach((button) => {
-        button.addEventListener("click", () => {
-          showToast("Automatic replies paused for this thread.");
-          document.querySelector(".ha-thread-meter").insertAdjacentHTML(
-            "beforeend",
-            '<span class="ha-chip" style="margin-left:auto">Paused</span>'
-          );
-        });
-      });
-
-      syncPolicy();
+      const initial = location.hash.replace("#", "");
+      if (["settings", "source", "reply"].includes(initial)) setView(initial);
+      else setView("settings");
+      render();
     </script>
   </body>
 </html>
