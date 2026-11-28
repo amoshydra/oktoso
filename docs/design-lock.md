@@ -1,12 +1,13 @@
-# Design Lock — v1.83
+# Design Lock — v1.84
 
 Status: **frozen**.
 
-- Version: `design-v1.83`
-- Parent: `design-v1.82`
+- Version: `design-v1.84`
+- Parent: `design-v1.83`
 - Date: 2026-11-28
-- Git tag: `design-v1.83`
+- Git tag: `design-v1.84`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.84 scope: activity glyphs: a brain for reasoning and an eye for reading.
 - v1.83 scope: place the Move session action at the Directory field.
 - v1.82 scope: session move action and the reference copy control in Details.
 - v1.81 scope: composer balance: tools beside the chip, the model at rest, and a full-size text Send.
@@ -1792,6 +1793,18 @@ radius, or color token.
   Data row's right edge. The prototype and brand session screenshot use the
   same placement.
 
+## Activity glyphs (2026-11-28)
+
+- Reasoning (`think`) uses a brain glyph. Read tool steps and the assistant's
+  `Read session` context step use an eye. The file glyph stays for file rows and
+  previews; the bulb stays for the history tile and the Suggest action.
+- Both glyphs are 18px line icons in the existing 24 viewBox with 1.7px stroke.
+  No tile size, family wash, metric, status dot, focus rule, or layout changes.
+- The expanded activity grid was reviewed at 1440 and 390px in dark and light:
+  the 49px tiles still show one 18px glyph above at most one metric, and the
+  grid does not overflow. The unit test pins `think` to brain and both `read`
+  and `context` to eye.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -1882,3 +1895,5 @@ The `design-v1.81` composer-balance revision was reviewed in dark at 1440 (brand
 The `design-v1.82` session-move revision was reviewed in dark at 1440, 1024, 390, and 320px and in light at 1440px: the reference row carries the quiet copy control (28×28, 44×44 on mobile), the footer drops `Copy reference`, and `Move session` opens an inline absolute-path form with the current directory prefilled. The details panel reports zero horizontal overflow at all four widths; the move input is 39px on desktop and 44px on mobile. The chat e2e asserts the old copy button is absent, the control reaches its copied label, and the move updates the Directory row and `Session moved.` notice. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
 
 The `design-v1.83` move-placement revision puts `Move session` on its own line below the Directory value, right-aligned; the footer action is removed. The move form replaces the Directory row in place and returns focus there on cancel or success. Long session names wrap in the Name row, and the Data export links align right. The action measures 28px on desktop and 44px on mobile; the details panel stays at 300px (1440) and 340px (1024) with zero horizontal overflow at 1440, 1024, 390, and 320px. The chat e2e covers the action below the path, the right-aligned exports, the move, and the updated Directory row. The prototype and brand session screenshot were regenerated. The full gates pass at 1,019 unit tests and 101 e2e tests, including the G2 suite.
+
+The `design-v1.84` activity-glyph revision was reviewed in the expanded six-step activity grid at 1440 and 390px in dark and light: reasoning shows the brain, read and `Read session` show the eye, the 49px tiles keep their 18px glyph and one metric, and the grid reports no horizontal overflow. The unit mapping test pins `think` to `brain` and `read`/`context` to `eye`; the chat e2e asserts both glyph names in the rendered tiles. The full gates pass at 1,020 unit tests and 102 e2e tests, including the G2 suite.

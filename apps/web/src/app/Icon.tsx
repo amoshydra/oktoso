@@ -27,6 +27,8 @@ export type IconName =
   | "image"
   | "layers"
   | "bulb"
+  | "brain"
+  | "eye"
   | "paperclip"
   | "mic"
   | "undo"
@@ -150,6 +152,19 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z" />
       <path d="M10 18h4M10.5 21h3" />
+    </>
+  ),
+  brain: (
+    <>
+      <path d="M12 5.5a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.6A3 3 0 0 0 7 16.8a3 3 0 0 0 5 2.7V5.5Z" />
+      <path d="M12 5.5a3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.6A3 3 0 0 1 17 16.8a3 3 0 0 1-5 2.7" />
+      <path d="M9 9h3M15 9h-3M9 13.5h3M15 13.5h-3" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
     </>
   ),
   paperclip: (
