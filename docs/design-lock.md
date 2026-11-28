@@ -7,7 +7,7 @@ Status: **frozen**.
 - Date: 2026-11-29
 - Git tag: `design-v1.86`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
-- v1.86 scope: lineage tree hierarchy: branch/bot icons, subagent-first rows, no depth tags, and 8px focus clearance.
+- v1.86 scope: lineage tree hierarchy: branch/bot icons, subagent-first rows, no depth tags, 28px subagent rows, and a 6px optical row gap.
 - v1.85 scope: true in-chat editing for Open WebUI with user branches.
 - v1.84 scope: activity glyphs and time ranges, plus a stable composer status hint.
 - v1.83 scope: place the Move session action at the Directory field.
@@ -1953,4 +1953,4 @@ The `design-v1.84` activity revision was reviewed in the expanded six-step grid 
 
 The `design-v1.85` in-chat editing revision was reviewed at 1440 and 390px in dark and light: the inline editor is 603×165 at 1440 and 305×204 at 390, `Save & resend` is 105×32/105×44, the user branch picker reads `Message 2 of 2` with 28×28/44×44 arrows, and the transcript reports no horizontal overflow. The chat e2e edits a middle and a first Open WebUI message, switches to the old branch through Previous message, and asserts the topbar title does not change. Adapter, service, and client tests cover the route and capability gate. The full gates pass at 1,030 unit tests and 105 e2e tests, including the G2 suite.
 
-The `design-v1.86` lineage revision was reviewed at 300px in dark and light: the root row keeps `root · project`; subagents sort first with a 10px bot icon and 11px/400 title; forks use a 14px branch icon and 12px/500 title; depth is indentation only. Hover and pressed states match across both rows, the current row is not focusable, and the 2px focus ring uses a 2px offset with 8px between rows, clearing neighbors, the rail, and the panel edge. The rebuilt hub was verified with fork and subagent trees; the full gates pass at 1,042 unit tests and 107 e2e tests.
+The `design-v1.86` lineage revision was reviewed at 300px in dark and light: the root row keeps `root · project`; subagents sort first with a 10px bot icon and 11px/400 title; forks use a 14px branch icon and 12px/500 title; depth is indentation only. Subagent rows are 28px (40px on mobile), forks 32px (44px on mobile). Hover and pressed states match across both rows, the current row is not focusable, and the 2px focus ring uses a 2px offset with a 6px optical row gap, leaving 2px clearance so the ring clears its neighbor, the rail, and the panel edge. The rebuilt hub was verified with fork and subagent trees; the full gates pass at 1,042 unit tests and 107 e2e tests.
