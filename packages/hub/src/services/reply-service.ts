@@ -69,6 +69,11 @@ interface MomentContext {
   recommendation?: string;
   /** The imperative clause of the recommendation, for the failure answer. */
   recommendationAction?: string;
+  stance?: "confirmation";
+  claims?: string[];
+  caveats?: string[];
+  openQuestions?: string[];
+  justCompleted?: string[];
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1_000;
@@ -102,6 +107,8 @@ export type ReplySurface = "web" | "g2";
 export interface ReplyFeatures {
   recommendationAction?: boolean;
   failureActionRule?: boolean;
+  /** stance/claims/caveats/open_questions/just_completed + their rule. */
+  confirmationContext?: boolean;
 }
 
 interface LintLimits {
@@ -239,6 +246,7 @@ Rules:
 - In state "failure", answer must be a route out that MOMENT already names, not acceptance of the failure and not an invented technique. When recommendation_action is present, answer is that action, phrased as a message. Bad: "That's the safest fix." Good: "Change the expectation to 2." The opposite must be a route the environment can still take.
 - In state "challenge" the user corrected the agent: answer acknowledges the correction and asks for action; never restate the corrected diagnosis as a new claim. Bad: "The drawer remounts on every event." Good: "You're right, fix the remount." Opposite defends the old diagnosis or names a different cause, and neither asks the question back.
 - A finished turn is still a conversation. In state "done", answer is a short acknowledgement, opposite closes the loop, and next, verify, extend, and ask are all required.
+- In stance "confirmation", answer is the confirmation and opposite is a caveat from caveats (or the real risk), never a denial. verify must not repeat a command in just_completed; check something new or leave it empty.
 - In state "wait" the run is still going: answer is the natural wait message ("Let it finish.", "Ping me when the tests pass."), opposite is an interrupt ("Stop it, the cache assumption is wrong."), and next must not repeat the running command.
 - If latest_turn is "user", the user has just sent a new instruction. Suggest steering or queued messages that refine it. Do not repeat a line from last_assistant_tail or suggest inspecting an internal command.
 - If recommendation is present, treat it as the current plan. Do not replace it with a different provider, option, or approach unless the user asks; answer and opposite should build on it or name the real alternative.
@@ -426,6 +434,8 @@ export class ReplyService {
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
       includeRecommendationAction:
         this.features.recommendationAction !== false,
+      includeConfirmationContext:
+        this.features.confirmationContext !== false,
     });
     const context =
       mode === "answer" && question
@@ -594,6 +604,8 @@ export class ReplyService {
       ...(latestRequest ? { latestRequest: messageText(latestRequest) } : {}),
       includeRecommendationAction:
         this.features.recommendationAction !== false,
+      includeConfirmationContext:
+        this.features.confirmationContext !== false,
     });
     const context =
       mode === "answer" && question
@@ -1114,13 +1126,20 @@ function replySystemPrompt(
   _surface: ReplySurface,
   features: ReplyFeatures = {},
 ): string {
+  let prompt = REPLY_SYSTEM_PROMPT;
+  if (features.confirmationContext === false) {
+    prompt = prompt.replace(
+      '\n- In stance "confirmation", answer is the confirmation and opposite is a caveat from caveats (or the real risk), never a denial. verify must not repeat a command in just_completed; check something new or leave it empty.',
+      "",
+    );
+  }
   if (features.failureActionRule === false) {
-    return REPLY_SYSTEM_PROMPT.replace(
+    return prompt.replace(
       'When recommendation_action is present, answer is that action, phrased as a message. Bad: "That\'s the safest fix." Good: "Change the expectation to 2."',
       'Bad: "Force Gradle to resolve the dependency." Good: "Use the cached 12.0.0."',
     );
   }
-  return REPLY_SYSTEM_PROMPT;
+  return prompt;
 }
 
 function replyModelReady(config: AssistantConfig): boolean {
@@ -1254,6 +1273,7 @@ function buildMomentContext(input: {
   originalRequest?: string;
   latestRequest?: string;
   includeRecommendationAction?: boolean;
+  includeConfirmationContext?: boolean;
 }): MomentContext {
   const { messages, session, question } = input;
   const assistant = latestAssistantWithText(messages);
@@ -1383,6 +1403,12 @@ function buildMomentContext(input: {
     recommendation && input.includeRecommendationAction !== false
       ? clip(recommendation.split(/[—–:;]/)[0] ?? recommendation, 100)
       : undefined;
+  const confirmation = confirmationContext(
+    lastUser,
+    lastAssistantText,
+    messages,
+    input.includeConfirmationContext !== false,
+  );
   const constraints = extractConstraints([
     ...userTexts,
     ...(input.originalRequest ? [input.originalRequest] : []),
@@ -1415,6 +1441,7 @@ function buildMomentContext(input: {
     ...(latestTurn ? { latestTurn } : {}),
     ...(recommendation ? { recommendation } : {}),
     ...(recommendationAction ? { recommendationAction } : {}),
+    ...confirmation,
   };
 }
 
@@ -1500,6 +1527,25 @@ function buildMomentPrompt(context: MomentContext): string {
       : []),
     ...(context.recommendationAction
       ? [`  recommendation_action: ${context.recommendationAction}`]
+      : []),
+    ...(context.stance ? [`  stance: ${context.stance}`] : []),
+    ...(context.claims && context.claims.length > 0
+      ? ["  claims:", ...context.claims.map((item) => `    - ${item}`)]
+      : []),
+    ...(context.caveats && context.caveats.length > 0
+      ? ["  caveats:", ...context.caveats.map((item) => `    - ${item}`)]
+      : []),
+    ...(context.openQuestions && context.openQuestions.length > 0
+      ? [
+          "  open_questions:",
+          ...context.openQuestions.map((item) => `    - ${item}`),
+        ]
+      : []),
+    ...(context.justCompleted && context.justCompleted.length > 0
+      ? [
+          "  just_completed:",
+          ...context.justCompleted.map((item) => `    - ${item}`),
+        ]
       : []),
     `  last_user: ${context.lastUser || "(none)"}`,
     `  last_assistant_tail: ${context.lastAssistantTail || "(none)"}`,
@@ -1749,6 +1795,101 @@ function extractDone(text: string): string[] {
     }
   }
   return unique(result).slice(0, 3);
+}
+
+const CONFIRMATION_QUESTION =
+  /(?:\b(?:right|correct)\s*\?$)|^(?:is|are|does|do|did|will|would|can|could|has|have|should)\b[^?]*\?$/i;
+const CAVEAT_CUE =
+  /\b(?:not|only|remaining|limit|caveat|risk|weak|miss(?:es|ing)?|deploy(?:ed)?|build|push(?:ed)?|uncommitted|untested|fixture|coverage|still)\b/i;
+const OPEN_CUE =
+  /\b(?:never|missing|gap|unresolved|still|left|not yet|remaining|todo|open)\b/i;
+
+function cueSentences(text: string, cue: RegExp, max: number): string[] {
+  const result: string[] = [];
+  for (const sentence of splitSentences(text)) {
+    const clean = sentence.replace(/\s+/g, " ").trim();
+    if (clean.length < 12 || clean.length > 240) continue;
+    if (/\?\s*$/.test(clean)) continue;
+    if (!cue.test(clean)) continue;
+    result.push(clip(clean, 160));
+    if (result.length >= max) break;
+  }
+  return unique(result);
+}
+
+function completedCommands(messages: Message[]): string[] {
+  const commands: string[] = [];
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const part of message.parts) {
+      if (part.type === "shell") {
+        if (part.status !== "completed") continue;
+        if (typeof part.exit === "number" && part.exit !== 0) continue;
+        const command = part.command.replace(/\s+/g, " ").trim();
+        if (!command || INTERNAL_RUNNING.test(command)) continue;
+        commands.push(clip(command, 100));
+        continue;
+      }
+      // OpenCode reports shell calls as tool parts named "shell"/"bash".
+      if (
+        part.type === "tool" &&
+        (part.name === "shell" || part.name === "bash") &&
+        part.status === "completed"
+      ) {
+        const input = part.input as { command?: unknown } | undefined;
+        const command =
+          typeof input?.command === "string"
+            ? input.command.replace(/\s+/g, " ").trim()
+            : "";
+        if (!command || INTERNAL_RUNNING.test(command)) continue;
+        commands.push(clip(command, 100));
+      }
+    }
+  }
+  return unique(commands).slice(-2);
+}
+
+function confirmationContext(
+  lastUser: string,
+  lastAssistantText: string,
+  messages: Message[],
+  enabled: boolean,
+): Pick<
+  MomentContext,
+  "stance" | "claims" | "caveats" | "openQuestions" | "justCompleted"
+> {
+  if (!enabled) return {};
+  const stance =
+    CONFIRMATION_QUESTION.test(lastUser.trim()) &&
+    /^(?:yes|no|yep|nope|not yet|correct|exactly)\b/i.test(lastAssistantText.trim())
+      ? ("confirmation" as const)
+      : undefined;
+  const claims = stance
+    ? [clip(splitSentences(lastAssistantText)[0] ?? "", 160)].filter(Boolean)
+    : [];
+  const caveats = stance
+    ? cueSentences(lastAssistantText, CAVEAT_CUE, 3)
+    : [];
+  const openQuestions: string[] = [];
+  let scanned = 0;
+  for (const message of [...messages].reverse()) {
+    if (message.role !== "assistant") continue;
+    const text = messageText(message);
+    if (!text) continue;
+    openQuestions.push(...cueSentences(text, OPEN_CUE, 3));
+    scanned += 1;
+    if (scanned >= 2 || openQuestions.length >= 3) break;
+  }
+  const justCompleted = completedCommands(messages);
+  return {
+    ...(stance ? { stance } : {}),
+    ...(claims.length > 0 ? { claims } : {}),
+    ...(caveats.length > 0 ? { caveats } : {}),
+    ...(openQuestions.length > 0
+      ? { openQuestions: unique(openQuestions).slice(0, 3) }
+      : {}),
+    ...(justCompleted.length > 0 ? { justCompleted } : {}),
+  };
 }
 
 function extractConstraints(texts: string[]): string[] {

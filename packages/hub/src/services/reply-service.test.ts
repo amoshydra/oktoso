@@ -573,6 +573,84 @@ describe("ReplyService gate", () => {
     );
   });
 
+  it("adds stance, caveats, and completed commands to a confirmation", async () => {
+    const data = [
+      textMessage(
+        "m3",
+        "assistant",
+        "Yes. It feeds the Suggest path. Remaining weak spot: the failure wording. Committed locally but not pushed.",
+      ),
+      textMessage("m2", "user", "So this feeds the Suggest action, right?"),
+      message("m1", "assistant", [
+        {
+          type: "shell",
+          id: "s1",
+          command: "pnpm exec tsx scripts/reply-recommendation-check.ts",
+          status: "completed",
+          background: false,
+          exit: 0,
+        },
+      ]),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Yes, it feeds Suggest.",
+          opposite: "Only after the next build.",
+          next: "Show the diff.",
+          verify: "Check the fixtures.",
+          extend: "Add a confirmation fixture.",
+          ask: "Which build?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("stance: confirmation");
+    expect(audit.context).toContain("caveats:");
+    expect(audit.context).toContain("not pushed");
+    expect(audit.context).toContain("just_completed:");
+    expect(audit.context).toContain(
+      "pnpm exec tsx scripts/reply-recommendation-check.ts",
+    );
+    expect(audit.systemPrompt).toContain('In stance "confirmation"');
+  });
+
+  it("can omit the confirmation context and its rule", async () => {
+    const data = [
+      textMessage("m2", "assistant", "Yes. It feeds Suggest. Not pushed."),
+      textMessage("m1", "user", "Does it feed Suggest, right?"),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Yes.",
+          opposite: "No.",
+          next: "Show the diff.",
+          verify: "Check tests.",
+          extend: "Add a test.",
+          ask: "Which build?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(
+      settings(),
+      sessions(data),
+      logger,
+      { confirmationContext: false },
+    );
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).not.toContain("stance:");
+    expect(audit.context).not.toContain("caveats:");
+    expect(audit.systemPrompt).not.toContain('In stance "confirmation"');
+  });
+
   it("can omit recommendation_action and its prompt rule", async () => {
     const data = [
       textMessage(
