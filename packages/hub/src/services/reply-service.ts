@@ -1837,6 +1837,24 @@ function extractFailureAlternatives(text: string): string[] {
       result.push(clip(candidate, 100));
     }
   }
+  // "Only a floor/truncation would..." names the other implementation route.
+  const only = text.match(
+    /\bOnly\s+(?:a|an|the\s+)?([^,.\n]{3,60}?)\s+would\b/i,
+  );
+  if (only) {
+    const technique = only[1]!.replace(/\s+/g, " ").trim();
+    if (technique.length >= 3) result.push(clip(`Use ${technique}`, 100));
+  }
+  // "never checks for the trailing empty segment" names the missing repair.
+  const never = text.match(
+    /\bnever\s+(?:checks?|filters?|handles?|validates?|escapes?|trims?)\s+(?:for\s+)?([^,.\n]{3,60})/i,
+  );
+  if (never) {
+    const object = never[1]!.replace(/\s+/g, " ").trim();
+    if (object.length >= 3) {
+      result.push(clip(`Handle ${object}`, 100));
+    }
+  }
   return unique(result).slice(0, 2);
 }
 
