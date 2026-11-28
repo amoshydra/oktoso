@@ -19,6 +19,7 @@ interface FakeServerOptions {
 interface FakeOpenCodeSession {
   id: string;
   parentID?: string;
+  fork?: { sessionID: string; boundary: { type: "before" | "through"; messageID: string } };
   projectID: string;
   agent: string;
   model: { id: string; providerID: string; variant?: string };
@@ -1016,10 +1017,20 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     }
     const now = Date.now();
     const id = `ses_fake_fork_${now.toString(36)}`;
+    const lastMessageID = sourceMessages.at(-1)?.id;
+    const boundaryMessageID =
+      before ?? (typeof lastMessageID === "string" ? lastMessageID : "");
     const child: FakeOpenCodeSession = {
       ...source,
       id,
-      parentID: source.id,
+      parentID: undefined,
+      fork: {
+        sessionID: source.id,
+        boundary: {
+          type: before ? "before" : "through",
+          messageID: boundaryMessageID,
+        },
+      },
       title: `${source.title} (fork)`,
       time: { created: now, updated: now },
     };

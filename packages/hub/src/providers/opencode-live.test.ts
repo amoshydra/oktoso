@@ -78,7 +78,8 @@ describe("OpenCode attachments and forks", () => {
       { before: "msg_auth_answer" },
       signal,
     );
-    expect(child.parentRef).toBe("fake-opencode:ses_auth");
+    expect(child.forkRef).toBe("fake-opencode:ses_auth");
+    expect(child.parentRef).toBeUndefined();
     expect(child.title).toBe("Fix auth race in gateway (fork)");
 
     const page = await adapter.getMessages(

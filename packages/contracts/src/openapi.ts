@@ -905,7 +905,7 @@ registry.registerPath({
   tags: ["sessions"],
   summary: "Resolve a session's family tree",
   description:
-    "Walks parentRef to the root, then collects descendants. Cycles, depth, node count, and unknown ancestors all stop the walk; `truncated` reports a cap.",
+    "Walks parentRef (subagent) and forkRef (fork) edges to the root, then collects descendants. Cycles, depth, node count, and unknown ancestors all stop the walk; `truncated` reports a cap.",
   request: { params },
   responses: {
     200: {

@@ -60,6 +60,7 @@ function toLineageNode(
     ref: session.ref,
     title: session.title,
     ...(session.parentRef ? { parentRef: session.parentRef } : {}),
+    ...(session.forkRef ? { forkRef: session.forkRef } : {}),
     providerID: session.providerID,
     ...(session.project ? { project: session.project } : {}),
     status: session.status,
@@ -68,6 +69,15 @@ function toLineageNode(
     depth,
     current,
   };
+}
+
+/**
+ * The edge that joins a session to its family. Subagent children use
+ * `parentRef`; provider-native forks use `forkRef`. A session with both is
+ * treated as a subagent first so the Sessions tree and lineage agree.
+ */
+function familyParentRef(session: Session): string | undefined {
+  return session.parentRef ?? session.forkRef;
 }
 
 export interface SessionServiceOptions {
@@ -1002,9 +1012,9 @@ export class SessionService {
   }
 
   /**
-   * Resolves the family of one session: its ancestors up to the root, then
-   * every descendant the hub can see. Cycles and runaway depth are cut, and the
-   * result says when a cap truncated it.
+   * Resolves the family of one session through subagent and fork edges: its
+   * ancestors up to the root, then every descendant the hub can see. Cycles
+   * and runaway depth are cut, and the result says when a cap truncated it.
    */
   async lineage(ref: string): Promise<SessionLineage> {
     const current = await this.requireSession(ref);
@@ -1012,14 +1022,14 @@ export class SessionService {
     const chain: Session[] = [current];
     const seen = new Set<string>([current.ref]);
 
-    let cursor = current.parentRef;
+    let cursor = familyParentRef(current);
     while (cursor && chain.length < MAX_LINEAGE_DEPTH) {
       if (seen.has(cursor)) break;
       seen.add(cursor);
       const parent = await this.trySession(cursor);
       if (!parent) break;
       chain.unshift(parent);
-      cursor = parent.parentRef;
+      cursor = familyParentRef(parent);
     }
 
     for (let depth = 0; depth < chain.length; depth += 1) {
@@ -1035,10 +1045,11 @@ export class SessionService {
     for (const session of [...chain, ...page.data]) known.set(session.ref, session);
     const children = new Map<string, Session[]>();
     for (const session of known.values()) {
-      if (!session.parentRef) continue;
-      const siblings = children.get(session.parentRef) ?? [];
+      const parentRef = familyParentRef(session);
+      if (!parentRef) continue;
+      const siblings = children.get(parentRef) ?? [];
       siblings.push(session);
-      children.set(session.parentRef, siblings);
+      children.set(parentRef, siblings);
     }
     for (const siblings of children.values()) {
       siblings.sort((left, right) => left.createdAt - right.createdAt);

@@ -2718,10 +2718,10 @@ describe("chat attachments and branches", () => {
     );
     expect(forked.status).toBe(200);
     const payload = (await forked.json()) as {
-      data: { ref: string; parentRef?: string; title: string };
+      data: { ref: string; forkRef?: string; title: string };
     };
     expect(payload.data).toMatchObject({
-      parentRef: "desktop-opencode:ses_auth",
+      forkRef: "desktop-opencode:ses_auth",
       title: "Fix auth race in gateway (fork)",
     });
 

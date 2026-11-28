@@ -1607,6 +1607,9 @@ export class OpenCodeAdapter implements ProviderAdapter {
       title: raw.title,
       ...(directory ? { directory, project: projectName(directory) } : {}),
       ...(raw.parentID ? { parentRef: `${this.id}:${raw.parentID}` } : {}),
+      ...(raw.fork?.sessionID
+        ? { forkRef: `${this.id}:${raw.fork.sessionID}` }
+        : {}),
       ...(raw.agent ? { agent: raw.agent } : {}),
       ...(raw.model ? { model: modelRef(raw.model) } : {}),
       status: openCodeSessionStatus(raw),

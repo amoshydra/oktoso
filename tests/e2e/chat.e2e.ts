@@ -33,11 +33,17 @@ async function waitForHealth(): Promise<void> {
   throw new Error("The E2E hub did not become healthy");
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function openSession(title: string): Promise<void> {
   if (!page) throw new Error("The E2E page is not ready");
   await page.getByRole("button", { name: "Sessions" }).click();
+  // Forks keep their own root row, so match the title exactly instead of
+  // letting a newer "... (fork)" row win the prefix match.
   await page
-    .getByRole("button", { name: new RegExp(title) })
+    .getByRole("button", { name: new RegExp(`^${escapeRegExp(title)}(?:,|$)`) })
     .first()
     .click({ timeout: 5_000 });
   await page.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
@@ -1918,6 +1924,11 @@ describe("session lineage", () => {
     const nodes = page!.locator(".lineage-node");
     expect(await nodes.count()).toBeGreaterThanOrEqual(2);
     expect(await page!.locator('.lineage-node[aria-current="true"]').count()).toBe(1);
+    expect(
+      await page!
+        .getByRole("button", { name: "Open parent", exact: true })
+        .isVisible(),
+    ).toBe(true);
 
     await page!
       .locator('.lineage-node[title="desktop-opencode:ses_auth"]')

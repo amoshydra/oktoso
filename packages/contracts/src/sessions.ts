@@ -18,6 +18,8 @@ export const zSession = z.object({
   project: z.string().optional(),
   directory: z.string().optional(),
   parentRef: z.string().optional(),
+  /** The session this one was forked from, when the provider models forks separately. */
+  forkRef: z.string().optional(),
   agent: z.string().optional(),
   model: z.string().optional(),
   status: zSessionStatus,
@@ -32,12 +34,14 @@ export const zSession = z.object({
 
 /**
  * One session in a lineage tree. `depth` counts from the root, the current
- * session is flagged, and `parentRef` mirrors the provider's edge.
+ * session is flagged, and `parentRef` and `forkRef` mirror the provider's
+ * subagent and fork edges.
  */
 export const zSessionLineageNode = z.object({
   ref: z.string(),
   title: z.string(),
   parentRef: z.string().optional(),
+  forkRef: z.string().optional(),
   providerID: zProviderID,
   project: z.string().optional(),
   status: zSessionStatus,

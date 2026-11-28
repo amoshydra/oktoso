@@ -153,8 +153,9 @@ Activity is derived from the transcript, not a new endpoint.
 
 ### Session list tree
 
-- `parentRef` is the only grouping signal. A root has no `parentRef`; a child
-  nests under the parent with the matching `ref`.
+- `parentRef` is the only grouping signal for the Sessions tree. A root has no
+  `parentRef`; a child nests under the parent with the matching `ref`. A fork
+  keeps its own root row and joins the family through `forkRef` in lineage.
 - The Sessions list defaults to the tree. `All` shows roots with children
   collapsed behind a disclosure; `Root` is roots only and keeps the child
   count; `Subagents` is a flat child list.
@@ -400,7 +401,8 @@ constraint, not a product toggle. The Settings screen explains the requirement.
 
 - Optional `{ before?: messageId }`.
 - Creates a provider-native child session. OpenCode copies the projected
-  history before the message and returns a `Session` with `parentRef`.
+  history before the message and returns a `Session` with `forkRef`, not a
+  `parentRef`; the provider keeps fork and subagent edges separate.
 - The web details panel exposes `Fork session` and `Open parent`.
 
 `GET /api/v1/sessions/{ref}/files?path=`
