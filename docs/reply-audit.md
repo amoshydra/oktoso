@@ -136,10 +136,15 @@ moment:
   are sentences from the answer that name a limit, risk, or unfinished state;
   `just_completed` lists shell calls that already ran. The prompt asks the
   opposite to be a caveat and verify not to repeat a completed command.
-- `recommendation_action` is the imperative clause of that recommendation, taken
-  before a dash, colon, or semicolon. The failure rules ask the answer to be
-  this action, which stopped the model from replying with a meta line like
-  "That's the safest fix." on a real session.
+- `recommendation_action` is the imperative clause of that recommendation. A
+  `path — action` clause keeps the path, and a `label: action` clause takes the
+  action. The failure rules ask the answer to be this action, which stopped the
+  model from replying with a meta line like "That's the safest fix." on a real
+  session.
+- `routes` are the named proposal actions from the "What actually helps" /
+  "Options" bullets, each with its tradeoff. `answer` takes the recommended
+  route, `opposite` a different one, and `next` may take a third; the model may
+  not invent a route.
 - `recommendation` is a short extraction from the assistant's latest text when
   it says "the answer is", "I recommend", "go with", or "that's the answer".
   The prompt treats it as the current plan and asks the model not to replace it
@@ -313,6 +318,19 @@ lock handle concurrent refreshes from multiple tabs?" — and no acknowledgement
 or closer. The prompt now allows fewer than six chips, so an empty role is left
 out instead of filled.
 
+### Proposal route extraction
+
+A proposal names its routes in the analysis, but the generator used to see only
+the recommendation sentence. The hub now reads the bullets under "What actually
+helps" (or "Options"/"Approaches") into `routes`, each with an action and a
+tradeoff. `answer` takes the recommended route, `opposite` a different one, and
+`next` may take a third; the model may not invent a route.
+
+The proxy turn is the test: the analysis names re-encode, proxy fix/bypass, and
+cached preview. Before extraction the top three covered re-encode and proxy and
+dropped the cached preview. After extraction, the cached preview is in the top
+three in 2/3 trials and in the full set in 3/3.
+
 ### From synthetic fixtures to real transcripts
 
 The ablation fixtures are controlled, and they missed patterns that real
@@ -449,23 +467,26 @@ three chips — the ones the glasses show. The bar is 54 characters for a
 one-tap send; longer text still sends, but opens REVIEW.
 
 The first fixture is the proxy turn (re-encode, proxy fix/bypass, cached
-preview). Three trials:
+preview). Three trials, before and after proposal route extraction:
 
-| metric | result |
-|---|---|
-| first chip is the answer | 3/3 |
-| top three sendable | 9/9 |
-| one-tap (≤54 chars) | 4/9 |
-| primary route covered | 3/3 |
-| alternative routes covered | 1/3 |
+| metric | before routes | after routes |
+|---|---:|---:|
+| first chip is the answer | 3/3 | 3/3 |
+| top three sendable | 9/9 | 9/9 |
+| one-tap (≤54 chars) | 4/9 | 8/9 |
+| primary route covered | 3/3 | 3/3 |
+| alternative routes covered | 1/3 | 3/3 |
 
-The content is right: the answer is the re-encode route, the opposite is the
-proxy route, and all nine chips are sendable after REVIEW. Two G2 gaps remain:
+The content is right, and the route extraction made the chips shorter: the
+answer is `Re-encode with a 1 s GOP` in two trials, not the full recommendation
+sentence. The cached preview is in the top three in 2/3 trials and in the full
+set in 3/3; in the third trial it sits in `extend`, on the second page, which is
+acceptable because the glasses can page and two taps are allowed.
 
-- the top answer is 76 characters, so the first tap opens REVIEW instead of
-  sending; a G2-specific short version is needed for one-tap;
-- the cached-preview route is in the analysis but not in the top three; the
-  proposal route extraction is the fix.
+One residual: the third trial's answer was 67 characters and its `next` was
+`Check the proxy latency logs`, the same check the user had already rejected as
+redundant. The route extraction fixed coverage, not the recency rule for
+`next`.
 
 ## Prompt check harness
 

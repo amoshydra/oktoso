@@ -900,6 +900,52 @@ describe("ReplyService gate", () => {
     expect(audit.context).toContain("safest next step");
   });
 
+  it("extracts the named routes from a proposal", async () => {
+    const data = [
+      textMessage("m1", "user", "What should we do?"),
+      textMessage(
+        "m2",
+        "assistant",
+        [
+          "The proxy is the bottleneck.",
+          "",
+          "What actually helps:",
+          "",
+          "- **Re-encode with a 1 s GOP**: the burst drops from ~16 MB to ~4 MB.",
+          "- **Fix or bypass the proxy path**: wired instead of Wi-Fi; biggest win.",
+          "- **Cached still preview**: send a ~100 KB JPEG instead of a 15 MB GOP.",
+          "",
+          "If you want to proceed, the safest next step is to re-encode one file.",
+        ].join("\n"),
+      ),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Re-encode one file with a 1 s GOP.",
+          opposite: "Fix or bypass the proxy path.",
+          next: "Add a cached still preview.",
+          verify: "Compare the far-seek latency.",
+          extend: "Measure the file size.",
+          ask: "Which file first?",
+        }),
+      ),
+    );
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const audit = await service.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.moment.state).toBe("reply");
+    expect(audit.moment.kind).toBe("delivery");
+    expect(audit.context).toContain("routes:");
+    expect(audit.context).toContain("action: Re-encode with a 1 s GOP");
+    expect(audit.context).toContain("action: Cached still preview");
+    expect(audit.context).toContain(
+      "recommendation_action: Re-encode with a 1 s GOP",
+    );
+  });
+
   it("uses a cancelled question for reply suggestions, but not for answers", async () => {
     // Captured from a real run: a non-interactive agent gets the question tool
     // cancelled and falls back to prose. The decision is still real.
