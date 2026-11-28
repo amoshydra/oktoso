@@ -507,12 +507,15 @@ The prefix replay reads a real transcript and, at each user turn, runs the
 pipeline on the prefix ending just before the next user message. The target is
 the message the user actually sent, not an expected route.
 
-On a 187-message audio-sink session with 9 user turns (8 prefixes, 3 trials),
-the strict token match gave **top-1 0/24, top-3 0/24, full 0/24**. The actual
+Across four real sessions (28 user turns, 24 prefixes, 72 trials), the strict
+token match gave **3/72 (4.2%)**. Three sessions were 0; the three hits were
+one plan-step prefix repeated across trials, where the chip listed the same
+apps as the actual reply but the actual was a question and the chip was an
+action. That is a semantic near-miss, not true intent recall. The actual
 replies were mostly new questions or redirects — usage, packaging, language
 choice, latency — while the chips were the assistant's next implementation
 steps: run the test, show the diff, add a systemd unit, tag the release. More
-context from 1 to 8 user turns did not change that direction.
+context, up to 178 prefix messages, did not change that direction.
 
 The match is strict, the actual reply is one sample, and the report keeps the
 actual reply beside the chips for a human label. The near-misses are partial at
