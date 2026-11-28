@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import {
   zHandoffCreate,
   zHandoffDecision,
+  zHandoffReply,
   zHandoffStatus,
   zHandoffUpdate,
 } from "@amoshydra/oktoso-contracts";
@@ -15,6 +16,7 @@ export function registerHandoffRoutes(
 ): void {
   app.get("/api/v1/handoffs", (c) => {
     const sourceRef = c.req.query("sourceRef")?.trim();
+    const threadId = c.req.query("threadId")?.trim();
     const parsedStatus = zHandoffStatus.optional().safeParse(
       c.req.query("status") || undefined,
     );
@@ -24,6 +26,7 @@ export function registerHandoffRoutes(
     return c.json({
       data: handoffs.list({
         ...(sourceRef ? { sourceRef } : {}),
+        ...(threadId ? { threadId } : {}),
         ...(parsedStatus.data ? { status: parsedStatus.data } : {}),
       }),
     });
@@ -51,6 +54,20 @@ export function registerHandoffRoutes(
     return c.json({
       data: await handoffs.update(c.req.param("id"), parsed.data.message),
     });
+  });
+
+  app.post("/api/v1/handoffs/:id/reply", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zHandoffReply.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid handoff reply", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json(
+      { data: await handoffs.reply(c.req.param("id"), parsed.data) },
+      201,
+    );
   });
 
   app.post("/api/v1/handoffs/:id/approve", async (c) => {

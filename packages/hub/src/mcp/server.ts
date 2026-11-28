@@ -45,6 +45,16 @@ export interface McpHubApi {
     createdBy?: "agent" | "owner";
     createdByRef?: string;
   }): Promise<Handoff>;
+  replyHandoff(input: {
+    handoffId: string;
+    sourceRef?: string;
+    message: string;
+    reason?: string;
+    evidence?: string;
+    callerSessionId?: string;
+    createdBy?: "agent" | "owner";
+    createdByRef?: string;
+  }): Promise<Handoff>;
   question(ref: string): Promise<QuestionPrompt | null>;
   attention(query?: {
     type?: AttentionType;
@@ -120,6 +130,7 @@ export const MCP_READ_TOOL_NAMES = [
   "automation_list",
   "approvals_list",
   "handoff_propose",
+  "handoff_reply",
 ] as const;
 
 export const MCP_WRITE_TOOL_NAMES = [
@@ -164,7 +175,11 @@ Use this handoff shape:
 - Evidence: durable IDs, timestamps, commit, or log lines.
 - Reply with: the exact format or facts you need returned.
 - Do not: edits, restarts, or other side effects to avoid.
-Keep the human-reviewed message short; put detailed IDs in evidence.`;
+Keep the human-reviewed message short; put detailed IDs in evidence.
+
+Use handoff_reply to answer a sent handoff in the same thread. Pass the
+parent handoff id; the replying session is the original target. A reply also
+creates a pending card for owner approval.`;
 
 function textResult(value: unknown): CallToolResult {
   return {
@@ -627,6 +642,67 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
             args: { targetRef, message, reason, evidence, sourceRef: source },
             extra,
             target: targetRef,
+          },
+        );
+      },
+    );
+  }
+
+  if (enabled("handoff_reply")) {
+    server.registerTool(
+      "handoff_reply",
+      {
+        title: "Reply to a cross-session handoff",
+        description:
+          "Reply in the thread of a sent handoff. It creates a pending card in the replying session; the owner reviews and approves it before the original source receives it. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
+        inputSchema: {
+          handoffId: z.string().min(1).describe("The sent handoff to reply to"),
+          message: z
+            .string()
+            .min(1)
+            .max(8_000)
+            .describe(
+              "The reply text; put the answer first and keep it concise",
+            ),
+          reason: z.string().max(500).optional(),
+          evidence: z
+            .string()
+            .max(500)
+            .optional()
+            .describe(
+              "Compact evidence reference: queue entry, log line, commit, or run ID",
+            ),
+          sourceRef: z
+            .string()
+            .optional()
+            .describe(
+              "Optional replying session ref; inferred from the calling OpenCode session and validated against the handoff target",
+            ),
+        },
+        annotations: { readOnlyHint: false },
+      },
+      async ({ handoffId, message, reason, evidence, sourceRef }, extra) => {
+        const callerRef = await callerSourceRef(api, extra);
+        const source = sourceRef ?? callerRef;
+        const caller = callerSessionID(extra);
+        return respond(
+          "handoff_reply",
+          async () =>
+            api.replyHandoff({
+              handoffId,
+              message,
+              ...(source ? { sourceRef: source } : {}),
+              ...(reason ? { reason } : {}),
+              ...(evidence ? { evidence } : {}),
+              createdBy: "agent",
+              ...(callerRef ?? source
+                ? { createdByRef: callerRef ?? source }
+                : {}),
+              ...(caller ? { callerSessionId: caller } : {}),
+            }),
+          {
+            args: { handoffId, message, reason, evidence, sourceRef: source },
+            extra,
           },
         );
       },

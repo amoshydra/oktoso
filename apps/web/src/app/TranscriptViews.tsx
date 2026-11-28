@@ -206,6 +206,68 @@ export function HandoffCard(props: {
   );
 }
 
+/**
+ * A sent handoff as an ordinary transcript row.
+ *
+ * The pending card owns approval; once sent, the receipt is a hub-owned
+ * message after the latest turn, not a card with actions.
+ */
+export function HandoffMessage({ handoff }: { handoff: Handoff }) {
+  const [expanded, setExpanded] = useState(false);
+  const longMessage = handoff.message.length > 800;
+  const at = handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt;
+  return (
+    <article
+      className="chat-message handoff"
+      data-status="sent"
+      aria-label={`Handoff to ${handoff.targetTitle}, sent`}
+    >
+      <div className="chat-message-role">
+        <span>Handoff</span>
+        <time dateTime={new Date(at).toISOString()}>{formatTime(at)}</time>
+      </div>
+      <div className="chat-message-parts">
+        <div className="handoff-message-context">
+          <span className="handoff-message-target">
+            To {handoff.targetTitle}
+          </span>
+          <span className="handoff-message-route">
+            {handoff.targetProject ?? handoff.targetProviderID} ·{" "}
+            {handoff.targetRef}
+          </span>
+        </div>
+        <p
+          className={`handoff-message-read${longMessage && !expanded ? " clamped" : ""}`}
+        >
+          {handoff.message}
+        </p>
+        {longMessage ? (
+          <button
+            className="text-button handoff-message-toggle"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Show less" : "Show full message"}
+          </button>
+        ) : null}
+        {handoff.reason ? (
+          <p className="handoff-reason">Why: {handoff.reason}</p>
+        ) : null}
+        {handoff.evidence ? (
+          <p className="handoff-evidence">Evidence: {handoff.evidence}</p>
+        ) : null}
+        <p className="handoff-sent-time">
+          Sent {formatDateTime(at)}
+          {handoff.receiptQueuedAt
+            ? " · Session receipt queued for its next turn."
+            : ""}
+        </p>
+      </div>
+    </article>
+  );
+}
+
 export function transcriptItemAt(item: TranscriptItem): number {
   switch (item.kind) {
     case "date":
@@ -227,41 +289,43 @@ export function transcriptItemAt(item: TranscriptItem): number {
 }
 
 /**
- * Merge sent handoff receipts into the transcript by time.
+ * Append sent handoff receipts after the latest turn.
  *
- * The provider transcript stays authoritative; a hub-owned receipt sits where
- * its send happened. Pending and failed handoffs are not merged: they stay at
- * the end as actionable cards. Date separators are rebuilt so a receipt on a
- * day with no provider message still gets one.
+ * The provider transcript stays authoritative; a hub-owned receipt is a
+ * message-like row, not an action card. Pending and failed handoffs are not
+ * merged: they stay in the action area. Date separators are rebuilt so a
+ * receipt on a day with no provider message still gets one.
  */
 export function mergeHandoffs(
   items: TranscriptItem[],
   handoffs: Handoff[],
 ): TranscriptItem[] {
   if (handoffs.length === 0) return items;
-  const entries: Array<{ at: number; item: TranscriptItem; order: number }> =
-    [];
-  items.forEach((item, index) => {
-    if (item.kind === "date") return;
-    entries.push({ at: transcriptItemAt(item), item, order: index });
-  });
-  handoffs.forEach((handoff, index) => {
-    entries.push({
-      at: handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt,
-      item: { kind: "handoff", handoff, key: `handoff:${handoff.id}` },
-      order: items.length + index,
-    });
-  });
-  entries.sort((left, right) => left.at - right.at || left.order - right.order);
-  const merged: TranscriptItem[] = [];
+  const merged = [...items];
   let lastDay = "";
-  for (const entry of entries) {
-    const day = new Date(entry.at).toDateString();
+  for (let index = merged.length - 1; index >= 0; index -= 1) {
+    const item = merged[index]!;
+    if (item.kind === "date") continue;
+    lastDay = new Date(transcriptItemAt(item)).toDateString();
+    break;
+  }
+  const ordered = [...handoffs].sort(
+    (left, right) =>
+      (left.sentAt ?? left.updatedAt ?? left.createdAt) -
+      (right.sentAt ?? right.updatedAt ?? right.createdAt),
+  );
+  for (const handoff of ordered) {
+    const at = handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt;
+    const day = new Date(at).toDateString();
     if (day !== lastDay) {
-      merged.push({ kind: "date", at: entry.at, key: `date:${day}` });
+      merged.push({ kind: "date", at, key: `date:${day}` });
       lastDay = day;
     }
-    merged.push(entry.item);
+    merged.push({
+      kind: "handoff",
+      handoff,
+      key: `handoff:${handoff.id}`,
+    });
   }
   return merged;
 }

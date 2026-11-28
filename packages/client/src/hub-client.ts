@@ -34,6 +34,7 @@ import type {
   Draft,
   Handoff,
   HandoffCreate,
+  HandoffReply,
   HandoffStatus,
   Health,
   InboxPage,
@@ -1011,10 +1012,12 @@ export class HubClient {
   async handoffs(query: {
     sourceRef?: string;
     status?: HandoffStatus;
+    threadId?: string;
   } = {}): Promise<Handoff[]> {
     const params = new URLSearchParams();
     if (query.sourceRef) params.set("sourceRef", query.sourceRef);
     if (query.status) params.set("status", query.status);
+    if (query.threadId) params.set("threadId", query.threadId);
     const suffix = params.toString() ? `?${params.toString()}` : "";
     const response = await this.request<{ data: Handoff[] }>(
       `/api/v1/handoffs${suffix}`,
@@ -1025,6 +1028,14 @@ export class HubClient {
   async createHandoff(input: HandoffCreate): Promise<Handoff> {
     const response = await this.request<{ data: Handoff }>(
       "/api/v1/handoffs",
+      { method: "POST", body: input },
+    );
+    return response.data;
+  }
+
+  async replyHandoff(id: string, input: HandoffReply): Promise<Handoff> {
+    const response = await this.request<{ data: Handoff }>(
+      `/api/v1/handoffs/${encodeURIComponent(id)}/reply`,
       { method: "POST", body: input },
     );
     return response.data;

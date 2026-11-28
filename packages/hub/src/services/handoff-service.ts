@@ -34,6 +34,25 @@ export interface ProposeHandoffInput {
   createdBy?: "agent" | "owner";
   /** The caller's resolved session ref, when known. */
   createdByRef?: string;
+  /** Root handoff id for a threaded reply; defaults to the new id. */
+  threadId?: string;
+  /** The handoff this row replies to; absent on a root. */
+  replyTo?: string;
+}
+
+export interface ReplyHandoffInput {
+  /** Optional caller source; defaults to the original target. */
+  sourceRef?: string;
+  message: string;
+  reason?: string;
+  /** Compact evidence reference: queue entry, log line, commit, or run. */
+  evidence?: string;
+  /** The calling agent's native session ID, when the transport knows it. */
+  callerSessionId?: string;
+  /** Provenance from the calling surface; defaults from the caller hint. */
+  createdBy?: "agent" | "owner";
+  /** The caller's resolved session ref, when known. */
+  createdByRef?: string;
 }
 
 function matchesSession(
@@ -81,6 +100,8 @@ function syntheticReceipt(handoff: Handoff, at: number) {
       ...(handoff.evidence ? { evidence: handoff.evidence } : {}),
       ...(handoff.createdBy ? { createdBy: handoff.createdBy } : {}),
       ...(handoff.createdByRef ? { createdByRef: handoff.createdByRef } : {}),
+      ...(handoff.threadId ? { threadId: handoff.threadId } : {}),
+      ...(handoff.replyTo ? { replyTo: handoff.replyTo } : {}),
       sentAt: at,
     },
   };
@@ -140,8 +161,9 @@ export class HandoffService {
       input.createdBy ?? (input.callerSessionId ? "agent" : "owner");
     const createdByRef =
       input.createdByRef ?? (createdBy === "agent" ? source.ref : undefined);
+    const id = this.idFactory();
     const handoff: Handoff = {
-      id: this.idFactory(),
+      id,
       sourceRef: source.ref,
       sourceTitle: source.title,
       targetRef: target.ref,
@@ -151,6 +173,8 @@ export class HandoffService {
       message,
       ...(input.reason ? { reason: input.reason.trim() } : {}),
       ...(input.evidence ? { evidence: input.evidence.trim() } : {}),
+      threadId: input.threadId ?? id,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       status: "pending",
       createdAt: this.now(),
       updatedAt: this.now(),
@@ -175,13 +199,21 @@ export class HandoffService {
     return handoff;
   }
 
-  list(query: { sourceRef?: string; status?: HandoffStatus } = {}): Handoff[] {
+  list(
+    query: {
+      sourceRef?: string;
+      status?: HandoffStatus;
+      threadId?: string;
+    } = {},
+  ): Handoff[] {
     return this.options.store
       .getState()
       .handoffs.filter(
         (handoff) =>
           (!query.sourceRef || handoff.sourceRef === query.sourceRef) &&
-          (!query.status || handoff.status === query.status),
+          (!query.status || handoff.status === query.status) &&
+          (!query.threadId ||
+            (handoff.threadId ?? handoff.id) === query.threadId),
       )
       .sort((left, right) => right.createdAt - left.createdAt);
   }
@@ -190,6 +222,42 @@ export class HandoffService {
     return this.options.store
       .getState()
       .handoffs.find((handoff) => handoff.id === id);
+  }
+
+  /**
+   * Reply in the original handoff's thread. The reply is a new pending
+   * handoff from the original target back to the original source; the owner
+   * still approves it before anything is sent.
+   */
+  async reply(parentId: string, input: ReplyHandoffInput): Promise<Handoff> {
+    const parent = this.get(parentId);
+    if (!parent) throw notFound("Handoff not found");
+    if (parent.status !== "sent") {
+      throw conflict("Only a sent handoff can be replied to");
+    }
+    if (input.sourceRef || input.callerSessionId) {
+      const source = await this.resolveSource(
+        input.sourceRef,
+        input.callerSessionId,
+      );
+      if (source.ref !== parent.targetRef) {
+        throw badRequest("Only the target session can reply to this handoff");
+      }
+    }
+    return this.propose({
+      sourceRef: parent.targetRef,
+      targetRef: parent.sourceRef,
+      message: input.message,
+      ...(input.reason ? { reason: input.reason } : {}),
+      ...(input.evidence ? { evidence: input.evidence } : {}),
+      ...(input.callerSessionId
+        ? { callerSessionId: input.callerSessionId }
+        : {}),
+      ...(input.createdBy ? { createdBy: input.createdBy } : {}),
+      ...(input.createdByRef ? { createdByRef: input.createdByRef } : {}),
+      threadId: parent.threadId ?? parent.id,
+      replyTo: parent.id,
+    });
   }
 
   async update(id: string, message: string): Promise<Handoff> {

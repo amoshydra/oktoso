@@ -1,12 +1,13 @@
-# Design Lock — v1.89
+# Design Lock — v1.90
 
 Status: **frozen**.
 
-- Version: `design-v1.89`
-- Parent: `design-v1.88`
+- Version: `design-v1.90`
+- Parent: `design-v1.89`
 - Date: 2026-11-29
-- Git tag: `design-v1.89`
+- Git tag: `design-v1.90`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.90 scope: sent handoff message rows and handoff replies.
 - v1.89 scope: unread session state and unread-first Sessions grouping.
 - v1.88 scope: distinct activity family hues.
 - v1.87 scope: the agent activity edit diff viewer.
@@ -1938,6 +1939,20 @@ radius, or color token.
   asserts a read call, and returns to the list read. The prototype Sessions
   table and sidebar use the same group and marker.
 
+## Sent handoff rows and replies (2026-11-29)
+
+- A sent handoff is a hub-owned transcript message row appended after the
+  latest turn, not an action card. It uses the 10px role line, the target title
+  at the 12px/600 detail role, provider/ref at 11px faint, the message at 14px,
+  optional Why/Evidence at 11px, and a tabular sent time. The left rule is
+  success.
+- Pending, sending, and failed handoffs remain action cards at the end. The
+  owner still approves every outbound handoff, including a reply.
+- A reply is a pending handoff in the reverse direction. `threadId` and
+  `replyTo` are provenance only; the UI does not group or nest threads.
+- Sent rows append after the latest turn and date separators are rebuilt. No
+  new type role, spacing step, radius, control, or colour is introduced.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2040,3 +2055,5 @@ The `design-v1.87` activity-edit revision was reviewed at 1440 and 390px in dark
 The `design-v1.88` activity-palette revision was reviewed in the expanded activity grid at 1440 and 390px in dark and light: edit is green rather than purple, image is olive rather than gold, and every visible tile icon color is distinct. The 6% family wash keeps icon contrast between 6.84:1 and 8.59:1 in dark and 3.92:1 and 5.86:1 in light. The chat e2e asserts the unique color set and the edit/think difference. The full gates pass at 1,055 unit tests and 107 e2e tests, including the G2 suite.
 
 The `design-v1.89` unread revision was reviewed at 1440 and 390px in dark and light: the Sessions page pins an `UNREAD` group with a count and rule above the rest, an older unread root sorts above a newer read session, the row keeps its status dot and gains a 5px accent dot before the accent time, and the chat sidebar keeps its day groups with the same cue. The unread row is 51px, the group head is 15px, and the page, panel, and group report no horizontal overflow. Accent contrast is 9.56:1 dark / 6.70:1 light on the panel surface and 8.76:1 / 6.25:1 on the card surface. The chat e2e serves a synthetic Sessions page and asserts the group count/order, visible dots, accent time, read row, Root child cue, and Subagents group; a second e2e sends a prompt, waits for the reply, asserts a read call, and returns to the list read. The hub read marker is monotonic, so a slow initial mark-read cannot lower a newer one. The full gates pass at 1,061 unit tests and 109 e2e tests, including the G2 suite.
+
+The `design-v1.90` sent-handoff row is covered by the chat e2e: a sent handoff appears as a `.chat-message.handoff` row with the target, message, evidence, and sent time, remains after the latest turn, and has no approval controls; a reply API call creates a pending handoff in the reverse direction with `threadId` and `replyTo`. The row and pending card were reviewed at 1440, 1024, 390, and 320px in dark and light: no horizontal overflow, and the row stays inside the transcript measure. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.

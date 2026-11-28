@@ -36,6 +36,10 @@ export function createServiceMcpApi(
       if (!deps.handoffs) throw new Error("Handoffs are not available");
       return deps.handoffs.propose(input);
     },
+    replyHandoff: async (input) => {
+      if (!deps.handoffs) throw new Error("Handoffs are not available");
+      return deps.handoffs.reply(input.handoffId, input);
+    },
     question: async (ref) => deps.questions.get(ref),
     attention: async (query) => deps.attention.list(query ?? {}),
     sendMessage: async (ref, input, options) =>

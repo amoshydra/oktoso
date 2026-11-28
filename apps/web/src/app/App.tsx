@@ -246,6 +246,7 @@ import {
   DateSeparator,
   groupTranscript,
   HandoffCard,
+  HandoffMessage,
   mergeHandoffs,
   SessionDetails,
   ShellRow,
@@ -1341,7 +1342,7 @@ export function App() {
                         <p>Frozen reference and runtime build.</p>
                       </div>
                     </div>
-                    <span className="mono">design-v1.78 · v{health?.version ?? "0.1.0"}</span>
+                    <span className="mono">design-v1.90 · v{health?.version ?? "0.1.0"}</span>
                   </article>
                 </section>
                 <AssistantSettingsPanel client={client as HubClient} />
@@ -4318,22 +4319,7 @@ function SessionDetail(props: {
                       <ShellRow message={item.message} />
                     </div>
                   ) : item.kind === "handoff" ? (
-                    <HandoffCard
-                      key={item.key}
-                      handoff={item.handoff}
-                      draft={
-                        handoffDrafts[item.handoff.id] ?? item.handoff.message
-                      }
-                      busy={handoffBusy === item.handoff.id}
-                      onChange={(value) =>
-                        setHandoffDrafts((current) => ({
-                          ...current,
-                          [item.handoff.id]: value,
-                        }))
-                      }
-                      onSend={() => void sendHandoff(item.handoff)}
-                      onCancel={() => void cancelHandoff(item.handoff)}
-                    />
+                    <HandoffMessage key={item.key} handoff={item.handoff} />
                   ) : (
                     <div
                       id={`message-${item.messages[0]?.id}`}
