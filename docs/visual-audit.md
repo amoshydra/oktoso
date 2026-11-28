@@ -1024,17 +1024,19 @@ instead of raw fences, without changing the transcript hierarchy.
 - **Files.** `apps/web/src/app/mermaid.ts`, `markdown.ts`, `App.tsx`,
   `styles.css`, `apps/web/package.json`.
 
-## Lineage tree (2026-11-16)
+## Lineage tree (2026-11-16, revised 2026-11-29)
 
-- Rows indent 12px per depth inside the details panel, so a fork reads as a
-  child of the session above it without a connector line.
+- Rows indent 20px per fork depth inside the details panel. A solid elbow
+  connects each row to the parent rail; the current row is not interactive.
 - The current row uses the existing active grammar: raised surface, strong
-  border, 2px accent inset. It is a button for every other row only, so the
-  affordance matches the behaviour.
-- Titles are 12px and truncate on one line; the meta line stays at 10px faint
-  and names the edge (`root`, `subagent`, or `fork`) before the depth, so the
-  two family relationships never read alike. The section header carries the
-  count and the word `partial` when capped.
+  border, 2px accent inset.
+- The root row shows `root · project`. Fork rows use a 14px branch icon and
+  12px/500 title; subagent rows use a 10px bot icon and 11px/400 title, no
+  depth, and sort first. No type badges.
+- Focus rings use the standard 2px accent outline with a 2px offset. Child rows
+  are 8px apart so the ring clears the neighboring row, the parent rail, and the
+  panel edge.
+- The section header carries the count and the word `partial` when capped.
 
 ## Transcript loading states (2026-11-18)
 

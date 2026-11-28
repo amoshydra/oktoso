@@ -24,6 +24,8 @@ export type IconName =
   | "pencil"
   | "globe"
   | "bot"
+  | "fork"
+  | "subagent"
   | "image"
   | "layers"
   | "bulb"
@@ -133,6 +135,22 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 4v4" />
       <circle cx="12" cy="3.4" r="1" />
       <path d="M9 13h.01M15 13h.01M9.5 16h5" />
+    </>
+  ),
+  fork: (
+    <>
+      <circle cx="7" cy="5" r="2.1" />
+      <circle cx="7" cy="19" r="2.1" />
+      <circle cx="17" cy="9" r="2.1" />
+      <path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" />
+    </>
+  ),
+  subagent: (
+    <>
+      <rect x="6" y="8.4" width="12" height="10" rx="2.4" />
+      <path d="M12 8.4V5.6" />
+      <circle cx="12" cy="4.4" r="1.6" />
+      <path d="M9.4 13.2h.01M14.6 13.2h.01" />
     </>
   ),
   image: (
