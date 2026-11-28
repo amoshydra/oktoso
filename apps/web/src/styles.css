@@ -2657,6 +2657,10 @@
   margin-left: auto;
 }
 
+.composer-history-redo {
+  margin-left: auto;
+}
+
 .composer-history-action {
   min-height: 28px;
   padding: 0 var(--space-2);

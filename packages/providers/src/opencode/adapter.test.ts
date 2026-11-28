@@ -445,7 +445,11 @@ describe("OpenCodeAdapter.retryMessage", () => {
   });
 });
 
-async function historyServer(): Promise<{
+async function historyServer(
+  turns: Array<{ id: string; text: string }> = [
+    { id: "msg_user", text: "undo me" },
+  ],
+): Promise<{
   adapter: OpenCodeAdapter;
   calls: RecordedCall[];
 }> {
@@ -473,21 +477,23 @@ async function historyServer(): Promise<{
       }
       if (url.pathname.endsWith("/message")) {
         json(response, 200, {
-          data: [
-            {
-              id: "msg_user",
-              type: "user",
-              time: { created: 1 },
-              text: "undo me",
-              files: [
-                {
-                  name: "notes.md",
-                  mime: "text/markdown",
-                  url: "file:///notes.md",
-                },
-              ],
-            },
-          ],
+          data: [...turns].reverse().map((turn, index) => ({
+            id: turn.id,
+            type: "user",
+            time: { created: turns.length - index },
+            text: turn.text,
+            ...(turn.id === "msg_user"
+              ? {
+                  files: [
+                    {
+                      name: "notes.md",
+                      mime: "text/markdown",
+                      url: "file:///notes.md",
+                    },
+                  ],
+                }
+              : {}),
+          })),
           cursor: { next: null, previous: null },
         });
         return;
@@ -597,6 +603,54 @@ describe("OpenCodeAdapter history", () => {
     expect(
       calls.some((call) => call.path.endsWith("/revert/commit")),
     ).toBe(false);
+  });
+
+  it("steps the boundary across turns for multi-undo and multi-redo", async () => {
+    const { adapter } = await historyServer([
+      { id: "msg_user_1", text: "first turn" },
+      { id: "msg_user_2", text: "second turn" },
+    ]);
+    const signal = AbortSignal.timeout(5_000);
+
+    const first = await adapter.undoLastTurn(
+      "desktop-opencode:ses_test",
+      signal,
+    );
+    expect(first.staged?.messageId).toBe("msg_user_2");
+    expect(first.canUndo).toBe(true);
+    expect(first.canRedo).toBe(true);
+    expect(first.prompt?.text).toBe("second turn");
+
+    const second = await adapter.undoLastTurn(
+      "desktop-opencode:ses_test",
+      signal,
+    );
+    expect(second.staged?.messageId).toBe("msg_user_1");
+    expect(second.canUndo).toBe(false);
+    expect(second.prompt?.text).toBe("first turn");
+
+    // Nothing earlier is available; the state does not move.
+    const blocked = await adapter.undoLastTurn(
+      "desktop-opencode:ses_test",
+      signal,
+    );
+    expect(blocked.staged?.messageId).toBe("msg_user_1");
+
+    const redoOne = await adapter.redoLastTurn(
+      "desktop-opencode:ses_test",
+      signal,
+    );
+    expect(redoOne.staged?.messageId).toBe("msg_user_2");
+    expect(redoOne.canUndo).toBe(true);
+    expect(redoOne.canRedo).toBe(true);
+
+    const redoTwo = await adapter.redoLastTurn(
+      "desktop-opencode:ses_test",
+      signal,
+    );
+    expect(redoTwo.staged).toBeUndefined();
+    expect(redoTwo.canUndo).toBe(true);
+    expect(redoTwo.canRedo).toBe(false);
   });
 
   it("keeps a staged undo visible and clears it on redo", async () => {

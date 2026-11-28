@@ -2770,10 +2770,14 @@ function SessionDetail(props: {
     setHistoryPromptOpen(false);
     setHistoryConfirmOpen(false);
     try {
+      const previousPrompt = history?.prompt?.text;
       const next = await props.client.undoLastTurn(props.sessionRef);
       setHistory(next);
       const text = next.prompt?.text ?? "";
-      if (text && !draftRef.current.trim()) {
+      // A draft the previous undo restored is not user text: replace it so a
+      // second undo shows the turn that is now undone.
+      const untouched = !draftRef.current.trim() || draftRef.current === previousPrompt;
+      if (text && untouched) {
         updateDraft(text);
         setHistoryNotice("Prompt restored to the composer.");
       } else if (text) {
@@ -3743,9 +3747,7 @@ function SessionDetail(props: {
   const selectionDisabled =
     selectionSaving || sending || session?.status === "running";
   const attachInTools = attachSupported && (narrow || (compact && running));
-  const undoAvailable = Boolean(
-    historySupported && history?.canUndo && !history?.staged,
-  );
+  const undoAvailable = Boolean(historySupported && history?.canUndo);
   const undoDisabledReason = running
     ? "Undo waits for the current run to finish"
     : sending
@@ -4683,19 +4685,6 @@ function SessionDetail(props: {
                         : "Last turn hidden"}
                     </span>
                     <div className="composer-history-buttons">
-                      <button
-                        className="composer-history-action"
-                        type="button"
-                        disabled={running || historyBusy === "redo"}
-                        title={
-                          running
-                            ? "Redo waits for the current run to finish"
-                            : "Restore the undone turn"
-                        }
-                        onClick={() => void redoLastTurn()}
-                      >
-                        {historyBusy === "redo" ? "Restoring…" : "Redo"}
-                      </button>
                       {restoreFilesSupported &&
                       history?.mode === "revert" &&
                       stagedFiles.length > 0 &&
@@ -4732,6 +4721,24 @@ function SessionDetail(props: {
                           {historyFilesOpen ? "Hide files" : "Show files"}
                         </button>
                       ) : null}
+                      {/*
+                        Redo is last and pinned right: the other actions appear
+                        and disappear as the draft changes, and a Redo that
+                        moved would break repeated clicks.
+                      */}
+                      <button
+                        className="composer-history-action composer-history-redo"
+                        type="button"
+                        disabled={running || historyBusy === "redo"}
+                        title={
+                          running
+                            ? "Redo waits for the current run to finish"
+                            : "Restore the undone turn"
+                        }
+                        onClick={() => void redoLastTurn()}
+                      >
+                        {historyBusy === "redo" ? "Restoring…" : "Redo"}
+                      </button>
                     </div>
                   </div>
                   {historyConfirmOpen ? (
@@ -4976,14 +4983,20 @@ function SessionDetail(props: {
                       aria-label="Undo last turn"
                       title={
                         undoDisabledReason ??
-                        "Undo the last turn and return its prompt"
+                        (history?.staged
+                          ? "Undo one more turn and return its prompt"
+                          : "Undo the last turn and return its prompt")
                       }
                       disabled={
                         running || sending || historyBusy === "undo"
                       }
                       onClick={() => void undoLastTurn()}
                     >
-                      {historyBusy === "undo" ? "Undoing…" : "Undo"}
+                      {historyBusy === "undo"
+                        ? "Undoing…"
+                        : history?.staged
+                          ? "Undo more"
+                          : "Undo"}
                     </button>
                   ) : null}
                   {showSelection ? (
@@ -5113,7 +5126,9 @@ function SessionDetail(props: {
                                 >
                                   {historyBusy === "undo"
                                     ? "Undoing…"
-                                    : "Undo last turn"}
+                                    : history?.staged
+                                      ? "Undo one more turn"
+                                      : "Undo last turn"}
                                 </button>
                                 {undoDisabledReason ? (
                                   <span className="composer-tools-note">

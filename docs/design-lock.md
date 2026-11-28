@@ -1,12 +1,13 @@
-# Design Lock — v1.78
+# Design Lock — v1.79
 
 Status: **frozen**.
 
-- Version: `design-v1.78`
-- Parent: `design-v1.77`
-- Date: 2026-11-27
-- Git tag: `design-v1.78`
+- Version: `design-v1.79`
+- Parent: `design-v1.78`
+- Date: 2026-11-28
+- Git tag: `design-v1.79`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.79 scope: multi-step undo and redo in the composer.
 - v1.78 scope: remove the jump pill's background band.
 - v1.77 scope: remove the last message's own bottom padding.
 - v1.76 scope: the 8px transcript bottom inset.
@@ -1635,6 +1636,31 @@ radius, or color token.
   other-session search, asks which session holds something, or names another
   session. Project and global scopes keep their existing breadth.
 - No new type role, spacing step, radius, control, or colour.
+
+## Multi-step undo and redo (2026-11-28)
+
+- OpenCode stores one revert boundary, not a stack. The transcript is the
+  stack: undo moves the boundary one user turn earlier, redo one user turn
+  later, and redo past the last turn clears the revert. The hub reports
+  `canUndo` while a turn is staged when an earlier turn exists, and `canRedo`
+  while a turn is staged. No new API field is needed.
+- The composer action stays reachable after the first undo. It reads `Undo`
+  when nothing is staged, `Undo more` when a turn is staged; in the `⋯` menu
+  at 760px and below it reads `Undo last turn` or `Undo one more turn`.
+- `Redo` remains in the staged banner and is pressed once per step. It is the
+  rightmost action and stays pinned there: `Show prompt`, `Show files`, and
+  `Restore files` appear to its left, so the target does not move between
+  clicks. The banner survives until the last redo clears the stage, so undo and
+  redo can alternate without losing the list of changed files.
+- A draft that the previous undo restored is not user text: the next undo
+  replaces it with the newly undone prompt. A draft the reader typed is kept,
+  and `Show prompt` still offers `Insert prompt`.
+- The prompt, files, and restore semantics are unchanged for one step; a
+  multi-step undo lists the cumulative turn diff from the new boundary.
+- No new type role, spacing step, radius, colour, or icon. Controls stay 28px
+  on desktop and 44px in the mobile menu. Verification: the adapter unit test
+  walks two boundaries forward and back, and the chat e2e sends two turns,
+  undoes twice, and redoes twice at 390px.
 
 ## Change policy
 
