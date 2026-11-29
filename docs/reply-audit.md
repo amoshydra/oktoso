@@ -566,6 +566,13 @@ withdrew the ask where the baseline still had one. The feature defaults off.
 This is a small held-out set, so read it as a stop sign for this design, not a
 claim about every session.
 
+A second run removed the suppression and kept the brief as a hint. On the same
+18 prefixes (two trials), baseline top-1/top-3/full was **2/3/3**; the hint was
+**2/2/2** across 35 valid pairs. It changed the ask in 27 of 34 paired runs but
+gained no hits and lost one, with about 666 more characters of context. The
+original request changes the question; it does not make the question more
+likely. The feature stays off.
+
 ## Prompt check harness
 
 `scripts/reply-prompt-check.ts` runs the real pipeline over six fixture moments

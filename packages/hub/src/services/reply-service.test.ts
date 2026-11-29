@@ -997,6 +997,7 @@ describe("ReplyService gate", () => {
     expect(audit.context).toContain("start: Build the glass reply screen");
     expect(audit.context).toContain("style: question-prone");
     expect(audit.systemPrompt).toContain("session_brief describes");
+    expect(audit.systemPrompt).toContain("not a gate");
 
     const baseline = new ReplyService(
       settings(),

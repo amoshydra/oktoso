@@ -1173,7 +1173,7 @@ function replySystemPrompt(
     );
   }
   if (features.sessionBrief) {
-    prompt += `\n- session_brief describes the whole session. start is the original request, not the current goal; use it only to interpret the result and make ask specific. When style is "question-prone", make ask the user's likely next question and keep it on the first page. When style is "directive-prone", do not manufacture a question; prefer next and verify, and leave ask empty unless the result creates a new capability.`;
+    prompt += `\n- session_brief describes the whole session. start is the original request, not the current goal; use it only to interpret the result and make ask specific. style is a hint about how the user has been talking, not a gate: always write ask when the result leaves a real question. In "question-prone" sessions, make ask the likely next question; in "directive-prone" sessions, make ask a question the result naturally invites, without turning a plan step into a question.`;
   }
   return prompt;
 }
