@@ -3008,7 +3008,10 @@ light. The `Part n/N` label updates in place as segments arrive; it does not
 wrap or push the controls. The gated formatter e2e holds the rest of the
 rewrite until the first TTS request arrives, so a batch formatter would
 deadlock; the test passes and the first TTS body contains the streamed first
-sentence.
+sentence. Live, a 702-character reply produced its first 59-character segment
+in 0.73s, started audio at 2.04s, and finished formatting at 1.58s; the batch
+path took 1.34s to prepare and 4.11s to first audio, so the streamed path
+started about 2.1s sooner.
 
 **Verification.** Unit coverage includes sentence-boundary streaming, the
 8,000-character stream cap, pre-segment fallback, SSE event parsing, and

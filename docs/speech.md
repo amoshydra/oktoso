@@ -168,7 +168,11 @@ four segments (328, 563, 892, 140 characters): prepare took 3.7s, the first
 chunk took 2.2s / 0.38MB, and the whole reply took 13.4s / 2.20MB, so first
 audio began about 11.2s sooner. On a
 1,920-character repeat, prepare dropped from 3.7s to 2ms with the same id, and
-a repeated 0.38MB first chunk dropped from 2.2s to 2ms.
+a repeated 0.38MB first chunk dropped from 2.2s to 2ms. A live 702-character
+reply with streamed formatting produced its first 59-character segment in
+0.73s, started audio at 2.04s, and finished formatting at 1.58s; the same text
+through the batch path took 1.34s to prepare and 4.11s to first audio.
+
 
 ## Plugin boundaries
 
