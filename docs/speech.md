@@ -128,7 +128,10 @@ caveat, and next action. It keeps the original order, turns headings, lists,
 links, and inline code into speech, and describes a code block or table by its
 key inputs, outputs, and values instead of reading punctuation line by line.
 It is allowed to use the full spoken-character budget and is not asked to aim
-for brevity.
+for brevity. A live 2,202-character release brief with a code block and table
+produced a 2,598-character spoken version in 5.5 seconds; names, dates,
+numbers, code, table values, caveats, rollback, and next actions survived, with
+only date and unit formatting normalized.
 
 ## Plugin boundaries
 

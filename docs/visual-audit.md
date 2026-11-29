@@ -2887,7 +2887,9 @@ session and view changes. A tab-local blob cache (12 entries, 64 MB) makes a
 stopped replay immediate without another prepare or audio request; changing
 voice/format/speed/spoken-version settings or signing out clears it. Media Session
 metadata and handlers expose the same playback to OS and headset controls. The
-spoken formatter receives the full raw reply, including fenced code and tables, and preserves its detail.
+spoken formatter receives the full raw reply, including fenced code and
+tables, and preserves its detail. It has a 4,096-token budget and a 30–60s
+timeout, and is no longer capped at two to four sentences.
 
 **Design rationale.** A floating card was rejected: at 1024 the composer is
 640px centered and Details overlays the right; at 1440 Details is a column. A
@@ -2920,5 +2922,9 @@ cache with one TTS call, switches sessions while playing, pauses/resumes,
 hides/shows the preview, and stops. The G2 e2e opens a speech menu, starts phone
 playback through a fake TTS endpoint, sees `Stop reading`, and stops. Position
 selection is unit-tested for the bottom visible reply, streaming skips, and
-continued newer replies; headphone-label matching is unit-tested too. The full
-gates pass at 1,151 unit tests and 118 e2e tests, including the G2 suite.
+continued newer replies; headphone-label matching is unit-tested too. A live
+synthetic test with a 2,202-character release brief, a code block, and a table
+returned a 2,598-character spoken version (1.18× the input) after 5.5 seconds;
+names, dates, numbers, code, table values, the caveat, rollback, and next
+actions survived, with only unit/date normalization. The full gates pass at
+1,151 unit tests and 118 e2e tests, including the G2 suite.
