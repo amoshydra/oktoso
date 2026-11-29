@@ -3113,15 +3113,15 @@ ends. The full gates pass at
 **What changed.** A buffering phase now sits between read-aloud chunks. The
 bar shows `Part n/N · ···` and the screen-reader status says `Loading the next
 part`; there is no visible English loading label. After a 350ms gap the player
-plays a quiet 392Hz pulse once per second. The pulse stops when audio resumes,
+plays a 392Hz pulse once per second at speech-level loudness. The pulse stops when audio resumes,
 on pause/stop, or on error. The Read-aloud playback panel adds a device-local
 switch, default on.
 
 **Design rationale.** The user asked for language-independent loading feedback.
 A low, slow pulse reads as work in progress rather than a success or error cue,
 and the 350ms threshold avoids chirping on ordinary chunk transitions. The
-pulse is deliberately quieter than speech and uses the same Web Audio path as
-the existing sound cues, so it does not add a dependency or an audio file.
+pulse is matched to the measured speech level and uses the same Web Audio path
+as the existing sound cues, so it does not add a dependency or an audio file.
 
 **Measured.** The buffering state and pulse were checked at 1440, 1024, 390,
 and 320px in dark and light. The `···` status stays in the player bar, the

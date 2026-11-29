@@ -154,7 +154,10 @@ const TONES: Record<SoundCue, Tone[]> = {
 const LOADING_PULSE: Tone[] = [
   { at: 0, hz: 392, duration: 0.08, type: "sine", gain: 0.8 },
 ];
-const LOADING_VOLUME = 0.35;
+// The speech output measures around -26 dB mean / -8 dB peak. A short
+// 392 Hz pulse needs a higher peak than a notification cue to sit at the same
+// perceived level; 2.5 yields a ~0.16 peak through the existing envelope.
+const LOADING_VOLUME = 2.5;
 const LOADING_INTERVAL_MS = 1_000;
 
 type AudioContextConstructor = new () => AudioContext;

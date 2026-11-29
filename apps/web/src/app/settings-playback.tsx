@@ -80,10 +80,10 @@ export function PlaybackSettingsPanel() {
           onChange={(event) => setLoadingCue(event.currentTarget.checked)}
         />
         <span>
-          Play a soft loading pulse while the next part is prepared
+          Play a loading pulse while the next part is prepared
           <span className="form-note">
-            One quiet pulse per second after a short gap. It stops as soon as
-            the next audio starts.
+            One 392Hz pulse per second at speech level after a short gap. It
+            stops as soon as the next audio starts.
           </span>
         </span>
       </label>
