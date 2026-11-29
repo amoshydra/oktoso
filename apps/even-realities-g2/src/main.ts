@@ -487,6 +487,10 @@ const glassesControlStatus = byId<HTMLParagraphElement>("glasses-control-status"
 const glassesControlPanel = byId<HTMLElement>("glasses-control");
 const glassesExpand = byId<HTMLButtonElement>("glasses-expand");
 const previewSelection = byId<HTMLDivElement>("preview-selection");
+const previewMenu = byId<HTMLDivElement>("preview-menu");
+const previewMenuItems = byId<HTMLDivElement>("preview-menu-items");
+const previewMenuButton = byId<HTMLButtonElement>("sim-menu");
+const previewMenuClose = byId<HTMLButtonElement>("preview-menu-close");
 
 function log(message: string): void {
   debug.textContent = `${new Date().toLocaleTimeString()}  ${message}\n${debug.textContent ?? ""}`.slice(0, 4_000);
@@ -953,6 +957,36 @@ function syncPhoneSession(): void {
 
 function updatePhoneState(): void {
   syncPhoneSession();
+  renderPreviewMenu();
+}
+
+let previewMenuOpen = false;
+
+function renderPreviewMenu(): void {
+  previewMenu.hidden = !previewMenuOpen;
+  previewMenuButton.setAttribute("aria-expanded", String(previewMenuOpen));
+  if (!previewMenuOpen) return;
+  previewMenuItems.replaceChildren();
+  const entries = menuEntries();
+  if (entries.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "preview-menu-empty";
+    empty.textContent = "No menu on this screen.";
+    previewMenuItems.append(empty);
+    return;
+  }
+  for (const entry of entries) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "preview-menu-item";
+    button.textContent = entry.label;
+    button.addEventListener("click", () => {
+      previewMenuOpen = false;
+      renderPreviewMenu();
+      handleMenuAction(entry.id);
+    });
+    previewMenuItems.append(button);
+  }
 }
 
 function activeQuestion(): PendingQuestion | undefined {
@@ -5903,12 +5937,31 @@ function setupPhone(): void {
   byId<HTMLButtonElement>("sim-down").addEventListener("click", () => simulate("down"));
   byId<HTMLButtonElement>("sim-click").addEventListener("click", () => simulate("click"));
   byId<HTMLButtonElement>("sim-double").addEventListener("click", () => simulate("double"));
+  previewMenuButton.addEventListener("click", () => {
+    previewMenuOpen = !previewMenuOpen;
+    renderPreviewMenu();
+    if (previewMenuOpen) {
+      previewMenuItems.querySelector("button")?.focus();
+    }
+  });
+  previewMenuClose.addEventListener("click", () => {
+    previewMenuOpen = false;
+    renderPreviewMenu();
+    previewMenuButton.focus();
+  });
   glassesPreview.addEventListener("click", handlePreviewClick);
   glassesPreview.addEventListener("pointerdown", beginPreviewGesture);
   glassesPreview.addEventListener("pointerup", endPreviewGesture);
   glassesPreview.addEventListener("pointercancel", cancelPreviewGesture);
   glassesExpand.addEventListener("click", () => toggleGlassesExpanded());
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && previewMenuOpen) {
+      event.preventDefault();
+      previewMenuOpen = false;
+      renderPreviewMenu();
+      previewMenuButton.focus();
+      return;
+    }
     if (event.key === "Escape" && glassesExpanded) {
       event.preventDefault();
       toggleGlassesExpanded(false);

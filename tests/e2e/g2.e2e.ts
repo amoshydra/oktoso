@@ -393,7 +393,7 @@ describe("G2 hosted app", () => {
     });
     expect(layout.belowComposer).toBe(true);
     expect(layout.previewInDeveloper).toBe(false);
-    expect(layout.heights).toHaveLength(4);
+    expect(layout.heights).toHaveLength(5);
     expect(layout.heights.every((height) => height >= 44)).toBe(true);
     await expect(
       current.locator("#glasses-control-status").innerText(),
@@ -605,7 +605,16 @@ describe("G2 hosted app", () => {
       await configureSpeech(`http://127.0.0.1:${port}/v1`, "wav");
       await openFirstSession();
       await expect.poll(menuLabels).toContain("Read from here");
-      await menuClick(3);
+
+      // The phone preview can show the same context menu and trigger it.
+      await page!.locator("#sim-menu").click();
+      const phoneMenu = page!.locator("#preview-menu");
+      await expect.poll(() => phoneMenu.isVisible()).toBe(true);
+      expect(
+        await page!.locator("#preview-menu-items .preview-menu-item").allInnerTexts(),
+      ).toEqual(["Stop agent", "Scroll to the bottom", "Read from here"]);
+      await phoneMenu.getByRole("button", { name: "Read from here" }).click();
+      await expect.poll(() => phoneMenu.isVisible()).toBe(false);
       await expect
         .poll(menuLabels, { timeout: 15_000 })
         .toContain("Stop reading");

@@ -3165,3 +3165,31 @@ The G2 e2e makes the first formatter call fail, reads the fallback, asserts
 `Retry formatting`, stops, retries from the idle chat, and asserts the second
 formatter call and the retry entry disappearing. The full gates pass at 1,177
 unit tests and 125 e2e tests, including the G2 suite.
+
+## G2 phone menu mirror (2026-11-30)
+
+**Files.** `apps/even-realities-g2/index.html`,
+`apps/even-realities-g2/src/main.ts`, `docs/ui-ia.md`,
+`tests/e2e/g2.e2e.ts`.
+
+**What changed.** The Glasses control panel adds a **Menu** button. It opens a
+phone-side copy of the current contextual menu, listing the same items and
+running the same handlers as the glasses menu. Choosing an item closes the
+copy; `Escape` closes it and returns focus to Menu. While reading, the copy
+includes `Stop reading` and, after a fallback, `Retry formatting`. Screens with
+no menu show a plain no-menu note.
+
+**Design rationale.** The native glasses menu is triggered by a hardware
+gesture, so the webview had no way to inspect or trigger it. Mirroring the menu
+in the phone preview makes the same actions testable and usable without adding
+a second action model. The copy uses 44px rows, the panel surface, and the
+existing border/radius grammar.
+
+**Measured.** The Menu button joins the 2-column glasses control grid and keeps
+the 44px mobile target. The menu panel stays inside the 720px expanded preview
+width, its rows wrap, and the no-menu note does not create horizontal overflow.
+
+**Verification.** The G2 e2e opens the phone menu, asserts the idle chat items
+`Stop agent`, `Scroll to the bottom`, `Read from here`, starts read-aloud from
+the copy, and confirms the glasses menu becomes `Stop reading`. The full gates
+pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.

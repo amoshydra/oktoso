@@ -304,6 +304,32 @@
       }
       .preview-controls { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
       .preview-controls button { min-height: 36px; font-size: 12px; }
+      .preview-menu {
+        display: grid;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+        padding: var(--space-3);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+      .preview-menu[hidden] { display: none; }
+      .preview-menu-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+      .preview-menu-head strong { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+      .preview-menu-items { display: grid; gap: var(--space-2); }
+      .preview-menu-item {
+        width: 100%;
+        min-height: 44px;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-size: 14px;
+        text-align: left;
+      }
+      .preview-menu-empty { margin: 0; color: var(--faint); font-size: 12px; }
       .glasses-control .preview-controls { margin-top: var(--space-3); }
       .glasses-control .preview-controls button { min-height: 44px; font-size: 14px; }
       .glasses-preview,
@@ -333,6 +359,7 @@
       .glasses-control.is-expanded .glasses-preview-frame,
       .glasses-control.is-expanded #preview-selection,
       .glasses-control.is-expanded .preview-controls,
+      .glasses-control.is-expanded .preview-menu,
       .glasses-control.is-expanded .glasses-control-hint {
         width: 100%;
         max-width: 720px;
@@ -483,6 +510,14 @@
         <button id="sim-down" type="button">↓ Down</button>
         <button id="sim-click" type="button">Select</button>
         <button id="sim-double" type="button">Back</button>
+        <button id="sim-menu" type="button" aria-expanded="false" aria-controls="preview-menu">Menu</button>
+      </div>
+      <div id="preview-menu" class="preview-menu" hidden>
+        <div class="preview-menu-head">
+          <strong>Glasses menu</strong>
+          <button id="preview-menu-close" class="quiet" type="button">Close</button>
+        </div>
+        <div id="preview-menu-items" class="preview-menu-items" role="group" aria-label="Glasses menu items"></div>
       </div>
       <p id="glasses-control-hint" class="hint glasses-control-hint" style="margin-top: var(--space-2)">Tap a row to open it; swipe up or down; double-tap to go back. The buttons work too.</p>
     </section>

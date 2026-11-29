@@ -910,6 +910,7 @@ Tap talk  Swipe scroll
 
 - Six lines maximum.
 - Voice reply: tap to record, tap to stop, review, send.
+- The Glasses control panel has a **Menu** button. It opens a phone-side copy of the current glasses contextual menu, with the same items and actions; choosing an item runs it and closes the phone menu. This gives the webview a way to inspect and trigger the menu without the native glasses gesture.
 - Read from here: the chat menu offers **Read from here** when the hub has a speech endpoint. It selects the assistant reply at the bottom of the visible 6-line window, then continues through newer assistant replies until stopped. The formatter streams, so the first complete sentence or clause starts phone audio before the full rewrite is ready. The phone plays them; the chat footer reads `Reading M4/10`, and the menu becomes **Stop reading** on every screen. If formatting fell back, the chat menu adds **Retry formatting** below **Read from here**; while reading, **Stop reading** stays first and **Retry formatting** follows. Retry asks the formatter again, shows `Retrying formatting…` on the phone, and keeps the fallback if it fails. If no completed assistant reply is visible, it reports `No assistant reply in view.` The glasses SDK has no speaker-output API, so audio uses the phone speaker or a connected headset. There is no autoplay on G2; the action is explicit.
 - Quick replies through the contextual menu: Continue, Stop, Retry, Yes, No.
 - Phone keyboard fallback for long text.

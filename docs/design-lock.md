@@ -1,12 +1,13 @@
-# Design Lock — v1.104
+# Design Lock — v1.105
 
 Status: **frozen**.
 
-- Version: `design-v1.104`
-- Parent: `design-v1.103`
+- Version: `design-v1.105`
+- Parent: `design-v1.104`
 - Date: 2026-11-29
-- Git tag: `design-v1.104`
+- Git tag: `design-v1.105`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.105 scope: the G2 phone-side context-menu mirror.
 - v1.104 scope: the G2 formatter-retry menu.
 - v1.103 scope: the audible loading pulse and buffering state.
 - v1.102 scope: collapsed preview by default, compact bar retry, and clause-level first audio.
@@ -2255,3 +2256,5 @@ The `design-v1.102` player-density revision keeps the preview collapsed by defau
 The `design-v1.103` loading-feedback revision uses sound instead of an English `Preparing next part` label for both the first load and between chunks. While a chunk is buffering, the bar shows `Part n/N · ···`, the play control stays busy, and the screen-reader status says `Loading the next part`. After 350ms of initial loading or a chunk gap, the player starts a 392Hz pulse once per second at speech-level loudness; it stops as soon as audio resumes, on pause/stop, or on error. The Read-aloud playback panel adds a device-local switch, default on, and a `Preview loading pulse` button. The pulse uses the existing Web Audio context, the 11px meta/status grammar, and no new visual token. Web and G2 now run the same `@amoshydra/oktoso-read-aloud` controller, and batch/stream text preparation now shares one segmenter. This revision changes no visible geometry. The held-chunk e2e asserts the buffering phase and a synthesized pulse start before the second chunk arrives. The full gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
 
 The `design-v1.104` G2 formatter-retry revision adds one contextual menu entry. On chat, `Retry formatting` follows `Read from here` when the last read used the fallback. While reading, `Stop reading` stays first and `Retry formatting` follows. Retry sets the phone status to `Retrying formatting…`, reuses the shared controller's `refresh` path, and keeps the fallback entry if it fails again. The label is 16 bytes, under the 32-byte menu limit; the menu order was checked in the G2 e2e while reading and after Stop. The menu unit tests cover both placements and the idle chat ordering. The full gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
+
+The `design-v1.105` G2 phone-menu revision adds a **Menu** button to the Glasses control preview. It opens a phone-side copy of the current contextual menu in the panel, using the same items and handlers as the glasses menu. Choosing an item runs the action and closes the copy; `Escape` returns focus to Menu. The copy reflects `Stop reading`/`Retry formatting` while reading and appears empty with a plain note on screens that have no menu. The item buttons are 44px, the panel keeps the existing surface/border/radius grammar, and the menu is included in the expanded preview width. The G2 e2e opens the copy, reads its three idle-chat items, starts read-aloud from it, and stops from the glasses menu. The full gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
