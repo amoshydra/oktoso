@@ -1,12 +1,13 @@
-# Design Lock — v1.94
+# Design Lock — v1.95
 
 Status: **frozen**.
 
-- Version: `design-v1.94`
-- Parent: `design-v1.93`
+- Version: `design-v1.95`
+- Parent: `design-v1.94`
 - Date: 2026-11-29
-- Git tag: `design-v1.94`
+- Git tag: `design-v1.95`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.95 scope: handoff sender envelope, target-side identity context, and the handoff context audit.
 - v1.94 scope: global Overview assistant session creation.
 - v1.93 scope: handoff auto-approval policy in Settings, per-thread opt-in, `Auto` sent rows, and blocked-reply reasons.
 - v1.92 scope: device-local in-app sound cues.
@@ -2136,3 +2137,5 @@ The `design-v1.92` sound-cues revision was reviewed at 1440 and 390px in dark an
 The `design-v1.93` handoff auto-approval revision adds one Settings panel and one thread control on two surfaces. The policy is off by default; the panel separates intent (switch) from effective state (`Off`, `On`, `Paused`) and applies edits without a Save action. The root handoff card and sent root row carry an unchecked thread opt-in. An automatically sent reply is an ordinary message row with a 10px `Auto` badge, and a blocked reply keeps the pending card with a 14px normal-contrast reason. The chat e2e enables the policy, sends an opted-in reply without an approval card, reads usage, and toggles the panel off; the accessibility e2e checks the panel at 1440, 1024, 390, and 320px in alternating themes with zero horizontal overflow. Unit coverage includes the direction-neutral pair budget, thread count, target/source limits, distinct targets, cooldown, TTL, reply size, token budget, synthetic fallback, manual-send accounting, and the in-flight guard. The full gates pass at 1,098 unit tests and 114 e2e tests, including the G2 suite.
 
 The `design-v1.94` assistant-create revision was reviewed at 1440 and 390px in dark and light: the create card stays inside the assistant panel with no horizontal overflow, the provider and directory wrap, the title and optional first prompt retain the existing field rhythm, and the mobile action buttons keep their 44px targets. The assistant e2e proposes a session from the Overview, edits the title and prompt, confirms, waits for `Created`, asserts the session link, and finds the new title in the hub session list. The service test covers the provider/directory context, confirmation, edited fields, and the returned session ref and title. The full gates pass at 1,114 unit tests and 115 e2e tests, including the G2 suite.
+
+The `design-v1.95` handoff sender-envelope revision changes only the text delivered to the target. Every handoff and reply now starts with a `[Cross-session handoff from ...]` envelope that names the source title and ref, says another agent wrote it, and records owner approval or the automatic-reply policy. The original message and the `Handoff-ID` footer follow. Unit and e2e coverage assert the envelope on the root, automatic reply, and synthetic reply paths. The manual context audit compares bare, footer-only, and envelope text against a model; its first sample fixed sender, approval, and reply-action recognition, while destructive-action caution stayed unchanged. The audit is not a CI gate. The full gates pass at 1,120 unit tests and 115 e2e tests, including the G2 suite.

@@ -273,6 +273,18 @@ describe("HandoffService", () => {
       },
       "handoff:hnd_test",
     );
+    const firstSend = send.mock.calls[0] as unknown as
+      | [string, { text: string }, string]
+      | undefined;
+    const sentText = firstSend?.[1].text ?? "";
+    expect(sentText).toContain(
+      'Cross-session handoff from "GPU Orchestrator"',
+    );
+    expect(sentText).toContain(source.ref);
+    expect(sentText).toContain("another agent, not by your user");
+    expect(sentText).toContain("The owner approved this message");
+    expect(sentText).toContain("normal permissions and safety checks");
+    expect(sentText).toContain("call handoffs_inbox");
     expect(sent.status).toBe("sent");
     expect(sent.sentMessageID).toBe("msg_1");
     expect(sent.receiptQueuedAt).toBe(1_000);
@@ -571,6 +583,13 @@ describe("HandoffService automatic replies", () => {
       },
       "handoff:hnd_reply",
     );
+    const replySend = send.mock.calls[1] as unknown as
+      | [string, { text: string }, string]
+      | undefined;
+    const replyText = replySend?.[1].text ?? "";
+    expect(replyText).toContain('Cross-session handoff from "3D Kitchen"');
+    expect(replyText).toContain("automatic replies for this thread");
+    expect(replyText).not.toContain("The owner approved this message");
   });
 
   it("returns a second reply while the first is still sending", async () => {
@@ -787,13 +806,21 @@ describe("HandoffService automatic replies", () => {
     expect(queueSynthetic).toHaveBeenLastCalledWith(
       source.ref,
       expect.objectContaining({
-        text: "Yes.",
+        text: expect.stringContaining("Yes."),
         metadata: expect.objectContaining({
           handoffID: "hnd_reply",
           autoApproved: true,
         }),
       }),
     );
+    const syntheticCall =
+      queueSynthetic.mock.calls[queueSynthetic.mock.calls.length - 1]?.[1] as
+        | { text?: string }
+        | undefined;
+    const syntheticText = syntheticCall?.text ?? "";
+    expect(syntheticText).toContain('Cross-session handoff from "3D Kitchen"');
+    expect(syntheticText).toContain("automatic replies for this thread");
+    expect(syntheticText).toContain("Handoff-ID: hnd_reply");
     expect(send).toHaveBeenCalledTimes(1);
   });
 

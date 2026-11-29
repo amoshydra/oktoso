@@ -9,6 +9,7 @@ import {
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import { badRequest, conflict, notFound, notImplemented } from "../domain/errors";
+import { withReplyFooter } from "../domain/handoff-text";
 import type { EventBus } from "./event-bus";
 import type { SessionActions } from "./session-actions";
 import type { SessionService } from "./session-service";
@@ -73,11 +74,6 @@ function matchesSession(
 
 function shortLabel(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
-}
-
-/** Add the stable reply handle to the text the target actually receives. */
-function withReplyFooter(message: string, handoffID: string): string {
-  return `${message}\n\n---\nHandoff-ID: ${handoffID}\nReply in this thread with the handoff_reply tool, using handoffId "${handoffID}".`;
 }
 
 /**
@@ -536,7 +532,7 @@ export class HandoffService {
         .digest("hex")
         .slice(0, 24)}`,
       description: shortLabel(`Handoff reply from ${handoff.sourceTitle}`, 120),
-      text: handoff.message,
+      text: withReplyFooter(handoff.message, handoff, { automatic: true }),
       metadata: {
         handoffID: handoff.id,
         threadId: handoff.threadId ?? handoff.id,
@@ -652,7 +648,11 @@ export class HandoffService {
     try {
       const result = await this.options.actions.send(
         sending.targetRef,
-        { text: withReplyFooter(sending.message, sending.id) },
+        {
+          text: withReplyFooter(sending.message, sending, {
+            automatic: options.automatic === true,
+          }),
+        },
         `handoff:${sending.id}`,
       );
       if (!result.accepted) {

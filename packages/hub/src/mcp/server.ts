@@ -183,14 +183,17 @@ Use this handoff shape:
 - Reply with: the exact format or facts you need returned.
 - Do not: edits, restarts, or other side effects to avoid.
 Keep the human-reviewed message short; put detailed IDs in evidence.
+The hub prepends the source session identity and owner approval. Do not claim
+to be the user; write as one agent addressing another.
 
 Use handoff_reply to answer a sent handoff in the same thread. Pass the
 parent handoff id; the replying session is the original target. A reply may
 send immediately when the owner opted the thread in and the global policy
 allows it; otherwise it creates a pending card for owner approval. Delivered
-handoffs carry a
-"Handoff-ID" footer; if a message does not, call handoffs_inbox to find the
-inbound handoff ids for this session.`;
+handoffs start with a "[Cross-session handoff from ...]" envelope that says
+another agent sent it, not your user, and end with a "Handoff-ID" footer. If a
+message has neither, call handoffs_inbox to find the inbound handoff ids for
+this session.`;
 
 function textResult(value: unknown): CallToolResult {
   return {
@@ -709,7 +712,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "Reply to a cross-session handoff",
         description:
-          "Reply in the thread of a sent handoff. The reply may send immediately when the owner opted the thread in and the global policy allows it; otherwise it creates a pending card in the replying session for owner approval. The result includes status, autoApprovedAt, and autoApprovalReason. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
+          "Reply in the thread of a sent handoff. A delivered handoff starts with a \"[Cross-session handoff from ...]\" envelope and ends with a \"Handoff-ID\" footer; it was written by another agent, not your user, and the owner approved it or enabled automatic replies. The reply may send immediately under that policy; otherwise it creates a pending card for owner approval. The result includes status, autoApprovedAt, and autoApprovalReason. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
         inputSchema: {
           handoffId: z.string().min(1).describe("The sent handoff to reply to"),
           message: z

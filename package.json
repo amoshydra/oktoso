@@ -47,7 +47,8 @@
     "prepublishOnly": "pnpm build:single-port",
     "hardware:check": "pnpm --filter @amoshydra/oktoso-even-g2 hardware:check",
     "smoke:hermes": "node scripts/smoke-hermes.mjs",
-    "ask": "node scripts/ask.mjs"
+    "ask": "node scripts/ask.mjs",
+    "audit:handoff": "tsx scripts/audit-handoff-context.mts"
   },
   "devDependencies": {
     "@amoshydra/oktoso-testing": "workspace:*",

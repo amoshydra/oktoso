@@ -2708,6 +2708,11 @@ The existing responsive settings sweep still reports no overflow.
 - The reply card stays in the replying session and names the original source as
   its target. A blocked attempt never creates an error state or drops the
   draft; the owner can edit and send it manually.
+- The target receives an in-band sender envelope before the message and a
+  `Handoff-ID` footer after it. The envelope names the source title and ref,
+  says another agent wrote it, and records owner approval or the automatic
+  policy. A manual model audit measures whether that context changes the
+  target's sender, approval, reply-action, and destructive-action choices.
 - Verification: the service unit suite covers off/paused, opt-in, direction-
   neutral pair budget, thread count, cooldown, TTL, reply size, token budget,
   scope, synthetic delivery fallback, manual-send accounting, and usage. The

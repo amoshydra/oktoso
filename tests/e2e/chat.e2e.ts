@@ -63,6 +63,24 @@ async function sendPrompt(text: string): Promise<void> {
   await page.getByRole("button", { name: "Send message" }).click();
 }
 
+async function transcriptText(ref: string): Promise<string> {
+  const response = await page!.request.get(
+    `${BASE_URL}/api/v1/sessions/${encodeURIComponent(ref)}/messages?limit=50`,
+    { headers: { Authorization: `Bearer ${TOKEN}` } },
+  );
+  if (!response.ok()) return "";
+  const body = (await response.json()) as {
+    data: Array<{ parts: Array<{ type: string; text?: string }> }>;
+  };
+  return body.data
+    .flatMap((message) =>
+      message.parts
+        .filter((part) => part.type === "text")
+        .map((part) => part.text ?? ""),
+    )
+    .join("\n");
+}
+
 async function clearSessionHistory(): Promise<void> {
   await page!.request.delete(
     `${BASE_URL}/api/v1/sessions/${encodeURIComponent("desktop-opencode:ses_auth")}/draft`,
@@ -2997,6 +3015,16 @@ describe("handoff", () => {
         { headers, data: {} },
       );
       expect(approved.ok()).toBe(true);
+      await expect
+        .poll(() => transcriptText("desktop-opencode:ses_index"), {
+          timeout: 10_000,
+        })
+        .toContain("Cross-session handoff from");
+      const delivered = await transcriptText("desktop-opencode:ses_index");
+      expect(delivered).toContain("another agent, not by your user");
+      expect(delivered).toContain("The owner approved this message");
+      expect(delivered).toContain("Handoff-ID:");
+      expect(delivered).toContain("call handoffs_inbox");
 
       const replied = await page!.request.post(
         `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,
@@ -3014,6 +3042,14 @@ describe("handoff", () => {
       };
       expect(reply.data.status).toBe("sent");
       expect(reply.data.autoApprovedAt).toEqual(expect.any(Number));
+      await expect
+        .poll(() => transcriptText("desktop-opencode:ses_auth"), {
+          timeout: 10_000,
+        })
+        .toContain("automatic replies for this thread");
+      const replyDelivered = await transcriptText("desktop-opencode:ses_auth");
+      expect(replyDelivered).toContain("Cross-session handoff from");
+      expect(replyDelivered).toContain("another agent, not by your user");
 
       const view = await page!.request.get(
         `${BASE_URL}/api/v1/settings/handoffs`,
