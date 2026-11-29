@@ -76,6 +76,10 @@ interface MomentContext {
   /** Recent user questions, and how often the user asks instead of directing. */
   userQuestions?: string[];
   userPattern?: string;
+  /** The session's original request, used only to interpret the current result. */
+  sessionStart?: string;
+  /** Whether the session is driven by questions or by directives. */
+  sessionStyle?: "question-prone" | "directive-prone";
   stance?: "confirmation";
   claims?: string[];
   caveats?: string[];
@@ -116,6 +120,8 @@ export interface ReplyFeatures {
   failureActionRule?: boolean;
   /** stance/claims/caveats/open_questions/just_completed + their rule. */
   confirmationContext?: boolean;
+  /** Original session goal and question/directive style in MOMENT. */
+  sessionBrief?: boolean;
 }
 
 interface LintLimits {
@@ -453,6 +459,7 @@ export class ReplyService {
         this.features.recommendationAction !== false,
       includeConfirmationContext:
         this.features.confirmationContext !== false,
+      includeSessionBrief: this.features.sessionBrief === true,
     });
     const context =
       mode === "answer" && question
@@ -620,6 +627,7 @@ export class ReplyService {
         this.features.recommendationAction !== false,
       includeConfirmationContext:
         this.features.confirmationContext !== false,
+      includeSessionBrief: this.features.sessionBrief === true,
     });
     const context =
       mode === "answer" && question
@@ -1159,10 +1167,13 @@ function replySystemPrompt(
     );
   }
   if (features.failureActionRule === false) {
-    return prompt.replace(
+    prompt = prompt.replace(
       'When recommendation_action is present, answer is that action, phrased as a message. Bad: "That\'s the safest fix." Good: "Change the expectation to 2."',
       'Bad: "Force Gradle to resolve the dependency." Good: "Use the cached 12.0.0."',
     );
+  }
+  if (features.sessionBrief) {
+    prompt += `\n- session_brief describes the whole session. start is the original request, not the current goal; use it only to interpret the result and make ask specific. When style is "question-prone", make ask the user's likely next question and keep it on the first page. When style is "directive-prone", do not manufacture a question; prefer next and verify, and leave ask empty unless the result creates a new capability.`;
   }
   return prompt;
 }
@@ -1276,6 +1287,7 @@ function buildMomentContext(input: {
   latestRequest?: string;
   includeRecommendationAction?: boolean;
   includeConfirmationContext?: boolean;
+  includeSessionBrief?: boolean;
 }): MomentContext {
   const { messages, session, question } = input;
   const assistant = latestAssistantWithText(messages);
@@ -1442,6 +1454,14 @@ function buildMomentContext(input: {
     input.includeConfirmationContext !== false,
   );
   const intent = userIntent(messages);
+  const sessionStart = compactRequest(
+    input.originalRequest ||
+      userTexts.find((text) => isSubstantiveRequest(text)) ||
+      userTexts[0] ||
+      "",
+  );
+  const sessionStyle =
+    intent.questionCount >= 2 ? "question-prone" : "directive-prone";
   const constraints = extractConstraints([
     ...userTexts,
     ...(input.originalRequest ? [input.originalRequest] : []),
@@ -1484,7 +1504,15 @@ function buildMomentContext(input: {
       : {}),
     ...(proposalRoutes.length > 1 ? { routes: proposalRoutes } : {}),
     ...confirmation,
-    ...intent,
+    ...intent.context,
+    ...(input.includeSessionBrief && intent.recentCount > 0
+      ? {
+          ...(sessionStart
+            ? { sessionStart: clip(sessionStart, MAX_REQUEST_CHARS) }
+            : {}),
+          sessionStyle,
+        }
+      : {}),
   };
 }
 
@@ -1616,6 +1644,17 @@ function buildMomentPrompt(context: MomentContext): string {
                 "    questions:",
                 ...context.userQuestions.map((item) => `      - ${item}`),
               ]
+            : []),
+        ]
+      : []),
+    ...(context.sessionStart || context.sessionStyle
+      ? [
+          "  session_brief:",
+          ...(context.sessionStart
+            ? [`    start: ${context.sessionStart}`]
+            : []),
+          ...(context.sessionStyle
+            ? [`    style: ${context.sessionStyle}`]
             : []),
         ]
       : []),
@@ -2086,9 +2125,11 @@ function completedCommands(messages: Message[]): string[] {
   return unique(commands).slice(-2);
 }
 
-function userIntent(
-  messages: Message[],
-): Pick<MomentContext, "userQuestions" | "userPattern"> {
+function userIntent(messages: Message[]): {
+  context: Pick<MomentContext, "userQuestions" | "userPattern">;
+  questionCount: number;
+  recentCount: number;
+} {
   const userTexts = messages
     .filter((message) => message.role === "user")
     .map((message) => messageText(message))
@@ -2104,12 +2145,16 @@ function userIntent(
   ).slice(-3);
   const questionCount = recent.filter((text) => /\?/.test(text)).length;
   return {
-    ...(questions.length > 0 ? { userQuestions: questions } : {}),
-    ...(recent.length > 0
-      ? {
-          userPattern: `${questionCount} of the last ${recent.length} user message${recent.length === 1 ? "" : "s"} contained a question.`,
-        }
-      : {}),
+    context: {
+      ...(questions.length > 0 ? { userQuestions: questions } : {}),
+      ...(recent.length > 0
+        ? {
+            userPattern: `${questionCount} of the last ${recent.length} user message${recent.length === 1 ? "" : "s"} contained a question.`,
+          }
+        : {}),
+    },
+    questionCount,
+    recentCount: recent.length,
   };
 }
 

@@ -151,6 +151,20 @@ function sessions(
   } as unknown as SessionService;
 }
 
+/** A mock that honours the requested order, for original-request lookups. */
+function sessionsOrdered(
+  data: Message[],
+  cachedSession?: Session,
+): SessionService {
+  return {
+    messages: vi.fn(async (_ref: string, query?: { order?: "asc" | "desc" }) => ({
+      data: query?.order === "asc" ? [...data].reverse() : [...data],
+      cursor: { next: null, previous: null },
+    })),
+    cachedSession: vi.fn(() => cachedSession),
+  } as unknown as SessionService;
+}
+
 function requestBody(fetchMock: ReturnType<typeof vi.fn>, index = 0): {
   messages: Array<{ role: string; content: string }>;
   response_format?: { type: string };
@@ -928,6 +942,58 @@ describe("ReplyService gate", () => {
     expect(
       audit.options.find((option) => option.role === "ask")?.text,
     ).toBe("Which Sonos speaker?");
+  });
+
+  it("adds the session brief only when the feature is on", async () => {
+    const data = [
+      textMessage(
+        "m4",
+        "assistant",
+        "Done. The screen now starts at the first question.",
+      ),
+      textMessage("m3", "user", "How do I test it?"),
+      textMessage(
+        "m2",
+        "assistant",
+        "It skipped because the loop started at one. Fixed.",
+      ),
+      textMessage("m1", "user", "Why does it skip the first question?"),
+      textMessage("m0", "user", "Build the glass reply screen"),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        roleCompletion({
+          answer: "Show me the screen.",
+          opposite: "Check the batch loop first.",
+          next: "Run the screen test.",
+          verify: "Check the first-question fixture.",
+          extend: "Add a second batch case.",
+          ask: "Does it work when the batch is empty?",
+        }),
+      ),
+    );
+
+    const brief = new ReplyService(
+      settings(),
+      sessionsOrdered(data),
+      logger,
+      { sessionBrief: true },
+    );
+    const audit = await brief.audit("desktop-opencode:ses_1", "reply");
+
+    expect(audit.context).toContain("session_brief:");
+    expect(audit.context).toContain("start: Build the glass reply screen");
+    expect(audit.context).toContain("style: question-prone");
+    expect(audit.systemPrompt).toContain("session_brief describes");
+
+    const baseline = new ReplyService(
+      settings(),
+      sessionsOrdered(data),
+      logger,
+    );
+    const plain = await baseline.audit("desktop-opencode:ses_1", "reply");
+    expect(plain.context).not.toContain("session_brief:");
   });
 
   it("adds stance, caveats, and completed commands to a confirmation", async () => {

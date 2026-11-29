@@ -556,6 +556,16 @@ hits are in the first three. The held-out full-set result is therefore an upper
 bound for the new first-page result, and top-1 is unchanged. The ordering change
 has not been re-measured on a fresh held-out set.
 
+A session-brief ablation — the original request plus a question-prone or
+directive-prone style in the same call — did not pay for itself. On three
+held-out sessions (18 prefixes, two trials), baseline top-1/top-3/full was
+**2/3/3**; the brief was **2/2/2**. It changed the ask in 28 of 36 paired runs,
+removed it in 11, added it in one, and added about 610 characters of context.
+The suppression rule for directive-prone sessions is the likely cause: it
+withdrew the ask where the baseline still had one. The feature defaults off.
+This is a small held-out set, so read it as a stop sign for this design, not a
+claim about every session.
+
 ## Prompt check harness
 
 `scripts/reply-prompt-check.ts` runs the real pipeline over six fixture moments
