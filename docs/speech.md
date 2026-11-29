@@ -141,7 +141,9 @@ produced a 2,598-character spoken version in 5.5 seconds; names, dates,
 numbers, code, table values, caveats, rollback, and next actions survived, with
 only date and unit formatting normalized. A live 1,245-character reply split into
 two segments: prepare took 3.3s, the first chunk took 7.3s / 1.10MB, and the
-whole reply took 10.6s / 1.61MB, so first audio began 3.3s sooner.
+whole reply took 10.6s / 1.61MB, so first audio began 3.3s sooner. On a
+1,920-character repeat, prepare dropped from 3.2s to 2ms with the same id, and
+a repeated 1.02MB chunk dropped from 6.4s to 4ms.
 
 ## Plugin boundaries
 

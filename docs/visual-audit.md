@@ -2935,5 +2935,7 @@ returned a 2,598-character spoken version (1.18× the input) after 5.5 seconds;
 names, dates, numbers, code, table values, the caveat, rollback, and next
 actions survived, with only unit/date normalization. A live 1,245-character
 reply split into two segments: prepare 3.3s, first chunk 7.3s / 1.10MB, whole
-reply 10.6s / 1.61MB, so first audio began 3.3s sooner. The full gates pass at
+reply 10.6s / 1.61MB, so first audio began 3.3s sooner. A repeated
+1,920-character prepare went from 3.2s to 2ms with the same id; a repeated
+1.02MB chunk went from 6.4s to 4ms. The full gates pass at
 1,153 unit tests and 120 e2e tests, including the G2 suite.
