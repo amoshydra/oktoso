@@ -24,6 +24,12 @@ Open <http://127.0.0.1:4174>.
 - Resize the browser to a phone width to see the mobile navigation.
 - On mobile, open a session and tap the details icon.
 
+## Demo pages
+
+- [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
+  buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
+  350ms gap and stops when the next part arrives.
+
 ## Scope
 
 The prototype covers the information architecture, visual language, and key flows from `docs/ui-ia.md`. It does not call real provider APIs. Data resets on reload.

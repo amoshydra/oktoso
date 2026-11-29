@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Oktoso · Read-aloud loading cue</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body.demo-page {
+        min-height: 100vh;
+        margin: 0;
+        padding: 32px 20px 64px;
+        background:
+          radial-gradient(circle at 20% 0%, rgba(169, 189, 255, 0.08), transparent 34rem),
+          var(--bg);
+        color: var(--text);
+        font-family: "Inter Variable", sans-serif;
+      }
+
+      .demo-shell {
+        width: min(760px, 100%);
+        margin: 0 auto;
+      }
+
+      .demo-kicker {
+        margin: 0 0 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .demo-title {
+        margin: 0;
+        font-size: clamp(24px, 5vw, 34px);
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .demo-lede {
+        max-width: 58ch;
+        margin: 12px 0 24px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .demo-player {
+        overflow: hidden;
+        border: 1px solid var(--border-strong);
+        border-radius: 12px;
+        background: var(--surface);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+      }
+
+      .demo-bar {
+        position: relative;
+        display: flex;
+        min-height: 58px;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px 2px;
+      }
+
+      .demo-play {
+        display: inline-flex;
+        flex: 0 0 auto;
+        width: 38px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 16px;
+      }
+
+      .demo-spinner {
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--border-strong);
+        border-top-color: var(--accent);
+        border-radius: 999px;
+        animation: spin 0.8s linear infinite;
+      }
+
+      .demo-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .demo-session {
+        display: block;
+        overflow: hidden;
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .demo-status {
+        display: block;
+        margin-top: 2px;
+        color: var(--faint);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .demo-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .demo-action {
+        min-height: 32px;
+        padding: 4px 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--faint);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .demo-action:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .demo-progress {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: 2px;
+        background: var(--border);
+      }
+
+      .demo-progress span {
+        display: block;
+        width: 34%;
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.3s ease;
+      }
+
+      .demo-progress span[data-indeterminate="true"] {
+        width: 22%;
+        animation: wander 1.4s ease-in-out infinite alternate;
+      }
+
+      .demo-body {
+        display: grid;
+        gap: 16px;
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+
+      .demo-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .demo-button {
+        min-height: 40px;
+        padding: 8px 14px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .demo-button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .demo-button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+      }
+
+      .demo-field {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .demo-field select,
+      .demo-field input[type="range"] {
+        accent-color: var(--accent);
+      }
+
+      .demo-field select {
+        min-height: 32px;
+        padding: 4px 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+      }
+
+      .demo-log {
+        min-height: 72px;
+        margin: 0;
+        padding: 12px;
+        overflow: auto;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--faint);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 11px;
+        line-height: 1.7;
+        list-style: none;
+      }
+
+      .demo-log li::before {
+        content: "› ";
+        color: var(--accent);
+      }
+
+      .demo-note {
+        margin: 0;
+        color: var(--faint);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .demo-note strong {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .demo-pulse {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-right: 4px;
+        border-radius: 999px;
+        background: var(--accent);
+        opacity: 0.25;
+        transition: opacity 80ms ease, transform 80ms ease;
+      }
+
+      .demo-pulse.is-live {
+        opacity: 1;
+        transform: scale(1.8);
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes wander {
+        from {
+          transform: translateX(0);
+        }
+        to {
+          transform: translateX(260%);
+        }
+      }
+
+      @media (max-width: 520px) {
+        body.demo-page {
+          padding: 20px 12px 40px;
+        }
+
+        .demo-bar {
+          padding: 0 12px 2px;
+          gap: 8px;
+        }
+
+        .demo-actions .demo-action:first-child {
+          display: none;
+        }
+
+        .demo-controls {
+          align-items: stretch;
+          flex-direction: column;
+        }
+
+        .demo-field {
+          justify-content: space-between;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .demo-spinner,
+        .demo-progress span[data-indeterminate="true"] {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body class="demo-page">
+    <main class="demo-shell">
+      <p class="demo-kicker">Read-aloud · accessibility</p>
+      <h1 class="demo-title">Loading has a sound.</h1>
+      <p class="demo-lede">
+        The app does not say “preparing next part.” While the next TTS chunk is
+        buffering, the player shows <code>Part n/N · ···</code> and plays a
+        quiet 392&nbsp;Hz pulse once per second after a 350&nbsp;ms gap. The
+        pulse stops the moment audio resumes.
+      </p>
+
+      <section class="demo-player" aria-label="Read aloud player demo">
+        <div class="demo-bar">
+          <span class="demo-play" aria-hidden="true" id="play-face">
+            <span class="demo-spinner" id="spinner" hidden></span>
+            <span id="play-glyph">▶</span>
+          </span>
+          <div class="demo-copy">
+            <span class="demo-session">Release brief · December window</span>
+            <span class="demo-status" id="status" role="status" aria-live="polite">
+              Part 2/5 · 0:12 / 1:04
+            </span>
+          </div>
+          <div class="demo-actions">
+            <button class="demo-action" type="button" tabindex="-1">Show text</button>
+            <button class="demo-action" type="button" tabindex="-1">Stop</button>
+          </div>
+          <div class="demo-progress" aria-hidden="true">
+            <span id="progress" style="width: 34%"></span>
+          </div>
+        </div>
+        <div class="demo-body">
+          <div class="demo-controls">
+            <button class="demo-button primary" id="start" type="button">
+              Simulate buffering
+            </button>
+            <button class="demo-button" id="stop" type="button" disabled>
+              Stop
+            </button>
+            <label class="demo-field">
+              Gap
+              <select id="gap">
+                <option value="1500">1.5 s</option>
+                <option value="3000" selected>3 s</option>
+                <option value="6000">6 s</option>
+              </select>
+            </label>
+            <label class="demo-field">
+              Demo level
+              <input id="boost" type="range" min="1" max="6" step="0.5" value="2.5" />
+              <span id="boost-label">2.5×</span>
+            </label>
+          </div>
+
+          <ol class="demo-log" id="log" aria-live="polite">
+            <li>Press “Simulate buffering” to start.</li>
+          </ol>
+
+          <p class="demo-note">
+            <span class="demo-pulse" id="pulse" aria-hidden="true"></span>
+            The tone is deliberately quiet in the app. This page defaults to a
+            <strong>2.5× demo level</strong> so it is easy to hear; the real cue
+            uses 1×. The pulse only starts after a real gap, so ordinary chunk
+            transitions stay silent.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const start = document.querySelector("#start");
+      const stop = document.querySelector("#stop");
+      const gap = document.querySelector("#gap");
+      const boost = document.querySelector("#boost");
+      const boostLabel = document.querySelector("#boost-label");
+      const status = document.querySelector("#status");
+      const progress = document.querySelector("#progress");
+      const spinner = document.querySelector("#spinner");
+      const playGlyph = document.querySelector("#play-glyph");
+      const pulseDot = document.querySelector("#pulse");
+      const log = document.querySelector("#log");
+
+      let context;
+      let interval;
+      let pulseStartTimer;
+      let gapTimer;
+      let running = false;
+
+      function write(line) {
+        const item = document.createElement("li");
+        item.textContent = line;
+        log.append(item);
+        log.scrollTop = log.scrollHeight;
+        while (log.children.length > 12) log.firstElementChild.remove();
+      }
+
+      function setBuffering() {
+        status.textContent = "Part 2/5 · ···";
+        status.setAttribute("aria-label", "Loading the next part");
+        spinner.hidden = false;
+        playGlyph.hidden = true;
+        progress.dataset.indeterminate = "true";
+        start.disabled = true;
+        stop.disabled = false;
+      }
+
+      function setPlaying() {
+        status.textContent = "Part 2/5 · 0:12 / 1:04";
+        status.removeAttribute("aria-label");
+        spinner.hidden = true;
+        playGlyph.hidden = false;
+        delete progress.dataset.indeterminate;
+        progress.style.width = "34%";
+        start.disabled = false;
+        stop.disabled = true;
+      }
+
+      function pulse() {
+        if (context.state === "running") {
+          const level = 0.35 * 0.8 * 0.08 * Number(boost.value);
+          const now = context.currentTime;
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.setValueAtTime(392, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(level, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+          oscillator.connect(gain);
+          gain.connect(context.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.1);
+        }
+        pulseDot.classList.add("is-live");
+        window.setTimeout(() => pulseDot.classList.remove("is-live"), 90);
+        write(`pulse · ${((Date.now() - startedAt) / 1000).toFixed(2)}s`);
+      }
+
+      let startedAt = 0;
+
+      async function begin() {
+        if (running) return;
+        running = true;
+        startedAt = Date.now();
+        log.replaceChildren();
+        setBuffering();
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        context = context || new AudioContext();
+        if (context.state === "suspended") await context.resume();
+
+        write("gap starts · next chunk is not ready");
+        pulseStartTimer = window.setTimeout(() => {
+          pulse();
+          interval = window.setInterval(pulse, 1000);
+        }, 350);
+
+        const wait = Number(gap.value);
+        gapTimer = window.setTimeout(() => {
+          running = false;
+          window.clearTimeout(pulseStartTimer);
+          window.clearTimeout(gapTimer);
+          window.clearInterval(interval);
+          interval = undefined;
+          setPlaying();
+          write("next chunk ready · pulse stops");
+        }, wait);
+      }
+
+      function end() {
+        running = false;
+        window.clearTimeout(pulseStartTimer);
+        window.clearTimeout(gapTimer);
+        window.clearInterval(interval);
+        interval = undefined;
+        setPlaying();
+        write("stopped by listener");
+      }
+
+      start.addEventListener("click", () => void begin());
+      stop.addEventListener("click", end);
+      boost.addEventListener("input", () => {
+        boostLabel.textContent = `${Number(boost.value).toFixed(1)}×`;
+      });
+    </script>
+  </body>
+</html>
