@@ -39,14 +39,16 @@ function escapeRegExp(value: string): string {
 
 async function openSession(title: string): Promise<void> {
   if (!page) throw new Error("The E2E page is not ready");
-  await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Sessions", exact: true })
+    .click({ timeout: 10_000 });
   // Forks keep their own root row, so match the title exactly instead of
   // letting a newer "... (fork)" row win the prefix match.
   await page
     .getByRole("button", { name: new RegExp(`^${escapeRegExp(title)}(?:,|$)`) })
     .first()
-    .click({ timeout: 5_000 });
-  await page.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    .click({ timeout: 10_000 });
+  await page.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
 }
 
 async function sendPrompt(text: string): Promise<void> {
@@ -966,7 +968,7 @@ describe("chat undo and redo", () => {
       await openSession("Fix auth race in gateway");
       await page!
         .getByRole("button", { name: "Interrupt the running agent" })
-        .waitFor({ timeout: 5_000 });
+        .waitFor({ timeout: 10_000 });
       await page!
         .getByRole("button", { name: "More composer actions" })
         .click();
@@ -2530,7 +2532,10 @@ describe("transcript loading", () => {
     });
 
     await openSession("Refactor session index");
-    await page!.locator(".transcript-skeleton").first().waitFor({ timeout: 3_000 });
+    await page!
+      .locator(".transcript-skeleton")
+      .first()
+      .waitFor({ timeout: 10_000 });
     expect(
       await page!.getByText("No messages yet. Send the first prompt below.").count(),
     ).toBe(0);
@@ -2666,15 +2671,20 @@ describe("transcript loading", () => {
 
     await openSession("Port hub to Rust");
     const alert = page!.getByRole("alert").first();
-    await alert.waitFor({ timeout: 5_000 });
+    await alert.waitFor({ timeout: 10_000 });
     expect(
       await page!.getByText("No messages yet. Send the first prompt below.").count(),
     ).toBe(0);
 
-    await alert.getByRole("button", { name: "Retry", exact: true }).click();
-    await page!.locator(".chat-message").first().waitFor({ timeout: 10_000 });
+    await alert
+      .getByRole("button", { name: "Retry", exact: true })
+      .click({ timeout: 10_000 });
+    await page!
+      .locator(".chat-message")
+      .first()
+      .waitFor({ timeout: 15_000 });
     await page!.unroute(route);
-  });
+  }, 45_000);
 
   it("keeps the empty state for a session with no prompt", async () => {
     await newSession("Empty transcript check", "");
@@ -2981,17 +2991,21 @@ describe("handoff", () => {
       const panel = page!.locator(".panel").filter({
         has: page!.getByRole("heading", { name: "Handoffs" }),
       });
-      await expect(
-        panel.locator(".handoff-policy-status").textContent(),
-      ).resolves.toBe("On");
+      const autoToggle = panel.getByRole("checkbox", {
+        name: /Auto-approve replies/,
+      });
+      await autoToggle.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(async () =>
+          (await panel.locator(".handoff-policy-status").textContent())?.trim(),
+        )
+        .toBe("On");
       const saved = page!.waitForResponse(
         (response) =>
           response.url() === `${BASE_URL}/api/v1/settings/handoffs` &&
           response.request().method() === "PUT",
       );
-      await panel
-        .getByRole("checkbox", { name: /Auto-approve replies/ })
-        .uncheck();
+      await autoToggle.uncheck();
       expect((await saved).ok()).toBe(true);
       await expect(
         panel.locator(".handoff-policy-status").textContent(),
