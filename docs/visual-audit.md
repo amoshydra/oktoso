@@ -3015,9 +3015,10 @@ deadlock; the test passes and the first TTS body contains the streamed first
 sentence. Live, a 702-character reply produced its first 59-character segment
 in 0.73s, started audio at 2.04s, and finished formatting at 1.58s; the batch
 path took 1.34s to prepare and 4.11s to first audio, so the streamed path
-started about 2.1s sooner. For a 301-character first sentence, the 120 cap
-emitted 95 characters at a clause boundary and took 2.37s of TTS instead of
-4.3s under the old 350 cap.
+started about 2.1s sooner. For a 332-character single-sentence reply, the old 350 cap
+took 5.65s to first audio; the 120 cap emitted 101 characters at a clause
+boundary and started audio at 2.93s. A 439-character multi-sentence reply
+started at 1.85s with a 52-character first segment.
 
 **Verification.** Unit coverage includes sentence- and clause-boundary streaming, the
 8,000-character stream cap, pre-segment fallback, SSE event parsing, and

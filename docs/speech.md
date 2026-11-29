@@ -175,7 +175,11 @@ audio began about 11.2s sooner. On a
 a repeated 0.38MB first chunk dropped from 2.2s to 2ms. A live 702-character
 reply with streamed formatting produced its first 59-character segment in
 0.73s, started audio at 2.04s, and finished formatting at 1.58s; the same text
-through the batch path took 1.34s to prepare and 4.11s to first audio.
+through the batch path took 1.34s to prepare and 4.11s to first audio. A live
+332-character single-sentence reply took 5.65s to first audio under the old
+350-character first cap; the 120-character clause cap emitted 101 characters
+and started audio at 2.93s. A 439-character multi-sentence reply started at
+1.85s with a 52-character first segment.
 
 
 ## Plugin boundaries
