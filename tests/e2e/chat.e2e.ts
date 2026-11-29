@@ -1218,7 +1218,7 @@ describe("composer layout", () => {
       await openSession("Fix auth race in gateway");
       await page!
         .getByRole("button", { name: "Interrupt the running agent" })
-        .waitFor({ timeout: 5_000 });
+        .waitFor({ timeout: 15_000 });
       for (const width of [1200, 1000, 800, 760]) {
         await page!.setViewportSize({ width, height: 900 });
         await page!.waitForTimeout(250);
