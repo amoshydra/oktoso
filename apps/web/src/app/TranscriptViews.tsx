@@ -94,9 +94,11 @@ export function HandoffCard(props: {
   handoff: Handoff;
   draft: string;
   busy: boolean;
+  autoBusy?: boolean;
   onChange: (value: string) => void;
   onSend: () => void;
   onCancel: () => void;
+  onAutoChange?: (value: boolean) => void;
 }) {
   const { handoff } = props;
   const [expanded, setExpanded] = useState(false);
@@ -157,8 +159,34 @@ export function HandoffCard(props: {
       {handoff.reason ? (
         <p className="handoff-reason">Why: {handoff.reason}</p>
       ) : null}
+      {handoff.autoApprovalReason ? (
+        <p className="handoff-reason">{handoff.autoApprovalReason}</p>
+      ) : null}
       {handoff.evidence ? (
         <p className="handoff-evidence">Evidence: {handoff.evidence}</p>
+      ) : null}
+      {!handoff.replyTo && props.onAutoChange ? (
+        <div className="handoff-thread-control">
+          <label className="check-field handoff-auto-check">
+            <input
+              type="checkbox"
+              checked={handoff.autoApproveReplies === true}
+              disabled={props.autoBusy}
+              onChange={(event) =>
+                props.onAutoChange?.(
+                  (event.currentTarget as HTMLInputElement).checked,
+                )
+              }
+            />
+            <span>
+              Auto-approve replies in this thread
+              <span className="form-note">
+                Applies when automatic replies are on. The global limits still
+                apply.
+              </span>
+            </span>
+          </label>
+        </div>
       ) : null}
       {failed && handoff.error ? (
         <p className="handoff-error" role="alert">
@@ -212,7 +240,15 @@ export function HandoffCard(props: {
  * The pending card owns approval; once sent, the receipt is a hub-owned
  * message after the latest turn, not a card with actions.
  */
-export function HandoffMessage({ handoff }: { handoff: Handoff }) {
+export function HandoffMessage({
+  handoff,
+  autoBusy,
+  onAutoChange,
+}: {
+  handoff: Handoff;
+  autoBusy?: boolean;
+  onAutoChange?: (value: boolean) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const longMessage = handoff.message.length > 800;
   const at = handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt;
@@ -225,6 +261,9 @@ export function HandoffMessage({ handoff }: { handoff: Handoff }) {
       <div className="chat-message-role">
         <span>Handoff</span>
         <time dateTime={new Date(at).toISOString()}>{formatTime(at)}</time>
+        {handoff.autoApprovedAt ? (
+          <span className="handoff-auto-badge">Auto</span>
+        ) : null}
       </div>
       <div className="chat-message-parts">
         <div className="handoff-message-context">
@@ -263,6 +302,27 @@ export function HandoffMessage({ handoff }: { handoff: Handoff }) {
             ? " · Session receipt queued for its next turn."
             : ""}
         </p>
+        {!handoff.replyTo && onAutoChange ? (
+          <div className="handoff-thread-control">
+            <label className="check-field handoff-auto-check">
+              <input
+                type="checkbox"
+                checked={handoff.autoApproveReplies === true}
+                disabled={autoBusy}
+                onChange={(event) =>
+                  onAutoChange((event.currentTarget as HTMLInputElement).checked)
+                }
+              />
+              <span>
+                Auto-approve replies in this thread
+                <span className="form-note">
+                  Applies when automatic replies are on. The global limits still
+                  apply.
+                </span>
+              </span>
+            </label>
+          </div>
+        ) : null}
       </div>
     </article>
   );
