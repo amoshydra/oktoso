@@ -257,6 +257,47 @@ describe("SpeechService", () => {
     });
   });
 
+  it("keeps streamed later segments small enough to prefetch", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    const formatted = "The migration is approved and Maya owns the change. ".repeat(
+      20,
+    );
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (!String(input).endsWith("/chat/completions")) {
+        throw new Error("unexpected fetch");
+      }
+      return new Response(
+        `data: ${JSON.stringify({
+          choices: [{ delta: { content: formatted } }],
+        })}\n\ndata: [DONE]\n\n`,
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as typeof fetch;
+
+    const segments: string[] = [];
+    for await (const event of new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).prepareStream({ text: "Short reply.", summarize: true })) {
+      if (event.type === "segment") segments.push(event.text);
+    }
+
+    expect(segments.length).toBeGreaterThan(1);
+    expect(segments[0]!.length).toBeLessThanOrEqual(120);
+    expect(segments.slice(1).every((segment) => segment.length <= 400)).toBe(
+      true,
+    );
+  });
+
   it("falls back when the formatter stream fails before the first segment", async () => {
     const settings = await enabledSettings();
     await settings.update({

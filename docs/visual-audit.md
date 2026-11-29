@@ -2884,8 +2884,8 @@ the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
 text`/`Hide text`, and Stop. The title opens the source session. The medium
 preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
 sentence segments: batch chunks cap the first at 350 characters, the streamed
-first segment caps at 120 at a clause or space boundary, later segments target
-900, and the first plays while the next is generated. The bar reads `Part 2/5`, and the progress line covers the
+first segment caps at 120 at a clause or space boundary, streamed later
+segments target 400 (batch later segments target 900), and the first plays while the next is generated. The bar reads `Part 2/5`, and the progress line covers the
 sequence. It persists
 across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
 makes a completed replay immediate without another prepare or audio request;
@@ -3060,7 +3060,7 @@ asserts the fallback preview is cached, then retries with `refresh: true` and
 asserts the formatter runs again and returns segments. The chat e2e makes the
 first formatter call fail, waits for the fallback and retry link, clicks it,
 and asserts the second formatter call and reformatted preview text. The full
-gates pass at 1,171 unit tests and 124 e2e tests, including the G2 suite.
+gates pass at 1,172 unit tests and 124 e2e tests, including the G2 suite.
 
 ## Player density and clause start (2026-11-30)
 
@@ -3096,5 +3096,8 @@ a clause before waiting for TTS, proving audio starts before the sentence or
 stream finishes. The chat e2e checks the collapsed default, the bar retry, the
 expanded retry link, and the second formatter call. Live, a 332-character
 single-sentence reply started audio at 2.14s: the first 52-character clause
-was ready in 0.65s and the formatter finished at 1.03s. The full gates pass at
-1,171 unit tests and 124 e2e tests, including the G2 suite.
+was ready in 0.65s and the formatter finished at 1.03s. A 400-character
+streamed segment synthesizes in about 6.0s, while the first 52-character
+segment plays for about 11.1s, so the next chunk is ready before the first
+ends. The full gates pass at
+1,172 unit tests and 124 e2e tests, including the G2 suite.

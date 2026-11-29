@@ -36,7 +36,9 @@ is retired.
 returns the audio bytes. The prepared text is split at sentence boundaries. The
 batch first segment is capped at 350 characters so playback can start quickly;
 the streamed formatter caps its first segment at 120 characters at a clause or
-space boundary, then targets 900 for later segments. Each segment is one audio
+space boundary, then targets 400 for later streamed segments so the next chunk
+is ready before the current one ends. Batch chunks target 900. Each segment is
+one audio
 request. The player asks
 for chunk 0 first, starts it as soon as it arrives, and prefetches the next
 chunk while the current one plays. The prepared id is kept for the whole
@@ -68,7 +70,8 @@ segment sequence, so the model is not called again.
   first segment is emitted as soon as one complete sentence or clause of at
   least 40 characters is available, without waiting for sentence-ending
   punctuation. It is capped at 120 characters at a clause or space boundary;
-  later segments target 900.
+  later streamed segments target 400, so the next chunk can be synthesized
+  before the current one finishes playing.
   When no spoken version is used, the stream emits `done` only and the client
   uses the prepared id and the existing chunk path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
@@ -132,7 +135,8 @@ Behavior:
 Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
 version threshold of 2,000 raw characters. The hub tells the formatter not to
 exceed 7,500 characters and passes `firstChunkChars: 350` for the batch
-chunker and `120` for the streamed first segment; both keep the 8,000 hard cap.
+chunker and `120` for the streamed first segment. Batch chunks target 900;
+streamed later chunks target 400. Both keep the 8,000 hard cap.
 
 ## Spoken formatting hook
 

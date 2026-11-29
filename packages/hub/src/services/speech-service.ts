@@ -30,7 +30,7 @@ const MAX_PREPARED = 50;
 const MAX_CACHED_AUDIO_BYTES = 64 * 1024 * 1024;
 const FIRST_CHUNK_CHARS = 350;
 const STREAM_FIRST_CHUNK_CHARS = 120;
-const SPEECH_CHUNK_CHARS = 900;
+const STREAM_CHUNK_CHARS = 400;
 const SPEECH_MAX_CHARS = 8_000;
 
 const SPEECH_MIME: Record<SpeechFormat, string> = {
@@ -292,7 +292,7 @@ export class SpeechService {
     const stripped = stripMarkdownForSpeech(input.text);
     const segmenter = createSpeechStreamSegmenter({
       firstChunkChars: STREAM_FIRST_CHUNK_CHARS,
-      chunkChars: SPEECH_CHUNK_CHARS,
+      chunkChars: STREAM_CHUNK_CHARS,
       maxChars: SPEECH_MAX_CHARS,
     });
     const prompt = buildSpeechSummaryPrompt({
