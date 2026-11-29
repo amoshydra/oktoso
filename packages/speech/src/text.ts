@@ -1,3 +1,5 @@
+import { createSpeechSegmenter } from "./segmenter";
+
 export interface SpeechStripResult {
   text: string;
   codeBlocks: number;
@@ -242,67 +244,20 @@ export function stripMarkdownForSpeech(input: string): SpeechStripResult {
 }
 
 /**
- * Split at sentence boundaries, then at spaces for a single oversized
- * sentence. The result is the unit handed to the TTS engine.
+ * Split at sentence boundaries, then at clauses or spaces for a single
+ * oversized sentence. The result is the unit handed to the TTS engine.
  */
 export function chunkSpeech(text: string, maxChars: number): string[] {
   const limit = Math.max(40, Math.floor(maxChars));
-  const normalized = text.replace(/\s+/g, " ").trim();
-  if (!normalized) return [];
-  if (normalized.length <= limit) return [normalized];
-
-  const sentences = normalized
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  const chunks: string[] = [];
-  let current = "";
-
-  for (const sentence of sentences) {
-    if (sentence.length > limit) {
-      if (current) {
-        chunks.push(current);
-        current = "";
-      }
-      chunks.push(...splitLongSentence(sentence, limit));
-      continue;
-    }
-    const next = current ? `${current} ${sentence}` : sentence;
-    if (next.length > limit) {
-      chunks.push(current);
-      current = sentence;
-    } else {
-      current = next;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
-}
-
-function splitLongSentence(sentence: string, maxChars: number): string[] {
-  const chunks: string[] = [];
-  let current = "";
-  for (const word of sentence.split(/\s+/).filter(Boolean)) {
-    if (word.length > maxChars) {
-      if (current) {
-        chunks.push(current);
-        current = "";
-      }
-      for (let at = 0; at < word.length; at += maxChars) {
-        chunks.push(word.slice(at, at + maxChars));
-      }
-      continue;
-    }
-    const next = current ? `${current} ${word}` : word;
-    if (next.length > maxChars) {
-      chunks.push(current);
-      current = word;
-    } else {
-      current = next;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
+  if (!text.trim()) return [];
+  const segmenter = createSpeechSegmenter({
+    mode: "batch",
+    firstChunkChars: limit,
+    chunkChars: limit,
+    minFirstChars: limit,
+    maxChars: 20_000,
+  });
+  return [...segmenter.push(text), ...segmenter.flush()];
 }
 
 /**
@@ -423,37 +378,14 @@ export async function prepareSpeech(
     notes.truncated = true;
   }
 
-  const segments = chunkSpeech(text, chunkChars);
+  const segmenter = createSpeechSegmenter({
+    mode: "batch",
+    firstChunkChars,
+    chunkChars,
+    minFirstChars: firstChunkChars,
+    maxChars: Math.max(text.length, 40),
+  });
+  const segments = [...segmenter.push(text), ...segmenter.flush()];
   notes.spokenChars = text.length;
-  return {
-    text,
-    segments:
-      firstChunkChars < chunkChars
-        ? shortenFirstSegment(segments, firstChunkChars)
-        : segments,
-    notes,
-  };
-}
-
-function shortenFirstSegment(
-  segments: string[],
-  limit: number,
-): string[] {
-  const first = segments[0];
-  if (!first || first.length <= limit) return segments;
-  const cut = first.slice(0, limit);
-  const sentence = Math.max(
-    cut.lastIndexOf(". "),
-    cut.lastIndexOf("! "),
-    cut.lastIndexOf("? "),
-  );
-  const boundary =
-    sentence >= Math.floor(limit * 0.5)
-      ? sentence + 1
-      : cut.lastIndexOf(" ");
-  const head = first
-    .slice(0, boundary >= Math.floor(limit * 0.5) ? boundary : limit)
-    .trim();
-  const tail = first.slice(head.length).trim();
-  return tail ? [head, tail, ...segments.slice(1)] : [head, ...segments.slice(1)];
+  return { text, segments, notes };
 }

@@ -106,6 +106,10 @@ segment sequence, so the model is not called again.
 The shared package is `@amoshydra/oktoso-speech`, in `packages/speech`. It is
 pure TypeScript and can run in the hub or a client.
 
+Both batch and streaming use `createSpeechSegmenter` from the same module.
+`batch` packs complete sentences; `stream` may emit the first clause early.
+They share sentence, clause, chunk-cap, and Markdown-cleaning rules.
+
 `prepareSpeech(text, options)` returns:
 
 - `text`: the final spoken text
