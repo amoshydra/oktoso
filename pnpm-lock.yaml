@@ -47,6 +47,9 @@ importers:
       '@amoshydra/oktoso-contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@amoshydra/oktoso-read-aloud':
+        specifier: workspace:*
+        version: link:../../packages/read-aloud
       '@amoshydra/oktoso-wearable-core':
         specifier: workspace:*
         version: link:../../packages/wearable-core
@@ -81,6 +84,9 @@ importers:
       '@amoshydra/oktoso-contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@amoshydra/oktoso-read-aloud':
+        specifier: workspace:*
+        version: link:../../packages/read-aloud
       '@amoshydra/oktoso-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -173,6 +179,15 @@ importers:
 
   packages/providers:
     dependencies:
+      '@amoshydra/oktoso-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/read-aloud:
+    dependencies:
+      '@amoshydra/oktoso-client':
+        specifier: workspace:*
+        version: link:../client
       '@amoshydra/oktoso-contracts':
         specifier: workspace:*
         version: link:../contracts

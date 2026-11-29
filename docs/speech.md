@@ -152,6 +152,11 @@ const result = await prepareSpeech(reply, {
 });
 ```
 
+The web player and G2 share `@amoshydra/oktoso-read-aloud`'s headless
+controller. It owns stream consumption, per-segment TTS, prefetch, buffering,
+the loading cue, stop/retry, and cache hooks; the clients only provide audio and
+UI adapters. The hub still owns the formatter and TTS transport.
+
 The hub wires the hook to the configured **reply** model: one non-streaming
 `/chat/completions` call with the prompt, up to 4,096 output tokens, and a
 30–60-second cap. If reply assistance is off, unconfigured, or returns an

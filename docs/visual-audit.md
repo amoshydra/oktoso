@@ -3060,7 +3060,7 @@ asserts the fallback preview is cached, then retries with `refresh: true` and
 asserts the formatter runs again and returns segments. The chat e2e makes the
 first formatter call fail, waits for the fallback and retry link, clicks it,
 and asserts the second formatter call and reformatted preview text. The full
-gates pass at 1,172 unit tests and 124 e2e tests, including the G2 suite.
+gates pass at 1,174 unit tests and 124 e2e tests, including the G2 suite.
 
 ## Player density and clause start (2026-11-30)
 
@@ -3100,7 +3100,7 @@ was ready in 0.65s and the formatter finished at 1.03s. A 400-character
 streamed segment synthesizes in about 6.0s, while the first 52-character
 segment plays for about 11.1s, so the next chunk is ready before the first
 ends. The full gates pass at
-1,172 unit tests and 124 e2e tests, including the G2 suite.
+1,174 unit tests and 124 e2e tests, including the G2 suite.
 
 ## Audible loading pulse (2026-11-30)
 
@@ -3131,5 +3131,7 @@ buffering phase and a synthesized pulse start before the second chunk arrives.
 
 **Verification.** The fake AudioContext records oscillator starts; the chunk
 e2e holds the second chunk for one second, sees `data-phase=buffering`, and
-asserts at least one loading pulse. The full gates pass at 1,172 unit tests and
+asserts at least one loading pulse. The shared controller has direct unit tests
+for segment streaming, completion, and cache replay, and both web and G2 e2e
+suites exercise it. The full gates pass at 1,174 unit tests and
 124 e2e tests, including the G2 suite.

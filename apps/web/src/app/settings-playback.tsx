@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { checkForHeadphones, useHeadphones } from "./audio-output";
 import { Icon } from "./Icon";
-import { previewLoadingCue } from "./sound-cues";
+import { previewLoadingCue } from "@amoshydra/oktoso-read-aloud";
 import {
   setAutoSpeak,
   setLoadingCue,

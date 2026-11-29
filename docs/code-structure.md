@@ -315,6 +315,7 @@ Package names:
 | `packages/storage` | `@amoshydra/oktoso-storage` |
 | `packages/hub` | `@amoshydra/oktoso-hub` |
 | `packages/client` | `@amoshydra/oktoso-client` |
+| `packages/read-aloud` | `@amoshydra/oktoso-read-aloud` |
 | `packages/ui` | `@amoshydra/oktoso-ui` |
 | `packages/testing` | `@amoshydra/oktoso-testing` |
 | `apps/web` | `@amoshydra/oktoso-web` |
@@ -334,7 +335,7 @@ contracts
 
 providers ──┐
 storage ────┼──> hub ──> Node process
-client ─────┴──> web
+client ─────┴──> read-aloud ──> web, G2
 ui ─────────────> web
 ```
 
@@ -346,6 +347,7 @@ Rules:
 - `packages/storage` never imports providers or HTTP code.
 - `packages/hub` is the only place that knows Hono, process lifecycle, and the provider registry.
 - `packages/client` has no DOM and no React. It works in web, VR, and a device shell.
+- `packages/read-aloud` is the browser-facing shared playback controller: formatter stream consumption, segment TTS, prefetch, buffering, the loading cue, stop/retry, and cache hooks. It has no React and no hub-only code. Web and G2 provide audio/UI adapters around it.
 - `packages/ui` owns visual tokens and primitives. It does not fetch data.
 - `apps/web` composes client, UI, and route state. It never calls a provider directly.
 - No package imports from `docs/prototypes`.

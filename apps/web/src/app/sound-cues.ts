@@ -151,19 +151,9 @@ const TONES: Record<SoundCue, Tone[]> = {
   sent: [{ at: 0, hz: 880, duration: 0.045, type: "sine", gain: 0.5 }],
 };
 
-const LOADING_PULSE: Tone[] = [
-  { at: 0, hz: 392, duration: 0.08, type: "sine", gain: 0.8 },
-];
-// The speech output measures around -26 dB mean / -8 dB peak. A short
-// 392 Hz pulse needs a higher peak than a notification cue to sit at the same
-// perceived level; 2.5 yields a ~0.16 peak through the existing envelope.
-const LOADING_VOLUME = 2.5;
-const LOADING_INTERVAL_MS = 1_000;
-
 type AudioContextConstructor = new () => AudioContext;
 
 let context: AudioContext | undefined;
-let loadingTimer: ReturnType<typeof setInterval> | undefined;
 
 function audioContextConstructor(): AudioContextConstructor | undefined {
   if (typeof window === "undefined") return undefined;
@@ -241,44 +231,6 @@ function scheduleTones(tones: Tone[], volume: number): void {
 
 function schedule(cue: SoundCue, settings: SoundCueSettings): void {
   scheduleTones(TONES[cue], settings.volume);
-}
-
-function loadingPulse(): void {
-  scheduleTones(LOADING_PULSE, LOADING_VOLUME);
-}
-
-/** A quiet, once-per-second pulse while the next TTS part is buffering. */
-export function startLoadingCue(): void {
-  if (loadingTimer) return;
-  const current = getAudioContext();
-  if (!current) return;
-  if (current.state === "suspended") {
-    void current
-      .resume()
-      .then(() => loadingPulse())
-      .catch(() => undefined);
-  } else {
-    loadingPulse();
-  }
-  loadingTimer = setInterval(loadingPulse, LOADING_INTERVAL_MS);
-}
-
-export function stopLoadingCue(): void {
-  if (!loadingTimer) return;
-  clearInterval(loadingTimer);
-  loadingTimer = undefined;
-}
-
-let previewTimer: ReturnType<typeof setTimeout> | undefined;
-
-/** Settings preview: play the loading pulse for a few seconds. */
-export function previewLoadingCue(): void {
-  startLoadingCue();
-  clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => {
-    stopLoadingCue();
-    previewTimer = undefined;
-  }, 2_600);
 }
 
 export function playSoundCue(

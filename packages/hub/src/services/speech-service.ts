@@ -202,18 +202,10 @@ export class SpeechService {
     if (input.refresh) {
       this.preparedByContent.delete(contentKey);
     } else {
-      const existingID = this.preparedByContent.get(contentKey);
-      const existing = existingID
-        ? this.prepared.get(existingID)
-        : undefined;
-      if (existing && existing.expiresAt > Date.now()) {
-        this.prunePrepared();
-        return {
-          id: existingID!,
-          ...previewNotes(existing.document),
-        };
+      const cached = this.cachedPrepared(contentKey);
+      if (cached) {
+        return { id: cached.id, ...previewNotes(cached.document) };
       }
-      this.preparedByContent.delete(contentKey);
     }
 
     const document = await this.prepareDocument(
@@ -221,15 +213,7 @@ export class SpeechService {
       input.summarize,
       config,
     );
-    this.prunePrepared();
-    const id = randomUUID();
-    this.prepared.set(id, {
-      document,
-      expiresAt: Date.now() + PREPARED_TTL_MS,
-    });
-    this.preparedByContent.set(contentKey, id);
-    this.prunePrepared();
-    return { id, ...previewNotes(document) };
+    return this.storePrepared(document, contentKey);
   }
 
   /**
@@ -256,24 +240,23 @@ export class SpeechService {
       reply,
     );
     if (!input.refresh) {
-      const existingID = this.preparedByContent.get(contentKey);
-      const existing = existingID ? this.prepared.get(existingID) : undefined;
-      if (existing && existing.expiresAt > Date.now()) {
-        this.prunePrepared();
+      const cached = this.cachedPrepared(contentKey);
+      if (cached) {
         const preview = {
-          id: existingID!,
-          ...previewNotes(existing.document),
+          id: cached.id,
+          ...previewNotes(cached.document),
         };
-        if (existing.document.notes.summaryUsed) {
-          for (const [index, segment] of existing.document.segments.entries()) {
+        if (cached.document.notes.summaryUsed) {
+          for (const [index, segment] of cached.document.segments.entries()) {
             yield { type: "segment", index, text: segment };
           }
         }
         yield { type: "done", preview };
         return;
       }
+    } else {
+      this.preparedByContent.delete(contentKey);
     }
-    this.preparedByContent.delete(contentKey);
 
     if (
       !useSummary ||
@@ -445,15 +428,9 @@ export class SpeechService {
           summaryFailed: true,
         },
       };
-      const id = randomUUID();
-      this.prepared.set(id, {
-        document,
-        expiresAt: Date.now() + PREPARED_TTL_MS,
-      });
-      this.preparedByContent.set(contentKey, id);
       yield {
         type: "done",
-        preview: { id, ...previewNotes(document) },
+        preview: this.storePrepared(document, contentKey),
       };
       return;
     }
@@ -479,16 +456,9 @@ export class SpeechService {
         stageFailures: 0,
       },
     };
-    const id = randomUUID();
-    this.prepared.set(id, {
-      document,
-      expiresAt: Date.now() + PREPARED_TTL_MS,
-    });
-    this.preparedByContent.set(contentKey, id);
-    this.prunePrepared();
     yield {
       type: "done",
-      preview: { id, ...previewNotes(document) },
+      preview: this.storePrepared(document, contentKey),
     };
     if (partial) {
       this.logger.warn("Speech formatter stopped early", {
@@ -735,6 +705,35 @@ export class SpeechService {
       );
     }
     return document;
+  }
+
+  private cachedPrepared(
+    contentKey: string,
+  ): { id: string; document: SpeechTextDocument } | undefined {
+    const id = this.preparedByContent.get(contentKey);
+    if (!id) return undefined;
+    const entry = this.prepared.get(id);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      this.preparedByContent.delete(contentKey);
+      return undefined;
+    }
+    this.prunePrepared();
+    return { id, document: entry.document };
+  }
+
+  private storePrepared(
+    document: SpeechTextDocument,
+    contentKey: string,
+  ): SpeechPreview {
+    this.prunePrepared();
+    const id = randomUUID();
+    this.prepared.set(id, {
+      document,
+      expiresAt: Date.now() + PREPARED_TTL_MS,
+    });
+    this.preparedByContent.set(contentKey, id);
+    this.prunePrepared();
+    return { id, ...previewNotes(document) };
   }
 
   private prunePrepared(now = Date.now()): void {

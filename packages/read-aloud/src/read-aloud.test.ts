@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from "vitest";
+import type { SpeechPreview } from "@amoshydra/oktoso-contracts";
+import type { HubClient, SpeechAudio } from "@amoshydra/oktoso-client";
+import { ReadAloudController } from "./read-aloud";
+
+class FakeAudio {
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  currentTime = 0;
+  duration = 0;
+  paused = true;
+
+  play(): Promise<void> {
+    this.paused = false;
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.paused = true;
+  }
+
+  removeAttribute(): void {}
+
+  load(): void {}
+
+  end(): void {
+    this.onended?.();
+  }
+}
+
+function preview(overrides: Partial<SpeechPreview> = {}): SpeechPreview {
+  return {
+    id: "prepared-1",
+    text: "First sentence. Second sentence.",
+    segments: ["First sentence.", "Second sentence."],
+    characters: 34,
+    originalCharacters: 40,
+    summaryRequested: true,
+    summaryUsed: true,
+    summaryFailed: false,
+    codeSkipped: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+describe("ReadAloudController", () => {
+  it("streams segments and finishes", async () => {
+    const spoken: string[] = [];
+    const client = {
+      async *speechPrepareStream() {
+        yield { type: "segment", index: 0, text: "First sentence." };
+        yield { type: "segment", index: 1, text: "Second sentence." };
+        yield { type: "done", preview: preview() };
+      },
+      async speak(input: { text?: string }) {
+        spoken.push(input.text ?? "");
+        return {
+          blob: new Blob([input.text ?? ""]),
+          mimeType: "audio/wav",
+          summaryUsed: true,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 10,
+        } satisfies SpeechAudio;
+      },
+      speechPrepare: async () => preview(),
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:test",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const started = controller.start(client, {
+      text: "Raw reply",
+      metadata: { sessionTitle: "Example" },
+    });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
+    await started;
+
+    expect(spoken).toEqual(["First sentence.", "Second sentence."]);
+    expect(controller.getState()).toMatchObject({
+      phase: "finished",
+      partIndex: 1,
+      partCount: 2,
+      metadata: { sessionTitle: "Example" },
+    });
+  });
+
+  it("uses the host cache on replay", async () => {
+    const cache = new Map<string, { blobs: Blob[]; spokenText: string }>();
+    const client = {
+      async *speechPrepareStream() {
+        yield {
+          type: "done",
+          preview: preview({ segments: ["One."], text: "One." }),
+        };
+      },
+      async speak() {
+        return {
+          blob: new Blob(["one"]),
+          mimeType: "audio/wav",
+          summaryUsed: false,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 4,
+        } satisfies SpeechAudio;
+      },
+      speechPrepare: async () =>
+        preview({ segments: ["One."], text: "One." }),
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      cache: {
+        get: (key) => cache.get(key),
+        set: (key, value) => cache.set(key, value),
+        delete: (key) => cache.delete(key),
+      },
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:test",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const first = controller.start(client, {
+      text: "Raw reply",
+      cacheKey: "message-1",
+    });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await first;
+    expect(cache.has("message-1")).toBe(true);
+
+    const second = controller.start(client, {
+      text: "Raw reply",
+      cacheKey: "message-1",
+    });
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
+    await second;
+    expect(controller.getState().phase).toBe("finished");
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "name": "@amoshydra/oktoso-read-aloud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@amoshydra/oktoso-client": "workspace:*",
+    "@amoshydra/oktoso-contracts": "workspace:*"
+  }
+}

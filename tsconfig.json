@@ -20,6 +20,7 @@
       "@amoshydra/oktoso-speech": ["packages/speech/src/index.ts"],
       "@amoshydra/oktoso-hub": ["packages/hub/src/index.ts"],
       "@amoshydra/oktoso-client": ["packages/client/src/index.ts"],
+      "@amoshydra/oktoso-read-aloud": ["packages/read-aloud/src/index.ts"],
       "@amoshydra/oktoso-ui": ["packages/ui/src/index.ts"],
       "@amoshydra/oktoso-testing": ["packages/testing/src/index.ts"]
     }
