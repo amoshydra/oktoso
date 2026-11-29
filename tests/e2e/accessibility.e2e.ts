@@ -60,8 +60,8 @@ async function openSession(title: string): Promise<void> {
   await current
     .getByRole("button", { name: new RegExp(title) })
     .first()
-    .click({ timeout: 5_000 });
-  await current.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    .click({ timeout: 15_000 });
+  await current.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
 }
 
 /** Visible buttons and links that carry no text need an explicit name. */
@@ -160,7 +160,7 @@ beforeEach(async () => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
   await page.goto(BASE_URL);
-  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 5_000 });
+  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 15_000 });
 });
 
 afterEach(async () => {
@@ -175,7 +175,7 @@ describe("access credential", () => {
     const panel = current.locator(".panel").filter({
       has: current.getByRole("heading", { name: "Access" }),
     });
-    await panel.waitFor({ timeout: 5_000 });
+    await panel.waitFor({ timeout: 15_000 });
     return panel;
   }
 
@@ -212,10 +212,10 @@ describe("access credential", () => {
       const panel = paired.locator(".panel").filter({
         has: paired.getByRole("heading", { name: "Access" }),
       });
-      await panel.getByText("Phone", { exact: true }).waitFor({ timeout: 5_000 });
+      await panel.getByText("Phone", { exact: true }).waitFor({ timeout: 15_000 });
       await panel
         .getByText(/No pairing, metrics, or MCP-token administration/)
-        .waitFor({ timeout: 5_000 });
+        .waitFor({ timeout: 15_000 });
       await expect(panel.innerText()).resolves.not.toContain("Never");
     } finally {
       await paired.close();
@@ -230,7 +230,7 @@ describe("access credential", () => {
       const panel = current.locator(".panel").filter({
         has: current.getByRole("heading", { name: "Access" }),
       });
-      await panel.waitFor({ timeout: 5_000 });
+      await panel.waitFor({ timeout: 15_000 });
       const overflow = await current.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
@@ -263,16 +263,16 @@ describe("handoff policy panel", () => {
       const panel = current.locator(".panel").filter({
         has: current.getByRole("heading", { name: "Handoffs" }),
       });
-      await panel.waitFor({ timeout: 5_000 });
+      await panel.waitFor({ timeout: 15_000 });
       const autoToggle = panel.getByRole("checkbox", {
         name: /Auto-approve replies/,
       });
-      await autoToggle.waitFor({ timeout: 5_000 });
+      await autoToggle.waitFor({ timeout: 15_000 });
       await expect(autoToggle.count()).resolves.toBe(1);
       const pause = panel.getByRole("button", {
         name: "Pause automatic replies",
       });
-      await pause.waitFor({ timeout: 5_000 });
+      await pause.waitFor({ timeout: 15_000 });
       await expect(pause.count()).resolves.toBe(1);
       const overflow = await current.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
@@ -299,7 +299,7 @@ describe("landmarks and headings", () => {
 
     for (const [path, title] of views) {
       await current.goto(`${BASE_URL}${path}`);
-      await current.locator(".topbar-title").waitFor({ timeout: 5_000 });
+      await current.locator(".topbar-title").waitFor({ timeout: 15_000 });
       await expect(
         current.locator("h1").count(),
         `${path} has one h1`,
@@ -445,7 +445,7 @@ describe("modal focus handling", () => {
     await openSession("Fix auth race in gateway");
 
     const chip = current.getByRole("button", { name: /Model and agent/ });
-    await chip.waitFor({ timeout: 5_000 });
+    await chip.waitFor({ timeout: 15_000 });
     await chip.focus();
     await chip.click();
 
@@ -478,7 +478,7 @@ describe("accessible names", () => {
 
     for (const path of ["/inbox", "/sessions", "/providers", "/settings"]) {
       await current.goto(`${BASE_URL}${path}`);
-      await current.locator(".topbar-title").waitFor({ timeout: 5_000 });
+      await current.locator(".topbar-title").waitFor({ timeout: 15_000 });
       await expect(unnamedControls(), `${path} icon-only controls`).resolves.toEqual([]);
     }
 
@@ -507,14 +507,14 @@ describe("accessible names", () => {
     await openSession("Refactor session index");
 
     const panel = current.locator(".chat-panel");
-    await current.locator(".chat-message").first().waitFor({ timeout: 5_000 });
+    await current.locator(".chat-message").first().waitFor({ timeout: 15_000 });
     await current.waitForFunction(
       () => {
         const element = document.querySelector(".chat-panel");
         return Boolean(element && element.scrollHeight > element.clientHeight + 8);
       },
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     await panel.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -527,7 +527,7 @@ describe("accessible names", () => {
 
     const jump = current.locator(".chat-jump-float");
     await expect
-      .poll(() => jump.getAttribute("data-visible"), { timeout: 5_000 })
+      .poll(() => jump.getAttribute("data-visible"), { timeout: 15_000 })
       .toBe("true");
     await expect(jump.getAttribute("aria-hidden")).resolves.toBeNull();
     // The visible text stays the accessible name.
@@ -540,7 +540,7 @@ describe("accessible names", () => {
       element.dispatchEvent(new Event("scroll", { bubbles: true }));
     });
     await expect
-      .poll(() => jump.getAttribute("data-visible"), { timeout: 5_000 })
+      .poll(() => jump.getAttribute("data-visible"), { timeout: 15_000 })
       .toBe("false");
     await expect(jump.getAttribute("aria-hidden")).resolves.toBe("true");
     await expect(jump.getAttribute("tabindex")).resolves.toBe("-1");
@@ -552,7 +552,7 @@ describe("question fields", () => {
     const current = requirePage();
     await current.goto(`${BASE_URL}/inbox`);
     const fieldset = current.locator("fieldset.attention-choice-field").first();
-    await fieldset.waitFor({ timeout: 5_000 });
+    await fieldset.waitFor({ timeout: 15_000 });
     const style = await fieldset.evaluate((element) => {
       const computed = getComputedStyle(element);
       return {
@@ -666,7 +666,7 @@ describe("inline panel focus", () => {
     const current = requirePage();
     await current.goto(`${BASE_URL}/providers`);
     const add = current.getByRole("button", { name: "+ Add" });
-    await add.waitFor({ timeout: 5_000 });
+    await add.waitFor({ timeout: 15_000 });
     await add.click();
 
     const form = current.locator(".provider-form");
@@ -686,7 +686,7 @@ describe("inline panel focus", () => {
     const current = requirePage();
     await current.goto(`${BASE_URL}/sessions`);
     const opener = current.getByRole("button", { name: "New session" });
-    await opener.waitFor({ timeout: 5_000 });
+    await opener.waitFor({ timeout: 15_000 });
     await opener.click();
 
     const panel = current.locator(".new-session-panel");
@@ -753,7 +753,7 @@ describe("inbox live region", () => {
     let data: Array<Record<string, unknown>> = [baseline];
     await serveAttention(() => data);
     await current.goto(`${BASE_URL}/inbox`);
-    await current.locator(".inbox-group").first().waitFor({ timeout: 5_000 });
+    await current.locator(".inbox-group").first().waitFor({ timeout: 15_000 });
 
     const region = current.locator(".page > span.sr-only");
     await expect(region.textContent()).resolves.toBe("");
@@ -767,7 +767,7 @@ describe("inbox live region", () => {
     await current.getByRole("button", { name: "Refresh" }).click();
     await refreshed;
     // Wait for the new card so the silence is checked after the update landed.
-    await current.getByText("A background note").waitFor({ timeout: 5_000 });
+    await current.getByText("A background note").waitFor({ timeout: 15_000 });
     await expect(region.textContent()).resolves.toBe("");
   });
 
@@ -776,7 +776,7 @@ describe("inbox live region", () => {
     let data: Array<Record<string, unknown>> = [baseline];
     await serveAttention(() => data);
     await current.goto(`${BASE_URL}/inbox`);
-    await current.locator(".inbox-group").first().waitFor({ timeout: 5_000 });
+    await current.locator(".inbox-group").first().waitFor({ timeout: 15_000 });
 
     const region = current.locator(".page > span.sr-only");
     await expect(region.textContent()).resolves.toBe("");

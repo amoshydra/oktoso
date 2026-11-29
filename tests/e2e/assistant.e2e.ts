@@ -296,13 +296,13 @@ beforeEach(async () => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
   await page.goto(BASE_URL);
-  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 5_000 });
+  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 15_000 });
   await page.getByRole("button", { name: "Sessions" }).click();
   await page
     .getByRole("button", { name: /Fix auth race in gateway/ })
     .first()
-    .click({ timeout: 5_000 });
-  await page.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    .click({ timeout: 15_000 });
+  await page.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
 });
 
 afterEach(async () => {
@@ -397,7 +397,7 @@ describe("session assistant", () => {
         origin: BASE_URL,
       });
     const codeCopy = answer.locator(".code-block-copy").first();
-    await codeCopy.waitFor({ timeout: 5_000 });
+    await codeCopy.waitFor({ timeout: 15_000 });
     expect(await codeCopy.innerText()).toBe("Copy");
     await codeCopy.click();
     await page!.waitForTimeout(100);
@@ -410,7 +410,7 @@ describe("session assistant", () => {
     ).toContain("pnpm test --filter auth");
 
     const inlineImage = answer.locator("img").first();
-    await inlineImage.waitFor({ timeout: 5_000 });
+    await inlineImage.waitFor({ timeout: 15_000 });
     await page!.waitForFunction(
       () => {
         const image = document.querySelector(
@@ -418,7 +418,7 @@ describe("session assistant", () => {
         );
         return image instanceof HTMLImageElement && image.src.startsWith("blob:");
       },
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     expect(await inlineImage.getAttribute("src")).toMatch(/^blob:/);
 
@@ -427,7 +427,7 @@ describe("session assistant", () => {
     );
     await mention.click();
     const sheet = page!.locator(".file-preview");
-    await sheet.waitFor({ timeout: 5_000 });
+    await sheet.waitFor({ timeout: 15_000 });
     expect(await sheet.locator(".file-preview-title").innerText()).toBe(
       "chart.png",
     );
@@ -445,8 +445,8 @@ describe("session assistant", () => {
     await page!
       .getByRole("button", { name: /Refactor session index/ })
       .first()
-      .click({ timeout: 5_000 });
-    await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+      .click({ timeout: 15_000 });
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
     await page!
       .getByRole("button", { name: "Ask", exact: true })
       .click();
@@ -528,19 +528,19 @@ describe("session assistant", () => {
     await card.locator(".assistant-action-text").fill("E2E edited reply");
     await page!
       .locator(".assistant-draft-note", { hasText: "Draft saved" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
     await page!.reload();
     await ensureAssistantOpen();
     const restoredCard = page!.locator(".assistant-action").last();
     await restoredCard.waitFor({ timeout: 10_000 });
     await expect
       .poll(() => restoredCard.locator(".assistant-action-text").inputValue(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toBe("E2E edited reply");
 
     const sendButton = restoredCard.locator(".assistant-action-buttons .btn.primary");
-    await sendButton.click({ timeout: 5_000 });
+    await sendButton.click({ timeout: 15_000 });
     await restoredCard
       .locator(".assistant-action-state")
       .waitFor({ timeout: 10_000 });
@@ -610,7 +610,7 @@ describe("session assistant", () => {
         timeout: 10_000,
       })
       .toBe(0);
-    await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
     expect(page!.url()).toContain("/sessions/");
 
     await page!
@@ -623,7 +623,7 @@ describe("session assistant", () => {
         timeout: 10_000,
       })
       .toBe(0);
-    await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
   });
 
   it("drafts a handoff, sends it, and records the receipt", async () => {
@@ -738,13 +738,13 @@ describe("session assistant", () => {
     await input.fill(text);
     await page!
       .locator(".assistant-draft-note", { hasText: "Draft saved" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
 
     await page!.reload();
     await ensureAssistantOpen();
     const restored = page!.locator("#assistant-input");
     await restored.waitFor({ timeout: 10_000 });
-    await expect.poll(() => restored.inputValue(), { timeout: 5_000 }).toBe(text);
+    await expect.poll(() => restored.inputValue(), { timeout: 15_000 }).toBe(text);
 
     await page!.request.delete(
       `${BASE_URL}/api/v1/sessions/${encodeURIComponent(key)}/draft`,

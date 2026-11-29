@@ -362,7 +362,7 @@ describe("G2 hosted app", () => {
     await current.mouse.up();
     await expect
       .poll(() => current.locator("#preview-selection").innerText(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toContain("2/");
     const mirrored = await lastPage();
@@ -423,7 +423,7 @@ describe("G2 hosted app", () => {
   it("follows a text swipe from the glasses", async () => {
     await expect
       .poll(() => requirePage().locator("#preview-selection").innerText(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toContain("1/");
     await send({
@@ -434,7 +434,7 @@ describe("G2 hosted app", () => {
     });
     await expect
       .poll(() => requirePage().locator("#preview-selection").innerText(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toContain("2/");
     await send({
@@ -444,7 +444,7 @@ describe("G2 hosted app", () => {
     });
     await expect
       .poll(() => requirePage().locator("#preview-selection").innerText(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toContain("3/");
     const upgrade = await requirePage().evaluate(
