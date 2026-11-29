@@ -477,7 +477,7 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="detail">
       <span>{label}</span>
       <strong>{value}</strong>
     </div>

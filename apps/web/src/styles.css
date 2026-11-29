@@ -7838,6 +7838,11 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   border-top: 1px solid var(--border-subtle);
 }
 
+.settings-handoff-usage .detail {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .settings-handoff-recent {
   margin-top: var(--space-2);
 }
