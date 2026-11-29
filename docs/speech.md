@@ -161,9 +161,10 @@ controller. It owns stream consumption, per-segment TTS, prefetch, buffering,
 the loading cue, stop/retry, and cache hooks; the clients only provide audio and
 UI adapters. The hub still owns the formatter and TTS transport.
 
-The hub wires the hook to the configured **reply** model: one non-streaming
-`/chat/completions` call with the prompt, up to 4,096 output tokens, and a
-30–60-second cap. If reply assistance is off, unconfigured, or returns an
+The hub wires the hook to one shared formatter transport. Batch callers ask
+for a JSON completion; the streamed player asks for SSE deltas. Both use the
+same prompt, model parameters, output-token limit, timeout, and content
+extraction. If reply assistance is off, unconfigured, or returns an
 error, the spoken version is skipped and the stripped draft is read instead.
 
 The spoken version is requested when the raw reply reaches the threshold, or

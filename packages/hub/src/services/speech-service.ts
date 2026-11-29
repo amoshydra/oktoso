@@ -278,7 +278,7 @@ export class SpeechService {
       chunkChars: STREAM_CHUNK_CHARS,
       maxChars: SPEECH_MAX_CHARS,
     });
-    const prompt = buildSpeechSummaryPrompt({
+    const summaryRequest: SpeechSummaryRequest = {
       rawText: input.text,
       strippedText: stripped.text,
       codeBlocks: stripped.codeBlocks,
@@ -287,104 +287,19 @@ export class SpeechService {
       images: stripped.images,
       urls: stripped.urls,
       maxChars: Math.min(SPEECH_MAX_CHARS, SUMMARY_PROMPT_CHAR_LIMIT),
-    });
-    const timeout = AbortSignal.timeout(
-      Math.min(
-        Math.max(reply.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
-        SUMMARY_TIMEOUT_MS,
-      ),
-    );
-    const signal = input.signal
-      ? AbortSignal.any([input.signal, timeout])
-      : timeout;
+    };
     let emitted = 0;
     let partial = false;
     try {
-      const response = await this.fetchImpl(
-        `${trimSlash(reply.baseUrl)}/chat/completions`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-            ...(reply.apiKey
-              ? { Authorization: `Bearer ${reply.apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            model: reply.model,
-            messages: [{ role: "user", content: prompt }],
-            temperature: 0.1,
-            max_tokens: SUMMARY_MAX_TOKENS,
-            stream: true,
-            ...(reply.disableThinking
-              ? { chat_template_kwargs: { enable_thinking: false } }
-              : {}),
-          }),
-          signal,
-        },
-      );
-      if (!response.ok) {
-        throw new Error(`formatter HTTP ${response.status}`);
-      }
-      const contentType = response.headers.get("content-type") ?? "";
-      if (contentType.includes("text/event-stream")) {
-        if (!response.body) throw new Error("formatter returned no body");
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let stopped = false;
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let boundary = buffer.indexOf("\n\n");
-          while (boundary !== -1) {
-            const chunk = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
-            boundary = buffer.indexOf("\n\n");
-            const data = chunk
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trim())
-              .join("");
-            if (!data || data === "[DONE]") continue;
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(data);
-            } catch {
-              continue;
-            }
-            const delta = (parsed as {
-              choices?: Array<{ delta?: { content?: unknown } }>;
-            }).choices?.[0]?.delta?.content;
-            const text = contentText(delta);
-            if (!text) continue;
-            for (const segment of segmenter.push(text)) {
-              yield { type: "segment", index: emitted, text: segment };
-              emitted += 1;
-            }
-            if (segmenter.truncated) {
-              stopped = true;
-              break;
-            }
-          }
-          if (stopped) {
-            await reader.cancel().catch(() => undefined);
-            break;
-          }
+      for await (const text of this.formatReply(summaryRequest, {
+        stream: true,
+        signal: input.signal,
+      })) {
+        for (const segment of segmenter.push(text)) {
+          yield { type: "segment", index: emitted, text: segment };
+          emitted += 1;
         }
-      } else {
-        const payload = (await response.json().catch(() => undefined)) as {
-          choices?: Array<{ message?: { content?: unknown } }>;
-        };
-        const text = contentText(payload?.choices?.[0]?.message?.content);
-        if (text) {
-          for (const segment of segmenter.push(text)) {
-            yield { type: "segment", index: emitted, text: segment };
-            emitted += 1;
-          }
-        }
+        if (segmenter.truncated) break;
       }
       for (const segment of segmenter.flush()) {
         yield { type: "segment", index: emitted, text: segment };
@@ -801,72 +716,124 @@ export class SpeechService {
   private async summarize(
     request: SpeechSummaryRequest,
   ): Promise<string | undefined> {
+    try {
+      let text = "";
+      for await (const delta of this.formatReply(request, { stream: false })) {
+        text += delta;
+      }
+      return text.trim() || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * One formatter transport for both collection and streaming.
+   *
+   * `stream` chooses the request/response shape: a JSON completion for batch
+   * callers, or SSE deltas for the streaming player. Both modes share the
+   * prompt, model parameters, timeout, and content extraction.
+   */
+  private async *formatReply(
+    request: SpeechSummaryRequest,
+    options: { stream: boolean; signal?: AbortSignal },
+  ): AsyncGenerator<string> {
     const config = this.settings.config().reply;
     if (
       !config.enabled ||
       !config.baseUrl.trim() ||
       !config.model.trim()
     ) {
-      return undefined;
+      return;
     }
-    try {
-      const response = await this.fetchImpl(
-        `${trimSlash(config.baseUrl)}/chat/completions`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            ...(config.apiKey
-              ? { Authorization: `Bearer ${config.apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            model: config.model,
-            messages: [
-              {
-                role: "user",
-                content: buildSpeechSummaryPrompt(request),
-              },
-            ],
-            temperature: 0.1,
-            max_tokens: SUMMARY_MAX_TOKENS,
-            stream: false,
-            ...(config.disableThinking
-              ? { chat_template_kwargs: { enable_thinking: false } }
-              : {}),
-          }),
-          signal: AbortSignal.timeout(
-            Math.min(
-              Math.max(config.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
-              SUMMARY_TIMEOUT_MS,
-            ),
-          ),
+    const timeout = AbortSignal.timeout(
+      Math.min(
+        Math.max(config.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
+        SUMMARY_TIMEOUT_MS,
+      ),
+    );
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout;
+    const response = await this.fetchImpl(
+      `${trimSlash(config.baseUrl)}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: options.stream ? "text/event-stream" : "application/json",
+          ...(config.apiKey
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : {}),
         },
-      );
-      if (!response.ok) return undefined;
-      const payload = (await response.json()) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      if (typeof content === "string") return content.trim() || undefined;
-      if (Array.isArray(content)) {
-        const text = content
-          .map((part) =>
-            part &&
-            typeof part === "object" &&
-            typeof (part as { text?: unknown }).text === "string"
-              ? (part as { text: string }).text
-              : "",
-          )
-          .join("")
-          .trim();
-        return text || undefined;
-      }
-      return undefined;
-    } catch {
-      return undefined;
+        body: JSON.stringify({
+          model: config.model,
+          messages: [
+            {
+              role: "user",
+              content: buildSpeechSummaryPrompt(request),
+            },
+          ],
+          temperature: 0.1,
+          max_tokens: SUMMARY_MAX_TOKENS,
+          stream: options.stream,
+          ...(config.disableThinking
+            ? { chat_template_kwargs: { enable_thinking: false } }
+            : {}),
+        }),
+        signal,
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`formatter HTTP ${response.status}`);
     }
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("text/event-stream")) {
+      if (!response.body) throw new Error("formatter returned no body");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const chunk = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            boundary = buffer.indexOf("\n\n");
+            const data = chunk
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("");
+            if (!data || data === "[DONE]") continue;
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(data);
+            } catch {
+              continue;
+            }
+            const text = contentText(
+              (parsed as {
+                choices?: Array<{ delta?: { content?: unknown } }>;
+              }).choices?.[0]?.delta?.content,
+            );
+            if (text) yield text;
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+      return;
+    }
+
+    const payload = (await response.json().catch(() => undefined)) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
+    };
+    const text = contentText(payload?.choices?.[0]?.message?.content);
+    if (text) yield text;
   }
 }
 
