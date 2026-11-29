@@ -58,6 +58,17 @@ describe("createSpeechStreamSegmenter", () => {
     );
   });
 
+  it("caps a long sentence when flushing without punctuation", () => {
+    const segmenter = createSpeechStreamSegmenter({ firstChunkChars: 120 });
+    const long =
+      "The migration is approved, Maya owns the change, and Devon owns rollback, while the incident bridge stays open until Singapore finishes, and the canary limit is eighteen percent of traffic";
+    expect(segmenter.push(long)).toEqual([]);
+    const emitted = segmenter.flush();
+    expect(emitted[0]!.length).toBeLessThanOrEqual(120);
+    expect(emitted[0]!.endsWith(",")).toBe(true);
+    expect(emitted.join(" ")).toContain("canary limit");
+  });
+
   it("flushes the trailing text", () => {
     const segmenter = createSpeechStreamSegmenter({ firstChunkChars: 350 });
     segmenter.push(FIRST);

@@ -3021,7 +3021,7 @@ emitted 95 characters at a clause boundary and took 2.37s of TTS instead of
 
 **Verification.** Unit coverage includes sentence- and clause-boundary streaming, the
 8,000-character stream cap, pre-segment fallback, SSE event parsing, and
-text-keyed audio reuse. The full gates pass at 1,168 unit tests and 123 e2e
+text-keyed audio reuse. The full gates pass at 1,169 unit tests and 123 e2e
 tests, including the G2 suite. The G2 e2e gates the formatter the same way:
 the phone starts audio from the first streamed sentence or clause before the
 rewrite finishes.

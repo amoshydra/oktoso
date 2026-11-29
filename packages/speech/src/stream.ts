@@ -192,6 +192,10 @@ export function createSpeechStreamSegmenter(
       current = current ? `${current} ${pending}` : pending;
       pending = "";
     }
+    if (!current.trim()) return output;
+    if (current.length > limit()) {
+      splitCurrent(output);
+    }
     if (current.trim()) {
       emit(current, output);
       current = "";
