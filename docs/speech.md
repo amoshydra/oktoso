@@ -47,9 +47,8 @@ segment sequence, so the model is not called again.
 ```
 
 - `text` is required and capped at 20,000 characters. The formatter is told
-  not to exceed 7,800 characters; that is a hard limit, not a target. The
-  prepared spoken text is hard-capped at 8,000, so only an answer past 8,000 is
-  trimmed.
+  not to exceed 7,500 characters; that is a ceiling, not a target. The prepared
+  spoken text is hard-capped at 8,000, so only an answer past 8,000 is trimmed.
 - `summarize` overrides the saved enable switch for one request. When omitted,
   the Settings value decides. The saved `alwaysSummarize` flag chooses whether
   a spoken version is generated for every reply or only when useful.
@@ -115,7 +114,7 @@ Behavior:
 
 Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
 version threshold of 2,000 raw characters. The hub tells the formatter not to
-exceed 7,800 characters and passes `firstChunkChars: 350`, so the first segment
+exceed 7,500 characters and passes `firstChunkChars: 350`, so the first segment
 is smaller than the rest; the 8,000 hard cap remains.
 
 ## Spoken formatting hook
@@ -148,9 +147,9 @@ preserve every factual detail, decision, number, date, name, instruction,
 caveat, and next action. It keeps the original order, turns headings, lists,
 links, and inline code into speech, and describes a code block or table by its
 key inputs, outputs, and values instead of reading punctuation line by line.
-It is told not to exceed 7,800 characters, as a hard limit rather than a
-target, and is not asked to aim for brevity. The hard cap remains 8,000, so an
-answer between 7,800 and 8,000 is kept; only an answer past 8,000 is trimmed. A
+It is told not to exceed 7,500 characters, as a ceiling rather than a target,
+and is not asked to aim for brevity. The hard cap remains 8,000, so an answer
+between 7,500 and 8,000 is kept; only an answer past 8,000 is trimmed. A
 live 2,202-character release brief with a code block and table produced a
 2,598-character spoken version in 5.5 seconds; names, dates,
 numbers, code, table values, caveats, rollback, and next actions survived, with

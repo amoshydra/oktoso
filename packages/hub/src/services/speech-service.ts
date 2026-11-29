@@ -19,7 +19,7 @@ import type { AssistantSettingsService } from "./assistant-settings";
 
 const MAX_ERROR_DETAIL = 2_000;
 const SUMMARY_MAX_TOKENS = 4_096;
-const SUMMARY_CHAR_LIMIT = 7_800;
+const SUMMARY_PROMPT_CHAR_LIMIT = 7_500;
 const SUMMARY_TIMEOUT_MS = 60_000;
 const SUMMARY_MIN_TIMEOUT_MS = 30_000;
 const PREPARED_TTL_MS = 10 * 60_000;
@@ -437,9 +437,9 @@ export class SpeechService {
       ? (request) =>
           this.summarize({
             ...request,
-            // Tell the model a smaller hard limit than the hard cap, so a
-            // slightly long answer is kept instead of truncated.
-            maxChars: Math.min(request.maxChars, SUMMARY_CHAR_LIMIT),
+            // Tell the model a stricter ceiling than the hard cap, leaving
+            // room for overshoot before the answer is truncated.
+            maxChars: Math.min(request.maxChars, SUMMARY_PROMPT_CHAR_LIMIT),
           })
       : undefined;
     const document = await prepareSpeech(text, {

@@ -15,7 +15,7 @@ export function buildSpeechSummaryPrompt(
   return [
     "Rewrite the assistant reply for listening.",
     "Return only the spoken version: no Markdown, preamble, quotation marks, or fenced code blocks.",
-    "The spoken version must not exceed " + request.maxChars + " characters. This is a hard limit, not a target; do not pad or repeat material to reach it.",
+    "The spoken version must not exceed " + request.maxChars + " characters. This is a ceiling, not a target; do not pad or repeat material to reach it.",
     "Preserve every factual detail, decision, number, date, name, instruction, caveat, and next action. Do not shorten, compress, or omit parts of the reply except as needed to stay within the limit. Do not add new facts, advice, or a conclusion.",
     "Keep the original order and meaning. If the reply is already plain conversational prose, keep it nearly verbatim.",
     "Turn headings, lists, links, and inline code into natural spoken sentences. Read link labels, not URLs.",
