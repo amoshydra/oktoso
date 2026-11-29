@@ -65,9 +65,10 @@ segment sequence, so the model is not called again.
   `text/event-stream`. `segment` frames carry complete spoken sentences as the
   formatter writes them; exactly one `done` frame carries the final preview,
   id, text, segments, and notes; an `error` frame ends a failed stream. The
-  first segment is emitted as soon as one complete sentence of at least 40
-  characters is available, capped at 120 characters at a clause or space
-  boundary; later segments target 900.
+  first segment is emitted as soon as one complete sentence or clause of at
+  least 40 characters is available, without waiting for sentence-ending
+  punctuation. It is capped at 120 characters at a clause or space boundary;
+  later segments target 900.
   When no spoken version is used, the stream emits `done` only and the client
   uses the prepared id and the existing chunk path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
@@ -209,10 +210,12 @@ beside Copy when Voice output is enabled. Pressing it:
    through the rest, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
-When the formatter falls back, the preview meta reads `Read without
-reformatting` and offers `Retry formatting`. Retry clears the tab cache, sends
-`refresh: true`, and asks the formatter again; a successful retry replaces the
-fallback audio with the reformatted version.
+The preview is collapsed by default. `Show text` expands it, and that
+preference is remembered for later playbacks. When the formatter falls back,
+the collapsed bar shows a quiet `Retry` action; the expanded preview reads
+`Read without reformatting` and offers `Retry formatting`. Retry clears the tab
+cache, sends `refresh: true`, and asks the formatter again; a successful retry
+replaces the fallback audio with the reformatted version.
 
 The player is a persistent bar under the topbar, not a floating overlay. The
 composer owns the bottom edge and Details owns the right edge, so a floating

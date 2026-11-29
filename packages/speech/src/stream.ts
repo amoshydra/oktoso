@@ -97,6 +97,14 @@ export function createSpeechStreamSegmenter(
     return true;
   }
 
+  function lastClause(text: string): number {
+    return Math.max(
+      text.lastIndexOf(", "),
+      text.lastIndexOf("; "),
+      text.lastIndexOf(": "),
+    );
+  }
+
   function chooseBoundary(text: string, at: number): number {
     const window = text.slice(0, at);
     const clause = Math.max(
@@ -122,6 +130,37 @@ export function createSpeechStreamSegmenter(
         return;
       }
     }
+  }
+
+  function takePendingPrefix(output: string[]): boolean {
+    if (truncated) return false;
+    const candidate = current ? `${current} ${pending}` : pending;
+    if (!candidate) return false;
+    const at = limit();
+    let cut = 0;
+    if (first) {
+      if (candidate.length >= at) {
+        cut = chooseBoundary(candidate, at);
+      } else {
+        const clause = lastClause(candidate);
+        if (clause >= minFirst) cut = clause + 1;
+      }
+    } else if (candidate.length >= at) {
+      cut = chooseBoundary(candidate, at);
+    }
+    if (cut <= 0) return false;
+    const head = candidate.slice(0, cut).trim();
+    const tail = candidate.slice(cut).trimStart();
+    current = "";
+    pending = tail;
+    if (!head) return false;
+    emit(head, output);
+    if (first) first = false;
+    if (truncated) {
+      current = "";
+      pending = "";
+    }
+    return true;
   }
 
   function appendSentence(sentence: string, output: string[]): void {
@@ -158,6 +197,10 @@ export function createSpeechStreamSegmenter(
     const output: string[] = [];
     pending += delta;
 
+    // Start the first audio on the first usable clause, even if the model has
+    // not reached a sentence boundary yet.
+    takePendingPrefix(output);
+
     for (;;) {
       const match = /[.!?](?=\s)/.exec(pending);
       if (!match) break;
@@ -172,11 +215,11 @@ export function createSpeechStreamSegmenter(
       }
     }
 
-    // A very long sentence without punctuation must not wait forever.
-    if (!truncated && !first && current.length > limit()) {
-      splitCurrent(output);
-      emit(current, output);
-      current = "";
+    takePendingPrefix(output);
+    while (!truncated && pending.length + current.length >= limit()) {
+      const before = pending.length + current.length;
+      takePendingPrefix(output);
+      if (pending.length + current.length === before) break;
     }
     return output;
   }

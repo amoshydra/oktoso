@@ -58,20 +58,31 @@ describe("createSpeechStreamSegmenter", () => {
     );
   });
 
-  it("caps a long sentence when flushing without punctuation", () => {
+  it("starts a long unpunctuated sentence at the cap, then flushes the tail", () => {
     const segmenter = createSpeechStreamSegmenter({ firstChunkChars: 120 });
     const long =
       "The migration is approved, Maya owns the change, and Devon owns rollback, while the incident bridge stays open until Singapore finishes, and the canary limit is eighteen percent of traffic";
-    expect(segmenter.push(long)).toEqual([]);
-    const emitted = segmenter.flush();
-    expect(emitted[0]!.length).toBeLessThanOrEqual(120);
+    const first = segmenter.push(long);
+    expect(first).toHaveLength(1);
+    expect(first[0]!.length).toBeLessThanOrEqual(120);
+    expect(first[0]!.endsWith(",")).toBe(true);
+    const tail = segmenter.flush();
+    expect(tail.join(" ")).toContain("canary limit");
+    expect(segmenter.text).toContain("canary limit");
+  });
+
+  it("emits a first clause before sentence punctuation arrives", () => {
+    const segmenter = createSpeechStreamSegmenter({ firstChunkChars: 120 });
+    expect(segmenter.push("The migration is approved, ")).toEqual([]);
+    const emitted = segmenter.push("Maya owns the change, ");
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]).toContain("The migration is approved");
+    expect(emitted[0]).toContain("Maya owns the change");
     expect(emitted[0]!.endsWith(",")).toBe(true);
-    expect(emitted.join(" ")).toContain("canary limit");
   });
 
   it("flushes the trailing text", () => {
     const segmenter = createSpeechStreamSegmenter({ firstChunkChars: 350 });
-    segmenter.push(FIRST);
     segmenter.push("A final sentence without punctuation");
     const tail = segmenter.flush();
     expect(tail).toEqual(["A final sentence without punctuation"]);

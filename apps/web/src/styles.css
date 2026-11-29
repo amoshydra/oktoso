@@ -4110,6 +4110,21 @@
   outline-offset: 2px;
 }
 
+.speech-player-retry-bar {
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.speech-player-retry-bar:hover {
+  background: var(--surface-2);
+}
+
 .speech-player-preview-text {
   max-height: 10rem;
   margin: 0;
@@ -4152,6 +4167,11 @@
 
   .speech-player-text-toggle {
     min-height: 44px;
+  }
+
+  .speech-player-retry-bar {
+    min-height: 44px;
+    padding: 3px 8px;
   }
 
   .speech-player-preview {

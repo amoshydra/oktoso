@@ -3060,4 +3060,39 @@ asserts the fallback preview is cached, then retries with `refresh: true` and
 asserts the formatter runs again and returns segments. The chat e2e makes the
 first formatter call fail, waits for the fallback and retry link, clicks it,
 and asserts the second formatter call and reformatted preview text. The full
-gates pass at 1,170 unit tests and 124 e2e tests, including the G2 suite.
+gates pass at 1,171 unit tests and 124 e2e tests, including the G2 suite.
+
+## Player density and clause start (2026-11-30)
+
+**Files.** `packages/speech/src/stream.ts`, `apps/web/src/app/speech.ts`,
+`apps/web/src/app/SpeechPlayer.tsx`, `apps/web/src/styles.css`,
+`docs/speech.md`, `docs/ui-ia.md`, `tests/e2e/chat.e2e.ts`,
+`tests/e2e/g2.e2e.ts`.
+
+**What changed.** The read-aloud preview is collapsed by default. `Show text`
+expands it and the choice is remembered. When the formatter falls back, the
+collapsed bar adds a quiet `Retry` action; the expanded preview keeps the
+`Read without reformatting · Retry formatting` meta. The streaming segmenter
+now emits the first sentence or clause as soon as it is available, without
+waiting for sentence-ending punctuation; the first segment stays capped at 120
+characters.
+
+**Design rationale.** The player is persistent shell chrome, so its text
+should not push the transcript down until the listener asks. Keeping `Retry`
+in the bar when collapsed preserves the recovery path without auto-expanding.
+Starting on the first clause removes the last wait for the model to finish a
+sentence, while the 120-character cap and focus ring keep the action compact
+and accessible.
+
+**Measured.** The collapsed bar and expanded retry meta were checked at 1440,
+1024, 390, and 320px in dark and light. The document and preview report no
+horizontal overflow; the bar retry is 44px on mobile and stays inside the
+player; the expanded meta wraps rather than clipping. The normal preview is
+absent until `Show text`.
+
+**Verification.** The stream unit tests cover clause-level start, the first
+segment cap, and the flush tail. The web and G2 gated formatter tests send only
+a clause before waiting for TTS, proving audio starts before the sentence or
+stream finishes. The chat e2e checks the collapsed default, the bar retry, the
+expanded retry link, and the second formatter call. The full gates pass at
+1,171 unit tests and 124 e2e tests, including the G2 suite.

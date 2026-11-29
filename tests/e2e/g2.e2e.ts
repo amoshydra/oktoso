@@ -670,9 +670,7 @@ describe("G2 hosted app", () => {
                 choices: [{ delta: { content: text } }],
               })}\n\n`,
             );
-          send(
-            "The migration is approved and Maya owns the change, while Devon owns rollback and the incident bridge stays open. ",
-          );
+          send("The migration is approved and Maya owns the change, ");
 
           const deadline = Date.now() + 5_000;
           while (speechCalls === 0 && Date.now() < deadline) {
@@ -682,6 +680,9 @@ describe("G2 hosted app", () => {
             response.end();
             return;
           }
+          send(
+            "while Devon owns rollback and the incident bridge stays open. ",
+          );
           send("The canary limit is eighteen percent of traffic. ");
           response.write("data: [DONE]\n\n");
           formatterFinished = true;

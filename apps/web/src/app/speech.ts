@@ -62,6 +62,7 @@ let request: AbortController | undefined;
 let chunkCancel: (() => void) | undefined;
 let generation = 0;
 let configFingerprint = "default";
+let expandedPreference = false;
 let activeStart: SpeechStartInput | undefined;
 let activeClient: HubClient | undefined;
 const cache = new Map<string, CachedSpeech>();
@@ -169,7 +170,7 @@ export async function playSpeech(
     ...(cached?.note ? { note: cached.note } : {}),
     ...(cached?.summaryFailed ? { summaryFailed: true } : {}),
     phase: cached ? "starting" : "preparing",
-    expanded: true,
+    expanded: expandedPreference,
     partIndex: 0,
     partCount: cached?.blobs.length ?? 1,
   });
@@ -670,7 +671,8 @@ export function resumeSpeech(): void {
 
 export function toggleSpeechExpanded(): void {
   if (!playback) return;
-  emit({ ...playback, expanded: !playback.expanded });
+  expandedPreference = !playback.expanded;
+  emit({ ...playback, expanded: expandedPreference });
 }
 
 export function getSpeechAudio(): HTMLAudioElement | undefined {

@@ -151,6 +151,17 @@ export function SpeechPlayer(props: {
         </div>
 
         <div className="speech-player-actions">
+          {playback.summaryFailed && !playback.expanded ? (
+            <button
+              className="speech-player-retry speech-player-retry-bar"
+              type="button"
+              aria-label="Retry formatting"
+              title="Retry formatting"
+              onClick={retrySpeechFormatting}
+            >
+              Retry
+            </button>
+          ) : null}
           <button
             className="speech-player-text-toggle"
             type="button"

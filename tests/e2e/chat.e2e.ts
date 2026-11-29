@@ -2099,6 +2099,10 @@ describe("voice output", () => {
 
       const player = page!.locator(".speech-player");
       await player.waitFor({ state: "visible", timeout: 15_000 });
+      expect(
+        await player.locator(".speech-player-preview").count(),
+      ).toBe(0);
+      await player.getByRole("button", { name: "Show text" }).click();
       await player
         .locator(".speech-player-preview-text")
         .waitFor({ state: "visible", timeout: 15_000 });
@@ -2358,6 +2362,7 @@ describe("voice output", () => {
         .first()
         .click();
       const player = page!.locator(".speech-player");
+      await player.getByRole("button", { name: "Show text" }).click();
       await player
         .locator(".speech-player-preview-text")
         .waitFor({ state: "visible", timeout: 10_000 });
@@ -2435,12 +2440,10 @@ describe("voice output", () => {
                 choices: [{ delta: { content: text } }],
               })}\n\n`,
             );
-          send(
-            "The migration is approved and Maya owns the change, while Devon owns rollback and the incident bridge stays open. ",
-          );
+          send("The migration is approved and Maya owns the change, ");
 
           // Do not finish the rewrite until TTS has been asked to speak the
-          // first streamed sentence. A batch formatter would deadlock here.
+          // first streamed clause. A batch formatter would deadlock here.
           const deadline = Date.now() + 5_000;
           while (speech.calls() === 0 && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 20));
@@ -2449,6 +2452,9 @@ describe("voice output", () => {
             response.end();
             return;
           }
+          send(
+            "while Devon owns rollback and the incident bridge stays open. ",
+          );
           send("The canary limit is eighteen percent of traffic. ");
           response.write("data: [DONE]\n\n");
           formatterFinished = true;
@@ -2701,6 +2707,15 @@ describe("voice output caching", () => {
         .click();
 
       const player = page!.locator(".speech-player");
+      const retryBar = player.getByRole("button", {
+        name: "Retry formatting",
+      });
+      await retryBar.waitFor({ state: "visible", timeout: 15_000 });
+      expect(
+        await player.locator(".speech-player-preview").count(),
+      ).toBe(0);
+
+      await player.getByRole("button", { name: "Show text" }).click();
       const retry = player.getByRole("button", { name: "Retry formatting" });
       await retry.waitFor({ state: "visible", timeout: 15_000 });
       expect(await player.locator(".speech-player-preview-meta").innerText())
@@ -2745,7 +2760,9 @@ describe("voice output caching", () => {
           { timeout: 15_000 },
         )
         .toContain("after the formatting retry");
-      expect(await retry.count()).toBe(0);
+      expect(
+        await player.getByRole("button", { name: "Retry formatting" }).count(),
+      ).toBe(0);
       await player
         .getByRole("button", { name: "Pause read-aloud" })
         .waitFor({ state: "visible", timeout: 15_000 });
