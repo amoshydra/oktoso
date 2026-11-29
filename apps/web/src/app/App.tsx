@@ -2464,6 +2464,10 @@ function SessionDetail(props: {
             view.speech.speed,
             view.speech.summarize,
             view.speech.alwaysSummarize,
+            view.reply.enabled,
+            view.reply.baseUrl,
+            view.reply.model,
+            view.reply.disableThinking,
           ].join("|"),
         );
         setSuggestEnabled(

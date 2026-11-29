@@ -53,14 +53,19 @@ segment sequence, so the model is not called again.
 - It returns JSON with a short-lived `id`, the final `text`, its `segments`,
   character counts, and spoken-version/code/truncation notes. Prepared text is
   held in memory for ten minutes, at most 50 entries, and never written to disk.
-  `/preview` remains an alias for older clients.
+  The cache is keyed by the reply text plus the speech and formatter settings,
+  so preparing the same reply again returns the same id without another model
+  call. `/preview` remains an alias for older clients.
 - `POST /api/v1/speech` accepts either the original `{ text, summarize }`, or
   `{ "preparedId": "...", "chunk": 0 }`. The id path reuses the prepared text,
   so an Always pass is not generated twice. `chunk` is zero-based; omit it to
   synthesize the whole prepared text in one request. The response reports
   `X-Oktoso-Speech-Chunk` and `X-Oktoso-Speech-Chunks`.
 - The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
-  `X-Oktoso-Speech-*` headers, and no persisted file or database row.
+  `X-Oktoso-Speech-*` headers, and no persisted file or database row. Synthesized
+  chunks are also kept in a bounded hub memory cache (64 MB, ten minutes) keyed
+  by prepared id and chunk, so G2, a reload, or a repeated request does not
+  call the TTS engine again.
 - The browser fetches the route with its normal bearer token and creates a
   short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
   URL. A `blob:` URL is the short-lived ticket.

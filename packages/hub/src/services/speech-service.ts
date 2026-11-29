@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   buildSpeechSummaryPrompt,
   prepareSpeech,
@@ -7,6 +7,7 @@ import {
   type SpeechTextDocument,
 } from "@amoshydra/oktoso-speech";
 import type {
+  AssistantReplyConfig,
   AssistantSpeechConfig,
   SpeechFormat,
   SpeechPreview,
@@ -21,6 +22,7 @@ const SUMMARY_TIMEOUT_MS = 60_000;
 const SUMMARY_MIN_TIMEOUT_MS = 30_000;
 const PREPARED_TTL_MS = 10 * 60_000;
 const MAX_PREPARED = 50;
+const MAX_CACHED_AUDIO_BYTES = 64 * 1024 * 1024;
 
 const SPEECH_MIME: Record<SpeechFormat, string> = {
   mp3: "audio/mpeg",
@@ -48,6 +50,13 @@ interface PreparedSpeech {
   expiresAt: number;
 }
 
+interface CachedAudio {
+  audio: ArrayBuffer;
+  mimeType: string;
+  expiresAt: number;
+  bytes: number;
+}
+
 export interface SpeechSynthesisResult {
   audio: ArrayBuffer;
   mimeType: string;
@@ -68,6 +77,8 @@ export interface SpeechSynthesisResult {
  */
 export class SpeechService {
   private readonly prepared = new Map<string, PreparedSpeech>();
+  private readonly preparedByContent = new Map<string, string>();
+  private readonly audioCache = new Map<string, CachedAudio>();
 
   constructor(
     private readonly settings: AssistantSettingsService,
@@ -84,6 +95,26 @@ export class SpeechService {
     summarize?: boolean;
   }): Promise<SpeechPreview> {
     const config = this.configured();
+    const reply = this.settings.config().reply;
+    const contentKey = preparedContentKey(
+      input.text,
+      input.summarize,
+      config,
+      reply,
+    );
+    const existingID = this.preparedByContent.get(contentKey);
+    const existing = existingID
+      ? this.prepared.get(existingID)
+      : undefined;
+    if (existing && existing.expiresAt > Date.now()) {
+      this.prunePrepared();
+      return {
+        id: existingID!,
+        ...previewNotes(existing.document),
+      };
+    }
+    this.preparedByContent.delete(contentKey);
+
     const document = await this.prepareDocument(
       input.text,
       input.summarize,
@@ -95,6 +126,7 @@ export class SpeechService {
       document,
       expiresAt: Date.now() + PREPARED_TTL_MS,
     });
+    this.preparedByContent.set(contentKey, id);
     this.prunePrepared();
     return { id, ...previewNotes(document) };
   }
@@ -166,6 +198,25 @@ export class SpeechService {
       chunkIndex !== undefined
         ? document.segments[chunkIndex]!
         : document.text;
+    const audioKey = input.preparedId
+      ? `${input.preparedId}:${chunkIndex ?? "whole"}:${speechAudioKey(config)}`
+      : undefined;
+    const cachedAudio = audioKey
+      ? this.audioCache.get(audioKey)
+      : undefined;
+    if (cachedAudio && cachedAudio.expiresAt > Date.now()) {
+      return {
+        audio: cachedAudio.audio,
+        mimeType: cachedAudio.mimeType,
+        model: config.model,
+        voice: config.voice,
+        format: config.format,
+        document,
+        ...(chunkIndex !== undefined ? { chunkIndex } : {}),
+        chunkCount,
+      };
+    }
+    if (cachedAudio) this.audioCache.delete(audioKey!);
     const startedAt = Date.now();
     const timeout = AbortSignal.timeout(config.timeoutMs);
     const signal = input.signal
@@ -252,6 +303,15 @@ export class SpeechService {
     }
 
     const mimeType = audioMimeType(response, config.format);
+    if (audioKey) {
+      this.audioCache.set(audioKey, {
+        audio,
+        mimeType,
+        expiresAt: Date.now() + PREPARED_TTL_MS,
+        bytes: audio.byteLength,
+      });
+      this.pruneAudio();
+    }
     this.logger.info("Synthesized speech", {
       model: config.model,
       voice: config.voice,
@@ -307,10 +367,31 @@ export class SpeechService {
     for (const [id, entry] of this.prepared) {
       if (entry.expiresAt <= now) this.prepared.delete(id);
     }
+    for (const [key, id] of this.preparedByContent) {
+      if (!this.prepared.has(id)) this.preparedByContent.delete(key);
+    }
     while (this.prepared.size > MAX_PREPARED) {
       const oldest = this.prepared.keys().next().value;
       if (!oldest) break;
       this.prepared.delete(oldest);
+    }
+  }
+
+  private pruneAudio(now = Date.now()): void {
+    let bytes = 0;
+    for (const [key, entry] of this.audioCache) {
+      if (entry.expiresAt <= now) {
+        this.audioCache.delete(key);
+        continue;
+      }
+      bytes += entry.bytes;
+    }
+    while (bytes > MAX_CACHED_AUDIO_BYTES && this.audioCache.size > 0) {
+      const oldest = this.audioCache.keys().next().value;
+      if (!oldest) break;
+      const entry = this.audioCache.get(oldest);
+      if (entry) bytes -= entry.bytes;
+      this.audioCache.delete(oldest);
     }
   }
 
@@ -414,6 +495,43 @@ export class SpeechService {
       return undefined;
     }
   }
+}
+
+function speechAudioKey(config: AssistantSpeechConfig): string {
+  return createHash("sha256")
+    .update(
+      [
+        config.baseUrl,
+        config.model,
+        config.voice,
+        config.format,
+        String(config.speed),
+      ].join("|"),
+    )
+    .digest("hex")
+    .slice(0, 16);
+}
+
+function preparedContentKey(
+  text: string,
+  summarizeRequest: boolean | undefined,
+  speech: AssistantSpeechConfig,
+  reply: AssistantReplyConfig,
+): string {
+  const useSummary = summarizeRequest ?? speech.summarize;
+  const fingerprint = [
+    useSummary ? "summary" : "plain",
+    useSummary && speech.alwaysSummarize ? "always" : "useful",
+    reply.enabled ? "reply-on" : "reply-off",
+    reply.baseUrl,
+    reply.model,
+    reply.disableThinking ? "no-thinking" : "thinking",
+  ].join("|");
+  return createHash("sha256")
+    .update(fingerprint)
+    .update("\0")
+    .update(text)
+    .digest("hex");
 }
 
 function previewNotes(

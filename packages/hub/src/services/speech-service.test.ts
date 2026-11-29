@@ -166,6 +166,39 @@ describe("SpeechService", () => {
     expect(result.document.text).toBe("Prepared summary.");
   });
 
+  it("reuses the prepared id for identical text and settings", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let summaryCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (!String(input).endsWith("/chat/completions")) {
+        throw new Error("unexpected audio request");
+      }
+      summaryCalls += 1;
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "A reusable spoken version." } }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+
+    const first = await service.prepare({ text: "Short reply." });
+    const second = await service.prepare({ text: "Short reply." });
+
+    expect(second.id).toBe(first.id);
+    expect(second.text).toBe("A reusable spoken version.");
+    expect(summaryCalls).toBe(1);
+  });
+
   it("synthesizes prepared segments one at a time", async () => {
     const settings = await enabledSettings();
     await settings.update({ speech: { summarize: false } });
@@ -194,6 +227,10 @@ describe("SpeechService", () => {
       preparedId: prepared.id,
       chunk: 1,
     });
+    const repeated = await service.synthesize({
+      preparedId: prepared.id,
+      chunk: 0,
+    });
 
     expect(inputs).toEqual([
       prepared.segments[0],
@@ -202,6 +239,18 @@ describe("SpeechService", () => {
     expect(first.chunkIndex).toBe(0);
     expect(first.chunkCount).toBe(prepared.segments.length);
     expect(second.chunkIndex).toBe(1);
+    expect(repeated.chunkIndex).toBe(0);
+    expect(repeated.audio).toEqual(first.audio);
+
+    await settings.update({ speech: { voice: "am_michael" } });
+    const changedVoice = await service.synthesize({
+      preparedId: prepared.id,
+      chunk: 0,
+    });
+    expect(changedVoice.chunkIndex).toBe(0);
+    expect(inputs).toHaveLength(3);
+    expect(inputs[2]).toBe(prepared.segments[0]);
+
     await expect(
       service.synthesize({ preparedId: prepared.id, chunk: 99 }),
     ).rejects.toMatchObject({ code: "speech_chunk_invalid", status: 400 });

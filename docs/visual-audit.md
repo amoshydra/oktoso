@@ -2887,7 +2887,10 @@ preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
 the bar reads `Part 2/5`, and the progress line covers the sequence. It persists
 across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
 makes a completed replay immediate without another prepare or audio request;
-changing voice/format/speed/spoken-version settings or signing out clears it. Media Session
+changing voice/format/speed/spoken-version settings or signing out clears it.
+The hub also keeps prepared text by content and formatter settings, plus a
+64 MB chunk-audio cache, so G2, reloads, or a client-cache miss do not call the
+formatter or TTS again. Media Session
 metadata and handlers expose the same playback to OS and headset controls. The
 spoken formatter receives the full raw reply, including fenced code and
 tables, and preserves its detail. It has a 4,096-token budget and a 30–60s
@@ -2921,8 +2924,9 @@ clipping; the console is clean. The playback panel's note and status wrap at
 modes, text preparation, the detailed full-reply prompt, and preview without
 an engine call. The chat e2e starts Listen, stops and replays from the tab
 cache with one TTS call, switches sessions while playing, pauses/resumes,
-hides/shows the preview, and stops. A chunk e2e holds the second segment,
-plays Part 1/2 first, then advances to Part 2/2. The G2 e2e opens a speech menu, starts phone
+hides/shows the preview, and stops. A formatter e2e sets Always, replays, and
+asserts one formatter call and one TTS call. A chunk e2e holds the second
+segment, plays Part 1/2 first, then advances to Part 2/2. The G2 e2e opens a speech menu, starts phone
 playback through a fake TTS endpoint, sees `Stop reading`, and stops. Position
 selection is unit-tested for the bottom visible reply, streaming skips, and
 continued newer replies; headphone-label matching is unit-tested too. A live
@@ -2932,4 +2936,4 @@ names, dates, numbers, code, table values, the caveat, rollback, and next
 actions survived, with only unit/date normalization. A live 1,245-character
 reply split into two segments: prepare 3.3s, first chunk 7.3s / 1.10MB, whole
 reply 10.6s / 1.61MB, so first audio began 3.3s sooner. The full gates pass at
-1,152 unit tests and 119 e2e tests, including the G2 suite.
+1,153 unit tests and 120 e2e tests, including the G2 suite.

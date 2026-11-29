@@ -2270,6 +2270,108 @@ describe("voice output", () => {
   });
 });
 
+describe("voice output caching", () => {
+  it("does not call the formatter again on replay", async () => {
+    let formatterCalls = 0;
+    const formatter = createServer((request, response) => {
+      if (!request.url?.endsWith("/chat/completions")) {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      request.on("end", () => {
+        formatterCalls += 1;
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    "The index now reconciles by native session ID.",
+                },
+              },
+            ],
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => {
+      formatter.listen(0, "127.0.0.1", resolve);
+    });
+    const formatterPort = (formatter.address() as AddressInfo).port;
+    const speech = await startSpeechServer();
+    try {
+      await page!.addInitScript({
+        content:
+          "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+      });
+      await page!.goto(BASE_URL);
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: {
+            enabled: true,
+            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+            model: "formatter",
+            timeoutMs: 5_000,
+          },
+          speech: {
+            enabled: true,
+            baseUrl: speech.url,
+            model: "kokoro",
+            voice: "af_heart",
+            format: "wav",
+            summarize: true,
+            alwaysSummarize: true,
+          },
+        }),
+      });
+      await openSession("Refactor session index");
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      const player = page!.locator(".speech-player");
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+      await player.waitFor({ state: "detached" });
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+      expect(formatterCalls).toBe(1);
+      expect(speech.calls()).toBe(1);
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+    } finally {
+      await speech.server.close();
+      await new Promise<void>((resolve) =>
+        formatter.close(() => resolve()),
+      );
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: { enabled: false },
+          speech: { enabled: false },
+        }),
+      }).catch(() => undefined);
+    }
+  });
+});
+
 describe("notification settings", () => {
   it("saves routing and keeps it across a reload", async () => {
     await page!.goto(`${BASE_URL}/settings`);
