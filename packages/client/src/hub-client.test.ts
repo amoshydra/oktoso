@@ -82,6 +82,7 @@ describe("HubClient.speak", () => {
           data: {
             id: "prepared-1",
             text: "The build passed.",
+            segments: ["The build passed."],
             characters: 16,
             originalCharacters: 30,
             summaryRequested: false,
@@ -109,6 +110,7 @@ describe("HubClient.speak", () => {
     expect(result).toMatchObject({
       id: "prepared-1",
       text: "The build passed.",
+      segments: ["The build passed."],
       characters: 16,
       summaryUsed: false,
       codeSkipped: false,

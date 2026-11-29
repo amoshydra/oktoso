@@ -46,7 +46,7 @@ export function SpeechPlayer(props: {
       audio.removeEventListener("loadedmetadata", update);
       audio.removeEventListener("durationchange", update);
     };
-  }, [playback?.generation, playback?.phase]);
+  }, [playback?.generation, playback?.phase, playback?.partIndex]);
 
   if (!playback) return null;
 
@@ -65,6 +65,19 @@ export function SpeechPlayer(props: {
           : phase === "error"
             ? "Retry read-aloud"
             : "Preparing read-aloud";
+  const withinPart =
+    duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+  const progress =
+    playback.partCount > 1
+      ? Math.min(
+          100,
+          ((playback.partIndex + withinPart) / playback.partCount) * 100,
+        )
+      : withinPart * 100;
+  const partLabel =
+    playback.partCount > 1
+      ? `Part ${playback.partIndex + 1}/${playback.partCount} · `
+      : "";
   const status =
     phase === "preparing"
       ? "Preparing spoken text…"
@@ -73,14 +86,12 @@ export function SpeechPlayer(props: {
         : phase === "starting"
           ? "Starting audio…"
           : phase === "playing"
-            ? `${formatTime(currentTime)} / ${formatTime(duration)}`
+            ? `${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
             : phase === "paused"
-            ? `Paused · ${formatTime(currentTime)} / ${formatTime(duration)}`
-            : phase === "finished"
-              ? `Finished · ${formatTime(duration)}`
-              : (playback.error ?? "Read-aloud failed");
-  const progress =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+              ? `Paused · ${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
+              : phase === "finished"
+                ? `Finished${playback.partCount > 1 ? "" : ` · ${formatTime(duration)}`}`
+                : (playback.error ?? "Read-aloud failed");
 
   const onPlay = () => {
     if (phase === "playing") {

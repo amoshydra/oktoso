@@ -138,6 +138,8 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
           "X-Oktoso-Speech-Model",
           "X-Oktoso-Speech-Voice",
           "X-Oktoso-Speech-Characters",
+          "X-Oktoso-Speech-Chunks",
+          "X-Oktoso-Speech-Chunk",
           "X-Oktoso-Speech-Summary",
           "X-Oktoso-Speech-Code-Skipped",
           "X-Oktoso-Speech-Truncated",

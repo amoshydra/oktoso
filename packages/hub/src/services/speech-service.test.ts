@@ -166,6 +166,47 @@ describe("SpeechService", () => {
     expect(result.document.text).toBe("Prepared summary.");
   });
 
+  it("synthesizes prepared segments one at a time", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    const inputs: string[] = [];
+    const fetchImpl = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      inputs.push((JSON.parse(String(init?.body)) as { input: string }).input);
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const prepared = await service.prepare({
+      text: "First sentence. ".repeat(100),
+    });
+    expect(prepared.segments.length).toBeGreaterThan(1);
+
+    const first = await service.synthesize({
+      preparedId: prepared.id,
+      chunk: 0,
+    });
+    const second = await service.synthesize({
+      preparedId: prepared.id,
+      chunk: 1,
+    });
+
+    expect(inputs).toEqual([
+      prepared.segments[0],
+      prepared.segments[1],
+    ]);
+    expect(first.chunkIndex).toBe(0);
+    expect(first.chunkCount).toBe(prepared.segments.length);
+    expect(second.chunkIndex).toBe(1);
+    await expect(
+      service.synthesize({ preparedId: prepared.id, chunk: 99 }),
+    ).rejects.toMatchObject({ code: "speech_chunk_invalid", status: 400 });
+  });
+
   it("does not summarize short prose in the default mode", async () => {
     const settings = await enabledSettings();
     let summaryCalls = 0;

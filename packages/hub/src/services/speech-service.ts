@@ -36,6 +36,8 @@ export interface SpeechSynthesisInput {
   text?: string;
   /** Text returned by `prepare`, avoiding a second summary call. */
   preparedId?: string;
+  /** Zero-based prepared segment. Omit for the whole prepared text. */
+  chunk?: number;
   /** Override the saved summary preference for this request. */
   summarize?: boolean;
   signal?: AbortSignal;
@@ -53,6 +55,8 @@ export interface SpeechSynthesisResult {
   voice: string;
   format: SpeechFormat;
   document: SpeechTextDocument;
+  chunkIndex?: number;
+  chunkCount: number;
 }
 
 /**
@@ -100,7 +104,7 @@ export class SpeechService {
   ): Promise<SpeechSynthesisResult> {
     const config = this.configured();
     let document: SpeechTextDocument;
-    let consumeId: string | undefined;
+    let chunkIndex: number | undefined;
 
     if (input.preparedId) {
       const prepared = this.prepared.get(input.preparedId);
@@ -114,8 +118,35 @@ export class SpeechService {
         );
       }
       document = prepared.document;
-      consumeId = input.preparedId;
+      if (input.chunk !== undefined) {
+        if (
+          !Number.isInteger(input.chunk) ||
+          input.chunk < 0 ||
+          input.chunk >= document.segments.length
+        ) {
+          throw new AppError(
+            "speech_chunk_invalid",
+            "The requested speech chunk is out of range",
+            400,
+            {
+              details: {
+                chunk: input.chunk,
+                chunks: document.segments.length,
+              },
+            },
+          );
+        }
+        chunkIndex = input.chunk;
+      }
     } else if (input.text) {
+      if (input.chunk !== undefined) {
+        throw new AppError(
+          "speech_chunk_invalid",
+          "Prepared text is required for chunked speech",
+          400,
+          { details: { reason: "unprepared_chunk" } },
+        );
+      }
       document = await this.prepareDocument(
         input.text,
         input.summarize,
@@ -130,6 +161,11 @@ export class SpeechService {
       );
     }
 
+    const chunkCount = document.segments.length;
+    const speechText =
+      chunkIndex !== undefined
+        ? document.segments[chunkIndex]!
+        : document.text;
     const startedAt = Date.now();
     const timeout = AbortSignal.timeout(config.timeoutMs);
     const signal = input.signal
@@ -150,7 +186,7 @@ export class SpeechService {
           },
           body: JSON.stringify({
             model: config.model,
-            input: document.text,
+            input: speechText,
             voice: config.voice,
             response_format: config.format,
             speed: config.speed,
@@ -163,7 +199,8 @@ export class SpeechService {
       const timedOut = isTimeoutError(error);
       this.logger.warn("Speech endpoint request failed", {
         model: config.model,
-        characters: document.text.length,
+        characters: speechText.length,
+        chunk: chunkIndex,
         timeout: timedOut,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -215,13 +252,13 @@ export class SpeechService {
     }
 
     const mimeType = audioMimeType(response, config.format);
-    if (consumeId) this.prepared.delete(consumeId);
     this.logger.info("Synthesized speech", {
       model: config.model,
       voice: config.voice,
       format: config.format,
-      characters: document.text.length,
-      chunks: document.segments.length,
+      characters: speechText.length,
+      chunk: chunkIndex,
+      chunks: chunkCount,
       summaryUsed: document.notes.summaryUsed,
       truncated: document.notes.truncated,
       bytes: audio.byteLength,
@@ -235,6 +272,8 @@ export class SpeechService {
       voice: config.voice,
       format: config.format,
       document,
+      ...(chunkIndex !== undefined ? { chunkIndex } : {}),
+      chunkCount,
     };
   }
 
@@ -382,6 +421,7 @@ function previewNotes(
 ): Omit<SpeechPreview, "id"> {
   return {
     text: document.text,
+    segments: document.segments,
     characters: document.text.length,
     originalCharacters: document.notes.originalChars,
     summaryRequested: document.notes.summaryRequested,

@@ -2882,10 +2882,12 @@ inline panel are gone.
 The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
 the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
 text`/`Hide text`, and Stop. The title opens the source session. The medium
-preview is 10rem desktop and 8rem mobile, then scrolls. It persists across
-session and view changes. A tab-local blob cache (12 entries, 64 MB) makes a
-stopped replay immediate without another prepare or audio request; changing
-voice/format/speed/spoken-version settings or signing out clears it. Media Session
+preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
+900-character sentence segments: the first plays while the next is generated,
+the bar reads `Part 2/5`, and the progress line covers the sequence. It persists
+across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
+makes a completed replay immediate without another prepare or audio request;
+changing voice/format/speed/spoken-version settings or signing out clears it. Media Session
 metadata and handlers expose the same playback to OS and headset controls. The
 spoken formatter receives the full raw reply, including fenced code and
 tables, and preserves its detail. It has a 4,096-token budget and a 30–60s
@@ -2919,7 +2921,8 @@ clipping; the console is clean. The playback panel's note and status wrap at
 modes, text preparation, the detailed full-reply prompt, and preview without
 an engine call. The chat e2e starts Listen, stops and replays from the tab
 cache with one TTS call, switches sessions while playing, pauses/resumes,
-hides/shows the preview, and stops. The G2 e2e opens a speech menu, starts phone
+hides/shows the preview, and stops. A chunk e2e holds the second segment,
+plays Part 1/2 first, then advances to Part 2/2. The G2 e2e opens a speech menu, starts phone
 playback through a fake TTS endpoint, sees `Stop reading`, and stops. Position
 selection is unit-tested for the bottom visible reply, streaming skips, and
 continued newer replies; headphone-label matching is unit-tested too. A live
@@ -2927,4 +2930,4 @@ synthetic test with a 2,202-character release brief, a code block, and a table
 returned a 2,598-character spoken version (1.18× the input) after 5.5 seconds;
 names, dates, numbers, code, table values, the caveat, rollback, and next
 actions survived, with only unit/date normalization. The full gates pass at
-1,151 unit tests and 118 e2e tests, including the G2 suite.
+1,152 unit tests and 119 e2e tests, including the G2 suite.

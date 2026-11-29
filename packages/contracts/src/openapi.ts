@@ -1376,7 +1376,7 @@ registry.registerPath({
   tags: ["speech"],
   summary: "Synthesize read-aloud audio",
   description:
-    "Accepts fresh text or a prepared id from /api/v1/speech/prepare, optionally summarizes through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. The prepared id avoids a second summary call. Audio is returned as bytes and is not persisted by the hub.",
+    "Accepts fresh text or a prepared id from /api/v1/speech/prepare, optionally formats through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. A prepared id can carry a zero-based chunk index so the client can synthesize and play segments progressively. The prepared id avoids a second formatting call. Audio is returned as bytes and is not persisted by the hub.",
   request: {
     body: {
       content: json(SpeechAudioInputSchema),
@@ -1406,7 +1406,7 @@ registry.registerPath({
   tags: ["speech"],
   summary: "Prepare the text read-aloud will speak",
   description:
-    "Runs the same Markdown stripping and optional summary as synthesis, and returns the prepared text with a short-lived id. No audio is generated or stored; pass the id to /api/v1/speech to synthesize the same text without a second summary call.",
+    "Runs the same Markdown stripping and optional spoken formatting as synthesis, and returns the prepared text, its sentence-boundary segments, and a short-lived id. No audio is generated or stored; pass the id and a segment index to /api/v1/speech to synthesize chunks progressively without a second formatting call.",
   request: {
     body: {
       content: json(SpeechInputSchema),

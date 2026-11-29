@@ -28,6 +28,9 @@ export interface SpeechPlayback {
   phase: SpeechPhase;
   error?: string;
   expanded: boolean;
+  /** Zero-based synthesized segment currently loaded or played. */
+  partIndex: number;
+  partCount: number;
 }
 
 export interface SpeechStartInput {
@@ -41,7 +44,7 @@ interface CachedSpeech {
   key: string;
   spokenText: string;
   note?: string;
-  blob: Blob;
+  blobs: Blob[];
   createdAt: number;
   lastUsedAt: number;
 }
@@ -53,8 +56,11 @@ let playback: SpeechPlayback | undefined;
 let player: HTMLAudioElement | undefined;
 let objectUrl: string | undefined;
 let request: AbortController | undefined;
+let chunkCancel: (() => void) | undefined;
 let generation = 0;
 let configFingerprint = "default";
+let activeStart: SpeechStartInput | undefined;
+let activeClient: HubClient | undefined;
 const cache = new Map<string, CachedSpeech>();
 const listeners = new Set<() => void>();
 
@@ -95,8 +101,10 @@ function cacheKey(messageId: string, text: string): string {
 function cacheStore(entry: CachedSpeech): void {
   cache.delete(entry.key);
   cache.set(entry.key, entry);
+  const sizeOf = (item: CachedSpeech) =>
+    item.blobs.reduce((total, blob) => total + blob.size, 0);
   let bytes = 0;
-  for (const item of cache.values()) bytes += item.blob.size;
+  for (const item of cache.values()) bytes += sizeOf(item);
   while (
     cache.size > CACHE_MAX_ENTRIES ||
     (bytes > CACHE_MAX_BYTES && cache.size > 1)
@@ -106,7 +114,7 @@ function cacheStore(entry: CachedSpeech): void {
       if (!oldest || item.lastUsedAt < oldest.lastUsedAt) oldest = item;
     }
     if (!oldest) break;
-    bytes -= oldest.blob.size;
+    bytes -= sizeOf(oldest);
     cache.delete(oldest.key);
   }
 }
@@ -128,6 +136,8 @@ export function stopSpeech(): void {
   generation += 1;
   request?.abort();
   request = undefined;
+  chunkCancel?.();
+  chunkCancel = undefined;
   releaseAudio();
   clearMediaSession();
   if (playback) emit(undefined);
@@ -138,6 +148,8 @@ export async function playSpeech(
   input: SpeechStartInput,
 ): Promise<void> {
   stopSpeech();
+  activeStart = input;
+  activeClient = client;
   const token = generation;
   const key = cacheKey(input.messageId, input.text);
   const cached = cache.get(key);
@@ -151,11 +163,13 @@ export async function playSpeech(
     ...(cached?.note ? { note: cached.note } : {}),
     phase: cached ? "starting" : "preparing",
     expanded: true,
+    partIndex: 0,
+    partCount: cached?.blobs.length ?? 1,
   });
 
   if (cached) {
     cached.lastUsedAt = Date.now();
-    await startAudio(cached.blob, token, cached.note);
+    await playBlobSequence(cached.blobs, token, cached.note);
     return;
   }
 
@@ -181,18 +195,22 @@ export async function playSpeech(
     return;
   }
   if (token !== generation) return;
+  const segments =
+    prepared.segments.length > 0 ? prepared.segments : [prepared.text];
   const note = speechNote(prepared);
   emit({
     ...playback!,
     text: prepared.text,
     ...(note ? { note } : {}),
     phase: "synthesizing",
+    partIndex: 0,
+    partCount: segments.length,
   });
 
-  let audioResult: SpeechAudio;
+  let first: SpeechAudio;
   try {
-    audioResult = await client.speak(
-      { preparedId: prepared.id },
+    first = await client.speak(
+      { preparedId: prepared.id, chunk: 0 },
       { signal: controller.signal },
     );
   } catch (error) {
@@ -207,63 +225,189 @@ export async function playSpeech(
     return;
   }
   if (token !== generation) return;
-  request = undefined;
-  cacheStore({
+  await playStreamedChunks(
+    client,
+    prepared.id,
+    segments.length,
+    first.blob,
+    token,
     key,
-    spokenText: prepared.text,
-    ...(note ? { note } : {}),
-    blob: audioResult.blob,
-    createdAt: Date.now(),
-    lastUsedAt: Date.now(),
-  });
-  await startAudio(audioResult.blob, token, note);
+    note,
+    prepared.text,
+  );
 }
 
-async function startAudio(
-  blob: Blob,
+async function playStreamedChunks(
+  client: HubClient,
+  preparedId: string,
+  chunkCount: number,
+  firstBlob: Blob,
+  token: number,
+  key: string,
+  note: string | undefined,
+  spokenText: string,
+): Promise<void> {
+  const blobs: Blob[] = [firstBlob];
+  const maybeCache = () => {
+    if (blobs.length !== chunkCount) return;
+    cacheStore({
+      key,
+      spokenText,
+      ...(note ? { note } : {}),
+      blobs: [...blobs],
+      createdAt: Date.now(),
+      lastUsedAt: Date.now(),
+    });
+  };
+  maybeCache();
+
+  for (let index = 0; index < chunkCount; index += 1) {
+    if (token !== generation) return;
+    const nextPromise =
+      index + 1 < chunkCount
+        ? client
+            .speak(
+              { preparedId, chunk: index + 1 },
+              { signal: request?.signal },
+            )
+            .then((result) => result.blob)
+        : undefined;
+    const finished = await playChunk(
+      blobs[index]!,
+      token,
+      index,
+      chunkCount,
+      note,
+    );
+    if (!finished) {
+      void nextPromise?.catch(() => undefined);
+      return;
+    }
+    if (!nextPromise) break;
+    try {
+      const nextBlob = await nextPromise;
+      if (token !== generation) return;
+      blobs[index + 1] = nextBlob;
+      maybeCache();
+    } catch (error) {
+      if (token !== generation) return;
+      request = undefined;
+      emit({
+        ...playback!,
+        phase: "error",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to prepare the next audio chunk.",
+      });
+      return;
+    }
+  }
+  request = undefined;
+  emit({ ...playback!, phase: "finished" });
+  syncMediaSession("paused");
+}
+
+async function playBlobSequence(
+  blobs: Blob[],
   token: number,
   note: string | undefined,
 ): Promise<void> {
-  const url = URL.createObjectURL(blob);
-  objectUrl = url;
-  const audio = new Audio(url);
-  player = audio;
-  audio.onended = () => {
+  for (let index = 0; index < blobs.length; index += 1) {
     if (token !== generation) return;
-    emit({ ...playback!, phase: "finished" });
-    syncMediaSession("paused");
-  };
-  audio.onerror = () => {
-    if (token !== generation) return;
-    releaseAudio();
-    clearMediaSession();
-    emit({
-      ...playback!,
-      phase: "error",
-      error: "The audio could not be played.",
-    });
-  };
-
-  try {
-    await audio.play();
-  } catch {
-    if (token !== generation) return;
-    releaseAudio();
-    clearMediaSession();
-    emit({
-      ...playback!,
-      phase: "error",
-      error: "The browser blocked playback. Press Listen again.",
-    });
-    return;
+    const finished = await playChunk(
+      blobs[index]!,
+      token,
+      index,
+      blobs.length,
+      note,
+    );
+    if (!finished) return;
   }
-  if (token !== generation) return;
-  emit({
-    ...playback!,
-    phase: "playing",
-    ...(note ? { note } : {}),
+  emit({ ...playback!, phase: "finished" });
+  syncMediaSession("paused");
+}
+
+function playChunk(
+  blob: Blob,
+  token: number,
+  partIndex: number,
+  partCount: number,
+  note: string | undefined,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (token !== generation) {
+      resolve(false);
+      return;
+    }
+    releaseAudio();
+    const url = URL.createObjectURL(blob);
+    objectUrl = url;
+    const audio = new Audio(url);
+    player = audio;
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (chunkCancel === cancel) chunkCancel = undefined;
+      resolve(value);
+    };
+    const cancel = () => finish(false);
+    chunkCancel = cancel;
+    audio.onended = () => {
+      if (token !== generation) {
+        finish(false);
+        return;
+      }
+      releaseAudio();
+      finish(true);
+    };
+    audio.onerror = () => {
+      if (token !== generation) {
+        finish(false);
+        return;
+      }
+      releaseAudio();
+      clearMediaSession();
+      emit({
+        ...playback!,
+        phase: "error",
+        error: "The audio could not be played.",
+      });
+      finish(false);
+    };
+
+    void audio
+      .play()
+      .then(() => {
+        if (token !== generation) {
+          finish(false);
+          return;
+        }
+        emit({
+          ...playback!,
+          phase: "playing",
+          partIndex,
+          partCount,
+          ...(note ? { note } : {}),
+        });
+        installMediaSession(playback!);
+      })
+      .catch(() => {
+        if (token !== generation) {
+          finish(false);
+          return;
+        }
+        releaseAudio();
+        clearMediaSession();
+        emit({
+          ...playback!,
+          phase: "error",
+          error: "The browser blocked playback. Press Listen again.",
+        });
+        finish(false);
+      });
   });
-  installMediaSession(playback!);
 }
 
 export function pauseSpeech(): void {
@@ -276,10 +420,12 @@ export function pauseSpeech(): void {
 export function resumeSpeech(): void {
   if (!player || !playback) return;
   if (playback.phase === "finished") {
-    player.currentTime = 0;
-  } else if (playback.phase !== "paused") {
+    if (activeClient && activeStart) {
+      void playSpeech(activeClient, activeStart);
+    }
     return;
   }
+  if (playback.phase !== "paused") return;
   const token = generation;
   void player
     .play()

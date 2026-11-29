@@ -4303,32 +4303,99 @@ async function playReadingQueue(request: number): Promise<void> {
   try {
     const prepared = await client.speechPrepare({ text: next.text });
     if (request !== speechRequest) return;
-    const result = await client.speak({ preparedId: prepared.id });
-    if (request !== speechRequest) return;
-    const url = URL.createObjectURL(result.blob);
-    speechUrl = url;
-    const audio = new Audio(url);
-    speechAudio = audio;
-    audio.onended = () => {
-      if (request !== speechRequest) return;
-      releaseReadingAudio();
-      void playReadingQueue(request);
-    };
-    audio.onerror = () => {
-      if (request !== speechRequest) return;
-      stopReading("Audio playback failed.");
-    };
-    await audio.play();
-    if (request !== speechRequest) return;
-    speechState = "playing";
-    setPhoneStatus(
-      `Reading aloud · ${speechPosition}/${speechTotal || "?"}`,
+    const segments =
+      prepared.segments.length > 0 ? prepared.segments : [prepared.text];
+    await playReadingChunk(
+      request,
+      prepared.id,
+      segments.length,
+      next.index,
+      0,
     );
-    render();
   } catch (error) {
     if (request !== speechRequest) return;
     stopReading(`Read-aloud failed: ${failureMessage(error)}`);
   }
+}
+
+type ReadingChunk =
+  | { blob: Blob }
+  | { error: unknown };
+
+async function playReadingChunk(
+  request: number,
+  preparedId: string,
+  chunkCount: number,
+  readableIndex: number,
+  index: number,
+  pending?: Promise<ReadingChunk>,
+): Promise<void> {
+  if (!client || request !== speechRequest) return;
+  let result: ReadingChunk;
+  try {
+    result = pending
+      ? await pending
+      : await client
+          .speak({ preparedId, chunk: index })
+          .then((audio) => ({ blob: audio.blob }));
+  } catch (error) {
+    if (request !== speechRequest) return;
+    stopReading(`Read-aloud failed: ${failureMessage(error)}`);
+    return;
+  }
+  if (request !== speechRequest) return;
+  if ("error" in result) {
+    stopReading(`Read-aloud failed: ${failureMessage(result.error)}`);
+    return;
+  }
+
+  const url = URL.createObjectURL(result.blob);
+  speechUrl = url;
+  const audio = new Audio(url);
+  speechAudio = audio;
+  const next =
+    index + 1 < chunkCount
+      ? client
+          .speak({ preparedId, chunk: index + 1 })
+          .then((chunk) => ({ blob: chunk.blob }) as ReadingChunk)
+          .catch((error: unknown) => ({ error }) as ReadingChunk)
+      : undefined;
+  audio.onended = () => {
+    if (request !== speechRequest) return;
+    releaseReadingAudio();
+    if (next) {
+      void playReadingChunk(
+        request,
+        preparedId,
+        chunkCount,
+        readableIndex,
+        index + 1,
+        next,
+      );
+      return;
+    }
+    void playReadingQueue(request);
+  };
+  audio.onerror = () => {
+    if (request !== speechRequest) return;
+    stopReading("Audio playback failed.");
+  };
+  try {
+    await audio.play();
+  } catch {
+    if (request !== speechRequest) return;
+    stopReading("Audio playback failed.");
+    return;
+  }
+  if (request !== speechRequest) return;
+  speechState = "playing";
+  speechPosition = readableIndex + 1;
+  setPhoneStatus(
+    `Reading aloud · ${speechPosition}/${speechTotal || "?"}${
+      chunkCount > 1 ? ` · ${index + 1}/${chunkCount}` : ""
+    }`,
+  );
+  render();
 }
 
 function releaseReadingAudio(): void {

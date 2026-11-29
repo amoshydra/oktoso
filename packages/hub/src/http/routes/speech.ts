@@ -29,6 +29,13 @@ export function registerSpeechRoutes(
     c.header("X-Oktoso-Speech-Model", result.model);
     c.header("X-Oktoso-Speech-Voice", result.voice);
     c.header("X-Oktoso-Speech-Characters", String(result.document.text.length));
+    c.header("X-Oktoso-Speech-Chunks", String(result.chunkCount));
+    if (result.chunkIndex !== undefined) {
+      c.header(
+        "X-Oktoso-Speech-Chunk",
+        `${result.chunkIndex}/${result.chunkCount}`,
+      );
+    }
     c.header(
       "X-Oktoso-Speech-Summary",
       result.document.notes.summaryUsed

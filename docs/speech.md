@@ -33,9 +33,11 @@ is retired.
 
 `SpeechService` calls `POST {baseUrl}/audio/speech` with the OpenAI body
 (`model`, `input`, `voice`, `response_format`, `speed`, `stream: false`) and
-returns the audio bytes. It uses one request for the prepared text up to 8,000
-spoken characters; Kokoro-FastAPI handles sentence boundary stitching on the
-server. The `segments` list stays available for a future streaming player.
+returns the audio bytes. The prepared text is split at sentence boundaries into
+900-character segments, and each segment is one audio request. The player asks
+for chunk 0 first, starts it as soon as it arrives, and prefetches the next
+chunk while the current one plays. The prepared id is kept for the whole
+segment sequence, so the model is not called again.
 
 `POST /api/v1/speech/prepare` accepts:
 
@@ -48,14 +50,15 @@ server. The `segments` list stays available for a future streaming player.
 - `summarize` overrides the saved enable switch for one request. When omitted,
   the Settings value decides. The saved `alwaysSummarize` flag chooses whether
   a spoken version is generated for every reply or only when useful.
-- It returns JSON with a short-lived `id`, the final `text`, character counts,
-  and spoken-version/code/truncation notes. Prepared text is held in memory for ten
-  minutes, at most 50 entries, and never written to disk. `/preview` remains an
-  alias for older clients.
-- `POST /api/v1/speech` accepts either the original `{ text, summarize }` or
-  `{ "preparedId": "..." }`. The id path reuses the prepared text, so an
-  Always pass is not generated twice (once for the preview, once for the
-  audio).
+- It returns JSON with a short-lived `id`, the final `text`, its `segments`,
+  character counts, and spoken-version/code/truncation notes. Prepared text is
+  held in memory for ten minutes, at most 50 entries, and never written to disk.
+  `/preview` remains an alias for older clients.
+- `POST /api/v1/speech` accepts either the original `{ text, summarize }`, or
+  `{ "preparedId": "...", "chunk": 0 }`. The id path reuses the prepared text,
+  so an Always pass is not generated twice. `chunk` is zero-based; omit it to
+  synthesize the whole prepared text in one request. The response reports
+  `X-Oktoso-Speech-Chunk` and `X-Oktoso-Speech-Chunks`.
 - The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row.
 - The browser fetches the route with its normal bearer token and creates a
@@ -150,8 +153,9 @@ A completed assistant message with text shows one quiet **Listen** action
 beside Copy when Voice output is enabled. Pressing it:
 
 1. calls `/api/v1/speech/prepare` and shows the exact spoken text in the player;
-2. calls `/api/v1/speech` with the prepared id;
-3. plays the audio, without a second spoken-version call.
+2. calls `/api/v1/speech` with the prepared id and chunk 0;
+3. plays the first segment while the next segment is synthesized, then continues
+   through the rest, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
 
@@ -160,18 +164,19 @@ composer owns the bottom edge and Details owns the right edge, so a floating
 card would cover one of them at 1024 or 1320. The bar pushes content instead.
 
 - The bar shows the session title, state, elapsed/duration, a 2px progress line,
-  Play/Pause/Replay, `Show text`/`Hide text`, and Stop. The title opens the
-  source session.
+  Play/Pause/Replay, `Show text`/`Hide text`, and Stop. For chunked audio it
+  reads `Part 2/5` and the progress line covers the whole segment sequence. The
+  title opens the source session.
 - The expanded preview is medium length: 10rem desktop and 8rem mobile, then
   scrolls. It shows `Reformatted for speech`, `Read without reformatting`,
   `Block code skipped`, or `Trimmed`.
 - Playback is app-level. Switching sessions or views does not stop it; only
   Stop, a new Listen, sign-out, or closing the app does.
-- The tab keeps a bounded blob cache (12 entries, 64 MB) keyed by message,
-  text hash, and the voice/format/speed/spoken-version settings. Replaying a message
-  after Stop or another reply starts immediately without a prepare or audio
-  request. Settings changes and sign-out clear it; it does not survive a page
-  reload.
+- The tab keeps a bounded chunk-blob cache (12 entries, 64 MB) keyed by message,
+  text hash, and the voice/format/speed/spoken-version settings. A replay after
+  the chunks finish starts immediately without a prepare or audio request,
+  segment by segment. Settings changes and sign-out clear it; it does not
+  survive a page reload.
 - Media Session metadata and play/pause/stop handlers let OS and headset media
   keys control the same audio.
 - The bar is 56px desktop and 58px mobile. Icon controls are 44px on mobile.
@@ -202,12 +207,13 @@ the bottom of the visible 6-line window, then continues through newer assistant
 replies until stopped. Playback uses the phone's HTML audio element, so a phone
 speaker or connected headset plays it; the glasses show `Reading M4/10` in the
 chat footer. The menu is available from every screen while reading so Stop is
-always reachable. If no completed assistant reply is visible, the phone status
-reads `No assistant reply in view.`
+always reachable. G2 uses the same chunks: it plays the first segment while
+the next is synthesized. If no completed assistant reply is visible, the phone
+status reads `No assistant reply in view.`
 
 ## Next slices
 
 1. VR playback once the hardware audio path is confirmed.
-2. Optional streaming playback that consumes `segments` as they arrive.
+2. Upstream streaming TTS as an alternative to per-segment requests.
 3. Voice discovery and a sample button in Settings.
 4. Pronunciation stages for names, file paths, and house style.

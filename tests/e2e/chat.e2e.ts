@@ -2150,6 +2150,111 @@ describe("voice output", () => {
       }).catch(() => undefined);
     }
   });
+
+  it("plays the first segment while the next is still generating", async () => {
+    const wav = silentWav();
+    let fulfilled = 0;
+    const prepare = /\/api\/v1\/speech\/prepare$/;
+    const speech = /\/api\/v1\/speech$/;
+    await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          model: "kokoro",
+          voice: "af_heart",
+          summarize: false,
+        },
+      }),
+    });
+    await page!.addInitScript({
+      content: `
+        HTMLMediaElement.prototype.play = function () {
+          const element = this;
+          setTimeout(() => element.dispatchEvent(new Event("ended")), 50);
+          return Promise.resolve();
+        };
+      `,
+    });
+    await page!.goto(BASE_URL);
+    await page!.route(prepare, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            id: "prepared-chunks",
+            text: "First segment. Second segment.",
+            segments: ["First segment.", "Second segment."],
+            characters: 30,
+            originalCharacters: 30,
+            summaryRequested: false,
+            summaryUsed: false,
+            summaryFailed: false,
+            codeSkipped: false,
+            truncated: false,
+          },
+        }),
+      });
+    });
+    await page!.route(speech, async (route) => {
+      const body = JSON.parse(route.request().postData() ?? "{}") as {
+        chunk?: number;
+      };
+      if (body.chunk === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+      fulfilled += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "audio/wav",
+        body: wav,
+      });
+    });
+
+    try {
+      await openSession("Refactor session index");
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      const player = page!.locator(".speech-player");
+      await player
+        .locator(".speech-player-preview-text")
+        .waitFor({ state: "visible", timeout: 10_000 });
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 10_000 });
+      await expect.poll(() => fulfilled).toBe(1);
+      expect(await player.locator(".speech-player-status").innerText()).toContain(
+        "Part 1/2",
+      );
+      await expect.poll(() => fulfilled, { timeout: 5_000 }).toBe(2);
+      await expect
+        .poll(
+          () => player.locator(".speech-player-status").innerText(),
+          { timeout: 5_000 },
+        )
+        .toContain("Part 2/2");
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+    } finally {
+      await page!.unroute(prepare);
+      await page!.unroute(speech);
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
 });
 
 describe("notification settings", () => {

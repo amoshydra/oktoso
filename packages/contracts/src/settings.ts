@@ -183,6 +183,8 @@ export const zSpeechInput = z.object({
 export const zSpeechPreview = z.object({
   id: z.string().min(1),
   text: z.string(),
+  /** Sentence-boundary chunks, in playback order. */
+  segments: z.array(z.string()).max(200),
   characters: z.number().int().nonnegative(),
   originalCharacters: z.number().int().nonnegative(),
   summaryRequested: z.boolean(),
@@ -195,7 +197,11 @@ export const zSpeechPreview = z.object({
 /** Synthesize either fresh text or already-prepared text. */
 export const zSpeechAudioInput = z.union([
   zSpeechInput,
-  z.object({ preparedId: z.string().min(1).max(128) }),
+  z.object({
+    preparedId: z.string().min(1).max(128),
+    /** Zero-based segment index. Omit for the whole prepared text. */
+    chunk: z.number().int().min(0).max(199).optional(),
+  }),
 ]);
 
 export const zAssistantAgentTestInput = z.object({
