@@ -98,7 +98,11 @@ import {
 import { selectSendKey } from "./send-key";
 import { sessionListPage } from "./sessions-model";
 import { MENU_ID, menuForScreen, type MenuEntry } from "./menu";
-import { latestAssistantSpeech } from "./speech";
+import {
+  newerSpeechAfter,
+  speechQueueFromPosition,
+  type SpeechItem,
+} from "./speech";
 import {
   deviceAwake,
   glassesStatusLabel,
@@ -344,6 +348,10 @@ let speechState: "idle" | "preparing" | "playing" = "idle";
 let speechAudio: HTMLAudioElement | undefined;
 let speechUrl: string | undefined;
 let speechRequest = 0;
+let speechQueue: SpeechItem[] = [];
+let speechLastID: string | undefined;
+let speechPosition = 0;
+let speechTotal = 0;
 let voiceTimer: ReturnType<typeof setTimeout> | undefined;
 
 let bridge: EvenAppBridge | undefined;
@@ -3536,7 +3544,7 @@ function chatView(): { header: string; body: string; footer: string } {
     speechState === "preparing"
       ? "Preparing audio"
       : speechState === "playing"
-        ? "Reading aloud"
+        ? `Reading ${speechPosition}/${speechTotal || "?"}`
         : "",
     state.question
       ? hasFailure
@@ -4255,17 +4263,45 @@ async function startReading(): Promise<void> {
     setPhoneStatus("Audio playback is not available.");
     return;
   }
-  const latest = latestAssistantSpeech(state.chatMessages);
-  if (!latest) {
-    setPhoneStatus("No assistant reply to read.");
+  const queue = speechQueueFromPosition(
+    state.chatMessages,
+    state.chatLineMessages,
+    state.chatOffset,
+    CHAT_VISIBLE_LINES,
+  );
+  if (queue.length === 0) {
+    setPhoneStatus("No assistant reply in view.");
     return;
   }
   const request = ++speechRequest;
+  speechQueue = queue;
+  speechLastID = undefined;
+  speechPosition = 0;
+  speechTotal = state.chatMessageCount;
   speechState = "preparing";
   render();
   setPhoneStatus("Preparing read-aloud…");
+  await playReadingQueue(request);
+}
+
+async function playReadingQueue(request: number): Promise<void> {
+  if (!client || request !== speechRequest) return;
+  if (speechQueue.length === 0) {
+    const newer = newerSpeechAfter(state.chatMessages, speechLastID);
+    if (newer.length > 0) speechQueue = newer;
+  }
+  if (speechQueue.length === 0) {
+    stopReading("Read-aloud finished.");
+    return;
+  }
+
+  const next = speechQueue.shift()!;
+  speechLastID = next.id;
+  speechPosition = next.index + 1;
+  speechState = "preparing";
+  render();
   try {
-    const prepared = await client.speechPrepare({ text: latest.text });
+    const prepared = await client.speechPrepare({ text: next.text });
     if (request !== speechRequest) return;
     const result = await client.speak({ preparedId: prepared.id });
     if (request !== speechRequest) return;
@@ -4273,20 +4309,29 @@ async function startReading(): Promise<void> {
     speechUrl = url;
     const audio = new Audio(url);
     speechAudio = audio;
-    audio.onended = () => stopReading("Read-aloud finished.");
-    audio.onerror = () => stopReading("Audio playback failed.");
+    audio.onended = () => {
+      if (request !== speechRequest) return;
+      releaseReadingAudio();
+      void playReadingQueue(request);
+    };
+    audio.onerror = () => {
+      if (request !== speechRequest) return;
+      stopReading("Audio playback failed.");
+    };
     await audio.play();
     if (request !== speechRequest) return;
     speechState = "playing";
-    setPhoneStatus("Reading aloud on the phone.");
+    setPhoneStatus(
+      `Reading aloud · ${speechPosition}/${speechTotal || "?"}`,
+    );
     render();
   } catch (error) {
+    if (request !== speechRequest) return;
     stopReading(`Read-aloud failed: ${failureMessage(error)}`);
   }
 }
 
-function stopReading(message = "Read-aloud stopped."): void {
-  speechRequest += 1;
+function releaseReadingAudio(): void {
   if (speechAudio) {
     speechAudio.onended = null;
     speechAudio.onerror = null;
@@ -4297,6 +4342,15 @@ function stopReading(message = "Read-aloud stopped."): void {
     URL.revokeObjectURL(speechUrl);
     speechUrl = undefined;
   }
+}
+
+function stopReading(message = "Read-aloud stopped."): void {
+  speechRequest += 1;
+  speechQueue = [];
+  speechLastID = undefined;
+  speechPosition = 0;
+  speechTotal = 0;
+  releaseReadingAudio();
   speechState = "idle";
   setPhoneStatus(message);
   render();

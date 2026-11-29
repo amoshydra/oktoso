@@ -581,7 +581,7 @@ describe("G2 hosted app", () => {
   it("offers read-aloud when the hub has a speech endpoint", async () => {
     await configureSpeech();
     await openFirstSession();
-    await expect.poll(menuLabels).toContain("Read aloud");
+    await expect.poll(menuLabels).toContain("Read from here");
   });
 
   it("starts and stops phone playback from the glasses menu", async () => {
@@ -604,13 +604,13 @@ describe("G2 hosted app", () => {
     try {
       await configureSpeech(`http://127.0.0.1:${port}/v1`, "wav");
       await openFirstSession();
-      await expect.poll(menuLabels).toContain("Read aloud");
+      await expect.poll(menuLabels).toContain("Read from here");
       await menuClick(3);
       await expect
         .poll(menuLabels, { timeout: 15_000 })
         .toContain("Stop reading");
       await menuClick(3);
-      await expect.poll(menuLabels).toContain("Read aloud");
+      await expect.poll(menuLabels).toContain("Read from here");
     } finally {
       await new Promise<void>((resolve) =>
         speechServer.close(() => resolve()),

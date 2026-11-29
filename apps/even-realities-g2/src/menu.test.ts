@@ -30,7 +30,7 @@ describe("G2 contextual menu", () => {
     expect(menuForScreen("chat", { speech: true })).toEqual([
       { id: MENU_ID.stop, label: "Stop agent" },
       { id: MENU_ID.bottom, label: "Scroll to the bottom" },
-      { id: MENU_ID.read, label: "Read aloud" },
+      { id: MENU_ID.read, label: "Read from here" },
     ]);
   });
 

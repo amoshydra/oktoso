@@ -2097,10 +2097,11 @@ player. The v1.97 record stays as history.
   headphones are connected, a best-effort status, and a permission-gated
   device check. Auto-speak runs only in the visible session after a turn
   finishes and only when a headset label is detected.
-- G2 cannot output app audio through its SDK. Its chat menu gains `Read aloud`
-  and `Stop reading`; playback uses the phone's audio element, and the chat
-  footer reports `Reading aloud`. The stop item is available on every screen
-  while playback is active.
+- G2 cannot output app audio through its SDK. Its chat menu gains `Read from
+  here` and `Stop reading`; it reads the assistant reply at the bottom of the
+  visible 6-line window, then newer replies in order. Playback uses the phone's
+  audio element, and the chat footer reports `Reading M4/10`. The stop item is
+  available on every screen while playback is active.
 - No new route, page heading, primary action, type role, spacing step, radius,
   or colour token. The player is a new shell row; the playback panel is a new
   device-local Settings panel.
@@ -2224,4 +2225,4 @@ The `design-v1.96` read-aloud revision was reviewed at 1440, 1024, 390, and 320p
 
 The `design-v1.97` preview revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the Summary select fits the form, the Preview disclosure stays inside the message with no horizontal overflow, its 16rem body scrolls long text, the action row keeps 28px desktop and 44px mobile targets, and the console stays clean. Inline code, bare URLs, autolinks, and HTML text now survive preparation while block code and tables are still skipped. The chat e2e switches the summary select between When useful and Always, verifies the persisted flags, opens the spoken-text panel, and then plays the reply. Unit coverage includes always-on short replies, auto-mode short replies, preview without an engine call, and the revised text preparation. The full gates pass at 1,139 unit tests and 116 e2e tests, including the G2 suite.
 
-The `design-v1.98` player revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the bar sits under the topbar with no horizontal overflow, the medium preview scrolls at 10rem desktop and 8rem mobile, the title truncates before the 44px mobile controls, and the console stays clean. The player remains visible and playing after opening another session. The device-local playback panel wraps its status and note at 320 with no overflow. The chat e2e starts Listen, checks the prepared text, switches sessions while playing, pauses/resumes, hides/shows the preview, and stops. The G2 e2e starts phone playback from the glasses menu and stops it. Unit coverage includes prepared-id reuse, headphone-label matching, menu entries, and the latest-reply selector. The full gates pass at 1,147 unit tests and 118 e2e tests, including the G2 suite.
+The `design-v1.98` player revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the bar sits under the topbar with no horizontal overflow, the medium preview scrolls at 10rem desktop and 8rem mobile, the title truncates before the 44px mobile controls, and the console stays clean. The player remains visible and playing after opening another session. The device-local playback panel wraps its status and note at 320 with no overflow. The chat e2e starts Listen, checks the prepared text, switches sessions while playing, pauses/resumes, hides/shows the preview, and stops. The G2 e2e starts phone playback from the glasses menu and stops it. Unit coverage includes prepared-id reuse, headphone-label matching, menu entries, and the position selector. The full gates pass at 1,150 unit tests and 118 e2e tests, including the G2 suite.

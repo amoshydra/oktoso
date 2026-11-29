@@ -190,11 +190,14 @@ Detection is best-effort:
 ## G2 playback
 
 The Even Hub SDK exposes microphone input (`audioControl`), not speaker output.
-The glasses menu therefore gets **Read aloud** when the hub has a speech
-endpoint, and **Stop reading** while active. Playback uses the phone's HTML
-audio element, so a phone speaker or connected headset plays it; the glasses
-show `Reading aloud` in the chat footer. The menu is available from every
-screen while reading so Stop is always reachable.
+The glasses menu therefore gets **Read from here** when the hub has a speech
+endpoint, and **Stop reading** while active. It reads the assistant reply at
+the bottom of the visible 6-line window, then continues through newer assistant
+replies until stopped. Playback uses the phone's HTML audio element, so a phone
+speaker or connected headset plays it; the glasses show `Reading M4/10` in the
+chat footer. The menu is available from every screen while reading so Stop is
+always reachable. If no completed assistant reply is visible, the phone status
+reads `No assistant reply in view.`
 
 ## Next slices
 

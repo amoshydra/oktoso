@@ -2900,10 +2900,11 @@ status and a permission-gated check. Detection is best-effort: labels are
 matched after microphone permission, and `devicechange` rechecks. Auto-speak
 runs only in the visible session after a turn finishes.
 
-G2 has no speaker-output API in its SDK. The chat menu gains `Read aloud` and
-`Stop reading`; playback uses the phone's HTML audio element, and the glass
-footer reads `Reading aloud`. Stop is in the menu on every screen while
-reading.
+G2 has no speaker-output API in its SDK. The chat menu gains `Read from here`
+and `Stop reading`; it reads the assistant reply at the bottom of the visible
+6-line window, then newer replies in order. Playback uses the phone's HTML
+audio element, and the glass footer reads `Reading M4/10`. Stop is in the menu
+on every screen while reading.
 
 **Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
 a fixture hub: the player bar, expanded preview, and playback panel report no
@@ -2917,6 +2918,7 @@ modes, text preparation, the full-raw-reply summary prompt, and preview without
 an engine call. The chat e2e starts Listen, stops and replays from the tab
 cache with one TTS call, switches sessions while playing, pauses/resumes,
 hides/shows the preview, and stops. The G2 e2e opens a speech menu, starts phone
-playback through a fake TTS endpoint, sees `Stop reading`, and stops.
-Headphone-label matching is unit-tested. The full gates pass at 1,147 unit tests
-and 118 e2e tests, including the G2 suite.
+playback through a fake TTS endpoint, sees `Stop reading`, and stops. Position
+selection is unit-tested for the bottom visible reply, streaming skips, and
+continued newer replies; headphone-label matching is unit-tested too. The full
+gates pass at 1,150 unit tests and 118 e2e tests, including the G2 suite.

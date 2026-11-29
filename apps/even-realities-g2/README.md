@@ -108,13 +108,14 @@ longer replies, and phone-side question forms.
   `Alt:`, and an ask labelled `Ask:`, grounded in a compact MOMENT block with
   pending, done, and constraint state.
 - **Contextual menu** — tap then long press on the chat: `Stop agent`,
-  `Scroll to the bottom`, and `Read aloud` when the hub has a speech endpoint.
-  Stop opens a confirmation screen and is idempotent: the provider answers
-  `{"interrupted":false}` when nothing is running, so the menu never depends on
-  guessing the turn state. Read aloud plays the newest completed assistant
-  reply through the phone's audio element; the menu becomes `Stop reading` on
-  every screen while it plays. Reply and voice keep their own first-class entry
-  points, so the menu does not repeat them.
+  `Scroll to the bottom`, and `Read from here` when the hub has a speech
+  endpoint. Stop opens a confirmation screen and is idempotent: the provider
+  answers `{"interrupted":false}` when nothing is running, so the menu never
+  depends on guessing the turn state. Read from here selects the assistant
+  reply at the bottom of the visible 6-line window, then reads every newer
+  assistant reply in order. The phone's audio element plays it; the menu
+  becomes `Stop reading` on every screen while it plays. Reply and voice keep
+  their own first-class entry points, so the menu does not repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" becomes `Type your own
@@ -201,7 +202,7 @@ Chat
 ├─ Type             phone keyboard handoff
 ├─ Reply            answer / opposite (`Alt`) / ask, plus canned
 ├─ Voice            listen / transcribe / Send or Edit on phone, hidden without hub STT
-├─ Read aloud       phone playback of the newest reply, from the chat menu
+├─ Read from here   phone playback from the visible reply, then newer replies
 ├─ Stop agent       confirmation, from the chat menu
 ├─ Turn failed      provider error + Retry / Back
 └─ Phone keyboard   longer text fallback
@@ -224,8 +225,9 @@ instead of taking over the screen.
 - Lists scroll with the platform gesture. Recent pages five at a time, and Back
   steps one page back before it leaves.
 - The contextual menu holds a shortcut that has no other control, not a second
-  copy of the screen's actions. Read aloud is phone audio because the SDK has
-  no speaker-output API; the chat footer reports `Reading aloud`.
+  copy of the screen's actions. Read from here is phone audio because the SDK
+  has no speaker-output API; the chat footer reports `Reading M4/10` while it
+  plays.
 - An action the user started never fails silently: it ends on a screen with
   `Retry`/`Back`, or on the chat with `Tap retry` in the footer.
 - A new screen has to replace a step, not add one: Settings reloads in one tap,

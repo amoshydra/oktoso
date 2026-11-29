@@ -36,7 +36,7 @@ export function menuForScreen(
     { id: MENU_ID.bottom, label: "Scroll to the bottom" },
   ];
   if (options.speech) {
-    entries.push({ id: MENU_ID.read, label: "Read aloud" });
+    entries.push({ id: MENU_ID.read, label: "Read from here" });
   }
   return entries;
 }
