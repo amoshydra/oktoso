@@ -3060,7 +3060,7 @@ asserts the fallback preview is cached, then retries with `refresh: true` and
 asserts the formatter runs again and returns segments. The chat e2e makes the
 first formatter call fail, waits for the fallback and retry link, clicks it,
 and asserts the second formatter call and reformatted preview text. The full
-gates pass at 1,175 unit tests and 124 e2e tests, including the G2 suite.
+gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
 
 ## Player density and clause start (2026-11-30)
 
@@ -3100,7 +3100,7 @@ was ready in 0.65s and the formatter finished at 1.03s. A 400-character
 streamed segment synthesizes in about 6.0s, while the first 52-character
 segment plays for about 11.1s, so the next chunk is ready before the first
 ends. The full gates pass at
-1,175 unit tests and 124 e2e tests, including the G2 suite.
+1,177 unit tests and 125 e2e tests, including the G2 suite.
 
 ## Audible loading pulse (2026-11-30)
 
@@ -3134,4 +3134,34 @@ e2e holds the second chunk for one second, sees `data-phase=buffering`, and
 asserts at least one loading pulse. The shared controller has direct unit tests
 for segment streaming, completion, and cache replay, and both web and G2 e2e
 suites exercise it. The segmenter has a batch/stream parity test. The full gates
-pass at 1,175 unit tests and 124 e2e tests, including the G2 suite.
+pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
+
+## G2 formatter retry (2026-11-30)
+
+**Files.** `apps/even-realities-g2/src/menu.ts`,
+`apps/even-realities-g2/src/main.ts`, `docs/ui-ia.md`, `docs/speech.md`,
+`tests/e2e/g2.e2e.ts`, `apps/even-realities-g2/src/menu.test.ts`.
+
+**What changed.** When the last read used the formatter fallback, G2 adds
+`Retry formatting` to the chat menu. While reading, `Stop reading` stays first
+and `Retry formatting` is second. After Stop, the idle chat menu puts `Retry`
+after `Read from here`. Retry shows `Retrying formatting…` on the phone and
+uses the shared controller's refresh path; a failed retry keeps the fallback
+and the menu entry.
+
+**Design rationale.** The glasses menu is the only action surface, so the
+recovery action belongs there rather than on a phone panel that may be in a
+pocket. Stop remains first for safety. The entry appears only for a real
+fallback, so normal read-aloud menus stay unchanged.
+
+**Measured.** The menu labels are within the 32-byte limit; `Retry formatting`
+is 16 bytes. The reading menu reads `Stop reading`, `Retry formatting`; the idle
+chat menu reads `Stop agent`, `Scroll to the bottom`, `Read from here`,
+`Retry formatting`. The G2 e2e exercises the fallback, the reading menu, Stop,
+the idle retry, and the second formatter call.
+
+**Verification.** Menu unit tests cover both retry placements and label limits.
+The G2 e2e makes the first formatter call fail, reads the fallback, asserts
+`Retry formatting`, stops, retries from the idle chat, and asserts the second
+formatter call and the retry entry disappearing. The full gates pass at 1,177
+unit tests and 125 e2e tests, including the G2 suite.

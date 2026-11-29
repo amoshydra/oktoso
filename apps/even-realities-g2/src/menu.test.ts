@@ -40,6 +40,22 @@ describe("G2 contextual menu", () => {
     ]);
   });
 
+  it("offers retry after stop while reading a fallback", () => {
+    expect(menuForScreen("chat", { speech: true, reading: true, retry: true })).toEqual([
+      { id: MENU_ID.read, label: "Stop reading" },
+      { id: MENU_ID.retry, label: "Retry formatting" },
+    ]);
+  });
+
+  it("offers retry on the idle chat after a fallback", () => {
+    expect(menuForScreen("chat", { speech: true, retry: true })).toEqual([
+      { id: MENU_ID.stop, label: "Stop agent" },
+      { id: MENU_ID.bottom, label: "Scroll to the bottom" },
+      { id: MENU_ID.read, label: "Read from here" },
+      { id: MENU_ID.retry, label: "Retry formatting" },
+    ]);
+  });
+
   it("keeps ids unique and labels within the 32-byte limit", () => {
     const items = menuForScreen("chat", { speech: true });
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);

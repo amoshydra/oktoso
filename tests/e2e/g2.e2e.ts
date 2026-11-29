@@ -778,6 +778,153 @@ describe("G2 hosted app", () => {
     }
   });
 
+  it("retries formatting from the reading menu", async () => {
+    const wav = silentWav();
+    let formatterCalls = 0;
+    const formatter = createServer((request, response) => {
+      if (!request.url?.endsWith("/chat/completions")) {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      request.on("end", () => {
+        formatterCalls += 1;
+        if (formatterCalls === 1) {
+          response.writeHead(500).end();
+          return;
+        }
+        response.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+        });
+        response.write(
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  content:
+                    "The index now reconciles after the formatting retry. ",
+                },
+              },
+            ],
+          })}\n\n`,
+        );
+        response.write("data: [DONE]\n\n");
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      formatter.listen(0, "127.0.0.1", resolve);
+    });
+    const formatterPort = (formatter.address() as AddressInfo).port;
+    const speechServer = createServer((request, response) => {
+      if (!request.url?.endsWith("/audio/speech")) {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(200, { "Content-Type": "audio/wav" });
+        response.end(wav);
+      });
+    });
+    await new Promise<void>((resolve) => {
+      speechServer.listen(0, "127.0.0.1", resolve);
+    });
+    const speechPort = (speechServer.address() as AddressInfo).port;
+    const baseline = await (
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      })
+    ).json();
+    const replyBaseline = baseline.data.reply as {
+      enabled: boolean;
+      baseUrl: string;
+      model: string;
+      timeoutMs: number;
+      disableThinking: boolean;
+    };
+    const settings = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        reply: {
+          enabled: true,
+          baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+          model: "formatter",
+          timeoutMs: 5_000,
+        },
+        speech: {
+          enabled: true,
+          baseUrl: `http://127.0.0.1:${speechPort}/v1`,
+          model: "kokoro",
+          voice: "af_heart",
+          format: "wav",
+          summarize: true,
+          alwaysSummarize: true,
+          timeoutMs: 5_000,
+        },
+      }),
+    });
+    expect(settings.ok).toBe(true);
+    try {
+      await openFirstSession();
+      await expect.poll(menuLabels).toContain("Read from here");
+      await menuClick(3);
+      await expect
+        .poll(menuLabels, { timeout: 15_000 })
+        .toContain("Retry formatting");
+      expect(formatterCalls).toBe(1);
+
+      // Stop first, then retry the last fallback reply from the idle chat.
+      await menuClick(3);
+      await expect.poll(menuLabels).toContain("Read from here");
+      await expect.poll(menuLabels).toContain("Retry formatting");
+
+      await menuClick(4);
+      await expect
+        .poll(() => formatterCalls, { timeout: 15_000 })
+        .toBe(2);
+      await expect
+        .poll(menuLabels, { timeout: 15_000 })
+        .not.toContain("Retry formatting");
+      await expect
+        .poll(
+          () => requirePage().locator("#phone-status").innerText(),
+          { timeout: 15_000 },
+        )
+        .toContain("Reading aloud");
+      expect(await menuLabels()).toContain("Stop reading");
+      await menuClick(3);
+      await expect.poll(menuLabels).toContain("Read from here");
+    } finally {
+      await new Promise<void>((resolve) => formatter.close(() => resolve()));
+      await new Promise<void>((resolve) =>
+        speechServer.close(() => resolve()),
+      );
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: {
+            enabled: replyBaseline.enabled,
+            baseUrl: replyBaseline.baseUrl,
+            model: replyBaseline.model,
+            timeoutMs: replyBaseline.timeoutMs,
+            disableThinking: replyBaseline.disableThinking,
+          },
+          speech: { enabled: false },
+        }),
+      }).catch(() => undefined);
+    }
+  });
+
   it("stops from the menu and returns to the chat", async () => {
     await openFirstSession();
     let interrupts = 0;

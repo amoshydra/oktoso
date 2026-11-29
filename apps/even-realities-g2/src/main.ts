@@ -353,6 +353,10 @@ let speechState: "idle" | "preparing" | "playing" = "idle";
 let speechRequest = 0;
 let speechQueue: SpeechItem[] = [];
 let speechLastID: string | undefined;
+let speechActiveItem: SpeechItem | undefined;
+let speechFallbackItem: SpeechItem | undefined;
+let speechFallbackTotal = 0;
+let speechRetrying = false;
 let speechPosition = 0;
 let speechTotal = 0;
 const readAloud = new ReadAloudController();
@@ -4253,6 +4257,8 @@ function handleMenuAction(itemID: number): void {
   else if (itemID === MENU_ID.read) {
     if (speechState === "idle") void startReading();
     else stopReading();
+  } else if (itemID === MENU_ID.retry) {
+    retryReading();
   }
 }
 
@@ -4280,6 +4286,10 @@ async function startReading(): Promise<void> {
   const request = ++speechRequest;
   speechQueue = queue;
   speechLastID = undefined;
+  speechActiveItem = undefined;
+  speechFallbackItem = undefined;
+  speechFallbackTotal = 0;
+  speechRetrying = false;
   speechPosition = 0;
   speechTotal = state.chatMessageCount;
   speechState = "preparing";
@@ -4301,6 +4311,7 @@ async function playReadingQueue(request: number): Promise<void> {
 
   const next = speechQueue.shift()!;
   speechLastID = next.id;
+  speechActiveItem = next;
   speechPosition = next.index + 1;
   speechState = "preparing";
   render();
@@ -4323,13 +4334,28 @@ function readingStatus(current: ReadAloudState): string {
 readAloud.subscribe(() => {
   if (!client) return;
   const current = readAloud.getState();
-  if (current.phase === "idle") return;
+  if (current.phase === "idle") {
+    speechRetrying = false;
+    return;
+  }
+  if (current.summaryFailed && speechActiveItem) {
+    speechFallbackItem = speechActiveItem;
+    speechFallbackTotal = speechTotal;
+  } else if (
+    current.phase !== "error" &&
+    current.phase !== "finished" &&
+    !current.summaryFailed
+  ) {
+    speechFallbackItem = undefined;
+  }
   if (current.phase === "finished") {
+    speechRetrying = false;
     if (speechState === "idle") return;
     void playReadingQueue(speechRequest);
     return;
   }
   if (current.phase === "error") {
+    speechRetrying = false;
     if (speechState === "idle") return;
     stopReading(
       `Read-aloud failed: ${current.error ?? "Unable to read this reply."}`,
@@ -4337,12 +4363,14 @@ readAloud.subscribe(() => {
     return;
   }
   if (current.phase === "buffering") {
+    speechRetrying = false;
     speechState = "playing";
     setPhoneStatus(readingStatus(current));
     render();
     return;
   }
   if (current.phase === "playing") {
+    speechRetrying = false;
     speechState = "playing";
     const readableIndex = (
       current.metadata as { readableIndex?: unknown } | undefined
@@ -4355,15 +4383,32 @@ readAloud.subscribe(() => {
     return;
   }
   speechState = "preparing";
-  setPhoneStatus("Preparing read-aloud…");
+  setPhoneStatus(
+    speechRetrying ? "Retrying formatting…" : "Preparing read-aloud…",
+  );
   render();
 });
+
+function retryReading(): void {
+  const fallback = speechFallbackItem;
+  if (!fallback || !speechAvailable) return;
+  speechPosition = fallback.index + 1;
+  speechTotal = speechFallbackTotal || state.chatMessageCount;
+  speechLastID = fallback.id;
+  speechRetrying = true;
+  if (speechState === "idle") speechState = "preparing";
+  setPhoneStatus("Retrying formatting…");
+  render();
+  readAloud.retryFormatting();
+}
 
 function stopReading(message = "Read-aloud stopped."): void {
   speechRequest += 1;
   readAloud.stop();
   speechQueue = [];
   speechLastID = undefined;
+  speechActiveItem = undefined;
+  speechRetrying = false;
   speechPosition = 0;
   speechTotal = 0;
   speechState = "idle";
@@ -5756,6 +5801,7 @@ function menuEntries(): MenuEntry[] {
   return menuForScreen(state.screen, {
     speech: speechAvailable,
     reading: speechState !== "idle",
+    retry: Boolean(speechFallbackItem && speechAvailable),
   });
 }
 

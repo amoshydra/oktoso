@@ -3,6 +3,7 @@ export const MENU_ID = {
   stop: 1,
   bottom: 2,
   read: 3,
+  retry: 4,
 } as const;
 
 export interface MenuEntry {
@@ -15,6 +16,8 @@ export interface MenuOptions {
   speech?: boolean;
   /** Phone playback is active, so Stop must be reachable from every screen. */
   reading?: boolean;
+  /** The last read used the formatter fallback. */
+  retry?: boolean;
 }
 
 /**
@@ -28,7 +31,13 @@ export function menuForScreen(
   options: MenuOptions = {},
 ): MenuEntry[] {
   if (options.reading) {
-    return [{ id: MENU_ID.read, label: "Stop reading" }];
+    const entries: MenuEntry[] = [
+      { id: MENU_ID.read, label: "Stop reading" },
+    ];
+    if (options.retry) {
+      entries.push({ id: MENU_ID.retry, label: "Retry formatting" });
+    }
+    return entries;
   }
   if (screen !== "chat") return [];
   const entries: MenuEntry[] = [
@@ -37,6 +46,9 @@ export function menuForScreen(
   ];
   if (options.speech) {
     entries.push({ id: MENU_ID.read, label: "Read from here" });
+    if (options.retry) {
+      entries.push({ id: MENU_ID.retry, label: "Retry formatting" });
+    }
   }
   return entries;
 }
