@@ -112,6 +112,48 @@ describe("SpeechService", () => {
     expect(speechInput).toBe("A short summary.");
   });
 
+  it("reuses prepared text without a second summary call", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let summaryCalls = 0;
+    let speechInput = "";
+    const fetchImpl = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).endsWith("/chat/completions")) {
+        summaryCalls += 1;
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Prepared summary." } }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      speechInput = (JSON.parse(String(init?.body)) as { input: string }).input;
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+
+    const prepared = await service.prepare({ text: "Short reply." });
+    const result = await service.synthesize({ preparedId: prepared.id });
+
+    expect(summaryCalls).toBe(1);
+    expect(prepared.text).toBe("Prepared summary.");
+    expect(speechInput).toBe("Prepared summary.");
+    expect(result.document.text).toBe("Prepared summary.");
+  });
+
   it("does not summarize short prose in the default mode", async () => {
     const settings = await enabledSettings();
     let summaryCalls = 0;
@@ -163,8 +205,9 @@ describe("SpeechService", () => {
       settings,
       logger,
       fetchImpl,
-    ).preview({ text: "Short reply." });
+    ).prepare({ text: "Short reply." });
 
+    expect(preview.id).toBeTruthy();
     expect(preview.text).toBe("The short spoken summary.");
     expect(preview.summaryRequested).toBe(true);
     expect(preview.summaryUsed).toBe(true);
@@ -183,10 +226,11 @@ describe("SpeechService", () => {
       settings,
       logger,
       fetchImpl,
-    ).preview({
+    ).prepare({
       text: "## Plan\n\n```sh\npnpm build\n```\n\nRun `pnpm test` and see https://example.com.",
     });
 
+    expect(preview.id).toBeTruthy();
     expect(preview.text).toContain("Run pnpm test");
     expect(preview.text).toContain("https://example.com");
     expect(preview.text).not.toContain("pnpm build");

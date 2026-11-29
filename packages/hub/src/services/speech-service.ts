@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   buildSpeechSummaryPrompt,
   prepareSpeech,
@@ -17,6 +18,8 @@ import type { AssistantSettingsService } from "./assistant-settings";
 const MAX_ERROR_DETAIL = 2_000;
 const SUMMARY_MAX_TOKENS = 320;
 const SUMMARY_TIMEOUT_MS = 15_000;
+const PREPARED_TTL_MS = 10 * 60_000;
+const MAX_PREPARED = 50;
 
 const SPEECH_MIME: Record<SpeechFormat, string> = {
   mp3: "audio/mpeg",
@@ -28,10 +31,18 @@ const SPEECH_MIME: Record<SpeechFormat, string> = {
 };
 
 export interface SpeechSynthesisInput {
-  text: string;
+  /** Fresh text. Omit when `preparedId` is supplied. */
+  text?: string;
+  /** Text returned by `prepare`, avoiding a second summary call. */
+  preparedId?: string;
   /** Override the saved summary preference for this request. */
   summarize?: boolean;
   signal?: AbortSignal;
+}
+
+interface PreparedSpeech {
+  document: SpeechTextDocument;
+  expiresAt: number;
 }
 
 export interface SpeechSynthesisResult {
@@ -51,32 +62,72 @@ export interface SpeechSynthesisResult {
  * returns the bytes. Nothing is persisted.
  */
 export class SpeechService {
+  private readonly prepared = new Map<string, PreparedSpeech>();
+
   constructor(
     private readonly settings: AssistantSettingsService,
     private readonly logger: Logger,
     private readonly fetchImpl: typeof fetch = fetch.bind(globalThis),
   ) {}
 
-  /** Prepare text without synthesizing audio, for the spoken-text preview. */
-  async preview(input: SpeechSynthesisInput): Promise<SpeechPreview> {
-    const { document } = await this.prepare(input);
-    return {
-      text: document.text,
-      characters: document.text.length,
-      originalCharacters: document.notes.originalChars,
-      summaryRequested: document.notes.summaryRequested,
-      summaryUsed: document.notes.summaryUsed,
-      summaryFailed: document.notes.summaryFailed,
-      codeSkipped:
-        document.notes.codeBlocks > 0 || document.notes.tables > 0,
-      truncated: document.notes.truncated,
-    };
+  /**
+   * Prepare text without synthesizing audio. The returned id can be sent to
+   * `synthesize` so the summary model is not called twice.
+   */
+  async prepare(input: {
+    text: string;
+    summarize?: boolean;
+  }): Promise<SpeechPreview> {
+    const config = this.configured();
+    const document = await this.prepareDocument(
+      input.text,
+      input.summarize,
+      config,
+    );
+    this.prunePrepared();
+    const id = randomUUID();
+    this.prepared.set(id, {
+      document,
+      expiresAt: Date.now() + PREPARED_TTL_MS,
+    });
+    this.prunePrepared();
+    return { id, ...previewNotes(document) };
   }
 
   async synthesize(
     input: SpeechSynthesisInput,
   ): Promise<SpeechSynthesisResult> {
-    const { config, document } = await this.prepare(input);
+    const config = this.configured();
+    let document: SpeechTextDocument;
+    let consumeId: string | undefined;
+
+    if (input.preparedId) {
+      const prepared = this.prepared.get(input.preparedId);
+      if (!prepared || prepared.expiresAt <= Date.now()) {
+        this.prepared.delete(input.preparedId);
+        throw new AppError(
+          "speech_prepared_expired",
+          "The spoken text expired; press Listen again",
+          409,
+          { retryable: true, details: { reason: "expired" } },
+        );
+      }
+      document = prepared.document;
+      consumeId = input.preparedId;
+    } else if (input.text) {
+      document = await this.prepareDocument(
+        input.text,
+        input.summarize,
+        config,
+      );
+    } else {
+      throw new AppError(
+        "speech_empty",
+        "The message has no speakable text",
+        422,
+        { details: { reason: "empty" } },
+      );
+    }
 
     const startedAt = Date.now();
     const timeout = AbortSignal.timeout(config.timeoutMs);
@@ -163,6 +214,7 @@ export class SpeechService {
     }
 
     const mimeType = audioMimeType(response, config.format);
+    if (consumeId) this.prepared.delete(consumeId);
     this.logger.info("Synthesized speech", {
       model: config.model,
       voice: config.voice,
@@ -185,15 +237,16 @@ export class SpeechService {
     };
   }
 
-  private async prepare(
-    input: SpeechSynthesisInput,
-  ): Promise<{ config: AssistantSpeechConfig; document: SpeechTextDocument }> {
-    const config = this.configured();
-    const useSummary = input.summarize ?? config.summarize;
+  private async prepareDocument(
+    text: string,
+    summarizeRequest: boolean | undefined,
+    config: AssistantSpeechConfig,
+  ): Promise<SpeechTextDocument> {
+    const useSummary = summarizeRequest ?? config.summarize;
     const summarize: SpeechSummarizer | undefined = useSummary
       ? (request) => this.summarize(request)
       : undefined;
-    const document = await prepareSpeech(input.text, {
+    const document = await prepareSpeech(text, {
       ...(summarize ? { summarize } : {}),
       ...(useSummary && config.alwaysSummarize
         ? { summaryThreshold: 0 }
@@ -207,7 +260,18 @@ export class SpeechService {
         { details: { reason: "empty" } },
       );
     }
-    return { config, document };
+    return document;
+  }
+
+  private prunePrepared(now = Date.now()): void {
+    for (const [id, entry] of this.prepared) {
+      if (entry.expiresAt <= now) this.prepared.delete(id);
+    }
+    while (this.prepared.size > MAX_PREPARED) {
+      const oldest = this.prepared.keys().next().value;
+      if (!oldest) break;
+      this.prepared.delete(oldest);
+    }
   }
 
   private configured(): AssistantSpeechConfig {
@@ -307,6 +371,21 @@ export class SpeechService {
       return undefined;
     }
   }
+}
+
+function previewNotes(
+  document: SpeechTextDocument,
+): Omit<SpeechPreview, "id"> {
+  return {
+    text: document.text,
+    characters: document.text.length,
+    originalCharacters: document.notes.originalChars,
+    summaryRequested: document.notes.summaryRequested,
+    summaryUsed: document.notes.summaryUsed,
+    summaryFailed: document.notes.summaryFailed,
+    codeSkipped: document.notes.codeBlocks > 0 || document.notes.tables > 0,
+    truncated: document.notes.truncated,
+  };
 }
 
 function audioMimeType(response: Response, format: SpeechFormat): string {

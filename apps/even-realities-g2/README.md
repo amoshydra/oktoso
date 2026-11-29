@@ -107,12 +107,14 @@ longer replies, and phone-side question forms.
   keyboard`. When it does generate, it returns an answer, an opposite labelled
   `Alt:`, and an ask labelled `Ask:`, grounded in a compact MOMENT block with
   pending, done, and constraint state.
-- **Contextual menu** — tap then long press on the chat: `Stop agent` and
-  `Scroll to the bottom`, always in that order. Stop opens a confirmation screen
-  and is idempotent: the provider answers `{"interrupted":false}` when nothing
-  is running, so the menu never depends on guessing the turn state. Reply and
-  voice keep their own first-class entry points, so the menu does not repeat
-  them.
+- **Contextual menu** — tap then long press on the chat: `Stop agent`,
+  `Scroll to the bottom`, and `Read aloud` when the hub has a speech endpoint.
+  Stop opens a confirmation screen and is idempotent: the provider answers
+  `{"interrupted":false}` when nothing is running, so the menu never depends on
+  guessing the turn state. Read aloud plays the newest completed assistant
+  reply through the phone's audio element; the menu becomes `Stop reading` on
+  every screen while it plays. Reply and voice keep their own first-class entry
+  points, so the menu does not repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" becomes `Type your own
@@ -199,6 +201,7 @@ Chat
 ├─ Type             phone keyboard handoff
 ├─ Reply            answer / opposite (`Alt`) / ask, plus canned
 ├─ Voice            listen / transcribe / Send or Edit on phone, hidden without hub STT
+├─ Read aloud       phone playback of the newest reply, from the chat menu
 ├─ Stop agent       confirmation, from the chat menu
 ├─ Turn failed      provider error + Retry / Back
 └─ Phone keyboard   longer text fallback
@@ -221,7 +224,8 @@ instead of taking over the screen.
 - Lists scroll with the platform gesture. Recent pages five at a time, and Back
   steps one page back before it leaves.
 - The contextual menu holds a shortcut that has no other control, not a second
-  copy of the screen's actions.
+  copy of the screen's actions. Read aloud is phone audio because the SDK has
+  no speaker-output API; the chat footer reports `Reading aloud`.
 - An action the user started never fails silently: it ends on a screen with
   `Retry`/`Back`, or on the chat with `Tap retry` in the footer.
 - A new screen has to replace a step, not add one: Settings reloads in one tap,
@@ -256,13 +260,14 @@ pnpm test:e2e:g2
 ```
 
 It covers boot and navigation, the empty Inbox one-liner, the always-on `Stop
-agent` menu declaration, stop → confirm → chat, and the voice listen →
-transcribe → result → send flow. It runs with the rest of the e2e suite
-(`pnpm test:e2e`) in CI.
+agent` menu declaration, stop → confirm → chat, the voice listen → transcribe →
+result → send flow, and the read-aloud menu with phone playback. It runs with
+the rest of the e2e suite (`pnpm test:e2e`) in CI.
 
 Limits: it does not render the OS menu overlay, capture a real microphone, or
-paint the framebuffer. Use the Even simulator or hardware for those; this
-harness is for screen transitions and host-contract regressions.
+play through real glasses or headset hardware; HTML audio is stubbed. Use the
+Even simulator or hardware for those; this harness is for screen transitions
+and host-contract regressions.
 
 ## Symbols
 

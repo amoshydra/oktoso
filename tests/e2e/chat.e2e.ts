@@ -2063,29 +2063,50 @@ describe("voice output", () => {
         .first()
         .waitFor({ timeout: 15_000 });
       await page!
-        .getByRole("button", { name: "Preview spoken text" })
-        .first()
-        .click();
-      const preview = page!.locator(".message-speech-preview").first();
-      await preview
-        .locator(".message-speech-preview-text")
-        .waitFor({ state: "visible", timeout: 15_000 });
-      expect(
-        (await preview.locator(".message-speech-preview-text").innerText())
-          .length,
-      ).toBeGreaterThan(0);
-      await page!
-        .getByRole("button", { name: "Hide spoken text preview" })
-        .first()
-        .click();
-      await page!
         .getByRole("button", { name: "Listen to reply" })
         .first()
         .click();
-      await page!
-        .getByRole("button", { name: "Pause read-aloud" })
-        .first()
+
+      const player = page!.locator(".speech-player");
+      await player.waitFor({ state: "visible", timeout: 15_000 });
+      await player
+        .locator(".speech-player-preview-text")
         .waitFor({ state: "visible", timeout: 15_000 });
+      expect(
+        (await player.locator(".speech-player-preview-text").innerText())
+          .length,
+      ).toBeGreaterThan(0);
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+
+      // Playback is app-level: opening another session keeps the bar and audio.
+      await page!
+        .getByRole("button", { name: "Sessions", exact: true })
+        .click();
+      await page!
+        .getByRole("button", { name: /^Fix auth race in gateway(?:,|$)/ })
+        .first()
+        .click({ timeout: 15_000 });
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+      expect(await player.locator(".speech-player-title").innerText()).toContain(
+        "Refactor session index",
+      );
+
+      await player.getByRole("button", { name: "Pause read-aloud" }).click();
+      await player.getByRole("button", { name: "Resume read-aloud" }).click();
+      await player.getByRole("button", { name: "Hide text" }).click();
+      expect(
+        await player.locator(".speech-player-preview").count(),
+      ).toBe(0);
+      await player.getByRole("button", { name: "Show text" }).click();
+      await player
+        .locator(".speech-player-preview-text")
+        .waitFor({ state: "visible" });
+
       const payload = JSON.parse(speech.body()) as {
         input: string;
         response_format: string;
@@ -2095,14 +2116,8 @@ describe("voice output", () => {
       expect(payload.response_format).toBe("wav");
       expect(payload.voice).toBe("af_heart");
 
-      await page!
-        .getByRole("button", { name: "Stop read-aloud" })
-        .first()
-        .click();
-      await page!
-        .getByRole("button", { name: "Listen to reply" })
-        .first()
-        .waitFor({ state: "visible" });
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+      await player.waitFor({ state: "detached" });
     } finally {
       await speech.server.close();
       await fetch(`${BASE_URL}/api/v1/settings/assistant`, {

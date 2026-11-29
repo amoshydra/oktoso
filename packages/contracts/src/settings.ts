@@ -181,6 +181,7 @@ export const zSpeechInput = z.object({
 
 /** The exact text that read-aloud would send to the engine. */
 export const zSpeechPreview = z.object({
+  id: z.string().min(1),
   text: z.string(),
   characters: z.number().int().nonnegative(),
   originalCharacters: z.number().int().nonnegative(),
@@ -190,6 +191,12 @@ export const zSpeechPreview = z.object({
   codeSkipped: z.boolean(),
   truncated: z.boolean(),
 });
+
+/** Synthesize either fresh text or already-prepared text. */
+export const zSpeechAudioInput = z.union([
+  zSpeechInput,
+  z.object({ preparedId: z.string().min(1).max(128) }),
+]);
 
 export const zAssistantAgentTestInput = z.object({
   baseUrl: z.string().min(1),
@@ -347,6 +354,7 @@ export type AssistantTranscriptionConfig = z.infer<
 export type AssistantSpeechConfig = z.infer<typeof zAssistantSpeechConfig>;
 export type SpeechFormat = z.infer<typeof zSpeechFormat>;
 export type SpeechInput = z.infer<typeof zSpeechInput>;
+export type SpeechAudioInput = z.infer<typeof zSpeechAudioInput>;
 export type SpeechPreview = z.infer<typeof zSpeechPreview>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;

@@ -44,6 +44,7 @@ const G2_SCOPES: readonly AuthScope[] = [
   "automation.read",
   "automation.act",
   "transcribe",
+  "speech",
   "reply",
   "events",
 ];

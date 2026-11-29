@@ -19,6 +19,17 @@ export function transcriptionConfigured(
   );
 }
 
+/** The hub has a usable read-aloud endpoint for phone playback. */
+export function speechConfigured(view: AssistantView | undefined): boolean {
+  const speech = view?.speech;
+  return Boolean(
+    speech?.enabled &&
+      speech.baseUrl.trim() &&
+      speech.model.trim() &&
+      speech.voice.trim(),
+  );
+}
+
 /**
  * G2 reply pages show three choices. Keep the expected answer first, then the
  * alternative and the likely question, then the plan steps, then the canned

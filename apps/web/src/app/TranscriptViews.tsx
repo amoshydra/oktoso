@@ -15,7 +15,6 @@ import type {
   Session,
   SessionLineage,
   SessionLineageNode,
-  SpeechPreview,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
@@ -517,6 +516,8 @@ export function CopyMessageButton(props: { text: string }) {
 
 export function SpeechButton(props: {
   client: HubClient;
+  sessionRef: string;
+  sessionTitle: string;
   messageId: string;
   text: string;
 }) {
@@ -524,16 +525,20 @@ export function SpeechButton(props: {
   const active = playback?.messageId === props.messageId;
   const phase = active ? playback.phase : undefined;
   const label =
-    phase === "loading"
+    phase === "preparing" || phase === "synthesizing"
       ? "Preparing…"
       : phase === "playing"
         ? "Pause"
         : phase === "paused"
           ? "Resume"
-          : "Listen";
+          : phase === "finished"
+            ? "Replay"
+            : phase === "error"
+              ? "Retry"
+              : "Listen";
 
   const press = () => {
-    if (phase === "loading") {
+    if (phase === "preparing" || phase === "synthesizing") {
       stopSpeech();
       return;
     }
@@ -541,62 +546,40 @@ export function SpeechButton(props: {
       pauseSpeech();
       return;
     }
-    if (phase === "paused") {
+    if (phase === "paused" || phase === "finished") {
       resumeSpeech();
       return;
     }
-    void playSpeech(props.client, props.messageId, props.text);
+    void playSpeech(props.client, {
+      messageId: props.messageId,
+      sessionRef: props.sessionRef,
+      sessionTitle: props.sessionTitle,
+      text: props.text,
+    });
   };
 
   return (
-    <>
-      <button
-        className="message-action"
-        type="button"
-        aria-label={
-          phase === "playing"
-            ? "Pause read-aloud"
-            : phase === "paused"
-              ? "Resume read-aloud"
-              : phase === "loading"
-                ? "Cancel read-aloud"
-                : "Listen to reply"
-        }
-        onClick={press}
-      >
-        {label}
-      </button>
-      {active && phase !== "loading" ? (
-        <button
-          className="message-action"
-          type="button"
-          aria-label="Stop read-aloud"
-          onClick={stopSpeech}
-        >
-          Stop
-        </button>
-      ) : null}
-      <span className="sr-only" role="status" aria-live="polite">
-        {phase === "loading"
-          ? "Preparing audio"
-          : phase === "playing"
-            ? "Playing read-aloud"
-            : phase === "paused"
-              ? "Read-aloud paused"
-              : ""}
-      </span>
-    </>
+    <button
+      className="message-action"
+      type="button"
+      aria-label={
+        phase === "playing"
+          ? "Pause read-aloud"
+          : phase === "paused"
+            ? "Resume read-aloud"
+            : phase === "preparing" || phase === "synthesizing"
+              ? "Cancel read-aloud"
+              : phase === "finished"
+                ? "Replay read-aloud"
+                : phase === "error"
+                  ? "Retry read-aloud"
+                  : "Listen to reply"
+      }
+      onClick={press}
+    >
+      {label}
+    </button>
   );
-}
-
-function speechPreviewNote(preview: SpeechPreview): string {
-  const notes = [
-    preview.summaryUsed ? "Summary used" : undefined,
-    preview.summaryFailed ? "Read without summary" : undefined,
-    preview.codeSkipped ? "Block code skipped" : undefined,
-    preview.truncated ? "Trimmed to 8,000 characters" : undefined,
-  ].filter((note): note is string => Boolean(note));
-  return notes.length > 0 ? notes.join(" · ") : "Read as written";
 }
 
 export function BranchPicker(props: {
@@ -651,6 +634,8 @@ export function TranscriptMessage(props: {
   message: Message;
   focused?: boolean;
   client: HubClient;
+  sessionRef: string;
+  sessionTitle: string;
   resource: ResourceContext;
   branchPoint?: BranchPoint;
   branchBusy?: boolean;
@@ -699,67 +684,6 @@ export function TranscriptMessage(props: {
   const showEdit = Boolean(
     props.canEdit && editCopy && !send && !props.editing,
   );
-  const playback = useSpeechPlayback();
-  const speechNote =
-    playback?.messageId === message.id
-      ? playback.error ?? playback.note
-      : undefined;
-  const speechError =
-    playback?.messageId === message.id && playback.phase === "error";
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewState, setPreviewState] = useState<
-    "idle" | "loading" | "ready" | "error"
-  >("idle");
-  const [preview, setPreview] = useState<SpeechPreview>();
-  const [previewError, setPreviewError] = useState<string>();
-  const previewAbort = useRef<AbortController | null>(null);
-  const previewId = useId();
-
-  useEffect(
-    () => () => {
-      previewAbort.current?.abort();
-    },
-    [],
-  );
-
-  const togglePreview = () => {
-    if (previewOpen) {
-      previewAbort.current?.abort();
-      previewAbort.current = null;
-      setPreviewOpen(false);
-      if (previewState === "loading") {
-        setPreviewState(preview ? "ready" : "idle");
-      }
-      return;
-    }
-    setPreviewOpen(true);
-    if (previewState === "ready") return;
-
-    setPreviewState("loading");
-    setPreviewError(undefined);
-    const controller = new AbortController();
-    previewAbort.current = controller;
-    void props.client
-      .speechPreview({ text: copyText }, { signal: controller.signal })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setPreview(result);
-        setPreviewState("ready");
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setPreviewError(
-          error instanceof Error
-            ? error.message
-            : "Unable to prepare spoken text.",
-        );
-        setPreviewState("error");
-      })
-      .finally(() => {
-        if (previewAbort.current === controller) previewAbort.current = null;
-      });
-  };
-
   return (
     <article
       id={`message-${message.id}`}
@@ -982,79 +906,17 @@ export function TranscriptMessage(props: {
               </button>
             ) : null}
             {copyText && props.speechEnabled ? (
-              <>
-                <SpeechButton
-                  client={props.client}
-                  messageId={message.id}
-                  text={copyText}
-                />
-                <button
-                  className="message-action"
-                  type="button"
-                  aria-expanded={previewOpen}
-                  aria-controls={previewId}
-                  aria-label={
-                    previewOpen
-                      ? "Hide spoken text preview"
-                      : previewState === "error"
-                        ? "Retry spoken text preview"
-                        : "Preview spoken text"
-                  }
-                  onClick={togglePreview}
-                >
-                  {previewOpen
-                    ? previewState === "loading"
-                      ? "Preparing…"
-                      : "Hide preview"
-                    : previewState === "error"
-                      ? "Retry preview"
-                      : "Preview"}
-                </button>
-              </>
+              <SpeechButton
+                client={props.client}
+                sessionRef={props.sessionRef}
+                sessionTitle={props.sessionTitle}
+                messageId={message.id}
+                text={copyText}
+              />
             ) : null}
             {copyText ? <CopyMessageButton text={copyText} /> : null}
           </div>
         </div>
-      ) : null}
-      {props.speechEnabled && previewOpen ? (
-        <div
-          className="message-speech-preview"
-          id={previewId}
-          role="region"
-          aria-label="Spoken text preview"
-        >
-          <div className="message-speech-preview-head">
-            <span>Spoken text</span>
-            {previewState === "ready" && preview ? (
-              <span className="message-speech-preview-meta">
-                {speechPreviewNote(preview)}
-              </span>
-            ) : null}
-          </div>
-          {previewState === "loading" ? (
-            <p className="message-speech-preview-status" role="status">
-              Preparing spoken text…
-            </p>
-          ) : null}
-          {previewState === "error" ? (
-            <p className="message-speech-preview-error" role="alert">
-              {previewError}
-            </p>
-          ) : null}
-          {previewState === "ready" && preview ? (
-            <p className="message-speech-preview-text" tabIndex={0}>
-              {preview.text}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-      {speechNote ? (
-        <p
-          className={`message-speech-note${speechError ? " error" : ""}`}
-          role={speechError ? "alert" : "status"}
-        >
-          {speechNote}
-        </p>
       ) : null}
     </article>
   );

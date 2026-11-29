@@ -1,8 +1,8 @@
 # Speech and TTS
 
 Status: text preparation, the OpenAI-compatible engine adapter, the hub
-route, Settings → Voice output, the Listen action, and the spoken-text preview
-are shipped. G2/VR playback is next.
+routes, Settings → Voice output, the app-level read-aloud player, best-effort
+headset auto-speak, and G2 phone playback are shipped. VR playback is next.
 
 ## Engine decision
 
@@ -37,7 +37,7 @@ returns the audio bytes. It uses one request for the prepared text up to 8,000
 spoken characters; Kokoro-FastAPI handles sentence boundary stitching on the
 server. The `segments` list stays available for a future streaming player.
 
-`POST /api/v1/speech` accepts:
+`POST /api/v1/speech/prepare` accepts:
 
 ```json
 { "text": "The reply text", "summarize": true }
@@ -48,16 +48,22 @@ server. The `segments` list stays available for a future streaming player.
 - `summarize` overrides the saved enable switch for one request. When omitted,
   the Settings value decides. The saved `alwaysSummarize` flag chooses whether
   a summary runs for every reply or only when useful.
-- `POST /api/v1/speech/preview` runs the same preparation but returns JSON:
-  the final `text`, character counts, and the summary/code/truncation notes.
-  It never contacts the TTS engine, so it is useful before pressing Listen.
-- The response is `audio/*` with `Cache-Control: no-store`, the audio notes in
+- It returns JSON with a short-lived `id`, the final `text`, character counts,
+  and summary/code/truncation notes. Prepared text is held in memory for ten
+  minutes, at most 50 entries, and never written to disk. `/preview` remains an
+  alias for older clients.
+- `POST /api/v1/speech` accepts either the original `{ text, summarize }` or
+  `{ "preparedId": "..." }`. The id path reuses the prepared text, so an
+  Always summary is not generated twice (once for the preview, once for the
+  audio).
+- The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row.
 - The browser fetches the route with its normal bearer token and creates a
   short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
   URL. A `blob:` URL is the short-lived ticket.
-- The route requires the phone `speech` scope. G2 does not have it until its
-  audio playback path is confirmed.
+- The prepare and audio routes require the `speech` scope. Phone and G2 tokens
+  have it; G2 plays through the phone because the glasses SDK exposes only
+  microphone input, not speaker output.
 
 ## Text preparation
 
@@ -131,27 +137,62 @@ identifiers.
   sidecar or container serves the endpoint.
 - The model root belongs to the engine sidecar, not the hub.
 
-## Listen UI
+## Read-aloud player
 
 A completed assistant message with text shows one quiet **Listen** action
-beside Copy when Voice output is enabled. It is 28px on desktop and 44px on
-mobile. One player serves the whole app:
+beside Copy when Voice output is enabled. Pressing it:
 
-- **Listen** fetches the audio and starts playback. Nothing autoplays.
-- **Pause** and **Resume** keep the current position.
-- **Stop** releases the audio and its `blob:` URL.
-- Starting another reply stops the previous one. A route change stops playback.
-- The action is absent while the message streams, and when Voice output is off.
-- A quiet **Preview** action opens an inline, scrollable `Spoken text` panel
-  with the exact prepared text and whether a summary was used. It is a
-  disclosure, not a modal, and it can stay open while the reply is playing.
-- An 11px note reports `Spoken summary`, `Read without summary`, `Block code
-  skipped`, or `Trimmed to 8,000 characters`. Errors use the danger tone and an
-  alert role instead of a toast.
+1. calls `/api/v1/speech/prepare` and shows the exact spoken text in the player;
+2. calls `/api/v1/speech` with the prepared id;
+3. plays the audio, without a second summary call.
+
+There is no separate Preview action. The preview and the audio are one flow.
+
+The player is a persistent bar under the topbar, not a floating overlay. The
+composer owns the bottom edge and Details owns the right edge, so a floating
+card would cover one of them at 1024 or 1320. The bar pushes content instead.
+
+- The bar shows the session title, state, elapsed/duration, a 2px progress line,
+  Play/Pause/Replay, `Show text`/`Hide text`, and Stop. The title opens the
+  source session.
+- The expanded preview is medium length: 10rem desktop and 8rem mobile, then
+  scrolls. It shows `Spoken summary`, `Read without summary`, `Block code
+  skipped`, or `Trimmed`.
+- Playback is app-level. Switching sessions or views does not stop it; only
+  Stop, a new Listen, or closing the app does.
+- Media Session metadata and play/pause/stop handlers let OS and headset media
+  keys control the same audio.
+- The bar is 56px desktop and 58px mobile. Icon controls are 44px on mobile.
+
+## Headset auto-speak
+
+The Read-aloud playback panel is device-local. It offers **Auto-speak new
+replies when headphones are connected**. When enabled, the newest completed
+assistant reply in the visible session auto-plays after the turn finishes.
+
+Detection is best-effort:
+
+- `enumerateDevices()` labels are matched against headphone, headset, earbud,
+  AirPods, Buds, and Bluetooth names, and `devicechange` triggers a recheck.
+- Browsers hide labels until microphone permission is granted. **Check for
+  headphones** asks for that permission, stops the microphone immediately, and
+  rechecks. iOS Safari may still not expose output names.
+- If the browser cannot list devices, the switch is disabled. The system audio
+  route still decides where audio plays; only the automatic trigger is lost.
+- Auto-speak requires a visible tab and applies to the open session only.
+
+## G2 playback
+
+The Even Hub SDK exposes microphone input (`audioControl`), not speaker output.
+The glasses menu therefore gets **Read aloud** when the hub has a speech
+endpoint, and **Stop reading** while active. Playback uses the phone's HTML
+audio element, so a phone speaker or connected headset plays it; the glasses
+show `Reading aloud` in the chat footer. The menu is available from every
+screen while reading so Stop is always reachable.
 
 ## Next slices
 
-1. G2/VR playback only after the hardware audio path is confirmed.
+1. VR playback once the hardware audio path is confirmed.
 2. Optional streaming playback that consumes `segments` as they arrive.
 3. Voice discovery and a sample button in Settings.
 4. Pronunciation stages for names, file paths, and house style.

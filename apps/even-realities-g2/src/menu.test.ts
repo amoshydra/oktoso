@@ -26,8 +26,22 @@ describe("G2 contextual menu", () => {
     }
   });
 
+  it("adds read-aloud when the hub has a speech endpoint", () => {
+    expect(menuForScreen("chat", { speech: true })).toEqual([
+      { id: MENU_ID.stop, label: "Stop agent" },
+      { id: MENU_ID.bottom, label: "Scroll to the bottom" },
+      { id: MENU_ID.read, label: "Read aloud" },
+    ]);
+  });
+
+  it("keeps stop reading reachable from any screen while playing", () => {
+    expect(menuForScreen("sessions", { reading: true })).toEqual([
+      { id: MENU_ID.read, label: "Stop reading" },
+    ]);
+  });
+
   it("keeps ids unique and labels within the 32-byte limit", () => {
-    const items = menuForScreen("chat");
+    const items = menuForScreen("chat", { speech: true });
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     for (const item of items) {
       expect(item.id).toBeGreaterThan(0);

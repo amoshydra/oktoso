@@ -80,6 +80,7 @@ describe("HubClient.speak", () => {
       return new Response(
         JSON.stringify({
           data: {
+            id: "prepared-1",
             text: "The build passed.",
             characters: 16,
             originalCharacters: 30,
@@ -99,13 +100,14 @@ describe("HubClient.speak", () => {
       fetchImpl,
     });
 
-    const result = await hub.speechPreview({ text: "The build passed." });
+    const result = await hub.speechPrepare({ text: "The build passed." });
 
-    expect(captured?.url).toBe("http://hub/api/v1/speech/preview");
+    expect(captured?.url).toBe("http://hub/api/v1/speech/prepare");
     expect(JSON.parse(String(captured?.init?.body))).toEqual({
       text: "The build passed.",
     });
     expect(result).toMatchObject({
+      id: "prepared-1",
       text: "The build passed.",
       characters: 16,
       summaryUsed: false,

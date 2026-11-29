@@ -71,6 +71,7 @@ import type {
   SessionListQuery,
   SessionPage,
   SessionSelectionInput,
+  SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
   TranscriptionResult,
@@ -873,7 +874,7 @@ export class HubClient {
    * of an `<audio src>` keeps the hub token out of URLs and media elements.
    */
   async speak(
-    input: SpeechInput,
+    input: SpeechAudioInput,
     options: { signal?: AbortSignal } = {},
   ): Promise<SpeechAudio> {
     const headers: Record<string, string> = {
@@ -946,13 +947,16 @@ export class HubClient {
     };
   }
 
-  /** Return the exact text read-aloud would send, without synthesizing it. */
-  async speechPreview(
+  /**
+   * Prepare the exact text read-aloud will speak. The returned id lets the
+   * audio request skip a second summary call.
+   */
+  async speechPrepare(
     input: SpeechInput,
     options: { signal?: AbortSignal } = {},
   ): Promise<SpeechPreview> {
     const response = await this.request<{ data: SpeechPreview }>(
-      "/api/v1/speech/preview",
+      "/api/v1/speech/prepare",
       { method: "POST", body: input, signal: options.signal },
     );
     return response.data;

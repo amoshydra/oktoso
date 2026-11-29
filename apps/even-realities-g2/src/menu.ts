@@ -2,11 +2,19 @@
 export const MENU_ID = {
   stop: 1,
   bottom: 2,
+  read: 3,
 } as const;
 
 export interface MenuEntry {
   id: number;
   label: string;
+}
+
+export interface MenuOptions {
+  /** Read-aloud is configured on the hub. */
+  speech?: boolean;
+  /** Phone playback is active, so Stop must be reachable from every screen. */
+  reading?: boolean;
 }
 
 /**
@@ -15,10 +23,20 @@ export interface MenuEntry {
  * provider no-ops cleanly when nothing is running, and the confirmation screen
  * is the safety, not a state guess. Scroll-to-bottom sits below it.
  */
-export function menuForScreen(screen: string): MenuEntry[] {
+export function menuForScreen(
+  screen: string,
+  options: MenuOptions = {},
+): MenuEntry[] {
+  if (options.reading) {
+    return [{ id: MENU_ID.read, label: "Stop reading" }];
+  }
   if (screen !== "chat") return [];
-  return [
+  const entries: MenuEntry[] = [
     { id: MENU_ID.stop, label: "Stop agent" },
     { id: MENU_ID.bottom, label: "Scroll to the bottom" },
   ];
+  if (options.speech) {
+    entries.push({ id: MENU_ID.read, label: "Read aloud" });
+  }
+  return entries;
 }

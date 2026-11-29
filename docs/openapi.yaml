@@ -3284,9 +3284,32 @@ components:
           type: boolean
       required:
         - text
+    SpeechAudioInput:
+      anyOf:
+        - type: object
+          properties:
+            text:
+              type: string
+              minLength: 1
+              maxLength: 20000
+            summarize:
+              type: boolean
+          required:
+            - text
+        - type: object
+          properties:
+            preparedId:
+              type: string
+              minLength: 1
+              maxLength: 128
+          required:
+            - preparedId
     SpeechPreview:
       type: object
       properties:
+        id:
+          type: string
+          minLength: 1
         text:
           type: string
         characters:
@@ -3306,6 +3329,7 @@ components:
         truncated:
           type: boolean
       required:
+        - id
         - text
         - characters
         - originalCharacters
@@ -8941,13 +8965,13 @@ paths:
       tags:
         - speech
       summary: Synthesize read-aloud audio
-      description: Strips code and non-speakable Markdown, optionally summarizes long replies through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. Audio is returned as bytes and is not persisted by the hub.
+      description: Accepts fresh text or a prepared id from /api/v1/speech/prepare, optionally summarizes through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. The prepared id avoids a second summary call. Audio is returned as bytes and is not persisted by the hub.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SpeechInput"
+              $ref: "#/components/schemas/SpeechAudioInput"
       responses:
         "200":
           description: Synthesized audio in the configured format
@@ -8986,12 +9010,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/speech/preview:
+  /api/v1/speech/prepare:
     post:
       tags:
         - speech
-      summary: Preview the text read-aloud would speak
-      description: Runs the same Markdown stripping and optional summary as synthesis, but returns the prepared text as JSON. No audio is generated or stored.
+      summary: Prepare the text read-aloud will speak
+      description: Runs the same Markdown stripping and optional summary as synthesis, and returns the prepared text with a short-lived id. No audio is generated or stored; pass the id to /api/v1/speech to synthesize the same text without a second summary call.
       requestBody:
         required: true
         content:

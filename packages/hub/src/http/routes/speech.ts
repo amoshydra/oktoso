@@ -1,5 +1,8 @@
-import type { Hono } from "hono";
-import { zSpeechInput } from "@amoshydra/oktoso-contracts";
+import type { Context, Hono } from "hono";
+import {
+  zSpeechAudioInput,
+  zSpeechInput,
+} from "@amoshydra/oktoso-contracts";
 import type { SpeechService } from "../../services/speech-service";
 import type { AppEnv } from "../types";
 import { badRequest } from "../../domain/errors";
@@ -10,7 +13,7 @@ export function registerSpeechRoutes(
 ): void {
   app.post("/api/v1/speech", async (c) => {
     const body = await c.req.json().catch(() => undefined);
-    const parsed = zSpeechInput.safeParse(body);
+    const parsed = zSpeechAudioInput.safeParse(body);
     if (!parsed.success) {
       throw badRequest("Invalid speech request", {
         issues: parsed.error.issues,
@@ -47,7 +50,7 @@ export function registerSpeechRoutes(
     return c.body(result.audio);
   });
 
-  app.post("/api/v1/speech/preview", async (c) => {
+  const prepare = async (c: Context<AppEnv>) => {
     const body = await c.req.json().catch(() => undefined);
     const parsed = zSpeechInput.safeParse(body);
     if (!parsed.success) {
@@ -55,7 +58,10 @@ export function registerSpeechRoutes(
         issues: parsed.error.issues,
       });
     }
-    const preview = await speech.preview(parsed.data);
+    const preview = await speech.prepare(parsed.data);
     return c.json({ data: preview });
-  });
+  };
+  app.post("/api/v1/speech/prepare", prepare);
+  // Kept for clients built before the combine step; it returns the same id.
+  app.post("/api/v1/speech/preview", prepare);
 }

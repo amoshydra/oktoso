@@ -2259,11 +2259,14 @@ describe("hub app", () => {
     expect(payload.speed).toBe(1);
   });
 
-  it("previews spoken text without synthesizing audio", async () => {
+  it("prepares spoken text and reuses it for synthesis", async () => {
     let engineCalls = 0;
     const speechFetch = (async () => {
       engineCalls += 1;
-      throw new Error("the engine should not be called");
+      return new Response(new Uint8Array([7, 8]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
     }) as typeof fetch;
     const { app } = await createTestApp({ speechFetch });
     const headers = {
@@ -2285,7 +2288,7 @@ describe("hub app", () => {
       }),
     });
 
-    const response = await app.request("/api/v1/speech/preview", {
+    const response = await app.request("/api/v1/speech/prepare", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -2295,6 +2298,7 @@ describe("hub app", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       data: {
+        id: string;
         text: string;
         characters: number;
         originalCharacters: number;
@@ -2308,11 +2312,23 @@ describe("hub app", () => {
       codeSkipped: true,
       truncated: false,
     });
+    expect(body.data.id).toBeTruthy();
     expect(body.data.text).toContain("Run pnpm test");
     expect(body.data.text).toContain("https://example.com");
     expect(body.data.text).not.toContain("pnpm build");
     expect(body.data.originalCharacters).toBeGreaterThan(body.data.characters);
     expect(engineCalls).toBe(0);
+
+    const audio = await app.request("/api/v1/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ preparedId: body.data.id }),
+    });
+    expect(audio.status).toBe(200);
+    expect(new Uint8Array(await audio.arrayBuffer())).toEqual(
+      new Uint8Array([7, 8]),
+    );
+    expect(engineCalls).toBe(1);
   });
 
   it("summarizes long speech through the reply model", async () => {

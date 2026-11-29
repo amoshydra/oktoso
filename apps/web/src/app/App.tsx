@@ -106,6 +106,7 @@ import {
 } from "./revalidation";
 import { hasSavedScroll, useScrollRestoration } from "./scroll";
 import { NotificationSettingsPanel } from "./settings-notifications";
+import { PlaybackSettingsPanel } from "./settings-playback";
 import { SoundSettingsPanel } from "./settings-sound";
 import {
   installSoundUnlock,
@@ -232,7 +233,10 @@ import {
   type View,
 } from "./app-helpers";
 import { Login } from "./LoginView";
-import { stopSpeech } from "./speech";
+import { SpeechPlayer } from "./SpeechPlayer";
+import { useHeadphones } from "./audio-output";
+import { useAutoSpeak } from "./playback-settings";
+import { getSpeechPlayback, playSpeech, stopSpeech } from "./speech";
 import { AssistantSettingsPanel } from "./settings-assistant";
 import {
   approvalAttention,
@@ -424,10 +428,6 @@ export function App() {
       : VIEW_META[view].label;
     document.title = `${label} · Oktoso`;
   }, [chatOpen, activeSession?.title, view]);
-
-  useEffect(() => {
-    stopSpeech();
-  }, [routeKey]);
 
   useEffect(() => () => stopSpeech(), []);
 
@@ -1142,6 +1142,10 @@ export function App() {
           <TopbarProgress />
         </header>
 
+        {client ? (
+          <SpeechPlayer client={client} onOpenSession={openSession} />
+        ) : null}
+
         <main className={`content ${chatOpen ? "chat-content" : ""}`} ref={contentRef}>
           <div className={`page ${chatOpen ? "page-chat" : ""}`}>
             {view === "foundation" ? (
@@ -1393,6 +1397,7 @@ export function App() {
                 <LocalDataSettingsPanel client={client as HubClient} />
                 <NotificationSettingsPanel client={client as HubClient} />
                 <SoundSettingsPanel />
+                <PlaybackSettingsPanel />
                 <AutomationSettingsPanel
                   client={client as HubClient}
                   onOpenSession={(ref) =>
@@ -1828,6 +1833,16 @@ function SessionDetail(props: {
   const [dictationEnabled, setDictationEnabled] = useState(false);
   const [speechEnabled, setSpeechEnabled] = useState(false);
   const [suggestEnabled, setSuggestEnabled] = useState(false);
+  const autoSpeak = useAutoSpeak();
+  const headphones = useHeadphones();
+  const autoSpeakTracker = useRef<
+    | {
+        sessionRef: string;
+        seen: Set<string>;
+        since: number;
+      }
+    | undefined
+  >(undefined);
   const [suggestions, setSuggestions] = useState<ReplyOption[]>([]);
   const [suggestState, setSuggestState] = useState<
     "idle" | "loading" | "error"
@@ -2444,6 +2459,80 @@ function SessionDetail(props: {
       cancelled = true;
     };
   }, [props.client]);
+
+  useEffect(() => {
+    const completed = messages.filter(
+      (message) =>
+        message.role === "assistant" &&
+        !message.streaming &&
+        Boolean(messageCopyText(message)),
+    );
+    let tracker = autoSpeakTracker.current;
+    if (!tracker || tracker.sessionRef !== props.sessionRef) {
+      autoSpeakTracker.current = {
+        sessionRef: props.sessionRef,
+        seen: new Set(completed.map((message) => message.id)),
+        since: Date.now(),
+      };
+      return;
+    }
+
+    const newest = completed[completed.length - 1];
+    if (!newest) return;
+    if (tracker.seen.has(newest.id)) {
+      for (const message of completed) tracker.seen.add(message.id);
+      return;
+    }
+    // Cached history can arrive after the first effect. Do not speak it just
+    // because the session opened.
+    if (newest.createdAt < tracker.since - 5_000) {
+      for (const message of completed) tracker.seen.add(message.id);
+      return;
+    }
+    if (!session) return;
+    if (session.status === "running") {
+      for (const message of completed.slice(0, -1)) {
+        tracker.seen.add(message.id);
+      }
+      return;
+    }
+
+    const text = messageCopyText(newest);
+    tracker.seen.add(newest.id);
+    for (const message of completed) tracker.seen.add(message.id);
+    if (
+      !autoSpeak ||
+      !speechEnabled ||
+      headphones.status !== "detected" ||
+      !documentVisible ||
+      !text
+    ) {
+      return;
+    }
+    const active = getSpeechPlayback();
+    if (
+      active &&
+      active.phase !== "finished" &&
+      active.phase !== "error"
+    ) {
+      return;
+    }
+    void playSpeech(props.client, {
+      messageId: newest.id,
+      sessionRef: props.sessionRef,
+      sessionTitle: session.title,
+      text,
+    });
+  }, [
+    messages,
+    session,
+    autoSpeak,
+    speechEnabled,
+    headphones.status,
+    documentVisible,
+    props.client,
+    props.sessionRef,
+  ]);
 
   useEffect(() => {
     dictationMounted.current = true;
@@ -4311,6 +4400,8 @@ function SessionDetail(props: {
                       focused={item.message.id === props.messageID}
                       key={item.message.id}
                       client={props.client}
+                      sessionRef={props.sessionRef}
+                      sessionTitle={session?.title ?? "Session"}
                       resource={resource}
                       branchPoint={branches.find(
                         (point) => point.messageId === item.message.id,

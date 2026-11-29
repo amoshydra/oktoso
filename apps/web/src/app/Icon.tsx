@@ -35,7 +35,10 @@ export type IconName =
   | "mic"
   | "undo"
   | "copy"
-  | "check";
+  | "check"
+  | "play"
+  | "pause"
+  | "headphones";
 
 const PATHS: Record<IconName, ReactNode> = {
   activity: <path d="M3 12h4l2.5-7 4 14 2.5-7H21" />,
@@ -207,6 +210,20 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12 4 4L19 6" />,
+  play: <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />,
+  pause: (
+    <>
+      <rect x="7" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
+      <rect x="13.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  headphones: (
+    <>
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <path d="M4 14h3v6H5a1 1 0 0 1-1-1v-5Z" />
+      <path d="M20 14h-3v6h2a1 1 0 0 0 1-1v-5Z" />
+    </>
+  ),
 };
 
 export function Icon({

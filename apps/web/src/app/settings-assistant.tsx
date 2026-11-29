@@ -834,9 +834,11 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           read instead.
         </p>
         <p className="form-note">
-          Listen appears on completed assistant messages. The browser fetches
-          audio through the hub; nothing is stored and the engine key stays on
-          the hub.
+          Listen appears on completed assistant messages and opens the app-level
+          player, which keeps playing across sessions. The browser fetches audio
+          through the hub; nothing is stored and the engine key stays on the
+          hub. Device-local auto-speak and headphone detection sit in Read-aloud
+          playback below.
         </p>
         <div className="form-actions">
           <button

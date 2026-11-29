@@ -2811,6 +2811,10 @@ covers text past the 900-character segment boundary. The full gates pass at
 
 ## Spoken text preview (2026-11-29)
 
+**Superseded by v1.98:** the separate Preview action and inline panel became
+the prepared-text section of the persistent player. The v1.97 record stays as
+history.
+
 **Files.** `packages/speech/src/text.ts`, `packages/speech/src/prompt.ts`,
 `packages/contracts/src/settings.ts`, `packages/hub/src/services/speech-service.ts`,
 `packages/hub/src/http/routes/speech.ts`, `packages/client/src/hub-client.ts`,
@@ -2853,3 +2857,62 @@ short replies, and preview without an engine call. Hub and client tests cover
 the preview route and response. The chat e2e saves both summary modes, checks
 the persisted flags, opens the preview panel, and then plays the reply. The
 full gates pass at 1,139 unit tests and 116 e2e tests, including the G2 suite.
+
+## Persistent read-aloud player (2026-11-29)
+
+**Files.** `apps/web/src/app/speech.ts`,
+`apps/web/src/app/SpeechPlayer.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/settings-assistant.tsx`,
+`apps/web/src/app/settings-playback.tsx`,
+`apps/web/src/app/audio-output.ts`,
+`apps/web/src/app/playback-settings.ts`, `apps/web/src/styles.css`,
+`packages/contracts/src/settings.ts`,
+`packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`, `packages/client/src/hub-client.ts`,
+`apps/even-realities-g2/src/main.ts`, `apps/even-realities-g2/src/menu.ts`,
+`apps/even-realities-g2/src/speech.ts`, `docs/speech.md`,
+`tests/e2e/chat.e2e.ts`, `tests/e2e/g2.e2e.ts`.
+
+**What changed.** Listen now prepares and plays in one flow. `/prepare` returns
+a short-lived id and the exact spoken text; `/speech` accepts that id so an
+Always summary is not generated twice. The separate message Preview action and
+inline panel are gone.
+
+The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
+the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
+text`/`Hide text`, and Stop. The title opens the source session. The medium
+preview is 10rem desktop and 8rem mobile, then scrolls. It persists across
+session and view changes. Media Session metadata and handlers expose the same
+playback to OS and headset controls.
+
+**Design rationale.** A floating card was rejected: at 1024 the composer is
+640px centered and Details overlays the right; at 1440 Details is a column. A
+floating player would cover one of them. The top strip uses shell space, never
+covers content, and is predictable at 320. The medium preview is large enough
+to read several lines without becoming a transcript inside a bar.
+
+The device-local Read-aloud playback panel adds auto-speak with a headphone
+status and a permission-gated check. Detection is best-effort: labels are
+matched after microphone permission, and `devicechange` rechecks. Auto-speak
+runs only in the visible session after a turn finishes.
+
+G2 has no speaker-output API in its SDK. The chat menu gains `Read aloud` and
+`Stop reading`; playback uses the phone's HTML audio element, and the glass
+footer reads `Reading aloud`. Stop is in the menu on every screen while
+reading.
+
+**Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
+a fixture hub: the player bar, expanded preview, and playback panel report no
+horizontal overflow; the title truncates before the controls at 320; the
+player controls are 44px on mobile; the preview wraps and scrolls rather than
+clipping; the console is clean. The playback panel's note and status wrap at
+320. Switching to another session leaves the player visible and playing.
+
+**Verification.** Speech tests cover prepared-id reuse, always/auto summary
+modes, text preparation, and preview without an engine call. The chat e2e
+starts Listen, checks the prepared text, switches sessions while playing,
+pauses/resumes, hides/shows the preview, and stops. The G2 e2e opens a speech
+menu, starts phone playback through a fake TTS endpoint, sees `Stop reading`,
+and stops. Headphone-label matching is unit-tested. The full gates pass at
+1,147 unit tests and 118 e2e tests, including the G2 suite.

@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -63,6 +65,54 @@ async function configureTranscription(): Promise<void> {
   });
   if (!response.ok) {
     throw new Error(`Could not configure transcription: ${response.status}`);
+  }
+}
+
+function silentWav(seconds = 0.25): Buffer {
+  const sampleRate = 8_000;
+  const samples = Math.floor(sampleRate * seconds);
+  const data = Buffer.alloc(samples * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+async function configureSpeech(
+  baseUrl = "http://127.0.0.1:9/v1",
+  format = "mp3",
+): Promise<void> {
+  const response = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      speech: {
+        enabled: true,
+        baseUrl,
+        model: "kokoro",
+        voice: "af_heart",
+        format,
+        summarize: false,
+        timeoutMs: 5_000,
+      },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not configure speech: ${response.status}`);
   }
 }
 
@@ -138,6 +188,10 @@ beforeEach(async () => {
   await page.addInitScript((token) => {
     localStorage.setItem("oktoso-even-g2-token", token);
   }, TOKEN);
+  await page.addInitScript({
+    content:
+      "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+  });
   await page.goto(`${BASE_URL}/apps/even-g2/`, { waitUntil: "domcontentloaded" });
   await previewMatches(/Inbox/);
   await page.evaluate(() => {
@@ -522,6 +576,46 @@ describe("G2 hosted app", () => {
     const labels = await menuLabels();
     expect(labels[0]).toBe("Stop agent");
     expect(labels).toContain("Scroll to the bottom");
+  });
+
+  it("offers read-aloud when the hub has a speech endpoint", async () => {
+    await configureSpeech();
+    await openFirstSession();
+    await expect.poll(menuLabels).toContain("Read aloud");
+  });
+
+  it("starts and stops phone playback from the glasses menu", async () => {
+    const wav = silentWav();
+    const speechServer: Server = createServer((request, response) => {
+      if (!request.url?.endsWith("/audio/speech")) {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      request.on("end", () => {
+        response.writeHead(200, { "Content-Type": "audio/wav" });
+        response.end(wav);
+      });
+    });
+    await new Promise<void>((resolve) => {
+      speechServer.listen(0, "127.0.0.1", resolve);
+    });
+    const port = (speechServer.address() as AddressInfo).port;
+    try {
+      await configureSpeech(`http://127.0.0.1:${port}/v1`, "wav");
+      await openFirstSession();
+      await expect.poll(menuLabels).toContain("Read aloud");
+      await menuClick(3);
+      await expect
+        .poll(menuLabels, { timeout: 15_000 })
+        .toContain("Stop reading");
+      await menuClick(3);
+      await expect.poll(menuLabels).toContain("Read aloud");
+    } finally {
+      await new Promise<void>((resolve) =>
+        speechServer.close(() => resolve()),
+      );
+    }
   });
 
   it("stops from the menu and returns to the chat", async () => {

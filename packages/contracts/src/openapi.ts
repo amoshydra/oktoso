@@ -8,6 +8,7 @@ import {
   zAgentOption,
   zAssistantInput,
   zAssistantView,
+  zSpeechAudioInput,
   zSpeechInput,
   zSpeechPreview,
   zTranscriptCacheInput,
@@ -238,6 +239,10 @@ const TranscriptionResultSchema = registry.register(
   zTranscriptionResult,
 );
 const SpeechInputSchema = registry.register("SpeechInput", zSpeechInput);
+const SpeechAudioInputSchema = registry.register(
+  "SpeechAudioInput",
+  zSpeechAudioInput,
+);
 const SpeechPreviewSchema = registry.register(
   "SpeechPreview",
   zSpeechPreview,
@@ -1371,10 +1376,10 @@ registry.registerPath({
   tags: ["speech"],
   summary: "Synthesize read-aloud audio",
   description:
-    "Strips code and non-speakable Markdown, optionally summarizes long replies through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. Audio is returned as bytes and is not persisted by the hub.",
+    "Accepts fresh text or a prepared id from /api/v1/speech/prepare, optionally summarizes through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. The prepared id avoids a second summary call. Audio is returned as bytes and is not persisted by the hub.",
   request: {
     body: {
-      content: json(SpeechInputSchema),
+      content: json(SpeechAudioInputSchema),
       required: true,
     },
   },
@@ -1397,11 +1402,11 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
-  path: "/api/v1/speech/preview",
+  path: "/api/v1/speech/prepare",
   tags: ["speech"],
-  summary: "Preview the text read-aloud would speak",
+  summary: "Prepare the text read-aloud will speak",
   description:
-    "Runs the same Markdown stripping and optional summary as synthesis, but returns the prepared text as JSON. No audio is generated or stored.",
+    "Runs the same Markdown stripping and optional summary as synthesis, and returns the prepared text with a short-lived id. No audio is generated or stored; pass the id to /api/v1/speech to synthesize the same text without a second summary call.",
   request: {
     body: {
       content: json(SpeechInputSchema),

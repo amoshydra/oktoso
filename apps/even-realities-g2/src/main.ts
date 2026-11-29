@@ -98,6 +98,7 @@ import {
 import { selectSendKey } from "./send-key";
 import { sessionListPage } from "./sessions-model";
 import { MENU_ID, menuForScreen, type MenuEntry } from "./menu";
+import { latestAssistantSpeech } from "./speech";
 import {
   deviceAwake,
   glassesStatusLabel,
@@ -108,6 +109,7 @@ import {
   pcmBytes,
   pcmChunksToWav,
   orderReplyOptions,
+  speechConfigured,
   transcriptionConfigured,
   voiceScreen,
   withVoiceOption,
@@ -337,6 +339,11 @@ let voiceHeard = "";
 let voiceTapGuardUntil = 0;
 let voiceAvailable = false;
 let replyAvailable = false;
+let speechAvailable = false;
+let speechState: "idle" | "preparing" | "playing" = "idle";
+let speechAudio: HTMLAudioElement | undefined;
+let speechUrl: string | undefined;
+let speechRequest = 0;
 let voiceTimer: ReturnType<typeof setTimeout> | undefined;
 
 let bridge: EvenAppBridge | undefined;
@@ -2540,13 +2547,23 @@ async function refreshAssistantAvailability(): Promise<void> {
     if (state.sessionRef !== ref) return;
     const voice = transcriptionConfigured(settings);
     const reply = replyModelConfigured(settings);
-    if (voice === voiceAvailable && reply === replyAvailable) return;
+    const speech =
+      speechConfigured(settings) && typeof Audio !== "undefined";
+    if (
+      voice === voiceAvailable &&
+      reply === replyAvailable &&
+      speech === speechAvailable
+    ) {
+      return;
+    }
     voiceAvailable = voice;
     replyAvailable = reply;
+    speechAvailable = speech;
     if (
       state.screen === "answer" ||
       state.screen === "reply" ||
-      state.screen === "batch"
+      state.screen === "batch" ||
+      state.screen === "chat"
     ) {
       render();
     }
@@ -3516,6 +3533,11 @@ function chatView(): { header: string; body: string; footer: string } {
     `${first}-${last}/${total}`,
     messageLabel,
     state.chatActivity,
+    speechState === "preparing"
+      ? "Preparing audio"
+      : speechState === "playing"
+        ? "Reading aloud"
+        : "",
     state.question
       ? hasFailure
         ? "Failure ›"
@@ -3666,6 +3688,8 @@ async function openReply(): Promise<void> {
     }
     voiceAvailable = transcriptionConfigured(settings);
     replyAvailable = replyModelConfigured(settings);
+    speechAvailable =
+      speechConfigured(settings) && typeof Audio !== "undefined";
     state.replyOptions = withVoiceOption(options.data, voiceAvailable);
     state.replyLoading = false;
     clearFailure();
@@ -4214,6 +4238,68 @@ async function performChoice(index: number): Promise<void> {
 function handleMenuAction(itemID: number): void {
   if (itemID === MENU_ID.stop) openInterruptConfirm();
   else if (itemID === MENU_ID.bottom) scrollChatToBottom();
+  else if (itemID === MENU_ID.read) {
+    if (speechState === "idle") void startReading();
+    else stopReading();
+  }
+}
+
+/**
+ * The glasses have no speaker-output API. Read-aloud plays through the phone's
+ * HTML audio element (and therefore its speaker or connected headset); the
+ * glasses menu owns the Stop action.
+ */
+async function startReading(): Promise<void> {
+  if (!client || !state.sessionRef || speechState !== "idle") return;
+  if (typeof Audio === "undefined") {
+    setPhoneStatus("Audio playback is not available.");
+    return;
+  }
+  const latest = latestAssistantSpeech(state.chatMessages);
+  if (!latest) {
+    setPhoneStatus("No assistant reply to read.");
+    return;
+  }
+  const request = ++speechRequest;
+  speechState = "preparing";
+  render();
+  setPhoneStatus("Preparing read-aloud…");
+  try {
+    const prepared = await client.speechPrepare({ text: latest.text });
+    if (request !== speechRequest) return;
+    const result = await client.speak({ preparedId: prepared.id });
+    if (request !== speechRequest) return;
+    const url = URL.createObjectURL(result.blob);
+    speechUrl = url;
+    const audio = new Audio(url);
+    speechAudio = audio;
+    audio.onended = () => stopReading("Read-aloud finished.");
+    audio.onerror = () => stopReading("Audio playback failed.");
+    await audio.play();
+    if (request !== speechRequest) return;
+    speechState = "playing";
+    setPhoneStatus("Reading aloud on the phone.");
+    render();
+  } catch (error) {
+    stopReading(`Read-aloud failed: ${failureMessage(error)}`);
+  }
+}
+
+function stopReading(message = "Read-aloud stopped."): void {
+  speechRequest += 1;
+  if (speechAudio) {
+    speechAudio.onended = null;
+    speechAudio.onerror = null;
+    speechAudio.pause();
+    speechAudio = undefined;
+  }
+  if (speechUrl) {
+    URL.revokeObjectURL(speechUrl);
+    speechUrl = undefined;
+  }
+  speechState = "idle";
+  setPhoneStatus(message);
+  render();
 }
 
 function openInterruptConfirm(returnScreen: Screen = "chat"): void {
@@ -5598,7 +5684,10 @@ function simulate(action: "up" | "down" | "click" | "double"): void {
 }
 
 function menuEntries(): MenuEntry[] {
-  return menuForScreen(state.screen);
+  return menuForScreen(state.screen, {
+    speech: speechAvailable,
+    reading: speechState !== "idle",
+  });
 }
 
 function menuSignature(entries: MenuEntry[]): string {
@@ -5883,6 +5972,9 @@ window.addEventListener("beforeunload", () => {
   flushEventSeq();
   if (voiceTimer) clearTimeout(voiceTimer);
   if (voiceActive) void bridge?.audioControl(false);
+  speechAudio?.pause();
+  speechAudio = undefined;
+  if (speechUrl) URL.revokeObjectURL(speechUrl);
 });
 
 void init();

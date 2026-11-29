@@ -6,6 +6,7 @@ import {
   pcmChunksToWav,
   orderReplyOptions,
   pcmToWav,
+  speechConfigured,
   transcriptionConfigured,
   voiceScreen,
   withVoiceOption,
@@ -124,6 +125,32 @@ describe("G2 voice helpers", () => {
     expect(transcriptionConfigured(assistantView({ baseUrl: "" }))).toBe(false);
     expect(transcriptionConfigured(assistantView({ model: "" }))).toBe(false);
     expect(transcriptionConfigured(assistantView())).toBe(true);
+  });
+
+  it("hides read-aloud when the TTS endpoint is not configured", () => {
+    expect(speechConfigured(undefined)).toBe(false);
+    expect(
+      speechConfigured({
+        ...assistantView(),
+        speech: { ...assistantView().speech, enabled: false },
+      }),
+    ).toBe(false);
+    expect(
+      speechConfigured({
+        ...assistantView(),
+        speech: { ...assistantView().speech, enabled: true, baseUrl: "" },
+      }),
+    ).toBe(false);
+    expect(
+      speechConfigured({
+        ...assistantView(),
+        speech: {
+          ...assistantView().speech,
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+        },
+      }),
+    ).toBe(true);
   });
 
   it("puts voice first so it never needs paging", () => {
