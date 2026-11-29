@@ -72,6 +72,8 @@ export interface SpeechPrepareOptions {
   maxChars?: number;
   /** Target characters for one audio request. */
   chunkChars?: number;
+  /** Smaller target for the first audio request, so playback starts sooner. */
+  firstChunkChars?: number;
   /** Ask the summarizer when the raw reply reaches this length. */
   summaryThreshold?: number;
   /** Optional LLM-backed summary hook; the caller owns the model call. */
@@ -83,6 +85,7 @@ export interface SpeechPrepareOptions {
 export const SPEECH_TEXT_DEFAULTS = {
   maxChars: 8_000,
   chunkChars: 900,
+  firstChunkChars: 900,
   summaryThreshold: 2_000,
 };
 
@@ -328,6 +331,12 @@ export async function prepareSpeech(
     maxChars,
     Math.min(SPEECH_TEXT_DEFAULTS.chunkChars, maxChars),
   );
+  const firstChunkChars = clamp(
+    options.firstChunkChars,
+    120,
+    chunkChars,
+    Math.min(SPEECH_TEXT_DEFAULTS.firstChunkChars, chunkChars),
+  );
   const summaryThreshold = clamp(
     options.summaryThreshold,
     0,
@@ -416,5 +425,35 @@ export async function prepareSpeech(
 
   const segments = chunkSpeech(text, chunkChars);
   notes.spokenChars = text.length;
-  return { text, segments, notes };
+  return {
+    text,
+    segments:
+      firstChunkChars < chunkChars
+        ? shortenFirstSegment(segments, firstChunkChars)
+        : segments,
+    notes,
+  };
+}
+
+function shortenFirstSegment(
+  segments: string[],
+  limit: number,
+): string[] {
+  const first = segments[0];
+  if (!first || first.length <= limit) return segments;
+  const cut = first.slice(0, limit);
+  const sentence = Math.max(
+    cut.lastIndexOf(". "),
+    cut.lastIndexOf("! "),
+    cut.lastIndexOf("? "),
+  );
+  const boundary =
+    sentence >= Math.floor(limit * 0.5)
+      ? sentence + 1
+      : cut.lastIndexOf(" ");
+  const head = first
+    .slice(0, boundary >= Math.floor(limit * 0.5) ? boundary : limit)
+    .trim();
+  const tail = first.slice(head.length).trim();
+  return tail ? [head, tail, ...segments.slice(1)] : [head, ...segments.slice(1)];
 }

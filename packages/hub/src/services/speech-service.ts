@@ -23,6 +23,7 @@ const SUMMARY_MIN_TIMEOUT_MS = 30_000;
 const PREPARED_TTL_MS = 10 * 60_000;
 const MAX_PREPARED = 50;
 const MAX_CACHED_AUDIO_BYTES = 64 * 1024 * 1024;
+const FIRST_CHUNK_CHARS = 350;
 
 const SPEECH_MIME: Record<SpeechFormat, string> = {
   mp3: "audio/mpeg",
@@ -347,6 +348,7 @@ export class SpeechService {
       ? (request) => this.summarize(request)
       : undefined;
     const document = await prepareSpeech(text, {
+      firstChunkChars: FIRST_CHUNK_CHARS,
       ...(summarize ? { summarize } : {}),
       ...(useSummary && config.alwaysSummarize
         ? { summaryThreshold: 0 }

@@ -104,6 +104,19 @@ describe("chunkSpeech", () => {
   });
 });
 
+describe("prepareSpeech first chunk", () => {
+  it("splits the first segment smaller than the rest", async () => {
+    const doc = await prepareSpeech(
+      "A sentence that is repeated for the test. ".repeat(100),
+      { firstChunkChars: 300 },
+    );
+    expect(doc.segments[0]!.length).toBeLessThanOrEqual(300);
+    expect(doc.segments[0]!.length).toBeGreaterThan(150);
+    expect(doc.segments[1]!.length).toBeGreaterThan(200);
+    expect(doc.segments[0]!.endsWith(".")).toBe(true);
+  });
+});
+
 describe("prepareSpeech", () => {
   it("uses the summarizer for long replies and strips its output", async () => {
     const raw = `${"A".repeat(2_000)}\n\n\`\`\`sh\npnpm test\n\`\`\`\n\nThe build passed.`;

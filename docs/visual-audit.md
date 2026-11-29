@@ -2882,9 +2882,10 @@ inline panel are gone.
 The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
 the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
 text`/`Hide text`, and Stop. The title opens the source session. The medium
-preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
-900-character sentence segments: the first plays while the next is generated,
-the bar reads `Part 2/5`, and the progress line covers the sequence. It persists
+preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in sentence segments: the first is capped at 350
+characters, later segments target 900, and the first plays while the next is
+generated. The bar reads `Part 2/5`, and the progress line covers the
+sequence. It persists
 across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
 makes a completed replay immediate without another prepare or audio request;
 changing voice/format/speed/spoken-version settings or signing out clears it.
@@ -2938,4 +2939,4 @@ reply split into two segments: prepare 3.3s, first chunk 7.3s / 1.10MB, whole
 reply 10.6s / 1.61MB, so first audio began 3.3s sooner. A repeated
 1,920-character prepare went from 3.2s to 2ms with the same id; a repeated
 1.02MB chunk went from 6.4s to 4ms. The full gates pass at
-1,153 unit tests and 120 e2e tests, including the G2 suite.
+1,154 unit tests and 120 e2e tests, including the G2 suite.

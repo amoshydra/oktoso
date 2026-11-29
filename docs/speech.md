@@ -33,8 +33,9 @@ is retired.
 
 `SpeechService` calls `POST {baseUrl}/audio/speech` with the OpenAI body
 (`model`, `input`, `voice`, `response_format`, `speed`, `stream: false`) and
-returns the audio bytes. The prepared text is split at sentence boundaries into
-900-character segments, and each segment is one audio request. The player asks
+returns the audio bytes. The prepared text is split at sentence boundaries. The
+first segment is capped at 350 characters so playback can start quickly; later
+segments target 900 characters. Each segment is one audio request. The player asks
 for chunk 0 first, starts it as soon as it arrives, and prefetches the next
 chunk while the current one plays. The prepared id is kept for the whole
 segment sequence, so the model is not called again.

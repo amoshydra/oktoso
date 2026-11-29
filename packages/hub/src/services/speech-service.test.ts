@@ -218,6 +218,7 @@ describe("SpeechService", () => {
       text: "First sentence. ".repeat(100),
     });
     expect(prepared.segments.length).toBeGreaterThan(1);
+    expect(prepared.segments[0]!.length).toBeLessThanOrEqual(350);
 
     const first = await service.synthesize({
       preparedId: prepared.id,
