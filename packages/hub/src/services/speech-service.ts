@@ -19,6 +19,7 @@ import type { AssistantSettingsService } from "./assistant-settings";
 
 const MAX_ERROR_DETAIL = 2_000;
 const SUMMARY_MAX_TOKENS = 4_096;
+const SUMMARY_TARGET_CHARS = 7_000;
 const SUMMARY_TIMEOUT_MS = 60_000;
 const SUMMARY_MIN_TIMEOUT_MS = 30_000;
 const PREPARED_TTL_MS = 10 * 60_000;
@@ -433,7 +434,13 @@ export class SpeechService {
   ): Promise<SpeechTextDocument> {
     const useSummary = summarizeRequest ?? config.summarize;
     const summarize: SpeechSummarizer | undefined = useSummary
-      ? (request) => this.summarize(request)
+      ? (request) =>
+          this.summarize({
+            ...request,
+            // Ask the model for a smaller target than the hard cap, so a
+            // slightly long answer is kept instead of truncated.
+            maxChars: Math.min(request.maxChars, SUMMARY_TARGET_CHARS),
+          })
       : undefined;
     const document = await prepareSpeech(text, {
       firstChunkChars: FIRST_CHUNK_CHARS,

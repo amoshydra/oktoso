@@ -119,9 +119,62 @@ describe("SpeechService", () => {
     expect(summaryBody.messages?.[0]?.content).toContain(
       "Preserve every factual detail",
     );
+    expect(summaryBody.messages?.[0]?.content).toContain(
+      "up to 7000 characters",
+    );
+    expect(summaryBody.messages?.[0]?.content).not.toContain(
+      "up to 8000 characters",
+    );
     expect(summaryBody.messages?.[0]?.content).not.toContain(
       "two to four short sentences",
     );
+  });
+
+  it("asks the formatter for 7,000 characters but still hard-caps at 8,000", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let prompt = "";
+    const longSummary = "Preserve this sentence. ".repeat(400);
+    const fetchImpl = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).endsWith("/chat/completions")) {
+        prompt = (
+          JSON.parse(String(init?.body)) as {
+            messages: Array<{ content?: string }>;
+          }
+        ).messages[0]?.content ?? "";
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: longSummary } }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+
+    const result = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).synthesize({ text: "Short reply." });
+
+    expect(prompt).toContain("up to 7000 characters");
+    expect(prompt).not.toContain("up to 8000 characters");
+    expect(result.document.text.length).toBeLessThanOrEqual(8_000);
+    expect(result.document.notes.truncated).toBe(true);
   });
 
   it("reuses prepared text without a second summary call", async () => {

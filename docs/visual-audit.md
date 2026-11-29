@@ -2940,7 +2940,7 @@ chunk 2.2s / 0.38MB, whole reply 13.4s / 2.20MB, so first audio began about
 11.2s sooner. A repeated
 1,920-character prepare went from 3.7s to 2ms with the same id; a repeated
 0.38MB first chunk went from 2.2s to 2ms. The full gates pass at
-1,156 unit tests and 121 e2e tests, including the G2 suite.
+1,157 unit tests and 121 e2e tests, including the G2 suite.
 
 ## Voice discovery (2026-11-29)
 
@@ -2975,5 +2975,5 @@ duplicates. The chat e2e loads two voices, confirms the datalist, previews one
 voice through the fixture TTS server, asserts one synthesis call, and stops the
 sample. Live, the configured engine returned 72 voices in 49ms; the preview
 prepared in 5ms and its single chunk took 0.50s / 0.08MB, with a 3ms repeat.
-The full gates pass at 1,156 unit tests and 121 e2e tests, including the G2
+The full gates pass at 1,157 unit tests and 121 e2e tests, including the G2
 suite.
