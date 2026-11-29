@@ -2087,8 +2087,12 @@ player. The v1.97 record stays as history.
   text`, and Stop. The expanded preview is medium length at 10rem desktop and
   8rem mobile, then scrolls. Controls are 44px on mobile.
 - Playback is app-level: a session or view change does not stop it. Only Stop,
-  a new Listen, or closing the app does. Media Session metadata and
-  play/pause/stop handlers expose the same audio to OS and headset controls.
+  a new Listen, sign-out, or closing the app does. Replaying a stopped message
+  is immediate from a tab-local blob cache (12 entries, 64 MB); changing the
+  voice, format, speed, or summary mode clears it.
+- Media Session metadata and play/pause/stop handlers expose the same audio to
+  OS and headset controls. The summarizer receives the full raw reply,
+  including fenced code and tables, and describes only the blocks that matter.
 - The device-local **Read-aloud playback** panel adds auto-speak when
   headphones are connected, a best-effort status, and a permission-gated
   device check. Auto-speak runs only in the visible session after a turn

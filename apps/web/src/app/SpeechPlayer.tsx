@@ -51,7 +51,10 @@ export function SpeechPlayer(props: {
   if (!playback) return null;
 
   const phase = playback.phase;
-  const busy = phase === "preparing" || phase === "synthesizing";
+  const busy =
+    phase === "preparing" ||
+    phase === "synthesizing" ||
+    phase === "starting";
   const playLabel =
     phase === "playing"
       ? "Pause read-aloud"
@@ -67,9 +70,11 @@ export function SpeechPlayer(props: {
       ? "Preparing spoken text…"
       : phase === "synthesizing"
         ? "Generating audio…"
-        : phase === "playing"
-          ? `${formatTime(currentTime)} / ${formatTime(duration)}`
-          : phase === "paused"
+        : phase === "starting"
+          ? "Starting audio…"
+          : phase === "playing"
+            ? `${formatTime(currentTime)} / ${formatTime(duration)}`
+            : phase === "paused"
             ? `Paused · ${formatTime(currentTime)} / ${formatTime(duration)}`
             : phase === "finished"
               ? `Finished · ${formatTime(duration)}`
@@ -165,9 +170,11 @@ export function SpeechPlayer(props: {
           ? "Preparing spoken text"
           : phase === "synthesizing"
             ? "Generating audio"
-            : phase === "playing"
-              ? "Playing read-aloud"
-              : phase === "paused"
+            : phase === "starting"
+              ? "Starting audio"
+              : phase === "playing"
+                ? "Playing read-aloud"
+                : phase === "paused"
                 ? "Read-aloud paused"
                 : phase === "finished"
                   ? "Read-aloud finished"

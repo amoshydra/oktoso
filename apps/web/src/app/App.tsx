@@ -236,7 +236,13 @@ import { Login } from "./LoginView";
 import { SpeechPlayer } from "./SpeechPlayer";
 import { useHeadphones } from "./audio-output";
 import { useAutoSpeak } from "./playback-settings";
-import { getSpeechPlayback, playSpeech, stopSpeech } from "./speech";
+import {
+  clearSpeechCache,
+  getSpeechPlayback,
+  playSpeech,
+  setSpeechConfigFingerprint,
+  stopSpeech,
+} from "./speech";
 import { AssistantSettingsPanel } from "./settings-assistant";
 import {
   approvalAttention,
@@ -432,7 +438,10 @@ export function App() {
   useEffect(() => () => stopSpeech(), []);
 
   useEffect(() => {
-    if (auth !== "signed-in") stopSpeech();
+    if (auth !== "signed-in") {
+      stopSpeech();
+      clearSpeechCache();
+    }
   }, [auth]);
 
   useEffect(() => {
@@ -2446,6 +2455,17 @@ function SessionDetail(props: {
         if (cancelled) return;
         setDictationEnabled(view.transcription.enabled);
         setSpeechEnabled(view.speech.enabled);
+        setSpeechConfigFingerprint(
+          [
+            view.speech.baseUrl,
+            view.speech.model,
+            view.speech.voice,
+            view.speech.format,
+            view.speech.speed,
+            view.speech.summarize,
+            view.speech.alwaysSummarize,
+          ].join("|"),
+        );
         setSuggestEnabled(
           view.reply.enabled &&
             view.reply.baseUrl.trim().length > 0 &&

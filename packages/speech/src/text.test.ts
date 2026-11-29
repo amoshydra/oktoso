@@ -195,11 +195,11 @@ describe("buildSpeechSummaryPrompt", () => {
     expect(prompt).toContain("stay under 200 characters");
     expect(prompt).toContain("Do not read fenced code blocks");
     expect(prompt).toContain(
-      "Spoken draft (block code, tables, and formatting removed):\nThe build passed.",
+      "Full reply (may include code, tables, and formatting):\nThe build passed.",
     );
   });
 
-  it("does not send stripped code to the summarizer", () => {
+  it("sends the full reply, including block code, to the summarizer", () => {
     const prompt = buildSpeechSummaryPrompt({
       rawText: "```sh\nrm -rf /\n```\n\nThe build passed.",
       strippedText: "The build passed.",
@@ -211,6 +211,7 @@ describe("buildSpeechSummaryPrompt", () => {
       maxChars: 900,
     });
     expect(prompt).toContain("The build passed.");
-    expect(prompt).not.toContain("rm -rf");
+    expect(prompt).toContain("rm -rf");
+    expect(prompt).toContain("Full reply");
   });
 });

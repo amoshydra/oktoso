@@ -11,18 +11,19 @@ export function buildSpeechSummaryPrompt(
   request: SpeechSummaryRequest,
 ): string {
   const limit = Math.min(700, request.maxChars);
-  const draft = request.strippedText.trim();
+  const reply = request.rawText.trim();
   return [
     "Prepare an assistant reply to be read aloud.",
     "Return only the spoken summary: no Markdown, preamble, quotation marks, or fenced code blocks.",
     "Keep decisions, outcomes, names, numbers, dates, inline code, links, and the next action.",
-    "Do not read fenced code blocks, tables, logs, or long identifiers aloud.",
+    "Use the full reply as context, including code blocks, tables, and formatting. If a block is the point, describe what it does or shows instead of reading it line by line.",
+    "Do not read fenced code blocks, tables, logs, or long identifiers aloud verbatim.",
     "Use two to four short sentences and stay under " + limit + " characters.",
     "",
-    draft
-      ? ["Spoken draft (block code, tables, and formatting removed):", draft].join(
+    reply
+      ? ["Full reply (may include code, tables, and formatting):", reply].join(
           "\n",
         )
-      : "The reply contained only block code or non-speakable content. Say that briefly.",
+      : "The reply was empty. Say that briefly.",
   ].join("\n");
 }

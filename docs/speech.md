@@ -121,10 +121,11 @@ short reply is mostly block code or table content. **Always** passes a
 threshold of zero, so every non-empty reply gets the same model call. A failed
 or empty summary falls back to the stripped text instead of failing the turn.
 
-`buildSpeechSummaryPrompt` asks for two to four spoken sentences, keeps
+`buildSpeechSummaryPrompt` sends the **full raw reply**, including fenced code
+blocks and tables, as context. It asks for two to four spoken sentences, keeps
 decisions, outcomes, names, numbers, inline code, links, and next actions, and
-explicitly forbids reading fenced code blocks, tables, logs, and long
-identifiers.
+tells the model to describe a block that matters rather than read it line by
+line. It still forbids reading long logs and identifiers verbatim.
 
 ## Plugin boundaries
 
@@ -159,7 +160,12 @@ card would cover one of them at 1024 or 1320. The bar pushes content instead.
   scrolls. It shows `Spoken summary`, `Read without summary`, `Block code
   skipped`, or `Trimmed`.
 - Playback is app-level. Switching sessions or views does not stop it; only
-  Stop, a new Listen, or closing the app does.
+  Stop, a new Listen, sign-out, or closing the app does.
+- The tab keeps a bounded blob cache (12 entries, 64 MB) keyed by message,
+  text hash, and the voice/format/speed/summary settings. Replaying a message
+  after Stop or another reply starts immediately without a prepare or audio
+  request. Settings changes and sign-out clear it; it does not survive a page
+  reload.
 - Media Session metadata and play/pause/stop handlers let OS and headset media
   keys control the same audio.
 - The bar is 56px desktop and 58px mobile. Icon controls are 44px on mobile.

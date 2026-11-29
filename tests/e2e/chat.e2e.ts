@@ -71,8 +71,10 @@ async function startSpeechServer(): Promise<{
   server: Server;
   url: string;
   body: () => string;
+  calls: () => number;
 }> {
   let captured = "";
+  let calls = 0;
   const wav = silentWav();
   const server = createServer((request, response) => {
     if (
@@ -82,6 +84,7 @@ async function startSpeechServer(): Promise<{
       response.writeHead(404).end();
       return;
     }
+    calls += 1;
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
@@ -98,6 +101,7 @@ async function startSpeechServer(): Promise<{
     server,
     url: `http://127.0.0.1:${port}/v1`,
     body: () => captured,
+    calls: () => calls,
   };
 }
 
@@ -2079,6 +2083,22 @@ describe("voice output", () => {
       await player
         .getByRole("button", { name: "Pause read-aloud" })
         .waitFor({ state: "visible", timeout: 15_000 });
+
+      // A replay is served from the tab cache, not another TTS request.
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+      await player.waitFor({ state: "detached" });
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      await player.waitFor({ state: "visible", timeout: 5_000 });
+      await player
+        .locator(".speech-player-preview-text")
+        .waitFor({ state: "visible", timeout: 5_000 });
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 5_000 });
+      expect(speech.calls()).toBe(1);
 
       // Playback is app-level: opening another session keeps the bar and audio.
       await page!

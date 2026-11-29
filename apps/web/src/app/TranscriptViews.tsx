@@ -524,21 +524,24 @@ export function SpeechButton(props: {
   const playback = useSpeechPlayback();
   const active = playback?.messageId === props.messageId;
   const phase = active ? playback.phase : undefined;
-  const label =
-    phase === "preparing" || phase === "synthesizing"
-      ? "Preparing…"
-      : phase === "playing"
-        ? "Pause"
-        : phase === "paused"
-          ? "Resume"
-          : phase === "finished"
-            ? "Replay"
-            : phase === "error"
-              ? "Retry"
-              : "Listen";
+  const preparing =
+    phase === "preparing" ||
+    phase === "synthesizing" ||
+    phase === "starting";
+  const label = preparing
+    ? "Preparing…"
+    : phase === "playing"
+      ? "Pause"
+      : phase === "paused"
+        ? "Resume"
+        : phase === "finished"
+          ? "Replay"
+          : phase === "error"
+            ? "Retry"
+            : "Listen";
 
   const press = () => {
-    if (phase === "preparing" || phase === "synthesizing") {
+    if (preparing) {
       stopSpeech();
       return;
     }
@@ -563,12 +566,12 @@ export function SpeechButton(props: {
       className="message-action"
       type="button"
       aria-label={
-        phase === "playing"
-          ? "Pause read-aloud"
-          : phase === "paused"
-            ? "Resume read-aloud"
-            : phase === "preparing" || phase === "synthesizing"
-              ? "Cancel read-aloud"
+        preparing
+          ? "Cancel read-aloud"
+          : phase === "playing"
+            ? "Pause read-aloud"
+            : phase === "paused"
+              ? "Resume read-aloud"
               : phase === "finished"
                 ? "Replay read-aloud"
                 : phase === "error"

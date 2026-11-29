@@ -8,6 +8,7 @@ import type { SpeechPreview } from "@amoshydra/oktoso-contracts";
 export type SpeechPhase =
   | "preparing"
   | "synthesizing"
+  | "starting"
   | "playing"
   | "paused"
   | "finished"
@@ -36,11 +37,25 @@ export interface SpeechStartInput {
   text: string;
 }
 
+interface CachedSpeech {
+  key: string;
+  spokenText: string;
+  note?: string;
+  blob: Blob;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+const CACHE_MAX_ENTRIES = 12;
+const CACHE_MAX_BYTES = 64 * 1024 * 1024;
+
 let playback: SpeechPlayback | undefined;
 let player: HTMLAudioElement | undefined;
 let objectUrl: string | undefined;
 let request: AbortController | undefined;
 let generation = 0;
+let configFingerprint = "default";
+const cache = new Map<string, CachedSpeech>();
 const listeners = new Set<() => void>();
 
 function emit(next: SpeechPlayback | undefined): void {
@@ -64,6 +79,50 @@ function releaseAudio(): void {
   }
 }
 
+function hashText(value: string): string {
+  let hash = 2_166_136_261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function cacheKey(messageId: string, text: string): string {
+  return `${configFingerprint}:${messageId}:${hashText(text)}:${text.length}`;
+}
+
+function cacheStore(entry: CachedSpeech): void {
+  cache.delete(entry.key);
+  cache.set(entry.key, entry);
+  let bytes = 0;
+  for (const item of cache.values()) bytes += item.blob.size;
+  while (
+    cache.size > CACHE_MAX_ENTRIES ||
+    (bytes > CACHE_MAX_BYTES && cache.size > 1)
+  ) {
+    let oldest: CachedSpeech | undefined;
+    for (const item of cache.values()) {
+      if (!oldest || item.lastUsedAt < oldest.lastUsedAt) oldest = item;
+    }
+    if (!oldest) break;
+    bytes -= oldest.blob.size;
+    cache.delete(oldest.key);
+  }
+}
+
+/** Audio is cached only for this tab. The fingerprint invalidates it when
+ * the voice, format, speed, or summary mode changes. */
+export function setSpeechConfigFingerprint(value: string): void {
+  if (value === configFingerprint) return;
+  configFingerprint = value;
+  cache.clear();
+}
+
+export function clearSpeechCache(): void {
+  cache.clear();
+}
+
 /** One player for the whole app, independent of the visible session. */
 export function stopSpeech(): void {
   generation += 1;
@@ -80,19 +139,28 @@ export async function playSpeech(
 ): Promise<void> {
   stopSpeech();
   const token = generation;
-  const controller = new AbortController();
-  request = controller;
+  const key = cacheKey(input.messageId, input.text);
+  const cached = cache.get(key);
   emit({
     generation: token,
     messageId: input.messageId,
     sessionRef: input.sessionRef,
     sessionTitle: input.sessionTitle,
     sourceText: input.text,
-    text: "",
-    phase: "preparing",
+    text: cached?.spokenText ?? "",
+    ...(cached?.note ? { note: cached.note } : {}),
+    phase: cached ? "starting" : "preparing",
     expanded: true,
   });
 
+  if (cached) {
+    cached.lastUsedAt = Date.now();
+    await startAudio(cached.blob, token, cached.note);
+    return;
+  }
+
+  const controller = new AbortController();
+  request = controller;
   let prepared: SpeechPreview;
   try {
     prepared = await client.speechPrepare(
@@ -113,10 +181,11 @@ export async function playSpeech(
     return;
   }
   if (token !== generation) return;
+  const note = speechNote(prepared);
   emit({
     ...playback!,
     text: prepared.text,
-    note: speechNote(prepared),
+    ...(note ? { note } : {}),
     phase: "synthesizing",
   });
 
@@ -139,8 +208,23 @@ export async function playSpeech(
   }
   if (token !== generation) return;
   request = undefined;
+  cacheStore({
+    key,
+    spokenText: prepared.text,
+    ...(note ? { note } : {}),
+    blob: audioResult.blob,
+    createdAt: Date.now(),
+    lastUsedAt: Date.now(),
+  });
+  await startAudio(audioResult.blob, token, note);
+}
 
-  const url = URL.createObjectURL(audioResult.blob);
+async function startAudio(
+  blob: Blob,
+  token: number,
+  note: string | undefined,
+): Promise<void> {
+  const url = URL.createObjectURL(blob);
   objectUrl = url;
   const audio = new Audio(url);
   player = audio;
@@ -174,7 +258,11 @@ export async function playSpeech(
     return;
   }
   if (token !== generation) return;
-  emit({ ...playback!, phase: "playing" });
+  emit({
+    ...playback!,
+    phase: "playing",
+    ...(note ? { note } : {}),
+  });
   installMediaSession(playback!);
 }
 
