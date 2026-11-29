@@ -910,7 +910,7 @@ Tap talk  Swipe scroll
 
 - Six lines maximum.
 - Voice reply: tap to record, tap to stop, review, send.
-- Read from here: the chat menu offers **Read from here** when the hub has a speech endpoint. It selects the assistant reply at the bottom of the visible 6-line window, then continues through newer assistant replies until stopped. The phone plays them; the chat footer reads `Reading M4/10`, and the menu becomes **Stop reading** on every screen. If no completed assistant reply is visible, it reports `No assistant reply in view.` The glasses SDK has no speaker-output API, so audio uses the phone speaker or a connected headset. There is no autoplay on G2; the action is explicit.
+- Read from here: the chat menu offers **Read from here** when the hub has a speech endpoint. It selects the assistant reply at the bottom of the visible 6-line window, then continues through newer assistant replies until stopped. The formatter streams, so the first complete sentence starts phone audio before the full rewrite is ready. The phone plays them; the chat footer reads `Reading M4/10`, and the menu becomes **Stop reading** on every screen. If no completed assistant reply is visible, it reports `No assistant reply in view.` The glasses SDK has no speaker-output API, so audio uses the phone speaker or a connected headset. There is no autoplay on G2; the action is explicit.
 - Quick replies through the contextual menu: Continue, Stop, Retry, Yes, No.
 - Phone keyboard fallback for long text.
 

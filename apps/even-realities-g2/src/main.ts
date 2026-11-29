@@ -23,6 +23,7 @@ import type {
   SendAnswer,
   SendInput,
   Session,
+  SpeechPreview,
 } from "@amoshydra/oktoso-contracts";
 import {
   HubClient,
@@ -348,6 +349,8 @@ let speechState: "idle" | "preparing" | "playing" = "idle";
 let speechAudio: HTMLAudioElement | undefined;
 let speechUrl: string | undefined;
 let speechRequest = 0;
+let speechAbort: AbortController | undefined;
+let speechLive: ReadingStream | undefined;
 let speechQueue: SpeechItem[] = [];
 let speechLastID: string | undefined;
 let speechPosition = 0;
@@ -4301,17 +4304,7 @@ async function playReadingQueue(request: number): Promise<void> {
   speechState = "preparing";
   render();
   try {
-    const prepared = await client.speechPrepare({ text: next.text });
-    if (request !== speechRequest) return;
-    const segments =
-      prepared.segments.length > 0 ? prepared.segments : [prepared.text];
-    await playReadingChunk(
-      request,
-      prepared.id,
-      segments.length,
-      next.index,
-      0,
-    );
+    await playReadingMessage(request, next);
   } catch (error) {
     if (request !== speechRequest) return;
     stopReading(`Read-aloud failed: ${failureMessage(error)}`);
@@ -4321,6 +4314,244 @@ async function playReadingQueue(request: number): Promise<void> {
 type ReadingChunk =
   | { blob: Blob }
   | { error: unknown };
+
+interface ReadingStream {
+  segments: string[];
+  audio: Map<number, Promise<ReadingChunk>>;
+  done?: SpeechPreview;
+  error?: unknown;
+  ended: boolean;
+  stopped?: boolean;
+  wake?: () => void;
+  playingIndex: number;
+}
+
+function wakeReading(live: ReadingStream): void {
+  const wake = live.wake;
+  live.wake = undefined;
+  wake?.();
+}
+
+function waitReading(
+  live: ReadingStream,
+  predicate: () => boolean,
+): Promise<void> {
+  if (predicate()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const check = () => {
+      if (predicate()) {
+        live.wake = undefined;
+        resolve();
+      } else {
+        live.wake = check;
+      }
+    };
+    live.wake = check;
+  });
+}
+
+async function waitReadingChunk(
+  live: ReadingStream,
+  index: number,
+): Promise<ReadingChunk | undefined> {
+  await waitReading(
+    live,
+    () =>
+      live.audio.has(index) ||
+      (live.ended && index >= live.segments.length) ||
+      live.error !== undefined ||
+      live.stopped === true,
+  );
+  return live.audio.get(index);
+}
+
+function readingStatus(live: ReadingStream, index: number): string {
+  const total =
+    live.done?.segments.length ?? live.segments.filter(Boolean).length;
+  return `Reading aloud · ${speechPosition}/${speechTotal || "?"}${
+    total > 1 ? ` · ${index + 1}/${total}` : ""
+  }`;
+}
+
+async function playReadingMessage(
+  request: number,
+  next: SpeechItem,
+): Promise<void> {
+  if (!client || request !== speechRequest) return;
+  speechAbort?.abort();
+  const controller = new AbortController();
+  speechAbort = controller;
+  const live: ReadingStream = {
+    segments: [],
+    audio: new Map(),
+    ended: false,
+    playingIndex: -1,
+  };
+  speechLive = live;
+  let audioChain: Promise<ReadingChunk | undefined> = Promise.resolve(undefined);
+  const producer = (async () => {
+    try {
+      for await (const event of client!.speechPrepareStream(
+        { text: next.text },
+        { signal: controller.signal },
+      )) {
+        if (request !== speechRequest) return;
+        if (event.type === "segment") {
+          live.segments[event.index] = event.text;
+          const audio = audioChain
+            .then(async () => {
+              const result = await client!.speak(
+                {
+                  text: event.text,
+                  summarize: false,
+                },
+                { signal: controller.signal },
+              );
+              return { blob: result.blob } as ReadingChunk;
+            })
+            .catch((error: unknown) => ({ error }) as ReadingChunk);
+          live.audio.set(event.index, audio);
+          audioChain = audio.then(
+            () => undefined,
+            () => undefined,
+          );
+          if (speechState === "playing" && live.playingIndex >= 0) {
+            setPhoneStatus(readingStatus(live, live.playingIndex));
+          }
+        } else if (event.type === "done") {
+          live.done = event.preview;
+          live.ended = true;
+          if (speechState === "playing" && live.playingIndex >= 0) {
+            setPhoneStatus(readingStatus(live, live.playingIndex));
+          }
+        } else {
+          live.error = new Error(event.message);
+          live.ended = true;
+        }
+        wakeReading(live);
+      }
+      if (!live.ended) {
+        live.error = new Error("The formatter stream ended early.");
+        live.ended = true;
+        wakeReading(live);
+      }
+    } catch (error) {
+      if (request !== speechRequest || controller.signal.aborted) {
+        live.ended = true;
+        wakeReading(live);
+        return;
+      }
+      live.error = error;
+      live.ended = true;
+      wakeReading(live);
+    }
+  })();
+
+  await waitReading(
+    live,
+    () => live.segments.length > 0 || live.ended || live.stopped === true,
+  );
+  if (request !== speechRequest) return;
+
+  if (live.segments.length === 0) {
+    if (live.done) {
+      await playReadingPrepared(request, live.done, next.index);
+      return;
+    }
+    try {
+      const prepared = await client.speechPrepare(
+        { text: next.text },
+        { signal: controller.signal },
+      );
+      if (request !== speechRequest) return;
+      await playReadingPrepared(request, prepared, next.index);
+    } catch (error) {
+      if (request !== speechRequest) return;
+      stopReading(`Read-aloud failed: ${failureMessage(error)}`);
+    }
+    return;
+  }
+
+  await playReadingSegment(request, live, next.index, 0);
+}
+
+async function playReadingPrepared(
+  request: number,
+  prepared: SpeechPreview,
+  readableIndex: number,
+): Promise<void> {
+  const segments =
+    prepared.segments.length > 0 ? prepared.segments : [prepared.text];
+  await playReadingChunk(
+    request,
+    prepared.id,
+    segments.length,
+    readableIndex,
+    0,
+  );
+}
+
+async function playReadingSegment(
+  request: number,
+  live: ReadingStream,
+  readableIndex: number,
+  index: number,
+): Promise<void> {
+  if (!client || request !== speechRequest) return;
+  const result = await waitReadingChunk(live, index);
+  if (request !== speechRequest) return;
+  if (!result) {
+    if (live.error !== undefined) {
+      stopReading(`Read-aloud failed: ${failureMessage(live.error)}`);
+      return;
+    }
+    void playReadingQueue(request);
+    return;
+  }
+  if ("error" in result) {
+    stopReading(`Read-aloud failed: ${failureMessage(result.error)}`);
+    return;
+  }
+
+  const url = URL.createObjectURL(result.blob);
+  speechUrl = url;
+  const audio = new Audio(url);
+  speechAudio = audio;
+  const next = waitReadingChunk(live, index + 1);
+  audio.onended = () => {
+    if (request !== speechRequest) return;
+    releaseReadingAudio();
+    void next.then((chunk) => {
+      if (request !== speechRequest) return;
+      if (chunk) {
+        void playReadingSegment(request, live, readableIndex, index + 1);
+        return;
+      }
+      if (live.error !== undefined) {
+        stopReading(`Read-aloud failed: ${failureMessage(live.error)}`);
+        return;
+      }
+      void playReadingQueue(request);
+    });
+  };
+  audio.onerror = () => {
+    if (request !== speechRequest) return;
+    stopReading("Audio playback failed.");
+  };
+  try {
+    await audio.play();
+  } catch {
+    if (request !== speechRequest) return;
+    stopReading("Audio playback failed.");
+    return;
+  }
+  if (request !== speechRequest) return;
+  live.playingIndex = index;
+  speechState = "playing";
+  speechPosition = readableIndex + 1;
+  setPhoneStatus(readingStatus(live, index));
+  render();
+}
 
 async function playReadingChunk(
   request: number,
@@ -4413,6 +4644,13 @@ function releaseReadingAudio(): void {
 
 function stopReading(message = "Read-aloud stopped."): void {
   speechRequest += 1;
+  speechAbort?.abort();
+  speechAbort = undefined;
+  if (speechLive) {
+    speechLive.stopped = true;
+    wakeReading(speechLive);
+    speechLive = undefined;
+  }
   speechQueue = [];
   speechLastID = undefined;
   speechPosition = 0;

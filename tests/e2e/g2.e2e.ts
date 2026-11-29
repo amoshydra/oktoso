@@ -618,6 +618,165 @@ describe("G2 hosted app", () => {
     }
   });
 
+  it("starts phone audio before the formatter finishes", async () => {
+    const wav = silentWav();
+    let speechCalls = 0;
+    let firstSpeechBody = "";
+    const speechServer: Server = createServer((request, response) => {
+      if (!request.url?.endsWith("/audio/speech")) {
+        response.writeHead(404).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        speechCalls += 1;
+        if (speechCalls === 1) {
+          firstSpeechBody = Buffer.concat(chunks).toString("utf8");
+        }
+        response.writeHead(200, { "Content-Type": "audio/wav" });
+        response.end(wav);
+      });
+    });
+    await new Promise<void>((resolve) => {
+      speechServer.listen(0, "127.0.0.1", resolve);
+    });
+    let streamCalls = 0;
+    let formatterFinished = false;
+    const formatter = createServer((request, response) => {
+      if (!request.url?.endsWith("/chat/completions")) {
+        response.writeHead(404).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        void (async () => {
+          const body = JSON.parse(
+            Buffer.concat(chunks).toString("utf8"),
+          ) as { stream?: boolean };
+          if (body.stream !== true) {
+            response.writeHead(400).end();
+            return;
+          }
+          streamCalls += 1;
+          response.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+          });
+          const send = (text: string) =>
+            response.write(
+              `data: ${JSON.stringify({
+                choices: [{ delta: { content: text } }],
+              })}\n\n`,
+            );
+          send(
+            "The migration is approved and Maya owns the change, while Devon owns rollback and the incident bridge stays open. ",
+          );
+
+          const deadline = Date.now() + 5_000;
+          while (speechCalls === 0 && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          if (speechCalls === 0) {
+            response.end();
+            return;
+          }
+          send("The canary limit is eighteen percent of traffic. ");
+          response.write("data: [DONE]\n\n");
+          formatterFinished = true;
+          response.end();
+        })();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      formatter.listen(0, "127.0.0.1", resolve);
+    });
+    const formatterPort = (formatter.address() as AddressInfo).port;
+    const speechPort = (speechServer.address() as AddressInfo).port;
+    const baseline = await (
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      })
+    ).json();
+    const replyBaseline = baseline.data.reply as {
+      enabled: boolean;
+      baseUrl: string;
+      model: string;
+      timeoutMs: number;
+      disableThinking: boolean;
+    };
+    const settings = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        reply: {
+          enabled: true,
+          baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+          model: "formatter",
+          timeoutMs: 5_000,
+        },
+        speech: {
+          enabled: true,
+          baseUrl: `http://127.0.0.1:${speechPort}/v1`,
+          model: "kokoro",
+          voice: "af_heart",
+          format: "wav",
+          summarize: true,
+          alwaysSummarize: true,
+          timeoutMs: 5_000,
+        },
+      }),
+    });
+    expect(settings.ok).toBe(true);
+    try {
+      await openFirstSession();
+      await expect.poll(menuLabels).toContain("Read from here");
+      await menuClick(3);
+      await expect
+        .poll(menuLabels, { timeout: 15_000 })
+        .toContain("Stop reading");
+      await expect
+        .poll(
+          () => requirePage().locator("#phone-status").innerText(),
+          { timeout: 15_000 },
+        )
+        .toContain("Reading aloud");
+      expect(streamCalls).toBe(1);
+      await expect.poll(() => formatterFinished).toBe(true);
+      expect(firstSpeechBody).toContain(
+        "The migration is approved and Maya owns the change",
+      );
+      await menuClick(3);
+      await expect.poll(menuLabels).toContain("Read from here");
+    } finally {
+      await new Promise<void>((resolve) =>
+        speechServer.close(() => resolve()),
+      );
+      await new Promise<void>((resolve) => formatter.close(() => resolve()));
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: {
+            enabled: replyBaseline.enabled,
+            baseUrl: replyBaseline.baseUrl,
+            model: replyBaseline.model,
+            timeoutMs: replyBaseline.timeoutMs,
+            disableThinking: replyBaseline.disableThinking,
+          },
+          speech: { enabled: false },
+        }),
+      }).catch(() => undefined);
+    }
+  });
+
   it("stops from the menu and returns to the chat", async () => {
     await openFirstSession();
     let interrupts = 0;

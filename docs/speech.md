@@ -249,14 +249,14 @@ the bottom of the visible 6-line window, then continues through newer assistant
 replies until stopped. Playback uses the phone's HTML audio element, so a phone
 speaker or connected headset plays it; the glasses show `Reading M4/10` in the
 chat footer. The menu is available from every screen while reading so Stop is
-always reachable. G2 uses the same chunks: it plays the first segment while
-the next is synthesized. If no completed assistant reply is visible, the phone
-status reads `No assistant reply in view.`
+always reachable. G2 uses the streamed formatter too: the first complete
+sentence starts phone audio while the rewrite continues, later segments append
+while the current one plays, and the prepared-id chunk path remains the
+fallback when no spoken version is used. If no completed assistant reply is
+visible, the phone status reads `No assistant reply in view.`
 
 ## Next slices
 
 1. VR playback once the hardware audio path is confirmed.
-2. Stream the formatter through the G2 client as well; the phone/web player
-   already starts on the first segment.
-3. Upstream streaming TTS as an alternative to per-segment requests.
-4. Pronunciation stages for names, file paths, and house style.
+2. Upstream streaming TTS as an alternative to per-segment requests.
+3. Pronunciation stages for names, file paths, and house style.

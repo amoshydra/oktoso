@@ -2911,7 +2911,9 @@ runs only in the visible session after a turn finishes.
 G2 has no speaker-output API in its SDK. The chat menu gains `Read from here`
 and `Stop reading`; it reads the assistant reply at the bottom of the visible
 6-line window, then newer replies in order. Playback uses the phone's HTML
-audio element, and the glass footer reads `Reading M4/10`. Stop is in the menu
+audio element and the streamed formatter, so the first complete sentence starts
+phone audio while the rewrite continues. The glass footer reads `Reading
+M4/10`. Stop is in the menu
 on every screen while reading.
 
 **Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
@@ -3015,6 +3017,7 @@ started about 2.1s sooner.
 
 **Verification.** Unit coverage includes sentence-boundary streaming, the
 8,000-character stream cap, pre-segment fallback, SSE event parsing, and
-text-keyed audio reuse. The full gates pass at 1,167 unit tests and 122 e2e
-tests, including the G2 suite. G2 still uses the batch prepare path; moving it
-to the stream is the next G2 slice.
+text-keyed audio reuse. The full gates pass at 1,167 unit tests and 123 e2e
+tests, including the G2 suite. The G2 e2e gates the formatter the same way:
+the phone starts audio from the first streamed sentence before the rewrite
+finishes.
