@@ -117,6 +117,7 @@ import { automationReasonLabel } from "./automation-copy";
 import { highlightParts } from "./search-highlight";
 import { transcriptPhase } from "./transcript-state";
 import { OverviewUsage } from "./overview-usage";
+import { HandoffSettingsPanel } from "./settings-handoffs";
 import { LocalDataSettingsPanel } from "./settings-local-data";
 import {
   readSessionCache,
@@ -1377,10 +1378,11 @@ export function App() {
                         <p>Frozen reference and runtime build.</p>
                       </div>
                     </div>
-                    <span className="mono">design-v1.91 · v{health?.version ?? "0.1.0"}</span>
+                    <span className="mono">design-v1.93 · v{health?.version ?? "0.1.0"}</span>
                   </article>
                 </section>
                 <AssistantSettingsPanel client={client as HubClient} />
+                <HandoffSettingsPanel client={client as HubClient} />
                 <LocalDataSettingsPanel client={client as HubClient} />
                 <NotificationSettingsPanel client={client as HubClient} />
                 <SoundSettingsPanel />
@@ -2029,6 +2031,25 @@ function SessionDetail(props: {
         reason instanceof Error
           ? reason.message
           : "The handoff could not be sent.",
+      );
+    } finally {
+      setHandoffBusy(undefined);
+    }
+  };
+
+  const setHandoffAuto = async (handoff: Handoff, value: boolean) => {
+    setHandoffBusy(handoff.id);
+    setHandoffError(undefined);
+    try {
+      const next = await props.client.setHandoffAuto(handoff.id, value);
+      setHandoffs((current) =>
+        current.map((entry) => (entry.id === next.id ? next : entry)),
+      );
+    } catch (reason) {
+      setHandoffError(
+        reason instanceof Error
+          ? reason.message
+          : "The thread setting could not be saved.",
       );
     } finally {
       setHandoffBusy(undefined);
@@ -4356,7 +4377,14 @@ function SessionDetail(props: {
                       <ShellRow message={item.message} />
                     </div>
                   ) : item.kind === "handoff" ? (
-                    <HandoffMessage key={item.key} handoff={item.handoff} />
+                    <HandoffMessage
+                      key={item.key}
+                      handoff={item.handoff}
+                      autoBusy={handoffBusy === item.handoff.id}
+                      onAutoChange={(value) =>
+                        void setHandoffAuto(item.handoff, value)
+                      }
+                    />
                   ) : (
                     <div
                       id={`message-${item.messages[0]?.id}`}
@@ -4496,6 +4524,10 @@ function SessionDetail(props: {
                       handoff={handoff}
                       draft={handoffDrafts[handoff.id] ?? handoff.message}
                       busy={handoffBusy === handoff.id}
+                      autoBusy={handoffBusy === handoff.id}
+                      onAutoChange={(value) =>
+                        void setHandoffAuto(handoff, value)
+                      }
                       onChange={(value) =>
                         setHandoffDrafts((current) => ({
                           ...current,

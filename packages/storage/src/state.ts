@@ -13,6 +13,9 @@ import {
   zAssistantThread,
   zAssistantTurn,
   zHandoff,
+  zHandoffAutoSend,
+  zHandoffPolicy,
+  DEFAULT_HANDOFF_POLICY,
 } from "@amoshydra/oktoso-contracts";
 
 export const zReadMarker = z.object({
@@ -113,6 +116,10 @@ export const zHubState = z.object({
   }),
   /** Hub-owned assistant threads. Bounded: the oldest thread is dropped. */
   assistantThreads: z.array(zAssistantThreadState).max(50).default([]),
+  /** Global policy for automatic handoff replies. Off by default. */
+  handoffPolicy: zHandoffPolicy.default(DEFAULT_HANDOFF_POLICY),
+  /** Sliding-window ledger for automatic replies; kept separate from rows. */
+  handoffAutoSends: z.array(zHandoffAutoSend).max(5_000).default([]),
   /** Pending and recent cross-session handoffs. Bounded. */
   handoffs: z.array(zHandoff).max(100).default([]),
 });
@@ -148,6 +155,8 @@ export function createInitialState(): HubState {
     transcriptCache: { enabled: false, ttlDays: 7, maxSessions: 500 },
     localRetention: { draftsDays: 0, markersDays: 30, feedbackDays: 30 },
     assistantThreads: [],
+    handoffPolicy: structuredClone(DEFAULT_HANDOFF_POLICY),
+    handoffAutoSends: [],
     handoffs: [],
   };
 }

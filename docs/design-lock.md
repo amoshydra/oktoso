@@ -1,12 +1,13 @@
-# Design Lock — v1.92
+# Design Lock — v1.93
 
 Status: **frozen**.
 
-- Version: `design-v1.92`
-- Parent: `design-v1.91`
+- Version: `design-v1.93`
+- Parent: `design-v1.92`
 - Date: 2026-11-29
-- Git tag: `design-v1.92`
+- Git tag: `design-v1.93`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.93 scope: handoff auto-approval policy in Settings, per-thread opt-in, `Auto` sent rows, and blocked-reply reasons.
 - v1.92 scope: device-local in-app sound cues.
 - v1.91 scope: sent handoff rows sort individually by send time.
 - v1.90 scope: sent handoff message rows and handoff replies.
@@ -2098,3 +2099,5 @@ The `design-v1.90` sent-handoff row is covered by the chat e2e: a sent handoff a
 The `design-v1.91` ordering revision inserts each sent handoff row at its `sentAt` instead of appending all receipts after the latest turn. The chat e2e sends a handoff, adds a later prompt, and asserts the handoff row precedes the later message; the row remains a `.chat-message.handoff` message row. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
 
 The `design-v1.92` sound-cues revision was reviewed at 1440 and 390px in dark and light: the Sound cues panel is 1272px and 358px wide, the document and panel report no horizontal overflow, and the four preview buttons are 32px on desktop and wrap at 390. The panel reuses the settings panel, form grid, check field, select, and small button grammar. The chat e2e saves the device settings, previews attention through a fake AudioContext, and reloads to assert the saved switch and volume. Nine unit tests cover normalization, clamping, the silent baseline, attention/error/complete priority, approvals, and resolved IDs. The full gates pass at 1,081 unit tests and 112 e2e tests, including the G2 suite.
+
+The `design-v1.93` handoff auto-approval revision adds one Settings panel and one thread control on two surfaces. The policy is off by default; the panel separates intent (switch) from effective state (`Off`, `On`, `Paused`) and applies edits without a Save action. The root handoff card and sent root row carry an unchecked thread opt-in. An automatically sent reply is an ordinary message row with a 10px `Auto` badge, and a blocked reply keeps the pending card with a 14px normal-contrast reason. The chat e2e enables the policy, sends an opted-in reply without an approval card, reads usage, and toggles the panel off; the accessibility e2e checks the panel at 1440, 1024, 390, and 320px in alternating themes with zero horizontal overflow. Unit coverage includes the direction-neutral pair budget, thread count, target/source limits, distinct targets, cooldown, TTL, reply size, token budget, synthetic fallback, manual-send accounting, and the in-flight guard. The full gates pass at 1,098 unit tests and 114 e2e tests, including the G2 suite.

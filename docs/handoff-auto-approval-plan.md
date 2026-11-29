@@ -1,6 +1,9 @@
 # Handoff auto-approval — plan
 
-Status: prototype v2 / design exploration. No production behavior yet.
+Status: prototype v2 plus the first production slice. The policy service,
+Settings panel, per-thread control, automatic `handoff_reply`, and core e2e
+coverage are merged to main as `design-v1.93`. Owner approval remains the
+default; the policy ships off.
 
 Prototype: [`docs/prototypes/handoff-auto-approval.html`](prototypes/handoff-auto-approval.html)
 
@@ -43,13 +46,14 @@ unreviewed sender.
 1. Settings gains a **Handoffs** panel, next to Assistant and Automation.
 2. The default is **Off**. The first switch enables a Conservative preset.
 3. Settings apply immediately. There is no Save/Discard pair. A quiet note says
-   `Changes apply immediately`; `Pause all` is a separate kill switch.
+   `Changes apply immediately`; `Pause automatic replies` is a separate kill
+   switch.
 4. **Off** and **Paused** are different states:
    - Off: automatic replies are disabled; the switch is off.
    - Paused: the switch stays on, but no automatic reply sends until resumed.
 5. The per-thread checkbox starts unchecked. It appears on the root handoff
-   card before send and remains on the sent row as `N of M auto replies used`
-   with Pause/Resume.
+   card before send and remains on the sent row. The row does not fetch the
+   policy, so the per-thread `N of M` count is not shown in the first slice.
 6. Auto-approval applies only to text replies in a `question` thread, from the
    original target, with no new target and no attachments.
 7. The pair budget is **direction-neutral**: one budget for both directions
@@ -68,46 +72,52 @@ unreviewed sender.
 
 - Master switch.
 - Status chip: `Off`, `On`, or `Paused`.
-- Scope: Same project · Trusted projects · All projects.
+- Scope: Same project · All projects. Trusted project pairs are deferred.
 - Presets: Conservative · Balanced · Custom.
-- Policy summary that reflects the current values.
-- Advanced limits grouped by:
-  - How many replies (per thread, maximum reply size).
-  - How often (per pair hour/day, per target hour/day, distinct targets,
-    per source day).
-  - Delivery (synthetic notice or start a turn).
-  - Technical limits (cooldown, token budget, thread TTL).
-- Usage with one counter source, reset times, and bars.
-- Recent auto-approved rows with Pause.
-- `Pause all auto-replies` / `Resume all auto-replies`.
-- No primary Save button. The policy is live.
+- The shipped panel keeps the master switch, status chip, scope, preset,
+  per-thread count, maximum reply size, the hourly pair/target/distinct-target
+  limits, the source-day limit, and delivery in the first view.
+- Advanced limits hold the pair day, target day, cooldown, thread token
+  budget, and thread TTL.
+- Usage reads the global automatic count for the last hour and day plus the
+  ten most recent automatic rows.
+- `Pause automatic replies` / `Resume automatic replies` is the kill switch;
+  it is disabled while the policy is off.
+- No primary Save button. The policy is live, with a 350ms coalescing write.
+- Per-pair, per-target, and distinct-target counters are evaluated by the hub
+  and surface as the blocked reason on the row that hit them; the Settings
+  panel shows the limits, not a live per-pair table.
 
 ### Source session
 
 - The sent handoff row is an ordinary message row, not a card.
-- It carries the target, message, evidence, sent time, and thread control:
-  `Auto-approve replies in this thread`, `N of M auto replies used`, Pause.
-- The checkbox is disabled when the global policy is off, with
-  `Turn on automatic replies in Settings to use this control.`
-- An auto-approved incoming reply is a neutral message row with an `Auto` badge
-  and `depth N of M`.
-- No reply yet shows a short empty line pointing at the Reply view.
+- The root row carries `Auto-approve replies in this thread`. The pending root
+  card carries the same control before send, so the owner can opt in without
+  editing the record afterward.
+- The checkbox is enabled even while the global policy is off; the hint says
+  the setting applies when automatic replies are on. This lets the owner
+  prepare a thread, and avoids a policy fetch in the chat route.
+- An auto-approved incoming reply is a neutral message row with an `Auto`
+  badge. The row does not use the owner-accent or success background.
+- Blocked replies stay in the replying session as pending cards; the source
+  session sees nothing until a reply is sent.
 
 ### Reply session
 
 - The original handoff instruction arrives as an incoming message from the
   source, with the `Handoff-ID` footer.
-- An earlier auto reply is a sent handoff row to the source with `Auto` and
-  `depth N of M`.
-- A blocked reply is a pending handoff card:
+- An earlier auto reply is a sent handoff row to the source with the `Auto`
+  badge.
+- A blocked reply is the normal pending handoff card in the reverse direction:
   - `To Orchestrator`
   - exact reply body in an editable textarea
-  - reason line (limit, off, paused, thread off, thread paused)
-  - `Approve once` primary
-  - `Open settings` secondary
-  - `Manual approvals do not use the automatic reply budget.`
-- After approval, the card becomes a sent row or an incoming message on the
-  source side.
+  - plain-text reason line (off, paused, thread off, cooldown, limit, token
+    budget, TTL, or missing synthetic delivery)
+  - `Send handoff` primary, `Cancel` secondary
+- The owner sends it with the existing approval path. Manual approvals never
+  set `autoApprovedAt`, so they do not consume the automatic budget, and they
+  clear the blocked reason.
+- After approval, the source side receives the reply as an incoming message.
 
 ## Rate limits
 
@@ -135,12 +145,15 @@ thread`, not a separate depth field.
 
 - Counters are sliding hour/day windows.
 - Manual approvals do not consume the automatic budget.
-- `Approve once` must not increment the automatic counters.
+- A manual `Send handoff` must not increment the automatic counters.
 - A limit hit creates the normal pending reply card. It is not an error.
-- The UI shows one counter source: pair, target, distinct targets, source day,
-  reset time.
-- Pair is direction-neutral; Recent lists the two directions for audit but they
-  share the pair budget.
+- The hub evaluates pair, target, distinct-target, and source-day counters. The
+  Settings panel shows global hour/day usage and the recent automatic rows; a
+  blocked row names the counter it hit.
+- Pair is direction-neutral; recent rows list the two directions for audit but
+  they share the pair budget.
+- The thread token budget is approximate: the hub estimates four characters per
+  token across automatic replies in the thread.
 
 ## Reason catalogue
 
@@ -149,7 +162,6 @@ Every blocked reply gets one plain sentence and, where relevant, a reset time:
 - `Automatic replies are off.`
 - `All automatic replies are paused.`
 - `This thread is not set to auto-approve.`
-- `This thread is paused.`
 - `Thread limit reached: 2 of 2 automatic replies.`
 - `Limit reached: this pair has used 6 of 6 automatic replies this hour.`
 - `Limit reached: this session has received 6 of 6 automatic replies this hour.`
@@ -157,10 +169,11 @@ Every blocked reply gets one plain sentence and, where relevant, a reset time:
 - `Source daily limit reached: this session has used 40 of 40 automatic replies today.`
 - `Distinct target limit reached: this source has replied to 3 targets this hour.`
 - `Cooldown: wait 20 s before this thread can auto-reply again.`
-- `Token budget reached for this thread.`
-- `This handoff thread expired after 24 h.`
-- `Another automatic reply is already running. This one will wait.`
-- `This provider cannot deliver a synthetic reply; approve once to send it as a turn.`
+- `Token budget reached: this thread has used about 12,000 of 50,000 tokens.`
+- `This handoff thread expired.`
+- `Another automatic reply is already running for this thread.`
+- `This session cannot receive a reply without starting a turn. Approve it to
+  send.`
 
 ## Accessibility and responsive rules
 
@@ -179,28 +192,40 @@ Every blocked reply gets one plain sentence and, where relevant, a reset time:
 
 ## Data and API
 
-- `Handoff` has `threadId` and `replyTo`.
+- `Handoff` has `threadId`, `replyTo`, `sourceProject`,
+  `autoApproveReplies`, `autoApprovedAt`, and `autoApprovalReason`.
+- The hub stores one `handoffPolicy` object with the conservative defaults and
+  an off switch.
+- `GET`/`PUT /api/v1/settings/handoffs` reads and writes the policy and returns
+  global hour/day usage plus recent automatic rows.
+- `PATCH /api/v1/handoffs/:id` accepts `autoApproveReplies` to opt a thread in
+  or out; the value lives on the root row.
 - `handoff_reply` keeps an explicit `handoffId`.
 - `handoffs_inbox` is the recovery path for messages without a footer.
-- The hub returns `autoApproval` metadata with allowed, reason, counters, and
-  reset time for audit and UI copy.
-- Rate counters live in hub state, not the browser.
-- Auto-approved messages carry an audit flag and policy snapshot; the provider
-  message is normal text.
-- Manual approval never increments automatic counters.
+- Rate counters read a dedicated `handoffAutoSends` ledger in hub state, not
+  the 100-row handoff history and not the browser. The ledger is separate so
+  pruning old rows cannot widen a budget; records older than 24 hours are
+  dropped on write. Counters are direction-neutral for a pair and sliding for
+  hour/day.
+- The provider message stays normal text; the hub record carries the audit flag.
+- Manual approval never sets `autoApprovedAt`.
 
 ## Implementation phases
 
-1. **Prototype v2** — three views, live policy, consistent counters.
-2. **Policy service** — direction-neutral pair budget, target/source limits,
-   thread count, cooldown, token budget, TTL, atomic evaluation.
-3. **Settings UI** — switch/off/paused, presets, grouped limits, usage, recent.
-4. **Session UI** — sent-row thread control, auto rows, reply pending card,
-   reason catalogue, manual approval.
-5. **MCP** — auto behavior for `handoff_reply`; explicit ID; inbox fallback.
-6. **E2E** — off state, auto reply, thread limit, pair limit, target inbound,
-   distinct-target fan-out, pause/resume, manual approval, retry/idempotency,
-   missing synthetic delivery.
+1. **Prototype v2** — complete.
+2. **Policy service** — shipped: off/paused, scope, direction-neutral pair
+   budget, target/source limits, distinct targets, thread count, cooldown,
+   approximate thread token budget, TTL, and an in-flight thread guard.
+3. **Settings UI** — shipped: switch/off/paused, scope, presets, grouped limits,
+   global usage, recent rows, and the pause kill switch.
+4. **Session UI** — shipped: root-card and sent-row thread control, `Auto` badge,
+   blocked reason on the pending card, manual approval.
+5. **MCP** — shipped: `handoff_reply` returns the sent or pending result with
+   `autoApprovedAt`/`autoApprovalReason`; explicit ID and inbox fallback stay.
+6. **E2E** — shipped: off by default, opted-in auto reply, Settings toggle, and
+   the reply-thread regression. Still to add: thread/pair/target fan-out,
+   cooldown, token budget, pause/resume, and missing synthetic delivery as
+   browser tests; the service unit suite covers those now.
 
 ## Review checklist
 
@@ -219,11 +244,10 @@ Every blocked reply gets one plain sentence and, where relevant, a reset time:
 ## Open questions
 
 - Should `Start a turn` ever be exposed outside an advanced, per-project opt-in?
-- Should the thread control appear before send on the root card, on the sent
-  row, or both? The prototype shows the sent row; the production card should
-  show it before send and carry the same state after send.
 - Do trusted project pairs belong in this panel or project settings?
 - Should the owner see per-target and per-source counters, or only the current
   blocked reason?
-- Should auto-approved replies use synthetic delivery by default, or only when
-  the source provider supports it?
+- Should the sent root row show `N of M automatic replies used`? The hub
+  evaluates the count, but the chat route does not fetch the policy yet.
+- Should a root card opt-in remain editable after the thread is sent? Today the
+  sent row keeps the control.
