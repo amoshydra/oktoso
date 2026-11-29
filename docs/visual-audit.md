@@ -2651,3 +2651,34 @@ sidebar use the same group and marker.
   sent time, no textarea, and no Send action; it sorts before a later user turn;
   the reply route returns a pending reverse handoff with `threadId` and
   `replyTo`.
+
+## Handoff auto-approval (2026-11-29)
+
+- One flat **Handoffs** panel in Settings, not a wizard. The master switch and
+  the status chip (`Off`, `On`, `Paused`) are adjacent but separate: the switch
+  owns intent, the chip reports the effective state. `Pause automatic replies`
+  is a quiet secondary button and is disabled while the policy is off. There is
+  no Save action; the panel applies edits after a short coalescing delay.
+- Safety is carried by copy and state, not a new colour. `Off` uses the muted
+  role, `On` the success role, and `Paused` the warning role. The panel
+  introduces no new type size, radius, spacing step, or font family.
+- The per-thread control uses the existing checkbox row. It appears on the
+  pending root card and the sent root row, starts unchecked, and sits above the
+  card actions so it never competes with `Send handoff`. The hint states that
+  the global limits still apply.
+- An automatically sent reply is an ordinary message row with a 10px `Auto`
+  badge in the role line. It does not use the owner-accent background or a
+  second status dot. A blocked reply keeps the normal pending-card grammar; the
+  reason is 14px body text with normal text contrast, not warning-coloured
+  metadata.
+- The reply card stays in the replying session and names the original source as
+  its target. A blocked attempt never creates an error state or drops the
+  draft; the owner can edit and send it manually.
+- Verification: the service unit suite covers off/paused, opt-in, direction-
+  neutral pair budget, thread count, cooldown, TTL, reply size, token budget,
+  scope, synthetic delivery fallback, manual-send accounting, and usage. The
+  chat e2e enables the policy, sends an opted-in reply without an approval
+  card, reads the usage view, and toggles the panel back off. Responsive review
+  covers 1440, 1024, 390, and 320px in dark and light with no horizontal
+  overflow. The panel reuses the existing form grid, 16px mobile inputs, and
+  44px mobile buttons; the per-thread checkbox row has a 44px target.

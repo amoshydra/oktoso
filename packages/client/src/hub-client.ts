@@ -34,6 +34,8 @@ import type {
   Draft,
   Handoff,
   HandoffCreate,
+  HandoffPolicy,
+  HandoffPolicyView,
   HandoffReply,
   HandoffStatus,
   Health,
@@ -1023,6 +1025,29 @@ export class HubClient {
     const suffix = params.toString() ? `?${params.toString()}` : "";
     const response = await this.request<{ data: Handoff[] }>(
       `/api/v1/handoffs${suffix}`,
+    );
+    return response.data;
+  }
+
+  async handoffPolicy(): Promise<HandoffPolicyView> {
+    const response = await this.request<{ data: HandoffPolicyView }>(
+      "/api/v1/settings/handoffs",
+    );
+    return response.data;
+  }
+
+  async saveHandoffPolicy(input: HandoffPolicy): Promise<HandoffPolicy> {
+    const response = await this.request<{ data: HandoffPolicy }>(
+      "/api/v1/settings/handoffs",
+      { method: "PUT", body: input },
+    );
+    return response.data;
+  }
+
+  async setHandoffAuto(id: string, value: boolean): Promise<Handoff> {
+    const response = await this.request<{ data: Handoff }>(
+      `/api/v1/handoffs/${encodeURIComponent(id)}`,
+      { method: "PATCH", body: { autoApproveReplies: value } },
     );
     return response.data;
   }

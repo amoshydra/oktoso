@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import type {
-  Handoff,
-  HandoffStatus,
-  Message,
+import {
+  DEFAULT_HANDOFF_POLICY,
+  type Handoff,
+  type HandoffPolicy,
+  type HandoffPolicyView,
+  type HandoffStatus,
+  type Message,
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import { badRequest, conflict, notFound, notImplemented } from "../domain/errors";
@@ -38,6 +41,8 @@ export interface ProposeHandoffInput {
   threadId?: string;
   /** The handoff this row replies to; absent on a root. */
   replyTo?: string;
+  /** The owner opts this thread into automatic replies. */
+  autoApproveReplies?: boolean;
 }
 
 export interface ReplyHandoffInput {
@@ -175,11 +180,13 @@ export class HandoffService {
       targetTitle: target.title,
       targetProviderID: target.providerID,
       ...(target.project ? { targetProject: target.project } : {}),
+      ...(source.project ? { sourceProject: source.project } : {}),
       message,
       ...(input.reason ? { reason: input.reason.trim() } : {}),
       ...(input.evidence ? { evidence: input.evidence.trim() } : {}),
       threadId: input.threadId ?? id,
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      autoApproveReplies: input.autoApproveReplies === true,
       status: "pending",
       createdAt: this.now(),
       updatedAt: this.now(),
@@ -251,7 +258,7 @@ export class HandoffService {
         throw badRequest("Only the target session can reply to this handoff");
       }
     }
-    return this.propose({
+    const reply = await this.propose({
       sourceRef: parent.targetRef,
       targetRef: parent.sourceRef,
       message: input.message,
@@ -265,6 +272,293 @@ export class HandoffService {
       threadId: parent.threadId ?? parent.id,
       replyTo: parent.id,
     });
+    return this.autoApproveReply(reply, parent);
+  }
+
+  policy(): HandoffPolicy {
+    return (
+      this.options.store.getState().handoffPolicy ?? DEFAULT_HANDOFF_POLICY
+    );
+  }
+
+  async updatePolicy(input: HandoffPolicy): Promise<HandoffPolicy> {
+    await this.options.store.update((state) => {
+      state.handoffPolicy = input;
+    });
+    return input;
+  }
+
+  policyView(): HandoffPolicyView {
+    const now = this.now();
+    const hour = now - 60 * 60 * 1_000;
+    const day = now - 24 * 60 * 60 * 1_000;
+    const state = this.options.store.getState();
+    const byID = new Map(state.handoffs.map((entry) => [entry.id, entry]));
+    const recent = state.handoffAutoSends
+      .slice()
+      .sort((left, right) => right.at - left.at)
+      .map((entry) => byID.get(entry.handoffID))
+      .filter((entry): entry is Handoff => entry !== undefined)
+      .slice(0, 10);
+    return {
+      policy: this.policy(),
+      usage: {
+        hour: state.handoffAutoSends.filter((entry) => entry.at >= hour)
+          .length,
+        day: state.handoffAutoSends.filter((entry) => entry.at >= day).length,
+        recent,
+      },
+    };
+  }
+
+  /**
+   * Record an automatic send in the bounded sliding-window ledger.
+   *
+   * The ledger is separate from the 100-row handoff history so pruning old
+   * rows can never widen a budget. Records older than the 24-hour window are
+   * dropped on write; the store also caps the array.
+   */
+  private async recordAutoSend(handoff: Handoff, at: number): Promise<void> {
+    await this.options.store.update((state) => {
+      if (
+        state.handoffAutoSends.some(
+          (entry) => entry.handoffID === handoff.id,
+        )
+      ) {
+        return;
+      }
+      state.handoffAutoSends.push({
+        handoffID: handoff.id,
+        threadID: handoff.threadId ?? handoff.id,
+        sourceRef: handoff.sourceRef,
+        targetRef: handoff.targetRef,
+        at,
+        tokens: Math.ceil(handoff.message.length / 4),
+      });
+      const cutoff = at - 24 * 60 * 60 * 1_000;
+      state.handoffAutoSends = state.handoffAutoSends.filter(
+        (entry) => entry.at >= cutoff,
+      );
+    });
+  }
+
+  async setThreadAuto(id: string, value: boolean): Promise<Handoff> {
+    const handoff = this.get(id);
+    if (!handoff) throw notFound("Handoff not found");
+    const rootID = handoff.threadId ?? handoff.id;
+    const root = this.get(rootID) ?? handoff;
+    const updated = await this.mutate(root.id, (entry) => {
+      entry.autoApproveReplies = value;
+      entry.updatedAt = this.now();
+    });
+    await this.publish("handoff.updated", updated);
+    return updated;
+  }
+
+  private autoReplyReason(
+    policy: HandoffPolicy,
+    handoff: Handoff,
+    root: Handoff,
+  ): string | undefined {
+    const now = this.now();
+    const state = this.options.store.getState();
+    if (!policy.enabled) return "Automatic replies are off.";
+    if (policy.paused) return "All automatic replies are paused.";
+    if (root.autoApproveReplies !== true) {
+      return "This thread is not set to auto-approve.";
+    }
+    if (now - root.createdAt > policy.threadTtlHours * 60 * 60 * 1_000) {
+      return "This handoff thread expired.";
+    }
+    if (handoff.message.length > policy.maxChars) {
+      return `Reply is longer than ${policy.maxChars.toLocaleString()} characters.`;
+    }
+    const estimatedTokens = Math.ceil(handoff.message.length / 4);
+    if (
+      policy.scope === "same-project" &&
+      (!handoff.sourceProject ||
+        !handoff.targetProject ||
+        handoff.sourceProject !== handoff.targetProject)
+    ) {
+      return "Automatic replies are limited to the same project.";
+    }
+    const ledger = state.handoffAutoSends.filter(
+      (entry) => entry.handoffID !== handoff.id,
+    );
+    const thread = root.threadId ?? root.id;
+    const threadAutos = ledger.filter((entry) => entry.threadID === thread);
+    if (threadAutos.length >= policy.maxThreadReplies) {
+      return `Thread limit reached: ${threadAutos.length} of ${policy.maxThreadReplies} automatic replies.`;
+    }
+    const threadTokens = threadAutos.reduce(
+      (total, entry) => total + entry.tokens,
+      0,
+    );
+    if (threadTokens + estimatedTokens > policy.maxThreadTokens) {
+      return `Token budget reached: this thread has used about ${threadTokens.toLocaleString()} of ${policy.maxThreadTokens.toLocaleString()} tokens.`;
+    }
+    const last = threadAutos
+      .map((entry) => entry.at)
+      .sort((left, right) => right - left)[0];
+    if (last && now - last < policy.cooldownSeconds * 1_000) {
+      return `Cooldown: wait ${policy.cooldownSeconds}s before this thread can auto-reply again.`;
+    }
+    const source = handoff.sourceRef;
+    const target = handoff.targetRef;
+    const pair = ledger.filter(
+      (entry) =>
+        (entry.sourceRef === source && entry.targetRef === target) ||
+        (entry.sourceRef === target && entry.targetRef === source),
+    );
+    const pairHour = pair.filter(
+      (entry) => entry.at >= now - 60 * 60 * 1_000,
+    ).length;
+    if (pairHour >= policy.maxPairHour) {
+      return `Limit reached: this pair has used ${pairHour} of ${policy.maxPairHour} automatic replies this hour.`;
+    }
+    const pairDay = pair.filter(
+      (entry) => entry.at >= now - 24 * 60 * 60 * 1_000,
+    ).length;
+    if (pairDay >= policy.maxPairDay) {
+      return `Daily limit reached: this pair has used ${pairDay} of ${policy.maxPairDay} automatic replies today.`;
+    }
+    const targetHour = ledger.filter(
+      (entry) =>
+        entry.targetRef === target && entry.at >= now - 60 * 60 * 1_000,
+    ).length;
+    if (targetHour >= policy.maxTargetHour) {
+      return `Limit reached: this session has received ${targetHour} of ${policy.maxTargetHour} automatic replies this hour.`;
+    }
+    const targetDay = ledger.filter(
+      (entry) =>
+        entry.targetRef === target && entry.at >= now - 24 * 60 * 60 * 1_000,
+    ).length;
+    if (targetDay >= policy.maxTargetDay) {
+      return `Daily limit reached: this session has received ${targetDay} of ${policy.maxTargetDay} automatic replies today.`;
+    }
+    const sourceDay = ledger.filter(
+      (entry) =>
+        entry.sourceRef === source && entry.at >= now - 24 * 60 * 60 * 1_000,
+    ).length;
+    if (sourceDay >= policy.maxSourceDay) {
+      return `Source daily limit reached: this session has used ${sourceDay} of ${policy.maxSourceDay} automatic replies today.`;
+    }
+    const targets = new Set(
+      ledger
+        .filter(
+          (entry) =>
+            entry.sourceRef === source &&
+            entry.at >= now - 60 * 60 * 1_000,
+        )
+        .map((entry) => entry.targetRef),
+    );
+    if (!targets.has(target) && targets.size >= policy.maxDistinctTargetsHour) {
+      return `Distinct target limit reached: this source has replied to ${targets.size} targets this hour.`;
+    }
+    return undefined;
+  }
+
+  private readonly autoInFlight = new Set<string>();
+
+  /**
+   * Serialize automatic sends so pair, target, and source counters are read
+   * after the previous send has recorded its ledger entry.
+   *
+   * The per-thread guard stays separate: a second reply in the same thread is
+   * returned to the owner immediately instead of queueing behind the first.
+   */
+  private autoChain: Promise<unknown> = Promise.resolve();
+
+  private async autoApproveReply(
+    handoff: Handoff,
+    parent: Handoff,
+  ): Promise<Handoff> {
+    const root = this.get(parent.threadId ?? parent.id) ?? parent;
+    const thread = root.threadId ?? root.id;
+    if (this.autoInFlight.has(thread)) {
+      return this.markAutoBlocked(
+        handoff,
+        "Another automatic reply is already running for this thread.",
+      );
+    }
+    this.autoInFlight.add(thread);
+    const run = this.autoChain.then(() =>
+      this.tryAutoApprove(handoff, parent),
+    );
+    this.autoChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await run;
+    } finally {
+      this.autoInFlight.delete(thread);
+    }
+  }
+
+  private async tryAutoApprove(
+    handoff: Handoff,
+    parent: Handoff,
+  ): Promise<Handoff> {
+    const root = this.get(parent.threadId ?? parent.id) ?? parent;
+    const policy = this.policy();
+    const reason = this.autoReplyReason(policy, handoff, root);
+    if (reason) return this.markAutoBlocked(handoff, reason);
+    if (policy.delivery === "synthetic") {
+      const queued = await this.queueSyntheticReply(handoff).catch(
+        () => false,
+      );
+      if (queued) return this.finishAutoSent(handoff.id);
+      return this.markAutoBlocked(
+        handoff,
+        "This session cannot receive a reply without starting a turn. Approve it to send.",
+      );
+    }
+    return this.approve(handoff.id, undefined, { automatic: true });
+  }
+
+  private async markAutoBlocked(
+    handoff: Handoff,
+    reason: string,
+  ): Promise<Handoff> {
+    const pending = await this.mutate(handoff.id, (entry) => {
+      entry.autoApprovalReason = reason;
+      entry.updatedAt = this.now();
+    });
+    await this.publish("handoff.updated", pending);
+    return pending;
+  }
+
+  private async queueSyntheticReply(handoff: Handoff): Promise<boolean> {
+    return this.options.sessions.queueSynthetic(handoff.targetRef, {
+      id: `msg_handoff_reply_${createHash("sha256")
+        .update(handoff.id)
+        .digest("hex")
+        .slice(0, 24)}`,
+      description: shortLabel(`Handoff reply from ${handoff.sourceTitle}`, 120),
+      text: handoff.message,
+      metadata: {
+        handoffID: handoff.id,
+        threadId: handoff.threadId ?? handoff.id,
+        sourceRef: handoff.sourceRef,
+        targetRef: handoff.targetRef,
+        autoApproved: true,
+      },
+    });
+  }
+
+  private async finishAutoSent(id: string): Promise<Handoff> {
+    const now = this.now();
+    const handoff = await this.mutate(id, (entry) => {
+      entry.status = "sent";
+      entry.sentAt = now;
+      entry.autoApprovedAt = now;
+      entry.updatedAt = now;
+      entry.autoApprovalReason = undefined;
+    });
+    await this.recordAutoSend(handoff, now);
+    await this.publish("handoff.updated", handoff);
+    return handoff;
   }
 
   async update(id: string, message: string): Promise<Handoff> {
@@ -330,7 +624,11 @@ export class HandoffService {
     return cancelled;
   }
 
-  async approve(id: string, message?: string): Promise<Handoff> {
+  async approve(
+    id: string,
+    message?: string,
+    options: { automatic?: boolean } = {},
+  ): Promise<Handoff> {
     const existing = this.get(id);
     if (!existing) throw notFound("Handoff not found");
     if (existing.status === "sent") return existing;
@@ -371,9 +669,12 @@ export class HandoffService {
         entry.status = "sent";
         entry.sentAt = sentAt;
         entry.updatedAt = sentAt;
+        entry.autoApprovalReason = undefined;
+        if (options.automatic) entry.autoApprovedAt = sentAt;
         if (result.messageID) entry.sentMessageID = result.messageID;
         if (receiptQueued) entry.receiptQueuedAt = sentAt;
       }).then(async (handoff) => {
+        if (options.automatic) await this.recordAutoSend(handoff, sentAt);
         await this.publish("handoff.updated", handoff);
         return handoff;
       });

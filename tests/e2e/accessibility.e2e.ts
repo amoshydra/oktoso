@@ -242,6 +242,49 @@ describe("access credential", () => {
   });
 });
 
+describe("handoff policy panel", () => {
+  it("stays inside narrow widths and names its controls", async () => {
+    const current = requirePage();
+    const widths = [
+      [1440, "dark"],
+      [1024, "light"],
+      [390, "dark"],
+      [320, "light"],
+    ] as const;
+    for (const [width, theme] of widths) {
+      await current.setViewportSize({ width, height: 900 });
+      await current.addInitScript((next) => {
+        localStorage.setItem("oktoso-theme", next);
+      }, theme);
+      await current.goto(`${BASE_URL}/settings`);
+      await expect(
+        current.evaluate(() => document.documentElement.dataset.theme),
+      ).resolves.toBe(theme);
+      const panel = current.locator(".panel").filter({
+        has: current.getByRole("heading", { name: "Handoffs" }),
+      });
+      await panel.waitFor({ timeout: 5_000 });
+      const autoToggle = panel.getByRole("checkbox", {
+        name: /Auto-approve replies/,
+      });
+      await autoToggle.waitFor({ timeout: 5_000 });
+      await expect(autoToggle.count()).resolves.toBe(1);
+      const pause = panel.getByRole("button", {
+        name: "Pause automatic replies",
+      });
+      await pause.waitFor({ timeout: 5_000 });
+      await expect(pause.count()).resolves.toBe(1);
+      const overflow = await current.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${width}px document overflow`).toBeLessThanOrEqual(0);
+      const box = await panel.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
+  });
+});
+
 describe("landmarks and headings", () => {
   it("renders exactly one h1 on every main view", async () => {
     const current = requirePage();
