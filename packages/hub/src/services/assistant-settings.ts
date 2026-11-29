@@ -216,6 +216,7 @@ function toView(config: AssistantConfig): AssistantView {
       speed: config.speech.speed,
       timeoutMs: config.speech.timeoutMs,
       summarize: config.speech.summarize,
+      alwaysSummarize: config.speech.alwaysSummarize,
       hasApiKey: Boolean(config.speech.apiKey),
     },
   };

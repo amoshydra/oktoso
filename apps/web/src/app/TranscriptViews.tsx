@@ -15,6 +15,7 @@ import type {
   Session,
   SessionLineage,
   SessionLineageNode,
+  SpeechPreview,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
@@ -588,6 +589,16 @@ export function SpeechButton(props: {
   );
 }
 
+function speechPreviewNote(preview: SpeechPreview): string {
+  const notes = [
+    preview.summaryUsed ? "Summary used" : undefined,
+    preview.summaryFailed ? "Read without summary" : undefined,
+    preview.codeSkipped ? "Block code skipped" : undefined,
+    preview.truncated ? "Trimmed to 8,000 characters" : undefined,
+  ].filter((note): note is string => Boolean(note));
+  return notes.length > 0 ? notes.join(" · ") : "Read as written";
+}
+
 export function BranchPicker(props: {
   point: BranchPoint;
   busy: boolean;
@@ -695,6 +706,60 @@ export function TranscriptMessage(props: {
       : undefined;
   const speechError =
     playback?.messageId === message.id && playback.phase === "error";
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewState, setPreviewState] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [preview, setPreview] = useState<SpeechPreview>();
+  const [previewError, setPreviewError] = useState<string>();
+  const previewAbort = useRef<AbortController | null>(null);
+  const previewId = useId();
+
+  useEffect(
+    () => () => {
+      previewAbort.current?.abort();
+    },
+    [],
+  );
+
+  const togglePreview = () => {
+    if (previewOpen) {
+      previewAbort.current?.abort();
+      previewAbort.current = null;
+      setPreviewOpen(false);
+      if (previewState === "loading") {
+        setPreviewState(preview ? "ready" : "idle");
+      }
+      return;
+    }
+    setPreviewOpen(true);
+    if (previewState === "ready") return;
+
+    setPreviewState("loading");
+    setPreviewError(undefined);
+    const controller = new AbortController();
+    previewAbort.current = controller;
+    void props.client
+      .speechPreview({ text: copyText }, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setPreview(result);
+        setPreviewState("ready");
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setPreviewError(
+          error instanceof Error
+            ? error.message
+            : "Unable to prepare spoken text.",
+        );
+        setPreviewState("error");
+      })
+      .finally(() => {
+        if (previewAbort.current === controller) previewAbort.current = null;
+      });
+  };
+
   return (
     <article
       id={`message-${message.id}`}
@@ -917,14 +982,70 @@ export function TranscriptMessage(props: {
               </button>
             ) : null}
             {copyText && props.speechEnabled ? (
-              <SpeechButton
-                client={props.client}
-                messageId={message.id}
-                text={copyText}
-              />
+              <>
+                <SpeechButton
+                  client={props.client}
+                  messageId={message.id}
+                  text={copyText}
+                />
+                <button
+                  className="message-action"
+                  type="button"
+                  aria-expanded={previewOpen}
+                  aria-controls={previewId}
+                  aria-label={
+                    previewOpen
+                      ? "Hide spoken text preview"
+                      : previewState === "error"
+                        ? "Retry spoken text preview"
+                        : "Preview spoken text"
+                  }
+                  onClick={togglePreview}
+                >
+                  {previewOpen
+                    ? previewState === "loading"
+                      ? "Preparing…"
+                      : "Hide preview"
+                    : previewState === "error"
+                      ? "Retry preview"
+                      : "Preview"}
+                </button>
+              </>
             ) : null}
             {copyText ? <CopyMessageButton text={copyText} /> : null}
           </div>
+        </div>
+      ) : null}
+      {props.speechEnabled && previewOpen ? (
+        <div
+          className="message-speech-preview"
+          id={previewId}
+          role="region"
+          aria-label="Spoken text preview"
+        >
+          <div className="message-speech-preview-head">
+            <span>Spoken text</span>
+            {previewState === "ready" && preview ? (
+              <span className="message-speech-preview-meta">
+                {speechPreviewNote(preview)}
+              </span>
+            ) : null}
+          </div>
+          {previewState === "loading" ? (
+            <p className="message-speech-preview-status" role="status">
+              Preparing spoken text…
+            </p>
+          ) : null}
+          {previewState === "error" ? (
+            <p className="message-speech-preview-error" role="alert">
+              {previewError}
+            </p>
+          ) : null}
+          {previewState === "ready" && preview ? (
+            <p className="message-speech-preview-text" tabIndex={0}>
+              {preview.text}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {speechNote ? (

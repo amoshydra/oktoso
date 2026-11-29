@@ -5,6 +5,16 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 
+type SpeechSummaryMode = "off" | "auto" | "always";
+
+function summaryModeFor(speech: {
+  summarize: boolean;
+  alwaysSummarize: boolean;
+}): SpeechSummaryMode {
+  if (!speech.summarize) return "off";
+  return speech.alwaysSummarize ? "always" : "auto";
+}
+
 export function AssistantSettingsPanel(props: { client: HubClient }) {
   const [view, setView] = useState<AssistantView>();
   const [agentModels, setAgentModels] = useState<string[]>([]);
@@ -45,7 +55,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     format: "mp3" as SpeechFormat,
     speed: 1,
     timeoutMs: 90000,
-    summarize: true,
+    summaryMode: "auto" as SpeechSummaryMode,
     apiKey: "",
   });
   const [loading, setLoading] = useState(true);
@@ -95,7 +105,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         format: next.speech.format,
         speed: next.speech.speed,
         timeoutMs: next.speech.timeoutMs,
-        summarize: next.speech.summarize,
+        summaryMode: summaryModeFor(next.speech),
         apiKey: "",
       });
     } catch (reason) {
@@ -153,7 +163,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
                 voice: speech.voice.trim(),
                 format: speech.format,
                 speed: speech.speed,
-                summarize: speech.summarize,
+                summarize: speech.summaryMode !== "off",
+                alwaysSummarize: speech.summaryMode === "always",
               }
             : {}),
           ...(target !== "agent" && value.apiKey.trim()
@@ -800,25 +811,28 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               }}
             />
           </label>
-          <label className="check-field span-2">
-            <input
-              type="checkbox"
-              checked={speech.summarize}
+          <label className="form-field span-2">
+            <span>Summary</span>
+            <select
+              value={speech.summaryMode}
               onChange={(event) => {
-                const summarize = (event.currentTarget as HTMLInputElement)
-                  .checked;
-                setSpeech((current) => ({ ...current, summarize }));
+                const summaryMode = (event.currentTarget as HTMLSelectElement)
+                  .value as SpeechSummaryMode;
+                setSpeech((current) => ({ ...current, summaryMode }));
               }}
-            />
-            <span>
-              Summarize long or code-heavy replies
-              <span className="form-note">
-                Uses the reply model when one is configured. If it is
-                unavailable, the stripped draft is read instead.
-              </span>
-            </span>
+            >
+              <option value="off">Off</option>
+              <option value="auto">When useful</option>
+              <option value="always">Always</option>
+            </select>
           </label>
         </div>
+        <p className="form-note">
+          Summary uses the reply model. When useful covers long or code-heavy
+          replies; Always adds one model call before every Listen, including
+          short replies. If the model is unavailable, the stripped draft is
+          read instead.
+        </p>
         <p className="form-note">
           Listen appears on completed assistant messages. The browser fetches
           audio through the hub; nothing is stored and the engine key stays on

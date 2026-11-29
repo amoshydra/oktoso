@@ -368,7 +368,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   sheet used for images, with a native player, instead of downloading. Media is
   served with byte ranges, so seeking works.
 - A completed assistant message with text exposes one quiet `Copy` action after the message. It copies the raw text parts, including Markdown fences, and never includes reasoning or tool payloads. Success reads `Copied` for two seconds; failure reads `Copy failed`. Both are announced to screen readers.
-- When Voice output is enabled in Settings, a completed assistant message also shows one quiet `Listen` action beside Copy. It reads `Preparing…` while the hub synthesizes, `Pause` while playing, `Resume` while paused, and adds a quiet `Stop` while audio is active. One player serves the app: starting another reply stops the first, nothing autoplays, and a route change stops playback. Audio is fetched through the hub and played from a blob URL, so the hub token never appears in an audio URL. An 11px note reports `Spoken summary`, `Read without summary`, `Code skipped`, or `Trimmed to 8,000 characters`; errors are an inline alert, not a toast.
+- When Voice output is enabled in Settings, a completed assistant message also shows one quiet `Listen` action beside Copy. It reads `Preparing…` while the hub synthesizes, `Pause` while playing, `Resume` while paused, and adds a quiet `Stop` while audio is active. One player serves the app: starting another reply stops the first, nothing autoplays, and a route change stops playback. Audio is fetched through the hub and played from a blob URL, so the hub token never appears in an audio URL. A `Preview` action opens an inline `Spoken text` panel with the exact text that will be read, including whether a summary was used; the panel is a disclosure, scrolls at 16rem, and can stay open while audio plays. An 11px note reports `Spoken summary`, `Read without summary`, `Block code skipped`, or `Trimmed to 8,000 characters`; errors are an inline alert, not a toast.
 - When the provider exposes in-chat branches, an assistant message with siblings shows one quiet branch picker beside Copy. It reads `‹ n / N ›`, uses 28px controls on desktop and 44px on mobile, and switches the visible path in place. The picker is absent for providers without branch support.
 - When the provider exposes `retry`, a completed assistant reply shows one quiet `Retry` action beside Copy. Retry creates a new assistant sibling under the same user message and leaves the old answer reachable through the branch picker. The action is absent when the provider does not support retry, and it reads `Retrying…` while the new response runs.
 - When the provider exposes `branchEdit`, a user message shows one quiet `Edit` action. The inline editor is prefilled; **Save & resend** creates a new user sibling in the same chat, regenerates the answer, and keeps the old branch reachable through the picker. Attachments stay with the message. The action is hidden while a response is active. Providers with session forks but no branch editing keep **Edit & fork** and **Save & fork**.
@@ -660,10 +660,12 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   values; `Save` persists. The config file seeds it on first boot.
 - Reply assistance and voice transcription follow. **Voice output** is the
   fourth assistant panel: enable, TTS base URL, model, voice, format, speed,
-  timeout, optional masked API key, and a summarize switch. The copy explains
-  that code and tables are skipped, the reply model supplies summaries when it
-  is available, and the hub never stores the audio or exposes the engine key
-  to the browser. Save persists the panel; there is no separate test player.
+  timeout, optional masked API key, and a `Summary` select with `Off`, `When
+  useful`, and `Always`. The copy explains that block code and tables are
+  skipped, inline code and URLs are kept, the reply model supplies summaries
+  when it is available, and the hub never stores the audio or exposes the
+  engine key to the browser. Save persists the panel; there is no separate
+  test player.
 - **Handoffs** sits after Assistant. It is off by default. The panel shows
   `Off`/`On`/`Paused`, a master switch, scope (Same project or All projects),
   Conservative/Balanced/Custom presets, automatic replies per thread, maximum
@@ -693,7 +695,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   while the cache is derived data. **Clear all local data** asks for a second
   click. The note states that providers own the conversations and that turning
   the cache off also deletes the search index.
-- Assistant: reply assistance, voice transcription, and voice output endpoints. The voice sections explain that web dictation needs HTTPS or localhost, that audio goes through the hub, that the hub stores no audio, and that the STT and TTS keys stay on the hub. Voice output also states that code, tables, and URLs are skipped and that long replies may be summarized.
+- Assistant: reply assistance, voice transcription, and voice output endpoints. The voice sections explain that web dictation needs HTTPS or localhost, that audio goes through the hub, that the hub stores no audio, and that the STT and TTS keys stay on the hub. Voice output also states that block code and tables are skipped, inline code and URLs are kept, and summaries can be off, useful-only, or always on.
 - About: hub version, provider versions, build info.
 
 ## 13. States

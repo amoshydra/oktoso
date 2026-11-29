@@ -2033,16 +2033,51 @@ describe("voice output", () => {
         .getByLabel("OpenAI-compatible TTS base URL")
         .fill(speech.url);
       await panel.getByLabel("Format").selectOption("wav");
+      const summary = panel.getByLabel("Summary");
+      await expect(summary.inputValue()).resolves.toBe("auto");
       await panel.getByRole("button", { name: "Save voice output" }).click();
       await page!
         .getByText("Voice output saved.")
         .waitFor({ state: "visible" });
+
+      const settingsSpeech = async () => {
+        const response = await page!.request.get(
+          `${BASE_URL}/api/v1/settings/assistant`,
+          { headers: { Authorization: `Bearer ${TOKEN}` } },
+        );
+        const body = (await response.json()) as {
+          data: { speech: { alwaysSummarize: boolean } };
+        };
+        return body.data.speech.alwaysSummarize;
+      };
+      await summary.selectOption("always");
+      await panel.getByRole("button", { name: "Save voice output" }).click();
+      await expect.poll(settingsSpeech).toBe(true);
+      await summary.selectOption("auto");
+      await panel.getByRole("button", { name: "Save voice output" }).click();
+      await expect.poll(settingsSpeech).toBe(false);
 
       await openSession("Refactor session index");
       await page!
         .locator(".chat-message.assistant")
         .first()
         .waitFor({ timeout: 15_000 });
+      await page!
+        .getByRole("button", { name: "Preview spoken text" })
+        .first()
+        .click();
+      const preview = page!.locator(".message-speech-preview").first();
+      await preview
+        .locator(".message-speech-preview-text")
+        .waitFor({ state: "visible", timeout: 15_000 });
+      expect(
+        (await preview.locator(".message-speech-preview-text").innerText())
+          .length,
+      ).toBeGreaterThan(0);
+      await page!
+        .getByRole("button", { name: "Hide spoken text preview" })
+        .first()
+        .click();
       await page!
         .getByRole("button", { name: "Listen to reply" })
         .first()

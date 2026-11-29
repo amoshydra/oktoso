@@ -9,6 +9,7 @@ import {
   zAssistantInput,
   zAssistantView,
   zSpeechInput,
+  zSpeechPreview,
   zTranscriptCacheInput,
   zTranscriptCacheView,
   zAttention,
@@ -237,6 +238,10 @@ const TranscriptionResultSchema = registry.register(
   zTranscriptionResult,
 );
 const SpeechInputSchema = registry.register("SpeechInput", zSpeechInput);
+const SpeechPreviewSchema = registry.register(
+  "SpeechPreview",
+  zSpeechPreview,
+);
 const AssistantModelsSchema = registry.register(
   "AssistantModels",
   z.object({
@@ -1387,6 +1392,30 @@ registry.registerPath({
     422: errorResponse("The message has no speakable text"),
     502: errorResponse("Speech endpoint failed"),
     504: errorResponse("Speech timed out"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/speech/preview",
+  tags: ["speech"],
+  summary: "Preview the text read-aloud would speak",
+  description:
+    "Runs the same Markdown stripping and optional summary as synthesis, but returns the prepared text as JSON. No audio is generated or stored.",
+  request: {
+    body: {
+      content: json(SpeechInputSchema),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description: "Prepared spoken text and preparation notes",
+      content: json(z.object({ data: SpeechPreviewSchema })),
+    },
+    400: errorResponse("Invalid text or an unsupported request"),
+    409: errorResponse("Read-aloud is disabled or unconfigured"),
+    422: errorResponse("The message has no speakable text"),
   },
 });
 

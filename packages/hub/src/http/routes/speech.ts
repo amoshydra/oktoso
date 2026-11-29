@@ -36,9 +36,7 @@ export function registerSpeechRoutes(
     );
     c.header(
       "X-Oktoso-Speech-Code-Skipped",
-      result.document.notes.codeBlocks > 0 ||
-        result.document.notes.inlineCode > 0 ||
-        result.document.notes.tables > 0
+      result.document.notes.codeBlocks > 0 || result.document.notes.tables > 0
         ? "true"
         : "false",
     );
@@ -47,5 +45,17 @@ export function registerSpeechRoutes(
       result.document.notes.truncated ? "true" : "false",
     );
     return c.body(result.audio);
+  });
+
+  app.post("/api/v1/speech/preview", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zSpeechInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid speech request", {
+        issues: parsed.error.issues,
+      });
+    }
+    const preview = await speech.preview(parsed.data);
+    return c.json({ data: preview });
   });
 }

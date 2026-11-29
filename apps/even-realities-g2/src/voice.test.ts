@@ -41,6 +41,7 @@ function assistantView(
       speed: 1,
       timeoutMs: 90_000,
       summarize: true,
+      alwaysSummarize: false,
       hasApiKey: false,
     },
   };

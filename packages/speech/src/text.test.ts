@@ -7,7 +7,7 @@ import {
 } from "./text";
 
 describe("stripMarkdownForSpeech", () => {
-  it("removes code, tables, URLs, HTML, and emoji while keeping prose", () => {
+  it("removes block code, tables, HTML tags, and emoji while keeping inline content", () => {
     const input = [
       "# Build report",
       "",
@@ -18,6 +18,8 @@ describe("stripMarkdownForSpeech", () => {
       "```",
       "",
       "Run `pnpm test` and open [the log](https://example.com/log).",
+      "",
+      "See https://example.com/report for details.",
       "",
       "![latency chart](https://example.com/chart.png)",
       "",
@@ -34,16 +36,29 @@ describe("stripMarkdownForSpeech", () => {
     expect(result.text).toContain("the log");
     expect(result.text).toContain("latency chart");
     expect(result.text).toContain("Done.");
+    expect(result.text).toContain("pnpm test");
+    expect(result.text).toContain("https://example.com/report");
     expect(result.text).not.toContain("const token");
-    expect(result.text).not.toContain("pnpm test");
-    expect(result.text).not.toContain("https://");
+    expect(result.text).not.toContain("https://example.com/log");
     expect(result.text).not.toContain("| Step");
     expect(result.codeBlocks).toBe(1);
     expect(result.inlineCode).toBe(1);
     expect(result.tables).toBe(1);
     expect(result.images).toBe(1);
-    expect(result.urls).toBe(2);
+    expect(result.urls).toBe(3);
     expect(result.emoji).toBe(1);
+  });
+
+  it("keeps inline code, bare URLs, and HTML text content", () => {
+    const result = stripMarkdownForSpeech(
+      "Use `<div>` and see <https://example.com/report> in <strong>the notes</strong>.",
+    );
+    expect(result.text).toBe(
+      "Use <div> and see https://example.com/report in the notes.",
+    );
+    expect(result.inlineCode).toBe(1);
+    expect(result.urls).toBe(1);
+    expect(result.htmlTags).toBe(2);
   });
 
   it("removes an unclosed trailing fence", () => {
@@ -57,7 +72,7 @@ describe("stripMarkdownForSpeech", () => {
       '<p>Read <a href="https://example.com">the notes</a>.</p>',
     );
     expect(result.text).toBe("Read the notes.");
-    expect(result.urls).toBe(1);
+    expect(result.urls).toBe(0);
     expect(result.htmlTags).toBe(4);
   });
 });
@@ -98,8 +113,8 @@ describe("prepareSpeech", () => {
     expect(summarize).toHaveBeenCalledTimes(1);
     expect(doc.notes.summaryRequested).toBe(true);
     expect(doc.notes.summaryUsed).toBe(true);
-    expect(doc.text).toBe("Summary with.");
-    expect(doc.segments).toEqual(["Summary with."]);
+    expect(doc.text).toBe("Summary with code.");
+    expect(doc.segments).toEqual(["Summary with code."]);
   });
 
   it("summarizes a short code-only reply", async () => {
@@ -178,9 +193,9 @@ describe("buildSpeechSummaryPrompt", () => {
     });
     expect(prompt).toContain("two to four short sentences");
     expect(prompt).toContain("stay under 200 characters");
-    expect(prompt).toContain("Do not read code");
+    expect(prompt).toContain("Do not read fenced code blocks");
     expect(prompt).toContain(
-      "Spoken draft (code and non-speakable content removed):\nThe build passed.",
+      "Spoken draft (block code, tables, and formatting removed):\nThe build passed.",
     );
   });
 

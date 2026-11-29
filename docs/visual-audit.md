@@ -2776,9 +2776,10 @@ TTS endpoint, voice, format, speed, timeout, optional key, and a summarize
 switch. One app-wide player owns playback; starting another reply or leaving
 the route stops it. Audio is fetched through the hub with the normal bearer
 token and played from a short-lived blob URL, so no credential appears in an
-audio URL and nothing is persisted. The hub strips code and tables, optionally
-asks the reply model for a spoken summary, and reports `Spoken summary`,
-`Code skipped`, or `Trimmed` in an 11px note.
+audio URL and nothing is persisted. The hub strips block code and tables,
+keeps inline code and URLs, optionally asks the reply model for a spoken
+summary, and reports `Spoken summary`, `Block code skipped`, or `Trimmed` in an
+11px note.
 
 **Design rationale.** Listen is a message action, not a card or a floating
 player. It sits beside Copy at 28px desktop and 44px mobile, matching the
@@ -2790,8 +2791,8 @@ detach the failure from the message that could not be spoken.
 **Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
 a fixture hub: the Voice output panel stays inside the settings grid with no
 horizontal overflow; the format select, speed, and timeout fields wrap without
-clipping; the summarize hint sits under its label instead of running into it;
-Listen, Pause, Resume, and Stop remain 28px on desktop and 44px on mobile; the
+clipping; Listen, Pause, Resume, and Stop remain 28px on desktop and 44px on
+mobile; the
 note wraps under the actions without moving the composer. The panel and
 message row introduce no type size, radius, spacing step, or colour token. The
 console was clean at every width and theme.
@@ -2807,3 +2808,48 @@ the player. A live adapter check with a code block returned a 39,212-byte,
 request returned 1.56 MB / 97.2 seconds of audio in 9.4 seconds, so one request
 covers text past the 900-character segment boundary. The full gates pass at
 1,132 unit tests and 116 e2e tests, including the G2 suite.
+
+## Spoken text preview (2026-11-29)
+
+**Files.** `packages/speech/src/text.ts`, `packages/speech/src/prompt.ts`,
+`packages/contracts/src/settings.ts`, `packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`, `packages/client/src/hub-client.ts`,
+`apps/web/src/app/settings-assistant.tsx`,
+`apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/app/speech.ts`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** Voice output now offers **Off**, **When useful**, and
+**Always**. Always asks the reply model for a summary before every Listen,
+including short prose; When useful keeps the existing 2,000-character and
+block-code/table triggers. A quiet **Preview** action opens an inline Spoken
+text disclosure with the exact prepared text and a summary/skip/trim note. It
+uses the existing message-action and card grammar, scrolls at 16rem, and keeps
+long URLs and identifiers inside the transcript measure.
+
+Text preparation now keeps inline code, bare URLs, autolinks, and HTML text
+content; only the backticks and tags are removed. Block code and pipe tables
+remain skipped. Inline code is protected with placeholders while HTML and
+Markdown are cleaned, so an inline `<div>` survives. The summary prompt keeps
+inline code and links and only forbids fenced code, tables, logs, and long
+identifiers.
+
+**Design rationale.** The summary mode is a select because three states are
+clearer than two dependent checkboxes. The preview is an inline disclosure
+rather than a modal: it stays attached to the message, needs no focus trap,
+and can remain open while the audio plays. The panel reuses `surface-2`, the
+subtle border, 8px radius, 12px padding, 10px uppercase label, and 11px meta
+roles; it introduces no new token.
+
+**Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
+a fixture hub: the Summary select wraps with the form; the Preview panel stays
+inside the transcript with no horizontal overflow; its body scrolls at 16rem;
+the action row keeps 28px desktop and 44px mobile targets; the console is
+clean. The live hub returned `Summary used` for a short reply in Always mode,
+and a no-summary preview kept inline code and URLs while dropping block code.
+
+**Verification.** Speech tests cover inline code/URL/autolink preservation,
+HTML text and alt text, the prompt draft, always-on short replies, auto-mode
+short replies, and preview without an engine call. Hub and client tests cover
+the preview route and response. The chat e2e saves both summary modes, checks
+the persisted flags, opens the preview panel, and then plays the reply. The
+full gates pass at 1,139 unit tests and 116 e2e tests, including the G2 suite.

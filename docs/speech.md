@@ -1,8 +1,8 @@
 # Speech and TTS
 
 Status: text preparation, the OpenAI-compatible engine adapter, the hub
-route, Settings → Voice output, and the Listen action are shipped. G2/VR
-playback is next.
+route, Settings → Voice output, the Listen action, and the spoken-text preview
+are shipped. G2/VR playback is next.
 
 ## Engine decision
 
@@ -45,8 +45,12 @@ server. The `segments` list stays available for a future streaming player.
 
 - `text` is required and capped at 20,000 characters. The prepared spoken text
   is capped at 8,000.
-- `summarize` overrides the saved preference for one request. When omitted,
-  the Settings value decides.
+- `summarize` overrides the saved enable switch for one request. When omitted,
+  the Settings value decides. The saved `alwaysSummarize` flag chooses whether
+  a summary runs for every reply or only when useful.
+- `POST /api/v1/speech/preview` runs the same preparation but returns JSON:
+  the final `text`, character counts, and the summary/code/truncation notes.
+  It never contacts the TTS engine, so it is useful before pressing Listen.
 - The response is `audio/*` with `Cache-Control: no-store`, the audio notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row.
 - The browser fetches the route with its normal bearer token and creates a
@@ -69,10 +73,15 @@ pure TypeScript and can run in the hub or a client.
 
 Behavior:
 
-- Fenced code, inline code, pipe tables, raw HTML, bare URLs, link
-  destinations, image destinations, emoji, heading markers, list markers, and
-  blockquote markers are removed.
+- Fenced code blocks, pipe tables, HTML tags, link destinations, image
+  destinations, emoji, heading markers, list markers, and blockquote markers
+  are removed.
+- Inline code keeps its content without the backticks. Bare URLs are kept,
+  including autolinks. HTML text content and image alt text survive; only the
+  tags are removed.
 - Link labels and image alt text are kept because they usually carry meaning.
+- Inline code is protected while the surrounding Markdown is cleaned, so an
+  inline `<div>` is not mistaken for an HTML tag.
 - Emphasis markers are removed without damaging identifiers.
 - The text is normalized and truncated at a sentence boundary if it exceeds
   `maxChars`.
@@ -102,12 +111,14 @@ tokens. If reply assistance is off, unconfigured, or returns an error, the
 summary is skipped and the stripped draft is read instead.
 
 The summary is requested when the raw reply reaches the threshold, or when a
-short reply is mostly code/table content. A failed or empty summary falls back
-to the stripped text instead of failing the turn.
+short reply is mostly block code or table content. **Always** passes a
+threshold of zero, so every non-empty reply gets the same model call. A failed
+or empty summary falls back to the stripped text instead of failing the turn.
 
 `buildSpeechSummaryPrompt` asks for two to four spoken sentences, keeps
-decisions, outcomes, names, numbers, and next actions, and explicitly forbids
-reading code, commands, paths, URLs, tables, logs, and long identifiers.
+decisions, outcomes, names, numbers, inline code, links, and next actions, and
+explicitly forbids reading fenced code blocks, tables, logs, and long
+identifiers.
 
 ## Plugin boundaries
 
@@ -131,9 +142,12 @@ mobile. One player serves the whole app:
 - **Stop** releases the audio and its `blob:` URL.
 - Starting another reply stops the previous one. A route change stops playback.
 - The action is absent while the message streams, and when Voice output is off.
-- An 11px note reports `Spoken summary`, `Read without summary`, `Code skipped`,
-  or `Trimmed to 8,000 characters`. Errors use the danger tone and an alert role
-  instead of a toast.
+- A quiet **Preview** action opens an inline, scrollable `Spoken text` panel
+  with the exact prepared text and whether a summary was used. It is a
+  disclosure, not a modal, and it can stay open while the reply is playing.
+- An 11px note reports `Spoken summary`, `Read without summary`, `Block code
+  skipped`, or `Trimmed to 8,000 characters`. Errors use the danger tone and an
+  alert role instead of a toast.
 
 ## Next slices
 

@@ -73,6 +73,46 @@ describe("HubClient.speak", () => {
     expect(result.characters).toBe(42);
   });
 
+  it("previews the prepared spoken text", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(
+        JSON.stringify({
+          data: {
+            text: "The build passed.",
+            characters: 16,
+            originalCharacters: 30,
+            summaryRequested: false,
+            summaryUsed: false,
+            summaryFailed: false,
+            codeSkipped: false,
+            truncated: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const result = await hub.speechPreview({ text: "The build passed." });
+
+    expect(captured?.url).toBe("http://hub/api/v1/speech/preview");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      text: "The build passed.",
+    });
+    expect(result).toMatchObject({
+      text: "The build passed.",
+      characters: 16,
+      summaryUsed: false,
+      codeSkipped: false,
+    });
+  });
+
   it("surfaces a hub speech error", async () => {
     const fetchImpl = (async () =>
       new Response(

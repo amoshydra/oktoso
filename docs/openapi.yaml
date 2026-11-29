@@ -1104,6 +1104,8 @@ components:
               type: integer
             summarize:
               type: boolean
+            alwaysSummarize:
+              type: boolean
             hasApiKey:
               type: boolean
           required:
@@ -1115,6 +1117,7 @@ components:
             - speed
             - timeoutMs
             - summarize
+            - alwaysSummarize
             - hasApiKey
       required:
         - reply
@@ -3254,6 +3257,8 @@ components:
               maximum: 180000
             summarize:
               type: boolean
+            alwaysSummarize:
+              type: boolean
             apiKey:
               type:
                 - string
@@ -3279,6 +3284,36 @@ components:
           type: boolean
       required:
         - text
+    SpeechPreview:
+      type: object
+      properties:
+        text:
+          type: string
+        characters:
+          type: integer
+          minimum: 0
+        originalCharacters:
+          type: integer
+          minimum: 0
+        summaryRequested:
+          type: boolean
+        summaryUsed:
+          type: boolean
+        summaryFailed:
+          type: boolean
+        codeSkipped:
+          type: boolean
+        truncated:
+          type: boolean
+      required:
+        - text
+        - characters
+        - originalCharacters
+        - summaryRequested
+        - summaryUsed
+        - summaryFailed
+        - codeSkipped
+        - truncated
     AssistantModels:
       type: object
       properties:
@@ -8947,6 +8982,48 @@ paths:
                 $ref: "#/components/schemas/Error"
         "504":
           description: Speech timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/speech/preview:
+    post:
+      tags:
+        - speech
+      summary: Preview the text read-aloud would speak
+      description: Runs the same Markdown stripping and optional summary as synthesis, but returns the prepared text as JSON. No audio is generated or stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpeechInput"
+      responses:
+        "200":
+          description: Prepared spoken text and preparation notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/SpeechPreview"
+                required:
+                  - data
+        "400":
+          description: Invalid text or an unsupported request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Read-aloud is disabled or unconfigured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The message has no speakable text
           content:
             application/json:
               schema:

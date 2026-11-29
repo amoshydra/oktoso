@@ -69,6 +69,132 @@ describe("SpeechService", () => {
     expect(speechInput).toContain("A long reply.");
   });
 
+  it("summarizes every reply when alwaysSummarize is on", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let summaryCalls = 0;
+    let speechInput = "";
+    const fetchImpl = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).endsWith("/chat/completions")) {
+        summaryCalls += 1;
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "A short summary." } }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      speechInput = (JSON.parse(String(init?.body)) as { input: string }).input;
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+
+    const result = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).synthesize({ text: "Short reply." });
+
+    expect(summaryCalls).toBe(1);
+    expect(result.document.notes.summaryUsed).toBe(true);
+    expect(speechInput).toBe("A short summary.");
+  });
+
+  it("does not summarize short prose in the default mode", async () => {
+    const settings = await enabledSettings();
+    let summaryCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/chat/completions")) {
+        summaryCalls += 1;
+      }
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+
+    const result = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).synthesize({ text: "Short reply." });
+
+    expect(summaryCalls).toBe(0);
+    expect(result.document.notes.summaryRequested).toBe(false);
+  });
+
+  it("previews the summary that always mode would speak", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let engineCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/chat/completions")) {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "The short spoken summary." } }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      engineCalls += 1;
+      throw new Error("the engine should not be called");
+    }) as typeof fetch;
+
+    const preview = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).preview({ text: "Short reply." });
+
+    expect(preview.text).toBe("The short spoken summary.");
+    expect(preview.summaryRequested).toBe(true);
+    expect(preview.summaryUsed).toBe(true);
+    expect(preview.summaryFailed).toBe(false);
+    expect(engineCalls).toBe(0);
+  });
+
+  it("previews the prepared text without calling the engine", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    const fetchImpl = (async () => {
+      throw new Error("the engine should not be called");
+    }) as typeof fetch;
+
+    const preview = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).preview({
+      text: "## Plan\n\n```sh\npnpm build\n```\n\nRun `pnpm test` and see https://example.com.",
+    });
+
+    expect(preview.text).toContain("Run pnpm test");
+    expect(preview.text).toContain("https://example.com");
+    expect(preview.text).not.toContain("pnpm build");
+    expect(preview.summaryUsed).toBe(false);
+    expect(preview.codeSkipped).toBe(true);
+    expect(preview.originalCharacters).toBeGreaterThan(preview.characters);
+  });
+
   it("rejects a message with no speakable text", async () => {
     const settings = await enabledSettings();
     const fetchImpl = (async () =>

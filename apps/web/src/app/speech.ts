@@ -138,7 +138,7 @@ function speechNote(result: SpeechAudio): string | undefined {
   const notes = [
     result.summaryUsed ? "Spoken summary" : undefined,
     result.summaryFailed ? "Read without summary" : undefined,
-    result.codeSkipped ? "Code skipped" : undefined,
+    result.codeSkipped ? "Block code skipped" : undefined,
     result.truncated ? "Trimmed to 8,000 characters" : undefined,
   ].filter((note): note is string => Boolean(note));
   return notes.length > 0 ? notes.join(" · ") : undefined;

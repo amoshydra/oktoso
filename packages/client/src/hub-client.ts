@@ -72,6 +72,7 @@ import type {
   SessionPage,
   SessionSelectionInput,
   SpeechInput,
+  SpeechPreview,
   TranscriptionResult,
   TranscriptCacheInput,
   TranscriptCacheView,
@@ -943,6 +944,18 @@ export class HubClient {
         response.headers.get("x-oktoso-speech-characters") ?? 0,
       ),
     };
+  }
+
+  /** Return the exact text read-aloud would send, without synthesizing it. */
+  async speechPreview(
+    input: SpeechInput,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SpeechPreview> {
+    const response = await this.request<{ data: SpeechPreview }>(
+      "/api/v1/speech/preview",
+      { method: "POST", body: input, signal: options.signal },
+    );
+    return response.data;
   }
 
   async uploadAttachment(

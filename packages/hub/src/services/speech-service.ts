@@ -8,6 +8,7 @@ import {
 import type {
   AssistantSpeechConfig,
   SpeechFormat,
+  SpeechPreview,
 } from "@amoshydra/oktoso-contracts";
 import { AppError } from "../domain/errors";
 import type { Logger } from "../lib/logger";
@@ -56,46 +57,26 @@ export class SpeechService {
     private readonly fetchImpl: typeof fetch = fetch.bind(globalThis),
   ) {}
 
+  /** Prepare text without synthesizing audio, for the spoken-text preview. */
+  async preview(input: SpeechSynthesisInput): Promise<SpeechPreview> {
+    const { document } = await this.prepare(input);
+    return {
+      text: document.text,
+      characters: document.text.length,
+      originalCharacters: document.notes.originalChars,
+      summaryRequested: document.notes.summaryRequested,
+      summaryUsed: document.notes.summaryUsed,
+      summaryFailed: document.notes.summaryFailed,
+      codeSkipped:
+        document.notes.codeBlocks > 0 || document.notes.tables > 0,
+      truncated: document.notes.truncated,
+    };
+  }
+
   async synthesize(
     input: SpeechSynthesisInput,
   ): Promise<SpeechSynthesisResult> {
-    const config = this.settings.config().speech;
-    if (!config.enabled) {
-      throw new AppError(
-        "speech_disabled",
-        "Read-aloud is disabled in the hub settings",
-        409,
-        { details: { reason: "disabled" } },
-      );
-    }
-    if (
-      !config.baseUrl.trim() ||
-      !config.model.trim() ||
-      !config.voice.trim()
-    ) {
-      throw new AppError(
-        "speech_unavailable",
-        "Read-aloud is not configured",
-        409,
-        { details: { reason: "unconfigured" } },
-      );
-    }
-
-    const useSummary = input.summarize ?? config.summarize;
-    const summarize: SpeechSummarizer | undefined = useSummary
-      ? (request) => this.summarize(request)
-      : undefined;
-    const document = await prepareSpeech(input.text, {
-      ...(summarize ? { summarize } : {}),
-    });
-    if (!document.text) {
-      throw new AppError(
-        "speech_empty",
-        "The message has no speakable text",
-        422,
-        { details: { reason: "empty" } },
-      );
-    }
+    const { config, document } = await this.prepare(input);
 
     const startedAt = Date.now();
     const timeout = AbortSignal.timeout(config.timeoutMs);
@@ -202,6 +183,56 @@ export class SpeechService {
       format: config.format,
       document,
     };
+  }
+
+  private async prepare(
+    input: SpeechSynthesisInput,
+  ): Promise<{ config: AssistantSpeechConfig; document: SpeechTextDocument }> {
+    const config = this.configured();
+    const useSummary = input.summarize ?? config.summarize;
+    const summarize: SpeechSummarizer | undefined = useSummary
+      ? (request) => this.summarize(request)
+      : undefined;
+    const document = await prepareSpeech(input.text, {
+      ...(summarize ? { summarize } : {}),
+      ...(useSummary && config.alwaysSummarize
+        ? { summaryThreshold: 0 }
+        : {}),
+    });
+    if (!document.text) {
+      throw new AppError(
+        "speech_empty",
+        "The message has no speakable text",
+        422,
+        { details: { reason: "empty" } },
+      );
+    }
+    return { config, document };
+  }
+
+  private configured(): AssistantSpeechConfig {
+    const config = this.settings.config().speech;
+    if (!config.enabled) {
+      throw new AppError(
+        "speech_disabled",
+        "Read-aloud is disabled in the hub settings",
+        409,
+        { details: { reason: "disabled" } },
+      );
+    }
+    if (
+      !config.baseUrl.trim() ||
+      !config.model.trim() ||
+      !config.voice.trim()
+    ) {
+      throw new AppError(
+        "speech_unavailable",
+        "Read-aloud is not configured",
+        409,
+        { details: { reason: "unconfigured" } },
+      );
+    }
+    return config;
   }
 
   /**

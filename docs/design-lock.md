@@ -1,12 +1,13 @@
-# Design Lock — v1.96
+# Design Lock — v1.97
 
 Status: **frozen**.
 
-- Version: `design-v1.96`
-- Parent: `design-v1.95`
+- Version: `design-v1.97`
+- Parent: `design-v1.96`
 - Date: 2026-11-29
-- Git tag: `design-v1.96`
+- Git tag: `design-v1.97`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.97 scope: summary modes and the spoken-text preview.
 - v1.96 scope: read-aloud voice output, the Voice output settings panel, and the assistant-message Listen action.
 - v1.95 scope: handoff sender envelope, target-side identity context, and the handoff context audit.
 - v1.94 scope: global Overview assistant session creation.
@@ -2041,10 +2042,29 @@ radius, or color token.
   from a `blob:` URL. The token never appears in an audio URL. The hub stores
   no audio; the engine key stays in hub settings.
 - An 11px note under the actions reports `Spoken summary`, `Read without
-  summary`, `Code skipped`, or `Trimmed to 8,000 characters`. A playback error
+  summary`, `Block code skipped`, or `Trimmed to 8,000 characters`. A playback error
   is an inline danger-tone alert with an alert role, not a toast.
 - No new screen, route, heading, or primary action. The Settings panel is the
   fourth assistant card; Listen is a tertiary message action.
+
+## Spoken text preview (v1.97)
+
+- The Voice output panel replaces the summarize checkbox with a **Summary**
+  select: `Off`, `When useful`, and `Always`. `Always` adds one reply-model call
+  before every Listen, including short replies. The default stays `When useful`.
+- A completed assistant message gets a quiet `Preview` action beside Listen.
+  It opens an inline `Spoken text` disclosure under the message actions. The
+  disclosure uses the existing card grammar: `surface-2`, a subtle border, an
+  8px radius, and 12px padding. Its body is 14px/1.6, scrolls at 16rem, and
+  wraps long URLs and identifiers.
+- The panel reports `Summary used`, `Read without summary`, `Block code
+  skipped`, or `Trimmed` in 11px faint metadata. It never uses a modal, moves
+  focus, or autoplays. Closing it returns the label to `Preview`; reopening
+  uses the cached prepared text.
+- Inline code and bare URLs are spoken; only block code and tables count as
+  skipped. This is a text-preparation correction, not a new visual state.
+- No new route, page heading, primary action, type role, spacing step, radius,
+  or colour token.
 
 ## Change policy
 
@@ -2161,4 +2181,6 @@ The `design-v1.94` assistant-create revision was reviewed at 1440 and 390px in d
 
 The `design-v1.95` handoff sender-envelope revision changes only the text delivered to the target. Every handoff and reply now starts with a `[Cross-session handoff from ...]` envelope that names the source title and ref, says another agent wrote it, and records owner approval or the automatic-reply policy. The original message and the `Handoff-ID` footer follow. Unit and e2e coverage assert the envelope on the root, automatic reply, and synthetic reply paths. The manual context audit compares bare, footer-only, and envelope text against a model; its first sample fixed sender, approval, and reply-action recognition, while destructive-action caution stayed unchanged. The audit is not a CI gate. The full gates pass at 1,120 unit tests and 115 e2e tests, including the G2 suite.
 
-The `design-v1.96` read-aloud revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the Voice output panel reports no horizontal overflow, the format, speed, and timeout fields wrap without clipping, the summarize hint sits below its label, Listen/Pause/Resume/Stop keep 28px desktop and 44px mobile targets, and the console stays clean. The chat e2e enables Voice output, opens a session, starts Listen, checks the synthesis body, and stops the player. Hub tests cover disabled/unconfigured, stripping, summary and fallback, empty text, upstream failure, and timeout; client tests cover blob responses and errors. A live adapter check returned a 39,212-byte, 2.45-second, 24kHz mono MP3 for a message with a code block, with `no-store`, code skipped, no summary, and 401 without a credential. A 1,671-character request returned 1.56 MB / 97.2 seconds of audio in 9.4 seconds, confirming one request works past the 900-character segment boundary. The full gates pass at 1,132 unit tests and 116 e2e tests, including the G2 suite.
+The `design-v1.96` read-aloud revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the Voice output panel reports no horizontal overflow, the format, speed, and timeout fields wrap without clipping, Listen/Pause/Resume/Stop keep 28px desktop and 44px mobile targets, and the console stays clean. The chat e2e enables Voice output, opens a session, starts Listen, checks the synthesis body, and stops the player. Hub tests cover disabled/unconfigured, stripping, summary and fallback, empty text, upstream failure, and timeout; client tests cover blob responses and errors. A live adapter check returned a 39,212-byte, 2.45-second, 24kHz mono MP3 for a message with a code block, with `no-store`, code skipped, no summary, and 401 without a credential. A 1,671-character request returned 1.56 MB / 97.2 seconds of audio in 9.4 seconds, confirming one request works past the 900-character segment boundary. The full gates pass at 1,132 unit tests and 116 e2e tests, including the G2 suite.
+
+The `design-v1.97` preview revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the Summary select fits the form, the Preview disclosure stays inside the message with no horizontal overflow, its 16rem body scrolls long text, the action row keeps 28px desktop and 44px mobile targets, and the console stays clean. Inline code, bare URLs, autolinks, and HTML text now survive preparation while block code and tables are still skipped. The chat e2e switches the summary select between When useful and Always, verifies the persisted flags, opens the spoken-text panel, and then plays the reply. Unit coverage includes always-on short replies, auto-mode short replies, preview without an engine call, and the revised text preparation. The full gates pass at 1,139 unit tests and 116 e2e tests, including the G2 suite.

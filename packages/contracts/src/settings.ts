@@ -45,6 +45,8 @@ export const zAssistantSpeechConfig = z.object({
   timeoutMs: z.number().int().min(1_000).max(180_000),
   /** Use the reply model to condense long or code-heavy replies. */
   summarize: z.boolean().default(true),
+  /** Also summarize short prose, not just long or code-heavy replies. */
+  alwaysSummarize: z.boolean().default(false),
   apiKey: z.string().optional(),
 });
 
@@ -78,6 +80,7 @@ export const zAssistantConfig = z.object({
     speed: 1,
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
     summarize: true,
+    alwaysSummarize: false,
   }),
 });
 
@@ -117,6 +120,7 @@ export const zAssistantView = z.object({
     speed: z.number(),
     timeoutMs: z.number().int(),
     summarize: z.boolean(),
+    alwaysSummarize: z.boolean(),
     hasApiKey: z.boolean(),
   }),
 });
@@ -157,6 +161,7 @@ export const zAssistantSpeechInput = z.object({
   speed: z.number().min(0.25).max(4).optional(),
   timeoutMs: z.number().int().min(1_000).max(180_000).optional(),
   summarize: z.boolean().optional(),
+  alwaysSummarize: z.boolean().optional(),
   apiKey: z.string().nullable().optional(),
 });
 
@@ -172,6 +177,18 @@ export const zSpeechInput = z.object({
   text: z.string().min(1).max(MAX_SPEECH_TEXT),
   /** Override the saved summary preference for this request. */
   summarize: z.boolean().optional(),
+});
+
+/** The exact text that read-aloud would send to the engine. */
+export const zSpeechPreview = z.object({
+  text: z.string(),
+  characters: z.number().int().nonnegative(),
+  originalCharacters: z.number().int().nonnegative(),
+  summaryRequested: z.boolean(),
+  summaryUsed: z.boolean(),
+  summaryFailed: z.boolean(),
+  codeSkipped: z.boolean(),
+  truncated: z.boolean(),
 });
 
 export const zAssistantAgentTestInput = z.object({
@@ -315,6 +332,7 @@ export const DEFAULT_ASSISTANT_CONFIG = {
     speed: 1,
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
     summarize: true,
+    alwaysSummarize: false,
   },
 } satisfies z.infer<typeof zAssistantConfig>;
 
@@ -329,6 +347,7 @@ export type AssistantTranscriptionConfig = z.infer<
 export type AssistantSpeechConfig = z.infer<typeof zAssistantSpeechConfig>;
 export type SpeechFormat = z.infer<typeof zSpeechFormat>;
 export type SpeechInput = z.infer<typeof zSpeechInput>;
+export type SpeechPreview = z.infer<typeof zSpeechPreview>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;
 export type TranscriptCacheStats = z.infer<typeof zTranscriptCacheStats>;

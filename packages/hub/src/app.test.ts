@@ -1914,6 +1914,7 @@ describe("hub app", () => {
           format: "mp3",
           speed: 1,
           summarize: true,
+          alwaysSummarize: false,
           hasApiKey: false,
         },
       },
@@ -1930,6 +1931,7 @@ describe("hub app", () => {
           baseUrl: "https://tts.example/v1",
           voice: "am_michael",
           speed: 1.1,
+          alwaysSummarize: true,
         },
       }),
     });
@@ -1944,6 +1946,7 @@ describe("hub app", () => {
           model: "kokoro",
           voice: "am_michael",
           speed: 1.1,
+          alwaysSummarize: true,
         },
       },
     });
@@ -2254,6 +2257,62 @@ describe("hub app", () => {
     expect(payload.voice).toBe("af_heart");
     expect(payload.response_format).toBe("mp3");
     expect(payload.speed).toBe(1);
+  });
+
+  it("previews spoken text without synthesizing audio", async () => {
+    let engineCalls = 0;
+    const speechFetch = (async () => {
+      engineCalls += 1;
+      throw new Error("the engine should not be called");
+    }) as typeof fetch;
+    const { app } = await createTestApp({ speechFetch });
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          model: "kokoro",
+          voice: "af_heart",
+          summarize: false,
+        },
+      }),
+    });
+
+    const response = await app.request("/api/v1/speech/preview", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        text: "## Plan\n\n```sh\npnpm build\n```\n\nRun `pnpm test` and see https://example.com.",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      data: {
+        text: string;
+        characters: number;
+        originalCharacters: number;
+        summaryUsed: boolean;
+        codeSkipped: boolean;
+        truncated: boolean;
+      };
+    };
+    expect(body.data).toMatchObject({
+      summaryUsed: false,
+      codeSkipped: true,
+      truncated: false,
+    });
+    expect(body.data.text).toContain("Run pnpm test");
+    expect(body.data.text).toContain("https://example.com");
+    expect(body.data.text).not.toContain("pnpm build");
+    expect(body.data.originalCharacters).toBeGreaterThan(body.data.characters);
+    expect(engineCalls).toBe(0);
   });
 
   it("summarizes long speech through the reply model", async () => {

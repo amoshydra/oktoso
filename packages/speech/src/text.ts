@@ -99,8 +99,10 @@ function clamp(
 /**
  * Turn Markdown into speakable prose.
  *
- * Code, tables, URLs, HTML, and emoji are removed rather than read aloud.
- * Link labels and image alt text survive because they often carry meaning.
+ * Fenced code blocks, tables, HTML tags, and emoji are removed rather than
+ * read aloud. Inline code, bare URLs, and HTML text content survive because
+ * they are often the part the reader wants to hear. Link labels and image alt
+ * text survive too.
  */
 export function stripMarkdownForSpeech(input: string): SpeechStripResult {
   let codeBlocks = 0;
@@ -110,6 +112,7 @@ export function stripMarkdownForSpeech(input: string): SpeechStripResult {
   let urls = 0;
   let htmlTags = 0;
   let emoji = 0;
+  const inlineCodes: string[] = [];
 
   let text = input.replace(/\r\n?/g, "\n");
 
@@ -138,6 +141,14 @@ export function stripMarkdownForSpeech(input: string): SpeechStripResult {
     },
   );
 
+  // Inline code is content, not markup. Protect it from the later HTML and
+  // Markdown clean-up, then restore it before returning.
+  text = text.replace(/`+([^`]*?)`+/g, (_match, content: string) => {
+    inlineCode += 1;
+    const index = inlineCodes.push(content.trim()) - 1;
+    return `\uE000${index}\uE001`;
+  });
+
   // Images and links: keep the meaningful label, drop the destination.
   text = text.replace(
     /!\[([^\]]*)\]\([^)]+\)/g,
@@ -160,23 +171,28 @@ export function stripMarkdownForSpeech(input: string): SpeechStripResult {
   );
   text = text.replace(/^[ \t]*\[[^\]]+\]:[ \t]*\S+.*$/gm, "");
 
-  // Bare URLs, including autolinks. Keep the sentence punctuation.
-  text = text.replace(/\bhttps?:\/\/[^\s<>()]+/g, (match) => {
-    urls += 1;
-    return /[.,!?;:]$/.exec(match)?.[0] ?? "";
-  });
+  // Autolinks: drop the angle brackets but keep the visible URL.
+  text = text.replace(/<(https?:\/\/[^\s<>]+)>/g, "$1");
 
-  // Inline code, including multi-backtick spans.
-  text = text.replace(/`+([^`]*?)`+/g, () => {
-    inlineCode += 1;
-    return "";
-  });
-
-  // HTML: line breaks become breaks; other tags are not spoken.
+  // HTML: keep text and image alt text; the tags themselves are not spoken.
+  text = text.replace(
+    /<img\b[^>]*\balt\s*=\s*(["'])(.*?)\1[^>]*>/gi,
+    (_match, _quote: string, alt: string) => {
+      images += 1;
+      htmlTags += 1;
+      return alt;
+    },
+  );
   text = text.replace(/<br\s*\/?>/gi, "\n");
   text = text.replace(/<[^>]+>/g, () => {
     htmlTags += 1;
     return "";
+  });
+
+  // Bare URLs are visible text, so keep them and their punctuation.
+  text = text.replace(/\bhttps?:\/\/[^\s<>()]+/g, (match) => {
+    urls += 1;
+    return match;
   });
 
   // Markdown structure markers.
@@ -213,6 +229,10 @@ export function stripMarkdownForSpeech(input: string): SpeechStripResult {
     .replace(/ *\n */g, "\n")
     .replace(/\n{2,}/g, "\n")
     .replace(/ +([.,!?;:])/g, "$1")
+    .replace(
+      /\uE000(\d+)\uE001/g,
+      (_match, index: string) => inlineCodes[Number(index)] ?? "",
+    )
     .trim();
 
   return { text, codeBlocks, inlineCode, tables, images, urls, htmlTags, emoji };
@@ -340,9 +360,7 @@ export async function prepareSpeech(
     Boolean(options.summarize) &&
     (input.length >= summaryThreshold ||
       (text.length < 40 &&
-        (stripped.codeBlocks > 0 ||
-          stripped.inlineCode > 0 ||
-          stripped.tables > 0)));
+        (stripped.codeBlocks > 0 || stripped.tables > 0)));
   notes.summaryRequested = summaryRequested;
 
   if (summaryRequested && options.summarize) {
