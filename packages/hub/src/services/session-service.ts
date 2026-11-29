@@ -354,6 +354,24 @@ export class SessionService {
     return this.sessions.get(ref);
   }
 
+  /** Provider metadata for callers that only need capabilities. */
+  providerInfo(providerID: string): { id: string; create: boolean } | undefined {
+    const adapter = this.registry.adapter(providerID);
+    if (!adapter) return undefined;
+    return {
+      id: adapter.id,
+      create: Boolean(adapter.capabilities.create),
+    };
+  }
+
+  /** Every configured provider, including one with no loaded sessions yet. */
+  providerList(): Array<{ id: string; create: boolean }> {
+    return this.registry.adapters().map((adapter) => ({
+      id: adapter.id,
+      create: Boolean(adapter.capabilities.create),
+    }));
+  }
+
   async get(ref: string): Promise<Session> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) {

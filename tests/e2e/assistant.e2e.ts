@@ -97,10 +97,44 @@ function createFakeModel(): Promise<{ server: Server; url: string }> {
           (message) => message.role === "tool",
         );
         const wantsAction = question.includes("ACTION:");
+        const wantsCreate = question.includes("ACTION: create");
         const wantsHandoff = question.includes("ACTION: handoff");
         const wantsSearch = question.includes("SEARCH: refresh");
         const wantsMarkdown = question.includes("Show it as markdown");
-        const frames = wantsHandoff
+        const frames = wantsCreate
+          ? [
+              `data: ${JSON.stringify({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "call_create",
+                          function: {
+                            name: "propose_session_action",
+                            arguments: JSON.stringify({
+                              kind: "create",
+                              providerID: "desktop-opencode",
+                              directory: "/home/me/oktoso",
+                              title: "E2E created session",
+                              text: "Start the new task",
+                              summary: "Create the session?",
+                            }),
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              })}\n\n`,
+              `data: ${JSON.stringify({
+                choices: [{ delta: {}, finish_reason: "tool_calls" }],
+                usage: { prompt_tokens: 42, completion_tokens: 8 },
+              })}\n\n`,
+              "data: [DONE]\n\n",
+            ]
+          : wantsHandoff
           ? [
               `data: ${JSON.stringify({
                 choices: [
@@ -758,5 +792,72 @@ describe("session assistant", () => {
       `${BASE_URL}/api/v1/sessions/${encodeURIComponent(key)}/draft`,
       { headers: { Authorization: `Bearer ${TOKEN}` } },
     );
+  });
+
+  it("creates a session from the global thread after confirmation", async () => {
+    await page!.goto(BASE_URL);
+    await page!
+      .getByRole("button", { name: "Ask", exact: true })
+      .click();
+    const input = page!.locator("#assistant-input");
+    await input.waitFor({ timeout: 10_000 });
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await input.isEnabled()) break;
+      await page!.waitForTimeout(100);
+    }
+    await input.fill("ACTION: create");
+    await input.press("Enter");
+
+    const card = page!.locator(".assistant-action").last();
+    await card.waitFor({ timeout: 15_000 });
+    expect(await card.locator(".assistant-action-label").innerText()).toBe(
+      "NEEDS YOUR CONFIRMATION",
+    );
+    await expect(
+      card.locator(".assistant-action-target", { hasText: "Provider:" }).innerText(),
+    ).resolves.toContain("desktop-opencode");
+    await expect(
+      card.locator(".assistant-action-target-meta").first().innerText(),
+    ).resolves.toContain("/home/me/oktoso");
+
+    const title = card.locator(".assistant-action-title");
+    await expect(title.inputValue()).resolves.toBe("E2E created session");
+    await title.fill("E2E edited session");
+    const prompt = card.locator(".assistant-action-text");
+    await expect(prompt.inputValue()).resolves.toBe("Start the new task");
+    await prompt.fill("Start the edited task");
+
+    await card.getByRole("button", { name: "Create session" }).click();
+    await card.locator(".assistant-action-state").waitFor({ timeout: 10_000 });
+    await expect
+      .poll(() => card.locator(".assistant-action-state").innerText(), {
+        timeout: 10_000,
+      })
+      .toBe("CREATED");
+    await expect(card.locator(".assistant-action-link").innerText()).resolves.toContain(
+      "Open session",
+    );
+    await expect(
+      card.locator(".assistant-action-link").getAttribute("href"),
+    ).resolves.toContain("/sessions/");
+
+    await expect
+      .poll(
+        async () => {
+          const response = await page!.request.get(
+            `${BASE_URL}/api/v1/sessions?q=E2E%20edited%20session`,
+            { headers: { Authorization: `Bearer ${TOKEN}` } },
+          );
+          if (!response.ok()) return false;
+          const body = (await response.json()) as {
+            data?: Array<{ title?: string }>;
+          };
+          return (body.data ?? []).some(
+            (session) => session.title === "E2E edited session",
+          );
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
   });
 });

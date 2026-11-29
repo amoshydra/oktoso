@@ -10,6 +10,7 @@ import {
 import type { HubClient } from "@amoshydra/oktoso-client";
 import type {
   AssistantAction,
+  AssistantActionDecision,
   AssistantEvent,
   AssistantScope,
   AssistantSource,
@@ -69,7 +70,10 @@ const ACTION_LABEL: Record<AssistantAction["kind"], string> = {
   answer: "Answer",
   interrupt: "Stop turn",
   handoff: "Handoff",
+  create: "Create session",
 };
+
+type ActionEdits = Omit<AssistantActionDecision, "decision">;
 
 /**
  * Hub assistant panel.
@@ -356,21 +360,14 @@ export function AssistantDock({
     async (
       turn: AssistantTurn,
       decision: "confirm" | "cancel",
-      text?: string,
-      reason?: string,
-      evidence?: string,
+      edits: ActionEdits = {},
     ): Promise<boolean> => {
       if (!thread) return false;
       try {
         const updated = await client.decideAssistantAction(
           thread.thread.id,
           turn.id,
-          {
-            decision,
-            ...(text ? { text } : {}),
-            ...(reason !== undefined ? { reason } : {}),
-            ...(evidence !== undefined ? { evidence } : {}),
-          },
+          { decision, ...edits },
         );
         setTurns((current) =>
           current.map((entry) => (entry.id === updated.id ? updated : entry)),
@@ -945,20 +942,23 @@ function ActionCard({
   onDecide: (
     turn: AssistantTurn,
     decision: "confirm" | "cancel",
-    text?: string,
-    reason?: string,
-    evidence?: string,
+    edits?: ActionEdits,
   ) => Promise<boolean>;
 }) {
   const action = turn.action;
   const cardRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(action?.text ?? "");
+  const [title, setTitle] = useState(action?.title ?? "");
   const [reason, setReason] = useState(action?.reason ?? "");
   const [evidence, setEvidence] = useState(action?.evidence ?? "");
   const [saving, setSaving] = useState(false);
   const pending = action?.status === "pending";
   const editable = Boolean(
-    action && pending && (action.kind === "send" || action.kind === "handoff"),
+    action &&
+      pending &&
+      (action.kind === "send" ||
+        action.kind === "handoff" ||
+        action.kind === "create"),
   );
   const actionDraft = useDraftSlot({
     client,
@@ -991,11 +991,17 @@ function ActionCard({
       const saved = await onDecide(
         turn,
         decision,
-        decision === "confirm" ? text : undefined,
-        decision === "confirm" && action.kind === "handoff" ? reason : undefined,
-        decision === "confirm" && action.kind === "handoff"
-          ? evidence
-          : undefined,
+        decision === "confirm"
+          ? {
+              ...(action.kind === "send" || action.kind === "handoff"
+                ? { text }
+                : {}),
+              ...(action.kind === "handoff" ? { reason, evidence } : {}),
+              ...(action.kind === "create"
+                ? { title, prompt: text }
+                : {}),
+            }
+          : {},
       );
       if (saved) await actionDraft.clear();
     } finally {
@@ -1008,7 +1014,13 @@ function ActionCard({
       ref={cardRef}
       className={`assistant-action ${action.status}`}
       role="group"
-      aria-label={action.kind === "handoff" ? "Proposed handoff" : "Proposed action"}
+      aria-label={
+        action.kind === "handoff"
+          ? "Proposed handoff"
+          : action.kind === "create"
+            ? "Proposed session creation"
+            : "Proposed action"
+      }
     >
       <div className="assistant-action-head">
         <span className="assistant-action-label">
@@ -1041,6 +1053,76 @@ function ActionCard({
               ) : null}
             </>
           ) : null}
+        </>
+      ) : null}
+
+      {action.kind === "create" ? (
+        <>
+          <p className="assistant-action-target">
+            Provider: <strong>{action.providerID ?? "Unknown"}</strong>
+          </p>
+          {action.directory ? (
+            <p className="assistant-action-target-meta">
+              Directory: {action.directory}
+            </p>
+          ) : null}
+          {action.agent || action.model ? (
+            <p className="assistant-action-target-meta">
+              {[action.agent, action.model].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
+          {pending ? (
+            <>
+              <label
+                className="assistant-action-field-label"
+                htmlFor={`title-${action.id}`}
+              >
+                Session title
+              </label>
+              <input
+                id={`title-${action.id}`}
+                className="assistant-action-title"
+                value={title}
+                maxLength={200}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+              <label
+                className="assistant-action-field-label"
+                htmlFor={`action-${action.id}`}
+              >
+                First prompt (optional)
+              </label>
+              <textarea
+                id={`action-${action.id}`}
+                className="assistant-action-text"
+                value={text}
+                rows={3}
+                maxLength={4_000}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  actionDraft.save(event.target.value);
+                }}
+              />
+              {actionDraftStatus ? (
+                <p className="assistant-draft-note" role="status">
+                  {actionDraftStatus}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="assistant-action-value">
+                {action.sessionTitle ?? action.title}
+              </p>
+              {action.text ? (
+                <p className="assistant-action-value">{action.text}</p>
+              ) : (
+                <p className="assistant-action-target-meta">
+                  No first prompt.
+                </p>
+              )}
+            </>
+          )}
         </>
       ) : null}
 
@@ -1172,14 +1254,14 @@ function ActionCard({
         </a>
       ) : null}
 
-      {action.kind === "handoff" &&
+      {(action.kind === "handoff" || action.kind === "create") &&
       action.sessionRef &&
       (action.status === "done" || action.status === "failed") ? (
         <a
           className="assistant-action-link"
           href={`/sessions/${encodeURIComponent(action.sessionRef)}`}
         >
-          Open source session
+          {action.kind === "handoff" ? "Open source session" : "Open session"}
         </a>
       ) : null}
 
@@ -1194,19 +1276,22 @@ function ActionCard({
               disabled={
                 saving ||
                 ((action.kind === "send" || action.kind === "handoff") &&
-                  text.trim().length === 0)
+                  text.trim().length === 0) ||
+                (action.kind === "create" && title.trim().length === 0)
               }
               onClick={() => void decide("confirm")}
             >
               {saving
                 ? "Working…"
-                : action.kind === "answer" && action.text
-                  ? `Answer “${action.text.length > 40 ? `${action.text.slice(0, 40)}…` : action.text}”`
-                  : action.kind === "handoff"
-                    ? "Send handoff"
-                    : action.kind === "send" && action.sessionTitle
-                      ? `Send to “${action.sessionTitle.length > 24 ? `${action.sessionTitle.slice(0, 24)}…` : action.sessionTitle}”`
-                      : ACTION_LABEL[action.kind]}
+                : action.kind === "create"
+                  ? "Create session"
+                  : action.kind === "answer" && action.text
+                    ? `Answer “${action.text.length > 40 ? `${action.text.slice(0, 40)}…` : action.text}”`
+                    : action.kind === "handoff"
+                      ? "Send handoff"
+                      : action.kind === "send" && action.sessionTitle
+                        ? `Send to “${action.sessionTitle.length > 24 ? `${action.sessionTitle.slice(0, 24)}…` : action.sessionTitle}”`
+                        : ACTION_LABEL[action.kind]}
             </button>
           ) : (
             <span className="assistant-action-error">
@@ -1288,6 +1373,7 @@ function actionLabel(action: AssistantAction): string {
   if (action.status === "done") {
     if (action.kind === "send" || action.kind === "handoff") return "Sent";
     if (action.kind === "answer") return "Answered";
+    if (action.kind === "create") return "Created";
     return "Stopped";
   }
   if (action.status === "cancelled") return "Cancelled";

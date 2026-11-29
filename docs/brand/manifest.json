@@ -18,7 +18,7 @@
     "apps/web/src/app/App.tsx": "fa2900c32a6e884ef1f534fda99cb5d864b55e30a3f6796428931023fc9bcfb3",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
     "apps/web/src/app/markdown.ts": "1944e6d25cf87e6311e383a7d23211449c214cff32c19458d908c2c7bbde564e",
-    "apps/web/src/styles.css": "983eefee360f8d069a9e84b476e472cfc769cbacc5011090f30739641ae6a0a5",
+    "apps/web/src/styles.css": "742de0fe335ebe230b0086a73349e33286af7ad1a65ae185a5a5ec58c5c81428",
     "packages/ui/src/tokens.css": "8d5fb0250d99761e84119d7a756b5eb5571fe905aaaea7d56ce603428678d449",
     "packages/ui/src/base.css": "c2618249480b726427b61a544bab8f5ddadb2236020c2a9208b06ed548d4ccf1"
   },

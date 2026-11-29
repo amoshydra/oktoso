@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
 import type {
   AssistantAction,
   AssistantActionDecision,
@@ -42,6 +43,7 @@ import {
   ACCEPTED_TTL_MS,
   ACTION_TOOL,
   ACTION_TTL_MS,
+  GLOBAL_ACTION_TOOL,
   addUsage,
   asksForGlobalSearch,
   ASSISTANT_TOKEN_TOOLS,
@@ -180,6 +182,15 @@ export interface AssistantServiceOptions {
   now?: () => number;
   fetchImpl?: typeof fetch;
   audit?: (entry: AssistantAuditEntry) => void | Promise<void>;
+}
+
+/** The hub may run on POSIX while the provider directory is on Windows. */
+function isAbsoluteDirectory(value: string): boolean {
+  return (
+    isAbsolute(value) ||
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    value.startsWith("\\\\")
+  );
 }
 
 interface ToolCall {
@@ -709,6 +720,8 @@ export class AssistantService {
     const text = input.text?.trim();
     const reason = input.reason?.trim();
     const evidence = input.evidence?.trim();
+    const title = input.title?.trim();
+    const prompt = input.prompt?.trim();
     // Reserve the action first: two devices can otherwise both pass the
     // pending check and one can report Cancelled for a message that was sent.
     const reserved = await this.transition(threadId, turnId, "deciding", (action) => ({
@@ -716,6 +729,10 @@ export class AssistantService {
       ...(text && (action.kind === "send" || action.kind === "handoff")
         ? { text }
         : {}),
+      ...(prompt !== undefined && action.kind === "create"
+        ? { text: prompt || undefined }
+        : {}),
+      ...(title && action.kind === "create" ? { title } : {}),
       ...(reason !== undefined && action.kind === "handoff"
         ? { reason: reason || undefined }
         : {}),
@@ -741,9 +758,16 @@ export class AssistantService {
       return done;
     } catch (error) {
       const message = describeError(error);
+      const details =
+        error && typeof error === "object" && "details" in error
+          ? (error as { details?: { ref?: unknown } }).details
+          : undefined;
+      const createdRef =
+        typeof details?.ref === "string" ? details.ref : undefined;
       const failed = await this.finishDecision(threadId, turnId, {
         status: "failed",
         error: message,
+        ...(createdRef ? { sessionRef: createdRef } : {}),
         decidedAt: this.now(),
       });
       this.audit(
@@ -822,9 +846,34 @@ export class AssistantService {
   private async executeAction(
     action: AssistantAction,
   ): Promise<
-    Partial<Pick<AssistantAction, "handoffID" | "receiptQueuedAt">> | void
+    Partial<
+      Pick<
+        AssistantAction,
+        "handoffID" | "receiptQueuedAt" | "sessionRef" | "sessionTitle"
+      >
+    > | void
   > {
     switch (action.kind) {
+      case "create": {
+        const title = action.title?.trim();
+        if (!title) throw new Error("The proposed session title is empty");
+        if (!action.providerID) throw new Error("The provider is missing");
+        if (!action.directory || !isAbsoluteDirectory(action.directory)) {
+          throw new Error("The proposed directory is not absolute");
+        }
+        const created = await this.options.sessions.create({
+          providerID: action.providerID,
+          title,
+          directory: action.directory,
+          ...(action.agent ? { agent: action.agent } : {}),
+          ...(action.model ? { model: action.model } : {}),
+          ...(action.text ? { text: action.text } : {}),
+        });
+        return {
+          sessionRef: created.ref,
+          sessionTitle: created.title,
+        };
+      }
       case "send": {
         const text = action.text?.trim();
         if (!text) throw new Error("The proposed message is empty");
@@ -998,7 +1047,13 @@ export class AssistantService {
         tokenDenied,
       );
       const actionTools: ChatToolDefinition[] = canPropose
-        ? [{ type: "function", function: ACTION_TOOL }]
+        ? [
+            {
+              type: "function",
+              function:
+                scope.kind === "global" ? GLOBAL_ACTION_TOOL : ACTION_TOOL,
+            },
+          ]
         : [];
       const conversation: ChatMessage[] = [
         { role: "system", content: prompt.system },
@@ -1494,6 +1549,11 @@ export class AssistantService {
       targetRef?: unknown;
       reason?: unknown;
       evidence?: unknown;
+      providerID?: unknown;
+      directory?: unknown;
+      title?: unknown;
+      agent?: unknown;
+      model?: unknown;
     };
     try {
       args = JSON.parse(call.arguments) as typeof args;
@@ -1512,7 +1572,8 @@ export class AssistantService {
       kind !== "send" &&
       kind !== "answer" &&
       kind !== "interrupt" &&
-      kind !== "handoff"
+      kind !== "handoff" &&
+      kind !== "create"
     ) {
       return {
         ...base,
@@ -1527,6 +1588,96 @@ export class AssistantService {
       typeof args.summary === "string" && args.summary.trim().length > 0
         ? args.summary.trim().slice(0, 200)
         : defaultSummary(kind);
+
+    if (kind === "create") {
+      if (scope.kind !== "global") {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "Only the Overview thread can create sessions.",
+        };
+      }
+      const providerID =
+        typeof args.providerID === "string" ? args.providerID.trim() : "";
+      const directory =
+        typeof args.directory === "string" ? args.directory.trim() : "";
+      const title =
+        typeof args.title === "string"
+          ? args.title.trim().slice(0, 200)
+          : "";
+      const agent =
+        typeof args.agent === "string"
+          ? args.agent.trim().slice(0, 100) || undefined
+          : undefined;
+      const model =
+        typeof args.model === "string"
+          ? args.model.trim().slice(0, 200) || undefined
+          : undefined;
+      const text =
+        typeof args.text === "string"
+          ? args.text.trim().slice(0, 4_000) || undefined
+          : undefined;
+      if (!providerID) {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "Name a configured provider for the new session.",
+        };
+      }
+      const provider = this.options.sessions.providerInfo?.(providerID);
+      if (!provider) {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "That provider is not connected.",
+        };
+      }
+      if (!provider.create) {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "That provider cannot create sessions.",
+        };
+      }
+      if (!title) {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "A session title is required.",
+        };
+      }
+      if (!directory || !isAbsoluteDirectory(directory)) {
+        return {
+          ...base,
+          kind,
+          status: "failed",
+          summary,
+          error: "Use an absolute directory for the new session.",
+        };
+      }
+      return {
+        ...base,
+        kind,
+        status: "pending",
+        summary,
+        providerID,
+        directory,
+        title,
+        ...(agent ? { agent } : {}),
+        ...(model ? { model } : {}),
+        ...(text ? { text } : {}),
+      };
+    }
 
     if (kind === "handoff") {
       const text = typeof args.text === "string" ? args.text.trim() : "";
@@ -2817,10 +2968,37 @@ export class AssistantService {
         now - session.updatedAt <= 24 * 60 * 60 * 1_000,
     );
     const projects = new Map<string, number>();
+    const providers = new Map<
+      string,
+      { sessions: number; directories: Set<string> }
+    >();
     for (const session of page.data) {
-      if (!session.project) continue;
-      projects.set(session.project, (projects.get(session.project) ?? 0) + 1);
+      if (session.project) {
+        projects.set(session.project, (projects.get(session.project) ?? 0) + 1);
+      }
+      const entry = providers.get(session.providerID) ?? {
+        sessions: 0,
+        directories: new Set<string>(),
+      };
+      entry.sessions += 1;
+      if (session.directory) entry.directories.add(session.directory);
+      providers.set(session.providerID, entry);
     }
+    const configuredProviders =
+      this.options.sessions.providerList?.() ??
+      [...providers.keys()].map((id) => ({
+        id,
+        create: this.options.sessions.providerInfo?.(id)?.create === true,
+      }));
+    const providerRows = configuredProviders.map((provider) => {
+      const entry = providers.get(provider.id);
+      return {
+        id: provider.id,
+        sessions: entry?.sessions ?? 0,
+        directories: [...(entry?.directories ?? [])].slice(0, 4),
+        create: provider.create,
+      };
+    });
     const index = page.data.slice(0, 12);
     const targets = new Map(
       index.map((session) => [session.ref, session.title]),
@@ -2855,6 +3033,7 @@ export class AssistantService {
       running,
       errors,
       projects,
+      providers: providerRows,
       total: page.data.length,
       index,
       hits,

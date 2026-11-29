@@ -41,6 +41,7 @@ export const zAssistantActionKind = z.enum([
   "answer",
   "interrupt",
   "handoff",
+  "create",
 ]);
 
 export const zAssistantActionStatus = z.enum([
@@ -87,7 +88,7 @@ export const zAssistantAction = z.object({
   summary: z.string(),
   /** Empty when a proposal failed before a target was resolved. */
   sessionRef: z.string(),
-  /** `send`: the proposed message, editable in the confirmation card. */
+  /** `send`: the proposed message; `create`: the optional first prompt. */
   text: z.string().optional(),
   /** `send` outside session scope: the session the message is addressed to. */
   sessionTitle: z.string().optional(),
@@ -102,6 +103,16 @@ export const zAssistantAction = z.object({
   reason: z.string().optional(),
   /** `handoff`: compact evidence reference shown on the card. */
   evidence: z.string().optional(),
+  /** `create`: the provider for the new session. */
+  providerID: z.string().optional(),
+  /** `create`: the absolute directory for the new session. */
+  directory: z.string().optional(),
+  /** `create`: the proposed session title. */
+  title: z.string().optional(),
+  /** `create`: the optional provider agent. */
+  agent: z.string().optional(),
+  /** `create`: the optional model ref. */
+  model: z.string().optional(),
   /** `handoff`: the created handoff, for audit and the source link. */
   handoffID: z.string().optional(),
   /** `handoff`: set when the source session accepted a synthetic receipt. */
@@ -278,6 +289,10 @@ export const zAssistantActionDecision = z.object({
   reason: z.string().trim().max(500).optional(),
   /** `handoff` only: a human edit of the compact evidence reference. */
   evidence: z.string().trim().max(500).optional(),
+  /** `create` only: a human edit of the session title. */
+  title: z.string().trim().min(1).max(200).optional(),
+  /** `create` only: a human edit of the optional first prompt. */
+  prompt: z.string().max(4_000).optional(),
 });
 
 export const zAssistantThreadUpdate = z.object({

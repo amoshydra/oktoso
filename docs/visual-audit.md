@@ -2714,3 +2714,41 @@ The existing responsive settings sweep still reports no overflow.
   covers 1440, 1024, 390, and 320px in dark and light with no horizontal
   overflow. The panel reuses the existing form grid, 16px mobile inputs, and
   44px mobile buttons; the per-thread checkbox row has a 44px target.
+
+## Assistant session creation (2026-11-29)
+
+**Files.** `packages/contracts/src/assistant.ts`,
+`packages/hub/src/services/assistant-context.ts`,
+`packages/hub/src/services/assistant-service.ts`,
+`packages/hub/src/services/assistant-service.test.ts`,
+`packages/hub/src/services/session-service.ts`,
+`apps/web/src/app/AssistantDock.tsx`, `apps/web/src/styles.css`,
+`tests/e2e/assistant.e2e.ts`, `docs/design-lock.md`.
+
+**What changed.** The global Overview assistant can propose a `create` action.
+The card resolves the provider and absolute directory before showing, keeps
+the title and optional first prompt editable, and creates only after the
+primary confirmation. The hub validates a connected provider with the create
+capability, a POSIX or Windows absolute directory, and a non-empty title. A
+created session is linked from the card; a first-prompt failure keeps the
+error and the new session ref. The global context carries a `PROVIDERS` block
+with session counts, known directories, and create capability so the model can
+name a real target instead of guessing.
+
+The action is global-only. Project and session threads keep the existing
+write scopes and do not advertise the create tool. The 24-hour action expiry,
+the one-action rule, and `assistant.allowWrite` still gate it.
+
+**Measured.** At 1440 and 390px in dark and light the create card stays inside
+the assistant panel with no horizontal overflow. The provider and directory
+meta wrap, the title input and prompt textarea keep the existing field
+rhythm, and the mobile title field is 16px. The primary button is `Create
+session`; the done state reads `Created` with an `Open session` link.
+
+**Verification.** The assistant-service test proposes a creation from the
+global thread, asserts the `PROVIDERS` prompt block and `/repo` directory,
+confirms an edited title and prompt, and checks the created ref and title on
+the action. The assistant e2e proposes a create card from the Overview, edits
+the title and prompt, confirms, waits for `Created`, asserts the session link,
+and finds the new title in the hub session list. The full gates pass at
+1,114 unit tests and 115 e2e tests, including the G2 suite.

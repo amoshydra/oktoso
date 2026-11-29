@@ -1113,6 +1113,7 @@ components:
             - answer
             - interrupt
             - handoff
+            - create
         status:
           type: string
           enum:
@@ -1143,6 +1144,16 @@ components:
         reason:
           type: string
         evidence:
+          type: string
+        providerID:
+          type: string
+        directory:
+          type: string
+        title:
+          type: string
+        agent:
+          type: string
+        model:
           type: string
         handoffID:
           type: string
@@ -1243,6 +1254,13 @@ components:
         evidence:
           type: string
           maxLength: 500
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        prompt:
+          type: string
+          maxLength: 4000
       required:
         - decision
     AssistantThread:
@@ -1475,6 +1493,7 @@ components:
                       - answer
                       - interrupt
                       - handoff
+                      - create
                   status:
                     type: string
                     enum:
@@ -1505,6 +1524,16 @@ components:
                   reason:
                     type: string
                   evidence:
+                    type: string
+                  providerID:
+                    type: string
+                  directory:
+                    type: string
+                  title:
+                    type: string
+                  agent:
+                    type: string
+                  model:
                     type: string
                   handoffID:
                     type: string
@@ -1954,6 +1983,7 @@ components:
                     - answer
                     - interrupt
                     - handoff
+                    - create
                 status:
                   type: string
                   enum:
@@ -1984,6 +2014,16 @@ components:
                 reason:
                   type: string
                 evidence:
+                  type: string
+                providerID:
+                  type: string
+                directory:
+                  type: string
+                title:
+                  type: string
+                agent:
+                  type: string
+                model:
                   type: string
                 handoffID:
                   type: string
@@ -2361,6 +2401,7 @@ components:
                         - answer
                         - interrupt
                         - handoff
+                        - create
                     status:
                       type: string
                       enum:
@@ -2391,6 +2432,16 @@ components:
                     reason:
                       type: string
                     evidence:
+                      type: string
+                    providerID:
+                      type: string
+                    directory:
+                      type: string
+                    title:
+                      type: string
+                    agent:
+                      type: string
+                    model:
                       type: string
                     handoffID:
                       type: string
@@ -2696,6 +2747,7 @@ components:
                         - answer
                         - interrupt
                         - handoff
+                        - create
                     status:
                       type: string
                       enum:
@@ -2726,6 +2778,16 @@ components:
                     reason:
                       type: string
                     evidence:
+                      type: string
+                    providerID:
+                      type: string
+                    directory:
+                      type: string
+                    title:
+                      type: string
+                    agent:
+                      type: string
+                    model:
                       type: string
                     handoffID:
                       type: string
@@ -9715,6 +9777,7 @@ paths:
                           - answer
                           - interrupt
                           - handoff
+                          - create
                       status:
                         type: string
                         enum:
@@ -9745,6 +9808,16 @@ paths:
                       reason:
                         type: string
                       evidence:
+                        type: string
+                      providerID:
+                        type: string
+                      directory:
+                        type: string
+                      title:
+                        type: string
+                      agent:
+                        type: string
+                      model:
                         type: string
                       handoffID:
                         type: string

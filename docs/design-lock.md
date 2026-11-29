@@ -1,12 +1,13 @@
-# Design Lock — v1.93
+# Design Lock — v1.94
 
 Status: **frozen**.
 
-- Version: `design-v1.93`
-- Parent: `design-v1.92`
+- Version: `design-v1.94`
+- Parent: `design-v1.93`
 - Date: 2026-11-29
-- Git tag: `design-v1.93`
+- Git tag: `design-v1.94`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.94 scope: global Overview assistant session creation.
 - v1.93 scope: handoff auto-approval policy in Settings, per-thread opt-in, `Auto` sent rows, and blocked-reply reasons.
 - v1.92 scope: device-local in-app sound cues.
 - v1.91 scope: sent handoff rows sort individually by send time.
@@ -1991,6 +1992,38 @@ radius, or color token.
   a fake AudioContext, and reloads. The full gates pass at 1,081 unit tests and
   112 e2e tests, including the G2 suite.
 
+## Assistant session creation (2026-11-29)
+
+- The global Overview assistant gains a fifth action kind, `create`, beside
+  send, answer, interrupt, and handoff. Only the global thread is offered the
+  create tool and its prompt rules; project and session threads keep their
+  existing write scopes.
+- The hub resolves the provider, absolute directory, title, optional agent and
+  model, and optional first prompt before the card. It rejects an unknown
+  provider, a provider without create capability, a non-absolute POSIX or
+  Windows path, and an empty title. The model must use the thread's provider
+  and directory context or ask; it never invents a directory.
+- The card shows the provider and directory as read-only context and keeps the
+  title and optional first prompt editable. `Create session` is the primary
+  action; Cancel is always available. The result reads `Created` and links to
+  the new session. If creation succeeds but the first prompt fails, the card
+  keeps the new session link and the error. A pending card expires after 24
+  hours; one action at a time and the `assistant.allowWrite` gate still apply.
+- The global context adds a `PROVIDERS` block with every configured provider,
+  its session count, up to four known directories, and whether it can create.
+  Providers with no loaded sessions still appear, so a new provider is usable.
+- No new type role, spacing, radius, or colour. The title input reuses the
+  action reason/evidence field and is 16px on mobile; the card reuses the
+  action card grammar.
+- Measured at 1440 and 390px in dark and light: the create card stays inside
+  the assistant panel with no horizontal overflow; the provider/directory meta
+  wraps, and the title/prompt fields keep the 44px mobile action targets.
+- Verification: unit tests cover a create proposal from the global thread, the
+  provider/directory prompt block, confirmation, edited title and prompt, and
+  the resulting session link. The assistant e2e proposes, edits, confirms, and
+  finds the new session in the hub list. The full gates pass at 1,114 unit
+  tests and 115 e2e tests, including the G2 suite.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2101,3 +2134,5 @@ The `design-v1.91` ordering revision inserts each sent handoff row at its `sentA
 The `design-v1.92` sound-cues revision was reviewed at 1440 and 390px in dark and light: the Sound cues panel is 1272px and 358px wide, the document and panel report no horizontal overflow, and the four preview buttons are 32px on desktop and wrap at 390. The panel reuses the settings panel, form grid, check field, select, and small button grammar. The chat e2e saves the device settings, previews attention through a fake AudioContext, and reloads to assert the saved switch and volume. Nine unit tests cover normalization, clamping, the silent baseline, attention/error/complete priority, approvals, and resolved IDs. The full gates pass at 1,081 unit tests and 112 e2e tests, including the G2 suite.
 
 The `design-v1.93` handoff auto-approval revision adds one Settings panel and one thread control on two surfaces. The policy is off by default; the panel separates intent (switch) from effective state (`Off`, `On`, `Paused`) and applies edits without a Save action. The root handoff card and sent root row carry an unchecked thread opt-in. An automatically sent reply is an ordinary message row with a 10px `Auto` badge, and a blocked reply keeps the pending card with a 14px normal-contrast reason. The chat e2e enables the policy, sends an opted-in reply without an approval card, reads usage, and toggles the panel off; the accessibility e2e checks the panel at 1440, 1024, 390, and 320px in alternating themes with zero horizontal overflow. Unit coverage includes the direction-neutral pair budget, thread count, target/source limits, distinct targets, cooldown, TTL, reply size, token budget, synthetic fallback, manual-send accounting, and the in-flight guard. The full gates pass at 1,098 unit tests and 114 e2e tests, including the G2 suite.
+
+The `design-v1.94` assistant-create revision was reviewed at 1440 and 390px in dark and light: the create card stays inside the assistant panel with no horizontal overflow, the provider and directory wrap, the title and optional first prompt retain the existing field rhythm, and the mobile action buttons keep their 44px targets. The assistant e2e proposes a session from the Overview, edits the title and prompt, confirms, waits for `Created`, asserts the session link, and finds the new title in the hub session list. The service test covers the provider/directory context, confirmation, edited fields, and the returned session ref and title. The full gates pass at 1,114 unit tests and 115 e2e tests, including the G2 suite.

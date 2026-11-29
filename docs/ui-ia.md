@@ -483,13 +483,15 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   code, and links without file targets. The question stays plain text.
 - **Writes (M2).** When `assistant.allowWrite` is on, the model may propose one
   action: send a message, answer a **normal** pending question, stop the
-  running turn, or draft a cross-session handoff. It may not answer a
-  permission prompt (`destructive` or `sensitive`); that card is a failed
-  proposal with a link to the Inbox, where the command and risk are shown. The
-  proposal renders as an **action card** inside the answer: what would happen,
-  the message text (editable for `send` and `handoff`), one primary action, and
-  Cancel. Nothing is sent until that primary action is pressed, and the card
-  records the outcome (`Sent`, `Answered`, `Stopped`, `Cancelled`, `Failed`).
+  running turn, draft a cross-session handoff, or create a session from the
+  global Overview thread. It may not answer a permission prompt
+  (`destructive` or `sensitive`); that card is a failed proposal with a link to
+  the Inbox, where the command and risk are shown. The proposal renders as an
+  **action card** inside the answer: what would happen, the editable fields
+  (`send`/`handoff` message, or `create` title and first prompt), one primary
+  action, and Cancel. Nothing is sent until that primary action is pressed, and
+  the card records the outcome (`Sent`, `Answered`, `Stopped`, `Created`,
+  `Cancelled`, `Failed`).
 - A **handoff action card** names the source and destination sessions, shows
   the destination project/provider/ref metadata, and keeps the instruction and
   optional `Why` and `Evidence` fields editable. The hub resolves both sessions
@@ -499,6 +501,13 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   the source provider accepted the synthetic receipt, and links to the source
   session. The source chat keeps the sent handoff card. One action at a time
   still applies.
+- A **create-session action card** is global-only. The hub resolves the
+  provider and absolute directory before the card is shown; the title and
+  optional first prompt are editable. `Create session` creates it in one step,
+  then the card reads `Created` and links to the new session. If the session is
+  created but its first prompt fails, the card keeps the error and the new
+  session link. The model must use a provider and directory from the thread's
+  `PROVIDERS` context; it asks when the owner has not named one.
 - A pending action expires after 24 hours: the card reads `Expired`, keeps its
   payload, and loses its buttons. A thread is never evicted while an action is
   pending.
@@ -547,8 +556,9 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - **Global scope.** The Overview topbar carries **Ask**, which opens an
   `All sessions` thread as a modal dialog with a backdrop (bottom sheet at
   760px and below). Session and project threads stay in the dock. Its context is the inbox (the authoritative "needs
-  me" list), running sessions, 24-hour errors, a project rollup, a 12-session
-  index, and transcript search hits.
+  me" list), running sessions, 24-hour errors, a project rollup, a provider and
+  directory index, a 12-session index, and transcript search hits. It is the
+  only scope that may propose a new session.
 - **MCP tokens.** In the global thread, an owner can ask the assistant to
   create, list, or reveal a short-lived MCP token. The assistant prints the
   token id, expiry, scope, and secret in a fenced block. Prior turns redact the

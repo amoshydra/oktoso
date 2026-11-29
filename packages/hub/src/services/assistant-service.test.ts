@@ -1361,6 +1361,108 @@ describe("AssistantService", () => {
     expect(turn?.action?.receiptQueuedAt).toBe(12_345);
   });
 
+  it("creates a session after confirmation from the global thread", async () => {
+    const created: Array<Record<string, unknown>> = [];
+    const createdSession: Session = {
+      ...session,
+      ref: "desktop-opencode:ses_new",
+      nativeID: "ses_new",
+      title: "Edited title",
+      status: "idle",
+      unread: false,
+    };
+    let body: { messages: Array<{ role: string; content: string | null }> } = {
+      messages: [],
+    };
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return toolStream({
+        kind: "create",
+        providerID: "desktop-opencode",
+        directory: "/repo",
+        title: "New task",
+        text: "Start here",
+        summary: "Create the session?",
+      });
+    }) as unknown as typeof fetch;
+    const service = new AssistantService({
+      store: new MemoryStateStore(),
+      sessions: fakeSessions({
+        list: async () => ({
+          data: projectSessions,
+          cursor: { next: null, previous: null },
+        }),
+        providerInfo: (id: string) =>
+          id === "desktop-opencode"
+            ? { id, create: true }
+            : undefined,
+        create: async (input: Record<string, unknown>) => {
+          created.push(input);
+          return createdSession;
+        },
+      }),
+      actions: { send: async () => ({}) } as unknown as SessionActions,
+      attention: {
+        list: async () => projectAttention,
+      } as unknown as AttentionService,
+      questions: { get: async () => null } as unknown as QuestionService,
+      logger: logger(),
+      settings: {
+        enabled: true,
+        baseUrl: "http://model.test/v1",
+        model: "test-model",
+        timeoutMs: 5_000,
+        maxContextMessages: 20,
+        allowWrite: true,
+      },
+      fetchImpl,
+    });
+    const thread = await service.createThread({ scope: { kind: "global" } });
+    const accepted = await service.postMessage(thread.id, {
+      text: "create a session for the next task",
+    });
+    const events: AssistantEvent[] = [];
+    service.subscribe(accepted.run.id, 0, (event) => events.push(event));
+    await waitFor(() => events.some((event) => event.type === "action"));
+
+    const prompt =
+      body.messages.find((message) => message.role === "user")?.content ?? "";
+    const system =
+      body.messages.find((message) => message.role === "system")?.content ?? "";
+    expect(prompt).toContain("PROVIDERS (create targets)");
+    expect(prompt).toContain("/repo");
+    expect(system).toContain("CREATE SESSION");
+
+    const event = events.find((entry) => entry.type === "action");
+    if (event?.type !== "action") throw new Error("no action event");
+    expect(event.turn.action).toMatchObject({
+      kind: "create",
+      status: "pending",
+      providerID: "desktop-opencode",
+      directory: "/repo",
+      title: "New task",
+      text: "Start here",
+    });
+
+    await service.decide(thread.id, event.turn.id, {
+      decision: "confirm",
+      title: "Edited title",
+      prompt: "Start here",
+    });
+    expect(created).toEqual([
+      {
+        providerID: "desktop-opencode",
+        title: "Edited title",
+        directory: "/repo",
+        text: "Start here",
+      },
+    ]);
+    const turn = service.getThread(thread.id).turns[1];
+    expect(turn?.action?.status).toBe("done");
+    expect(turn?.action?.sessionRef).toBe("desktop-opencode:ses_new");
+    expect(turn?.action?.sessionTitle).toBe("Edited title");
+  });
+
   it("refuses a self handoff before it becomes a card", async () => {
     const service = buildScoped((async () =>
       toolStream({

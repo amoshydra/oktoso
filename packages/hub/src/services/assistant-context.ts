@@ -157,6 +157,15 @@ ACTIONS
 - Never claim it was sent; the user confirms it.
 - Do not propose answers or interrupts from this scope.`;
 
+export const GLOBAL_CREATE_RULES = `
+CREATE SESSION
+- This global thread can create a session when the owner explicitly asks.
+- Use a provider id from PROVIDERS and an absolute directory from PROVIDERS or SESSIONS. Never invent either.
+- A title is required. Agent and model are optional; use the provider's defaults when the owner does not name them.
+- Put an optional first prompt in text. The user confirms the card; nothing is created until then.
+- If the owner has not named the provider or directory, ask before proposing. Do not create a session with a guessed directory.
+- Only this Overview thread can create sessions.`;
+
 export const ACTION_RULES = `
 ACTIONS
 - Before proposing anything, write one short line saying what you propose.
@@ -243,12 +252,13 @@ export function renderPrompt(
   }
   if (canWrite) {
     system += `\n${scope.kind === "session" ? ACTION_RULES : TARGET_ACTION_RULES}`;
+    if (scope.kind === "global") system += `\n${GLOBAL_CREATE_RULES}`;
   }
   if (scope.kind === "project") {
     system += `\n\nSCOPE\nThis thread covers the "${scope.project}" project. It can read session metadata, inbox items, and transcript search hits, and may propose one confirmed message to a session in this project. If a detail is outside those blocks, say so instead of guessing.`;
   }
   if (scope.kind === "global") {
-    system += `\n\nSCOPE\nThis thread is global. The ATTENTION block is the inbox: when asked what needs the user, list exactly those items and nothing else. It can read metadata, search hits, and a named session's last turns, and may propose one confirmed message to a session in context. If a detail is outside those blocks, name the session and say what is missing.`;
+    system += `\n\nSCOPE\nThis thread is global. The ATTENTION block is the inbox: when asked what needs the user, list exactly those items and nothing else. It can read metadata, search hits, and a named session's last turns, and may propose one confirmed message, handoff, or session creation. If a detail is outside those blocks, name the session and say what is missing.`;
   }
   return {
     system,
@@ -592,6 +602,12 @@ export function renderGlobalContext(input: {
   running: Session[];
   errors: Session[];
   projects: Map<string, number>;
+  providers: Array<{
+    id: string;
+    sessions: number;
+    directories: string[];
+    create: boolean;
+  }>;
   total: number;
   index: Session[];
   hits: SearchResult[];
@@ -635,6 +651,21 @@ export function renderGlobalContext(input: {
     .slice(0, 8)
     .map(([name, count]) => `${name} (${count})`);
   if (projects.length > 0) lines.push("", `PROJECTS: ${projects.join(" · ")}`);
+
+  if (input.providers.length > 0) {
+    lines.push("", "PROVIDERS (create targets)");
+    for (const provider of input.providers) {
+      const directories =
+        provider.directories.length > 0
+          ? ` · dirs: ${provider.directories.join(" · ")}`
+          : "";
+      lines.push(
+        `- ${provider.id} · ${provider.sessions} sessions${
+          provider.create ? " · can create" : ""
+        }${directories}`,
+      );
+    }
+  }
 
   lines.push("", "SESSIONS (recent index; metadata only)");
   for (const session of input.index) {
@@ -1304,6 +1335,7 @@ export function summarizeTool(part: Message["parts"][number]): string {
 export function defaultSummary(kind: AssistantActionKind): string {
   if (kind === "send") return "Send this reply to the session?";
   if (kind === "handoff") return "Send this handoff?";
+  if (kind === "create") return "Create this session?";
   if (kind === "answer")
     return "Answer the pending question with this choice?";
   return "Stop the running turn?";
@@ -1323,7 +1355,7 @@ export const ACTION_TOOL = {
       text: {
         type: "string",
         description:
-          "send/handoff: the exact message or instruction to deliver",
+          "send/handoff: the exact message or instruction to deliver; create: the optional first prompt",
       },
       targetRef: {
         type: "string",
@@ -1362,6 +1394,47 @@ export const ACTION_TOOL = {
       },
     },
     required: ["kind", "summary"],
+  },
+} as const;
+
+/**
+ * The global Overview thread is the only scope that can propose a new
+ * session. The base tool stays create-free so project and session threads do
+ * not advertise a write they cannot perform.
+ */
+export const GLOBAL_ACTION_TOOL = {
+  ...ACTION_TOOL,
+  parameters: {
+    ...ACTION_TOOL.parameters,
+    properties: {
+      ...ACTION_TOOL.parameters.properties,
+      kind: {
+        type: "string",
+        enum: ["send", "answer", "interrupt", "handoff", "create"],
+      },
+      providerID: {
+        type: "string",
+        description:
+          "create only: a configured provider id from the PROVIDERS block",
+      },
+      directory: {
+        type: "string",
+        description:
+          "create only: an absolute directory from the PROVIDERS or SESSIONS block",
+      },
+      title: {
+        type: "string",
+        description: "create only: a short session title",
+      },
+      agent: {
+        type: "string",
+        description: "create only: an optional provider agent",
+      },
+      model: {
+        type: "string",
+        description: "create only: an optional model ref",
+      },
+    },
   },
 } as const;
 
