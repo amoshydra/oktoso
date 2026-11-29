@@ -366,7 +366,36 @@ describe("ReplyService gate", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(
       result.data.filter((option) => option.source === "model").map((option) => option.role),
-    ).toEqual(["next", "verify", "extend", "ask"]);
+    ).toEqual(["ask", "next", "verify", "extend"]);
+  });
+
+  it("keeps the ask on the first page after the answer and alternative", async () => {
+    const data = [
+      textMessage("m1", "user", "Build the artifact"),
+      textMessage(
+        "m2",
+        "assistant",
+        "Done. The build passes and the artifact is published.",
+      ),
+    ];
+    const fetchMock = vi.fn(async () =>
+      roleCompletion({
+        answer: "Open the published artifact.",
+        opposite: "Rerun the build before opening it.",
+        next: "Show the diff.",
+        verify: "Rerun the tests.",
+        extend: "Add a release note.",
+        ask: "How do I use the new artifact?",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(settings(), sessions(data), logger);
+    const result = await service.list("desktop-opencode:ses_1", "reply");
+
+    expect(
+      result.data.filter((option) => option.source === "model").map((option) => option.role),
+    ).toEqual(["answer", "opposite", "ask", "next", "verify", "extend"]);
   });
 
   it("still suggests after a finished delivery", async () => {
@@ -396,7 +425,7 @@ describe("ReplyService gate", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(
       result.data.filter((option) => option.source === "model").map((option) => option.role),
-    ).toEqual(["next", "verify", "extend", "ask"]);
+    ).toEqual(["ask", "next", "verify", "extend"]);
   });
 
   it("treats a post-delivery explicit next action as a reply", async () => {

@@ -212,8 +212,8 @@ body tap opens REPLY.
 Only the page header says `Suggested`; the answer and ask rows look like canned
 rows. The opposite has an `Alt:` prefix, the ask has no marker, and the ask
 often lands on page 2. Fix: one small per-row model marker (verify a font-safe
-glyph), keep `Alt:`, and consider putting the ask on the first page when it is
-the only real decision.
+glyph), keep `Alt:`, and rank the ask behind the answer and alternative so it
+stays on the first page.
 
 **9. The phone pairing panel stays expanded after pairing.**
 The pairing/token section is always visible and is several hundred pixels tall.

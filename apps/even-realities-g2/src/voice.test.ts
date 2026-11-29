@@ -82,6 +82,28 @@ describe("G2 voice helpers", () => {
     ]);
   });
 
+  it("keeps the likely question on the first page", () => {
+    const ordered = orderReplyOptions([
+      { id: "model-answer", label: "Answer", text: "Answer.", source: "model", action: "send", role: "answer" },
+      { id: "model-opposite", label: "Alt: Other", text: "Other.", source: "model", action: "send", role: "opposite" },
+      { id: "model-next", label: "Next: Diff", text: "Show the diff.", source: "model", action: "send", role: "next" },
+      { id: "model-verify", label: "Check: Tests", text: "Rerun the tests.", source: "model", action: "send", role: "verify" },
+      { id: "model-extend", label: "More: Notes", text: "Add release notes.", source: "model", action: "send", role: "extend" },
+      { id: "model-ask", label: "Ask: Why?", text: "Why does it behave this way?", source: "model", action: "send", role: "ask" },
+      { id: "continue", label: "Continue", text: "Continue.", source: "canned", action: "send" },
+    ]);
+
+    expect(ordered.map((option) => option.id)).toEqual([
+      "model-answer",
+      "model-opposite",
+      "model-ask",
+      "model-next",
+      "model-verify",
+      "model-extend",
+      "continue",
+    ]);
+  });
+
   it("hides voice when transcription is not configured", () => {
     expect(transcriptionConfigured(undefined)).toBe(false);
     expect(

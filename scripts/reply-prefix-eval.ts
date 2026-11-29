@@ -34,7 +34,7 @@ const MAX = Math.max(1, Number(process.env.REPLY_PREFIX_MAX ?? 10));
 const LIMIT = Math.max(10, Number(process.env.REPLY_PREFIX_LIMIT ?? 200));
 const OUT =
   process.env.REPLY_PREFIX_OUT ?? "/tmp/opencode/reply-check/prefix.md";
-const ROLE_ORDER = ["answer", "opposite", "next", "verify", "extend", "ask"];
+const ROLE_ORDER = ["answer", "opposite", "ask", "next", "verify", "extend"];
 
 const logger: Logger = {
   debug: () => undefined,

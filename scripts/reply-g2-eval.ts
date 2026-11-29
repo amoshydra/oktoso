@@ -34,7 +34,7 @@ interface Fixture {
 const TRIALS = Math.max(1, Number(process.env.REPLY_G2_TRIALS ?? 3));
 const OUT =
   process.env.REPLY_G2_OUT ?? "/tmp/opencode/reply-check/g2.md";
-const ROLE_ORDER = ["answer", "opposite", "next", "verify", "extend", "ask"];
+const ROLE_ORDER = ["answer", "opposite", "ask", "next", "verify", "extend"];
 const ONE_TAP_CHARS = 54;
 const HARD_CHARS = 160;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

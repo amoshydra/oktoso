@@ -547,6 +547,14 @@ shares a topic with the user's prior questions — did not help: 4/72, 5/72,
 6/72. It over-fired on one session and lost the plan that matched. The
 ask-generation pass is kept; the promotion is not.
 
+The remaining first-page gap was ordering, not generation. The ask was still
+sixth, so a question that existed only in the full set stayed on page 2. The
+options now order answer, opposite, ask, next, verify, extend, and the G2 keeps
+that order. This cannot increase full-set recall; it only moves an existing
+full-set hit into the first three. The held-out full-set result is therefore
+the upper bound for the new first-page result, and top-1 is unchanged. The
+ordering change has not been re-measured on a fresh held-out set.
+
 ## Prompt check harness
 
 `scripts/reply-prompt-check.ts` runs the real pipeline over six fixture moments

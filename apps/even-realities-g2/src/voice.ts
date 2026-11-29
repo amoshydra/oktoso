@@ -21,12 +21,20 @@ export function transcriptionConfigured(
 
 /**
  * G2 reply pages show three choices. Keep the expected answer first, then the
- * other model suggestions, then the canned utilities. A done fallback answer
- * is canned but still belongs at the top.
+ * alternative and the likely question, then the plan steps, then the canned
+ * utilities. A done fallback answer is canned but still belongs at the top.
  */
 export function orderReplyOptions(options: ReplyOption[]): ReplyOption[] {
   const rank = (option: ReplyOption): number =>
-    option.role === "answer" ? 0 : option.source === "model" ? 1 : 2;
+    option.role === "answer"
+      ? 0
+      : option.role === "opposite"
+        ? 1
+        : option.role === "ask"
+          ? 2
+          : option.source === "model"
+            ? 3
+            : 4;
   return [...options].sort((left, right) => rank(left) - rank(right));
 }
 

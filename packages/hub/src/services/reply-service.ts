@@ -2226,13 +2226,15 @@ function buildRoleOptions(
   rejected: ReplyRejected[];
   confidence: ReplyConfidence;
 } {
+  // The first three roles are the G2's first page. The ask is the user's
+  // likely next message, so it sits ahead of the plan steps instead of last.
   const candidates: Array<{ role: ReplyRole; text: string }> = [
     { role: "answer", text: roles.answer },
     { role: "opposite", text: roles.opposite },
+    { role: "ask", text: roles.ask },
     { role: "next", text: roles.next },
     { role: "verify", text: roles.verify },
     { role: "extend", text: roles.extend },
-    { role: "ask", text: roles.ask },
   ];
   const rejected: ReplyRejected[] = [];
   const accepted: Array<{ role: ReplyRole; text: string }> = [];

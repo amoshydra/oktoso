@@ -517,7 +517,9 @@ No new type, spacing, radius, or color tokens were introduced.
   and never runs when a chat opens.
 - The hub gate still classifies `reply` / `wait` / `done`, but no state is a
   dead end: `wait` and `done` get the same four-to-six suggestion chips. The
-  chips are tagged `Alt`, `Next`, `Check`, `More`, or `Ask`.
+  chips are tagged `Alt`, `Next`, `Check`, `More`, or `Ask`. The ask ranks
+  behind the answer and alternative, so the likely question stays on the first
+  three-chip page instead of after the plan steps.
 - Suggestion chips use the existing surface, border, radius, and type tokens.
   They wrap above the textarea, mark model output with a `Suggested` label, and
   carry `Alt` / `Ask` role tags. Loading, empty, error, retry, and dismiss states
