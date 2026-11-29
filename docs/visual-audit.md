@@ -2973,5 +2973,7 @@ token was added.
 **Verification.** The hub test covers voice parsing, string entries, and
 duplicates. The chat e2e loads two voices, confirms the datalist, previews one
 voice through the fixture TTS server, asserts one synthesis call, and stops the
-sample. The full gates pass at 1,156 unit tests and 121 e2e tests, including
-the G2 suite.
+sample. Live, the configured engine returned 72 voices in 49ms; the preview
+prepared in 5ms and its single chunk took 0.50s / 0.08MB, with a 3ms repeat.
+The full gates pass at 1,156 unit tests and 121 e2e tests, including the G2
+suite.
