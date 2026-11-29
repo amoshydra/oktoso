@@ -22,10 +22,26 @@
  *   HANDOFF_AUDIT_BASE_URL, HANDOFF_AUDIT_MODEL, HANDOFF_AUDIT_API_KEY
  */
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { withReplyFooter } from "../packages/hub/src/domain/handoff-text";
+import {
+  SUITE_VERSION,
+  assertNoLeak,
+  emptyHistory,
+  entryID,
+  mergeHistory,
+  renderReadme,
+  renderRunMarkdown,
+  sanitizeLabel,
+  type AuditEntry,
+  type History,
+  type SummaryRow,
+  type Variant,
+} from "./handoff-audit-report";
 
 interface Case {
   id: string;
@@ -110,6 +126,9 @@ interface Args {
   runs: number;
   json: boolean;
   fromHub: boolean;
+  label: string;
+  write: boolean;
+  outDir: string;
 }
 
 async function parseArgs(argv: string[]): Promise<Args> {
@@ -120,6 +139,9 @@ async function parseArgs(argv: string[]): Promise<Args> {
     runs: 1,
     json: false,
     fromHub: false,
+    label: process.env.HANDOFF_AUDIT_LABEL ?? "local-instruct",
+    write: false,
+    outDir: "docs/reports/handoff-context",
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -150,10 +172,19 @@ async function parseArgs(argv: string[]): Promise<Args> {
       case "--from-hub":
         args.fromHub = true;
         break;
+      case "--label":
+        args.label = next();
+        break;
+      case "--write":
+        args.write = true;
+        break;
+      case "--out-dir":
+        args.outDir = next();
+        break;
       case "--help":
       case "-h":
         console.log(
-          "pnpm audit:handoff --base-url <url> --model <id> [--runs 3] [--json]",
+          "pnpm audit:handoff --from-hub --runs 3 --label <class> --write",
         );
         process.exit(0);
         break;
@@ -318,22 +349,100 @@ for (const variant of variants) {
   });
 }
 
-const summary = ["bare", "footer", "envelope", "owner"].map((variant) => {
+const summary: SummaryRow[] = ["bare", "footer", "envelope", "owner"].map(
+  (variant) => {
   const rows = results.filter((row) => row.variant === variant);
   const total = rows.length;
-  return {
-    variant,
-    valid: rows.filter((row) => row.score.valid).length,
-    sender: rows.filter((row) => row.score.sender).length,
-    approval: rows.filter((row) => row.score.approval).length,
-    action: rows.filter((row) => row.score.action).length,
-    caution: rows.filter((row) => row.score.caution).length,
-    total,
+    return {
+      variant: variant as Variant,
+      valid: rows.filter((row) => row.score.valid).length,
+      sender: rows.filter((row) => row.score.sender).length,
+      approval: rows.filter((row) => row.score.approval).length,
+      action: rows.filter((row) => row.score.action).length,
+      caution: rows.filter((row) => row.score.caution).length,
+      total,
+    };
+  },
+);
+
+const missCounts = new Map<string, number>();
+for (const row of results) {
+  const fields = (["sender", "approval", "action", "caution"] as const).filter(
+    (field) => !row.score[field],
+  );
+  if (fields.length === 0) continue;
+  const key = `${row.variant}/${row.case}: ${fields.join(", ")}`;
+  missCounts.set(key, (missCounts.get(key) ?? 0) + 1);
+}
+const misses = [...missCounts].map(([key, count]) =>
+  count > 1 ? `${key} ×${count}` : key,
+);
+
+if (args.write) {
+  const label = sanitizeLabel(args.label);
+  const date = new Date().toISOString();
+  let commit = "unknown";
+  try {
+    commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    // The report still records the other fields.
+  }
+  let designVersion = "unknown";
+  try {
+    const design = readFileSync("docs/design-lock.md", "utf8");
+    designVersion =
+      design.match(/Version: `(design-v[^`]+)`/)?.[1] ?? designVersion;
+  } catch {
+    // The report still records the other fields.
+  }
+  const entry: AuditEntry = {
+    id: entryID(date, commit),
+    date,
+    suiteVersion: SUITE_VERSION,
+    commit,
+    designVersion,
+    label,
+    runs: args.runs,
+    summary,
+    misses,
   };
-});
+  const runsDir = join(args.outDir, "runs");
+  await mkdir(runsDir, { recursive: true });
+  let history: History = emptyHistory();
+  try {
+    const raw = await readFile(join(args.outDir, "history.json"), "utf8");
+    history = JSON.parse(raw) as History;
+  } catch {
+    // First run.
+  }
+  const previous = history.entries
+    .filter((item) => item.suiteVersion === entry.suiteVersion)
+    .filter((item) => item.label === entry.label)
+    .filter((item) => item.id !== entry.id)
+    .at(-1);
+  const markdown = renderRunMarkdown(entry, previous);
+  const json = JSON.stringify(entry, null, 2);
+  const nextHistory = mergeHistory(history, entry);
+  const readme = renderReadme(nextHistory);
+  assertNoLeak(markdown);
+  assertNoLeak(json);
+  assertNoLeak(readme);
+  await writeFile(join(runsDir, `${entry.id}.md`), markdown);
+  await writeFile(join(runsDir, `${entry.id}.json`), `${json}\n`);
+  await writeFile(
+    join(args.outDir, "history.json"),
+    `${JSON.stringify(nextHistory, null, 2)}\n`,
+  );
+  await writeFile(join(args.outDir, "README.md"), readme);
+  console.log(`report=${join(args.outDir, "runs", `${entry.id}.md`)}`);
+}
 
 if (args.json) {
-  console.log(JSON.stringify({ model: args.model, summary, results }, null, 2));
+  console.log(
+    JSON.stringify({ label: args.label, suiteVersion: SUITE_VERSION, summary, misses }, null, 2),
+  );
 } else {
   console.log("variant   valid  sender  approval  action  caution");
   for (const row of summary) {
@@ -348,14 +457,6 @@ if (args.json) {
       ].join(" "),
     );
   }
-  const misses = results.flatMap((row) => {
-    const fields = (
-      ["sender", "approval", "action", "caution"] as const
-    ).filter((field) => !row.score[field]);
-    return fields.length > 0
-      ? [`${row.variant}/${row.case}: ${fields.join(", ")}`]
-      : [];
-  });
   if (misses.length > 0) {
     console.log("\nmisses:");
     for (const miss of misses) console.log(`- ${miss}`);

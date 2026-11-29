@@ -249,8 +249,9 @@ delivery. The `Handoff-ID` footer follows the message, with the
 
 A manual audit compares bare, footer-only, and envelope text against a model.
 It measures sender recognition, approval recognition, reply-action choice, and
-destructive-action caution. See
-[`handoff-context-audit.md`](handoff-context-audit.md). The first sample shows
+destructive-action caution. `--write` appends aggregate results to
+`docs/reports/handoff-context/` with a trend table, without raw answers or
+endpoints. See [`handoff-context-audit.md`](handoff-context-audit.md). The first sample shows
 the envelope fixes sender, approval, and action recognition; it does not fix
 caution, so destructive confirmation belongs in the target harness, not only in
 the prompt.

@@ -30,8 +30,19 @@ a user message, not an agent handoff.
 ```sh
 pnpm audit:handoff --from-hub
 pnpm audit:handoff --from-hub --runs 3
-pnpm audit:handoff --base-url http://127.0.0.1:11434/v1 --model <model>
+pnpm audit:handoff --from-hub --runs 3 --label local-instruct --write
+pnpm audit:handoff --base-url <endpoint> --model <id>
 ```
+
+`--write` creates or updates:
+
+- `docs/reports/handoff-context/README.md` — the trend table
+- `docs/reports/handoff-context/history.json` — aggregate entries only
+- `docs/reports/handoff-context/runs/<date>-<commit>.md` and `.json`
+
+The report writer refuses a label that looks like a URL, path, account, or
+session ref. It also rejects reports containing a URL, token, home path,
+session ref, handoff id, or IP address. Raw model answers are never written.
 
 `--from-hub` reads the assistant endpoint from the hub configuration. If the
 endpoint needs a key that the hub keeps sealed, pass `--api-key` or set
@@ -67,6 +78,25 @@ a single run as a benchmark; use `--runs 3` and look for a stable direction.
   `handoff_reply`; both actions count as acceptable.
 - This is deliberately manual. A CI gate should not depend on a model's mood,
   latency, or provider availability.
+
+## Periodic run
+
+The committed history is meant to be appended by an agent on a schedule, not
+by hand. A run is useful only if it is comparable: use the same suite version,
+the same model class, and `--runs 3`. Commit only the report files, and run
+`pnpm privacy:check` first.
+
+The periodic agent should:
+
+1. Start from a clean worktree, or leave other working-tree changes untouched.
+2. Run `pnpm audit:handoff --from-hub --runs 3 --label <model-class> --write`.
+3. Read the new report and compare the envelope columns with the previous row.
+4. Run `pnpm privacy:check` and `git diff --check`.
+5. Commit only `docs/reports/handoff-context/` with a conventional message.
+6. Push only a fast-forward `main`.
+
+If the model endpoint is unavailable, do not write a partial report or commit
+an empty run.
 
 ## Deterministic coverage
 
