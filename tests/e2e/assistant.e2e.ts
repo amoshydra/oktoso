@@ -12,7 +12,12 @@ import {
   expect,
   it,
 } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright";
 import {
   createFakeProviderServer,
   type FakeProviderServer,
@@ -42,6 +47,7 @@ let model: Server | undefined;
 let root: string | undefined;
 let hub: ChildProcess | undefined;
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
 
 async function waitForHealth(): Promise<void> {
@@ -291,7 +297,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!browser) throw new Error("The E2E browser is not ready");
-  page = await browser.newPage();
+  context = await browser.newContext({ serviceWorkers: "block" });
+  page = await context.newPage();
   await page.addInitScript((token) => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
@@ -306,7 +313,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await page?.close();
+  await context?.close();
+  context = undefined;
   page = undefined;
 });
 async function ensureAssistantOpen(): Promise<void> {

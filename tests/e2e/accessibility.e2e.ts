@@ -4,7 +4,12 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright";
 import {
   createFakeProviderServer,
   type FakeProviderServer,
@@ -19,6 +24,7 @@ let providers: FakeProviderServer[] = [];
 let root: string | undefined;
 let hub: ChildProcess | undefined;
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
 
 function freePort(): Promise<number> {
@@ -155,7 +161,11 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!browser) throw new Error("The accessibility E2E browser is not ready");
-  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    serviceWorkers: "block",
+  });
+  page = await context.newPage();
   await page.addInitScript((token) => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
@@ -164,7 +174,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await page?.close();
+  await context?.close();
+  context = undefined;
   page = undefined;
 });
 
@@ -203,7 +214,10 @@ describe("access credential", () => {
     const { token } = (await connect.json()) as { token: string };
 
     if (!browser) throw new Error("The accessibility E2E browser is not ready");
-    const paired = await browser.newPage();
+    const pairedContext = await browser.newContext({
+      serviceWorkers: "block",
+    });
+    const paired = await pairedContext.newPage();
     try {
       await paired.addInitScript((next) => {
         sessionStorage.setItem("oktoso-token", next);
@@ -218,7 +232,7 @@ describe("access credential", () => {
         .waitFor({ timeout: 15_000 });
       await expect(panel.innerText()).resolves.not.toContain("Never");
     } finally {
-      await paired.close();
+      await pairedContext.close();
     }
   });
 
@@ -576,6 +590,7 @@ describe("login QR overlay", () => {
     if (!browser) throw new Error("The accessibility E2E browser is not ready");
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
+      serviceWorkers: "block",
     });
     try {
       const login = await context.newPage();
