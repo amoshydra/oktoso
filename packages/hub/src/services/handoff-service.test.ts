@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  HubEvent,
-  Message,
-  Session,
+import {
+  DEFAULT_HANDOFF_POLICY,
+  type HandoffPolicy,
+  type HubEvent,
+  type Message,
+  type Session,
 } from "@amoshydra/oktoso-contracts";
 import { MemoryStateStore } from "@amoshydra/oktoso-storage";
 import type { EventBus } from "./event-bus";
@@ -15,6 +17,7 @@ const source: Session = {
   providerID: "desktop-opencode",
   nativeID: "ses_source",
   title: "GPU Orchestrator",
+  project: "atlas",
   status: "idle",
   unread: false,
   updatedAt: 2,
@@ -38,8 +41,10 @@ function setup(
     accepted: true,
     messageID: "msg_1",
   },
-  queueResult: boolean | Error = true,
+  queueResult: boolean | Error | Promise<boolean> = true,
   idFactory: () => string = () => "hnd_test",
+  clock: () => number = () => 1_000,
+  extraSessions: Session[] = [],
 ) {
   const store = new MemoryStateStore();
   const send = vi.fn(async () => sendResult);
@@ -75,8 +80,16 @@ function setup(
     for (const listener of listeners) listener(event);
   };
   const queueSynthetic = vi.fn(
-    async (_ref: string, _input: Record<string, unknown>) => {
+    async (_ref: string, input: Record<string, unknown>) => {
       if (queueResult instanceof Error) throw queueResult;
+      if (queueResult instanceof Promise) {
+        const metadata = input.metadata as
+          | Record<string, unknown>
+          | undefined;
+        // Only hold the automatic reply; the root send still queues its
+        // best-effort receipt immediately.
+        return metadata?.autoApproved === true ? queueResult : true;
+      }
       return queueResult;
     },
   );
@@ -84,6 +97,8 @@ function setup(
     get: vi.fn(async (ref: string) => {
       if (ref === source.ref) return source;
       if (ref === target.ref) return target;
+      const extra = extraSessions.find((session) => session.ref === ref);
+      if (extra) return extra;
       throw new Error("not found");
     }),
     list: vi.fn(async () => ({
@@ -103,7 +118,7 @@ function setup(
         return () => listeners.delete(listener);
       },
     } as unknown as EventBus,
-    now: () => 1_000,
+    now: clock,
     idFactory,
   });
   return { service, store, send, publish, queueSynthetic, emitMessage };
@@ -485,5 +500,361 @@ describe("HandoffService", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(service.list({ sourceRef: source.ref })[0]?.status).toBe("sent");
+  });
+});
+
+describe("HandoffService automatic replies", () => {
+  const autoPolicy: HandoffPolicy = {
+    ...DEFAULT_HANDOFF_POLICY,
+    enabled: true,
+    delivery: "turn",
+  };
+
+  function ids(...values: string[]): () => string {
+    return () => values.shift() ?? "hnd_extra";
+  }
+
+  async function sentRoot(
+    service: HandoffService,
+    options: { auto?: boolean; message?: string } = {},
+  ) {
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: options.message ?? "Did the lease release?",
+      autoApproveReplies: options.auto === true,
+    });
+    await service.approve(parent.id);
+    return parent;
+  }
+
+  it("waits for the owner while automatic replies are off", async () => {
+    const { service, send } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply).toMatchObject({
+      status: "pending",
+      autoApprovalReason: "Automatic replies are off.",
+    });
+    expect(reply.autoApprovedAt).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits when this thread is not opted in", async () => {
+    const { service } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy(autoPolicy);
+    const parent = await sentRoot(service);
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toBe(
+      "This thread is not set to auto-approve.",
+    );
+  });
+
+  it("sends an opted-in text reply without the owner", async () => {
+    const { service, send } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy(autoPolicy);
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, {
+      message: "Yes. The lease released cleanly.",
+      evidence: "lease ae0e52fd",
+    });
+    expect(reply.status).toBe("sent");
+    expect(reply.autoApprovedAt).toBe(1_000);
+    expect(reply.autoApprovalReason).toBeUndefined();
+    expect(send).toHaveBeenLastCalledWith(
+      source.ref,
+      {
+        text: expect.stringMatching(
+          /Yes\. The lease released cleanly\.[\s\S]*Handoff-ID: hnd_reply/,
+        ),
+      },
+      "handoff:hnd_reply",
+    );
+  });
+
+  it("returns a second reply while the first is still sending", async () => {
+    let release: (value: boolean) => void = () => undefined;
+    const gate = new Promise<boolean>((resolve) => {
+      release = resolve;
+    });
+    const { service } = setup(
+      undefined,
+      gate,
+      ids("hnd_root", "hnd_one", "hnd_two"),
+    );
+    await service.updatePolicy({
+      ...autoPolicy,
+      delivery: "synthetic",
+      cooldownSeconds: 0,
+      maxThreadReplies: 2,
+    });
+    const parent = await sentRoot(service, { auto: true });
+    const first = service.reply(parent.id, { message: "First." });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = await service.reply(parent.id, { message: "Second." });
+    expect(second.status).toBe("pending");
+    expect(second.autoApprovalReason).toContain("already running");
+    release(true);
+    expect((await first).status).toBe("sent");
+  });
+
+  it("stops at the per-thread automatic reply limit", async () => {
+    const { service, send } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_one", "hnd_two"),
+    );
+    await service.updatePolicy({ ...autoPolicy, maxThreadReplies: 1 });
+    const parent = await sentRoot(service, { auto: true });
+    const first = await service.reply(parent.id, { message: "First." });
+    const second = await service.reply(parent.id, { message: "Second." });
+    expect(first.status).toBe("sent");
+    expect(second.status).toBe("pending");
+    expect(second.autoApprovalReason).toContain("Thread limit reached");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares the pair budget across both directions", async () => {
+    const { service, send } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_reply", "hnd_back", "hnd_back_reply"),
+    );
+    await service.updatePolicy({ ...autoPolicy, maxPairHour: 1 });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "First." });
+    expect(reply.status).toBe("sent");
+
+    const back = await service.propose({
+      sourceRef: target.ref,
+      targetRef: source.ref,
+      message: "One more check.",
+      autoApproveReplies: true,
+    });
+    await service.approve(back.id);
+    const backReply = await service.reply(back.id, { message: "Second." });
+    expect(backReply.sourceRef).toBe(source.ref);
+    expect(backReply.status).toBe("pending");
+    expect(backReply.autoApprovalReason).toContain(
+      "this pair has used 1 of 1",
+    );
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("applies a cooldown between automatic replies", async () => {
+    let now = 1_000;
+    const { service } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_one", "hnd_two"),
+      () => now,
+    );
+    await service.updatePolicy({ ...autoPolicy, cooldownSeconds: 30 });
+    const parent = await sentRoot(service, { auto: true });
+    const first = await service.reply(parent.id, { message: "First." });
+    now += 1_000;
+    const second = await service.reply(parent.id, { message: "Second." });
+    expect(first.status).toBe("sent");
+    expect(second.status).toBe("pending");
+    expect(second.autoApprovalReason).toContain("Cooldown");
+    now += 30_000;
+    const third = await service.reply(parent.id, { message: "Third." });
+    expect(third.status).toBe("sent");
+  });
+
+  it("expires an old thread", async () => {
+    let now = 1_000;
+    const { service } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_reply"),
+      () => now,
+    );
+    await service.updatePolicy({ ...autoPolicy, threadTtlHours: 1 });
+    const parent = await sentRoot(service, { auto: true });
+    now += 2 * 60 * 60 * 1_000;
+    const reply = await service.reply(parent.id, { message: "Late." });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toBe("This handoff thread expired.");
+  });
+
+  it("blocks an oversized automatic reply", async () => {
+    const { service } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy({ ...autoPolicy, maxChars: 200 });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "x".repeat(201) });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toContain("longer than 200 characters");
+  });
+
+  it("stops when the thread token budget is spent", async () => {
+    const { service } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy({
+      ...autoPolicy,
+      maxChars: 8_000,
+      maxThreadTokens: 1_000,
+    });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, {
+      message: "x".repeat(4_004),
+    });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toContain("Token budget reached");
+  });
+
+  it("limits cross-project replies unless the scope is all projects", async () => {
+    const elsewhere: Session = {
+      ...source,
+      ref: "desktop-opencode:ses_other",
+      nativeID: "ses_other",
+      project: "other",
+    };
+    const { service } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_reply"),
+      undefined,
+      [elsewhere],
+    );
+    await service.updatePolicy(autoPolicy);
+    const parent = await service.propose({
+      sourceRef: elsewhere.ref,
+      targetRef: target.ref,
+      message: "Cross-project question.",
+      autoApproveReplies: true,
+    });
+    await service.approve(parent.id);
+    const blocked = await service.reply(parent.id, { message: "Yes." });
+    expect(blocked.status).toBe("pending");
+    expect(blocked.autoApprovalReason).toBe(
+      "Automatic replies are limited to the same project.",
+    );
+
+    await service.updatePolicy({ ...autoPolicy, scope: "all" });
+    const allowed = await service.reply(parent.id, { message: "Yes again." });
+    expect(allowed.status).toBe("sent");
+  });
+
+  it("does not let a manual approval consume the automatic budget", async () => {
+    const { service } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_one", "hnd_two", "hnd_three"),
+    );
+    await service.updatePolicy({
+      ...autoPolicy,
+      maxThreadReplies: 2,
+      cooldownSeconds: 0,
+    });
+    const parent = await sentRoot(service, { auto: true });
+    const first = await service.reply(parent.id, { message: "First." });
+    expect(first.status).toBe("sent");
+
+    await service.updatePolicy({
+      ...autoPolicy,
+      maxThreadReplies: 2,
+      cooldownSeconds: 30,
+    });
+    const second = await service.reply(parent.id, { message: "Second." });
+    expect(second.autoApprovalReason).toContain("Cooldown");
+    const manual = await service.approve(second.id);
+    expect(manual.status).toBe("sent");
+    expect(manual.autoApprovedAt).toBeUndefined();
+    expect(manual.autoApprovalReason).toBeUndefined();
+
+    await service.updatePolicy({
+      ...autoPolicy,
+      maxThreadReplies: 2,
+      cooldownSeconds: 0,
+    });
+    const third = await service.reply(parent.id, { message: "Third." });
+    expect(third.status).toBe("sent");
+    expect(third.autoApprovedAt).toBe(1_000);
+  });
+
+  it("queues a synthetic notice without starting a turn", async () => {
+    const { service, send, queueSynthetic } = setup(
+      undefined,
+      true,
+      ids("hnd_root", "hnd_reply"),
+    );
+    await service.updatePolicy({ ...autoPolicy, delivery: "synthetic" });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("sent");
+    expect(reply.autoApprovedAt).toBe(1_000);
+    expect(queueSynthetic).toHaveBeenLastCalledWith(
+      source.ref,
+      expect.objectContaining({
+        text: "Yes.",
+        metadata: expect.objectContaining({
+          handoffID: "hnd_reply",
+          autoApproved: true,
+        }),
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits when the provider cannot take a synthetic reply", async () => {
+    const { service, send } = setup(
+      undefined,
+      false,
+      ids("hnd_root", "hnd_reply"),
+    );
+    await service.updatePolicy({ ...autoPolicy, delivery: "synthetic" });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toContain("without starting a turn");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses every automatic reply without turning the policy off", async () => {
+    const { service } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy({ ...autoPolicy, paused: true });
+    const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("pending");
+    expect(reply.autoApprovalReason).toBe("All automatic replies are paused.");
+  });
+
+  it("toggles thread opt-in on the thread root", async () => {
+    const { service } = setup(undefined, undefined, ids("hnd_root", "hnd_reply"));
+    await service.updatePolicy(autoPolicy);
+    const parent = await sentRoot(service);
+    const enabled = await service.setThreadAuto(parent.id, true);
+    expect(enabled.autoApproveReplies).toBe(true);
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("sent");
+
+    await service.setThreadAuto(parent.id, false);
+    const blocked = await service.reply(parent.id, { message: "Again." });
+    expect(blocked.status).toBe("pending");
+    expect(blocked.autoApprovalReason).toBe(
+      "This thread is not set to auto-approve.",
+    );
+  });
+
+  it("counts only automatic sends in the policy usage view", async () => {
+    const { service } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_auto", "hnd_manual", "hnd_waiting"),
+    );
+    await service.updatePolicy(autoPolicy);
+    const parent = await sentRoot(service, { auto: true });
+    await service.reply(parent.id, { message: "Automatic." });
+    await service.updatePolicy({ ...autoPolicy, paused: true });
+    const manual = await service.reply(parent.id, { message: "Manual." });
+    await service.approve(manual.id);
+    const waiting = await service.reply(parent.id, { message: "Waiting." });
+    expect(waiting.status).toBe("pending");
+
+    const view = service.policyView();
+    expect(view.usage.hour).toBe(1);
+    expect(view.usage.day).toBe(1);
+    expect(view.usage.recent.map((entry) => entry.id)).toEqual(["hnd_auto"]);
   });
 });

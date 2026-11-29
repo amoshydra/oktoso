@@ -1,12 +1,13 @@
-# Design Lock — v1.91
+# Design Lock — v1.92
 
 Status: **frozen**.
 
-- Version: `design-v1.91`
-- Parent: `design-v1.90`
+- Version: `design-v1.92`
+- Parent: `design-v1.91`
 - Date: 2026-11-29
-- Git tag: `design-v1.91`
+- Git tag: `design-v1.92`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.92 scope: handoff auto-approval policy in Settings, per-thread opt-in, `Auto` sent rows, and blocked-reply reasons.
 - v1.91 scope: sent handoff rows sort individually by send time.
 - v1.90 scope: sent handoff message rows and handoff replies.
 - v1.89 scope: unread session state and unread-first Sessions grouping.
@@ -2068,3 +2069,5 @@ The `design-v1.89` unread revision was reviewed at 1440 and 390px in dark and li
 The `design-v1.90` sent-handoff row is covered by the chat e2e: a sent handoff appears as a `.chat-message.handoff` row with the target, message, evidence, and sent time, remains after the latest turn, and has no approval controls; a reply API call creates a pending handoff in the reverse direction with `threadId` and `replyTo`. The row and pending card were reviewed at 1440, 1024, 390, and 320px in dark and light: no horizontal overflow, and the row stays inside the transcript measure. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
 
 The `design-v1.91` ordering revision inserts each sent handoff row at its `sentAt` instead of appending all receipts after the latest turn. The chat e2e sends a handoff, adds a later prompt, and asserts the handoff row precedes the later message; the row remains a `.chat-message.handoff` message row. The full gates pass at 1,070 unit tests and 111 e2e tests, including the G2 suite.
+
+The `design-v1.92` handoff auto-approval revision adds one Settings panel and one thread control on two surfaces. The policy is off by default; the panel separates intent (switch) from effective state (`Off`, `On`, `Paused`) and applies edits without a Save action. The root handoff card and sent root row carry an unchecked thread opt-in. An automatically sent reply is an ordinary message row with a 10px `Auto` badge, and a blocked reply keeps the pending card with a 14px normal-contrast reason. The chat e2e enables the policy, sends an opted-in reply without an approval card, reads usage, and toggles the panel off; the accessibility e2e checks the panel at 1440, 1024, 390, and 320px in alternating themes with zero horizontal overflow. Unit coverage includes the direction-neutral pair budget, thread count, target/source limits, distinct targets, cooldown, TTL, reply size, token budget, synthetic fallback, manual-send accounting, and the in-flight guard. The full gates pass at 1,089 unit tests and 113 e2e tests, including the G2 suite.

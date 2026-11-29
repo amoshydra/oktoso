@@ -185,8 +185,10 @@ Use this handoff shape:
 Keep the human-reviewed message short; put detailed IDs in evidence.
 
 Use handoff_reply to answer a sent handoff in the same thread. Pass the
-parent handoff id; the replying session is the original target. A reply also
-creates a pending card for owner approval. Delivered handoffs carry a
+parent handoff id; the replying session is the original target. A reply may
+send immediately when the owner opted the thread in and the global policy
+allows it; otherwise it creates a pending card for owner approval. Delivered
+handoffs carry a
 "Handoff-ID" footer; if a message does not, call handoffs_inbox to find the
 inbound handoff ids for this session.`;
 
@@ -707,7 +709,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "Reply to a cross-session handoff",
         description:
-          "Reply in the thread of a sent handoff. It creates a pending card in the replying session; the owner reviews and approves it before the original source receives it. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
+          "Reply in the thread of a sent handoff. The reply may send immediately when the owner opted the thread in and the global policy allows it; otherwise it creates a pending card in the replying session for owner approval. The result includes status, autoApprovedAt, and autoApprovalReason. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
         inputSchema: {
           handoffId: z.string().min(1).describe("The sent handoff to reply to"),
           message: z

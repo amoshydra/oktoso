@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import {
   zHandoffCreate,
   zHandoffDecision,
+  zHandoffPolicy,
   zHandoffReply,
   zHandoffStatus,
   zHandoffUpdate,
@@ -34,6 +35,21 @@ export function registerHandoffRoutes(
     });
   });
 
+  app.get("/api/v1/settings/handoffs", (c) =>
+    c.json({ data: handoffs.policyView() }),
+  );
+
+  app.put("/api/v1/settings/handoffs", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zHandoffPolicy.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid handoff policy", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json({ data: await handoffs.updatePolicy(parsed.data) });
+  });
+
   app.post("/api/v1/handoffs", async (c) => {
     const body = await c.req.json().catch(() => undefined);
     const parsed = zHandoffCreate.safeParse(body);
@@ -53,9 +69,19 @@ export function registerHandoffRoutes(
         issues: parsed.error.issues,
       });
     }
-    return c.json({
-      data: await handoffs.update(c.req.param("id"), parsed.data.message),
-    });
+    const id = c.req.param("id");
+    let handoff =
+      parsed.data.message !== undefined
+        ? await handoffs.update(id, parsed.data.message)
+        : handoffs.get(id);
+    if (!handoff) throw notFound("Handoff not found");
+    if (parsed.data.autoApproveReplies !== undefined) {
+      handoff = await handoffs.setThreadAuto(
+        id,
+        parsed.data.autoApproveReplies,
+      );
+    }
+    return c.json({ data: handoff });
   });
 
   app.post("/api/v1/handoffs/:id/reply", async (c) => {

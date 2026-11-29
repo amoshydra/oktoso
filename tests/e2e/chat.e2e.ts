@@ -2843,6 +2843,102 @@ describe("handoff", () => {
     expect(cancelled.ok()).toBe(true);
   });
 
+  it("auto-approves an opted-in thread and exposes the policy in settings", async () => {
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const enabled = await page!.request.put(
+      `${BASE_URL}/api/v1/settings/handoffs`,
+      {
+        headers,
+        data: {
+          enabled: true,
+          scope: "all",
+          preset: "conservative",
+          delivery: "turn",
+        },
+      },
+    );
+    expect(enabled.ok()).toBe(true);
+    try {
+      const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
+        headers,
+        data: {
+          sourceRef: "desktop-opencode:ses_auth",
+          targetRef: "desktop-opencode:ses_index",
+          message: "Did the lease release?",
+          autoApproveReplies: true,
+        },
+      });
+      expect(created.ok()).toBe(true);
+      const parent = (await created.json()) as { data: { id: string } };
+      const approved = await page!.request.post(
+        `${BASE_URL}/api/v1/handoffs/${parent.data.id}/approve`,
+        { headers, data: {} },
+      );
+      expect(approved.ok()).toBe(true);
+
+      const replied = await page!.request.post(
+        `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,
+        {
+          headers,
+          data: {
+            sourceRef: "desktop-opencode:ses_index",
+            message: "Yes. The lease released cleanly.",
+          },
+        },
+      );
+      expect(replied.ok()).toBe(true);
+      const reply = (await replied.json()) as {
+        data: { status: string; autoApprovedAt?: number };
+      };
+      expect(reply.data.status).toBe("sent");
+      expect(reply.data.autoApprovedAt).toEqual(expect.any(Number));
+
+      const view = await page!.request.get(
+        `${BASE_URL}/api/v1/settings/handoffs`,
+        { headers },
+      );
+      expect(view.ok()).toBe(true);
+      const policyView = (await view.json()) as {
+        data: { policy: { enabled: boolean }; usage: { day: number } };
+      };
+      expect(policyView.data.policy.enabled).toBe(true);
+      expect(policyView.data.usage.day).toBeGreaterThanOrEqual(1);
+
+      await page!.goto(`${BASE_URL}/settings`);
+      const panel = page!.locator(".panel").filter({
+        has: page!.getByRole("heading", { name: "Handoffs" }),
+      });
+      await expect(
+        panel.locator(".handoff-policy-status").textContent(),
+      ).resolves.toBe("On");
+      const saved = page!.waitForResponse(
+        (response) =>
+          response.url() === `${BASE_URL}/api/v1/settings/handoffs` &&
+          response.request().method() === "PUT",
+      );
+      await panel
+        .getByRole("checkbox", { name: /Auto-approve replies/ })
+        .uncheck();
+      expect((await saved).ok()).toBe(true);
+      await expect(
+        panel.locator(".handoff-policy-status").textContent(),
+      ).resolves.toBe("Off");
+      const after = await page!.request.get(
+        `${BASE_URL}/api/v1/settings/handoffs`,
+        { headers },
+      );
+      const afterView = (await after.json()) as {
+        data: { policy: { enabled: boolean } };
+      };
+      expect(afterView.data.policy.enabled).toBe(false);
+    } finally {
+      await page!.request.put(`${BASE_URL}/api/v1/settings/handoffs`, {
+        headers,
+        data: { enabled: false },
+      });
+    }
+  });
+
   it("collapses and expands a long sent handoff message", async () => {
     const longMessage = `Long handoff. ${"detail ".repeat(150)}END-OF-HANDOFF`;
     const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {

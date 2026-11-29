@@ -7781,3 +7781,115 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 .message-attachment figcaption {
   margin-top: var(--space-1);
 }
+
+/* --- Handoff auto-approval policy --------------------------------------- */
+
+.settings-handoffs {
+  margin-bottom: var(--space-4);
+}
+
+.settings-handoffs .form-grid {
+  margin-top: var(--space-3);
+}
+
+.settings-handoffs .form-actions {
+  margin-top: var(--space-3);
+}
+
+.settings-handoffs .check-field {
+  align-items: flex-start;
+}
+
+.settings-handoffs .check-field input {
+  margin-top: 2px;
+}
+
+.settings-handoffs .check-field .form-note {
+  display: block;
+  margin-top: 2px;
+}
+
+.handoff-policy-status.off {
+  color: var(--muted);
+}
+
+.handoff-policy-status.on {
+  color: var(--success);
+}
+
+.handoff-policy-status.paused {
+  color: var(--warning);
+}
+
+.settings-handoff-usage {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-handoff-recent {
+  margin-top: var(--space-2);
+}
+
+.settings-handoff-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.settings-handoff-row:first-child {
+  border-top: 0;
+}
+
+.settings-handoff-row span:last-child {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.handoff-thread-control {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.handoff-auto-check {
+  align-items: flex-start;
+  min-height: 44px;
+  padding: var(--space-1) 0;
+}
+
+.handoff-auto-check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.handoff-auto-check span {
+  display: block;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.handoff-auto-check .form-note {
+  margin-top: 2px;
+}
+
+.handoff-auto-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--success) 42%, var(--border));
+  border-radius: var(--radius-pill);
+  color: var(--success);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
