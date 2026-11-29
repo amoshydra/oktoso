@@ -1,0 +1,201 @@
+import { describe, expect, it, vi } from "vitest";
+import { buildSpeechSummaryPrompt } from "./prompt";
+import {
+  chunkSpeech,
+  prepareSpeech,
+  stripMarkdownForSpeech,
+} from "./text";
+
+describe("stripMarkdownForSpeech", () => {
+  it("removes code, tables, URLs, HTML, and emoji while keeping prose", () => {
+    const input = [
+      "# Build report",
+      "",
+      "The **build** is green.",
+      "",
+      "```ts",
+      'const token = "secret";',
+      "```",
+      "",
+      "Run `pnpm test` and open [the log](https://example.com/log).",
+      "",
+      "![latency chart](https://example.com/chart.png)",
+      "",
+      "| Step | Time |",
+      "| --- | --- |",
+      "| build | 12s |",
+      "",
+      "🎉 Done.",
+    ].join("\n");
+
+    const result = stripMarkdownForSpeech(input);
+    expect(result.text).toContain("Build report");
+    expect(result.text).toContain("The build is green.");
+    expect(result.text).toContain("the log");
+    expect(result.text).toContain("latency chart");
+    expect(result.text).toContain("Done.");
+    expect(result.text).not.toContain("const token");
+    expect(result.text).not.toContain("pnpm test");
+    expect(result.text).not.toContain("https://");
+    expect(result.text).not.toContain("| Step");
+    expect(result.codeBlocks).toBe(1);
+    expect(result.inlineCode).toBe(1);
+    expect(result.tables).toBe(1);
+    expect(result.images).toBe(1);
+    expect(result.urls).toBe(2);
+    expect(result.emoji).toBe(1);
+  });
+
+  it("removes an unclosed trailing fence", () => {
+    const result = stripMarkdownForSpeech("Before.\n\n```sh\nrm -rf /\n");
+    expect(result.text).toBe("Before.");
+    expect(result.codeBlocks).toBe(1);
+  });
+
+  it("keeps a link label and strips HTML tags", () => {
+    const result = stripMarkdownForSpeech(
+      '<p>Read <a href="https://example.com">the notes</a>.</p>',
+    );
+    expect(result.text).toBe("Read the notes.");
+    expect(result.urls).toBe(1);
+    expect(result.htmlTags).toBe(4);
+  });
+});
+
+describe("chunkSpeech", () => {
+  it("packs sentences up to the limit", () => {
+    expect(
+      chunkSpeech(
+        "One sentence is long enough. Two sentence is long enough. Three.",
+        40,
+      ),
+    ).toEqual([
+      "One sentence is long enough.",
+      "Two sentence is long enough. Three.",
+    ]);
+  });
+
+  it("splits one oversized word at the limit", () => {
+    const word = "a".repeat(100);
+    expect(chunkSpeech(word, 40)).toEqual([
+      "a".repeat(40),
+      "a".repeat(40),
+      "a".repeat(20),
+    ]);
+  });
+
+  it("returns no chunks for empty text", () => {
+    expect(chunkSpeech("  \n ", 40)).toEqual([]);
+  });
+});
+
+describe("prepareSpeech", () => {
+  it("uses the summarizer for long replies and strips its output", async () => {
+    const raw = `${"A".repeat(2_000)}\n\n\`\`\`sh\npnpm test\n\`\`\`\n\nThe build passed.`;
+    const summarize = vi.fn(async () => "**Summary** with `code`.");
+
+    const doc = await prepareSpeech(raw, { summarize });
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(doc.notes.summaryRequested).toBe(true);
+    expect(doc.notes.summaryUsed).toBe(true);
+    expect(doc.text).toBe("Summary with.");
+    expect(doc.segments).toEqual(["Summary with."]);
+  });
+
+  it("summarizes a short code-only reply", async () => {
+    const summarize = vi.fn(async () => "The tests passed.");
+    const doc = await prepareSpeech("```sh\npnpm test\n```", { summarize });
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(doc.notes.summaryUsed).toBe(true);
+    expect(doc.text).toBe("The tests passed.");
+  });
+
+  it("falls back to the stripped reply when summarization fails", async () => {
+    const raw = `${"A".repeat(2_100)}\n\nThe build passed.`;
+    const doc = await prepareSpeech(raw, {
+      summarize: async () => {
+        throw new Error("no model");
+      },
+    });
+    expect(doc.notes.summaryRequested).toBe(true);
+    expect(doc.notes.summaryFailed).toBe(true);
+    expect(doc.text).toContain("The build passed.");
+  });
+
+  it("returns no speech for a code-only reply without a summarizer", async () => {
+    const doc = await prepareSpeech("```sh\npnpm test\n```");
+    expect(doc.text).toBe("");
+    expect(doc.segments).toEqual([]);
+    expect(doc.notes.codeBlocks).toBe(1);
+  });
+
+  it("truncates at a sentence boundary and marks the note", async () => {
+    const raw = `${"A".repeat(150)}. ${"B".repeat(150)}.`;
+    const doc = await prepareSpeech(raw, { maxChars: 200 });
+    expect(doc.notes.truncated).toBe(true);
+    expect(doc.text).toHaveLength(151);
+    expect(doc.text.endsWith(".")).toBe(true);
+  });
+
+  it("runs custom stages and keeps going after a failing stage", async () => {
+    const doc = await prepareSpeech("The API is ready.", {
+      stages: [
+        {
+          id: "broken",
+          apply: () => {
+            throw new Error("no");
+          },
+        },
+        {
+          id: "say-api",
+          apply: (text) => text.replace("API", "A P I"),
+        },
+      ],
+    });
+    expect(doc.text).toBe("The A P I is ready.");
+    expect(doc.notes.stageFailures).toBe(1);
+  });
+
+  it("returns an empty document for whitespace", async () => {
+    const doc = await prepareSpeech("   ");
+    expect(doc.text).toBe("");
+    expect(doc.segments).toEqual([]);
+    expect(doc.notes.spokenChars).toBe(0);
+  });
+});
+
+describe("buildSpeechSummaryPrompt", () => {
+  it("names the reply and the listening constraints", () => {
+    const prompt = buildSpeechSummaryPrompt({
+      rawText: "The build passed.",
+      strippedText: "The build passed.",
+      codeBlocks: 0,
+      inlineCode: 0,
+      tables: 0,
+      images: 0,
+      urls: 0,
+      maxChars: 200,
+    });
+    expect(prompt).toContain("two to four short sentences");
+    expect(prompt).toContain("stay under 200 characters");
+    expect(prompt).toContain("Do not read code");
+    expect(prompt).toContain(
+      "Spoken draft (code and non-speakable content removed):\nThe build passed.",
+    );
+  });
+
+  it("does not send stripped code to the summarizer", () => {
+    const prompt = buildSpeechSummaryPrompt({
+      rawText: "```sh\nrm -rf /\n```\n\nThe build passed.",
+      strippedText: "The build passed.",
+      codeBlocks: 1,
+      inlineCode: 0,
+      tables: 0,
+      images: 0,
+      urls: 0,
+      maxChars: 900,
+    });
+    expect(prompt).toContain("The build passed.");
+    expect(prompt).not.toContain("rm -rf");
+  });
+});

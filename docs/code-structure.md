@@ -311,6 +311,7 @@ Package names:
 |---|---|
 | `packages/contracts` | `@amoshydra/oktoso-contracts` |
 | `packages/providers` | `@amoshydra/oktoso-providers` |
+| `packages/speech` | `@amoshydra/oktoso-speech` |
 | `packages/storage` | `@amoshydra/oktoso-storage` |
 | `packages/hub` | `@amoshydra/oktoso-hub` |
 | `packages/client` | `@amoshydra/oktoso-client` |
@@ -319,6 +320,8 @@ Package names:
 | `apps/web` | `@amoshydra/oktoso-web` |
 
 This refines the Milestone 1 sketch: the old `packages/shared` is split into `packages/contracts` for the wire/domain contract and the service layer inside `packages/hub`. It is not kept as a catch-all.
+
+Speech text policy and the planned TTS engine boundary live in [`speech.md`](speech.md). `packages/speech` is the shared preparation layer; it does not call a model or own weights.
 
 ## 4. Dependency rules
 
@@ -338,6 +341,7 @@ ui ─────────────> web
 Rules:
 
 - `packages/contracts` has no Node, browser, Hono, or database imports.
+- `packages/speech` is pure text policy. It has no Node, browser, Hono, storage, or UI imports; the hub and web may both use the same preparation rules.
 - `packages/providers` never imports `hub`, Hono, storage, or UI.
 - `packages/storage` never imports providers or HTTP code.
 - `packages/hub` is the only place that knows Hono, process lifecycle, and the provider registry.
