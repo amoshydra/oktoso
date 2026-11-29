@@ -2929,5 +2929,7 @@ continued newer replies; headphone-label matching is unit-tested too. A live
 synthetic test with a 2,202-character release brief, a code block, and a table
 returned a 2,598-character spoken version (1.18× the input) after 5.5 seconds;
 names, dates, numbers, code, table values, the caveat, rollback, and next
-actions survived, with only unit/date normalization. The full gates pass at
+actions survived, with only unit/date normalization. A live 1,245-character
+reply split into two segments: prepare 3.3s, first chunk 7.3s / 1.10MB, whole
+reply 10.6s / 1.61MB, so first audio began 3.3s sooner. The full gates pass at
 1,152 unit tests and 119 e2e tests, including the G2 suite.

@@ -2241,6 +2241,19 @@ describe("voice output", () => {
           { timeout: 5_000 },
         )
         .toContain("Part 2/2");
+
+      // The complete two-chunk set is cached as one replay entry.
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+      await player.waitFor({ state: "detached" });
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .first()
+        .waitFor({ state: "visible", timeout: 10_000 });
+      expect(fulfilled).toBe(2);
       await player.getByRole("button", { name: "Stop read-aloud" }).click();
     } finally {
       await page!.unroute(prepare);

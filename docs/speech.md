@@ -134,7 +134,9 @@ It is allowed to use the full spoken-character budget and is not asked to aim
 for brevity. A live 2,202-character release brief with a code block and table
 produced a 2,598-character spoken version in 5.5 seconds; names, dates,
 numbers, code, table values, caveats, rollback, and next actions survived, with
-only date and unit formatting normalized.
+only date and unit formatting normalized. A live 1,245-character reply split into
+two segments: prepare took 3.3s, the first chunk took 7.3s / 1.10MB, and the
+whole reply took 10.6s / 1.61MB, so first audio began 3.3s sooner.
 
 ## Plugin boundaries
 
