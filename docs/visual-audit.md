@@ -2876,7 +2876,7 @@ full gates pass at 1,139 unit tests and 116 e2e tests, including the G2 suite.
 
 **What changed.** Listen now prepares and plays in one flow. `/prepare` returns
 a short-lived id and the exact spoken text; `/speech` accepts that id so an
-Always summary is not generated twice. The separate message Preview action and
+Always pass is not generated twice. The separate message Preview action and
 inline panel are gone.
 
 The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
@@ -2885,9 +2885,9 @@ text`/`Hide text`, and Stop. The title opens the source session. The medium
 preview is 10rem desktop and 8rem mobile, then scrolls. It persists across
 session and view changes. A tab-local blob cache (12 entries, 64 MB) makes a
 stopped replay immediate without another prepare or audio request; changing
-voice/format/speed/summary settings or signing out clears it. Media Session
+voice/format/speed/spoken-version settings or signing out clears it. Media Session
 metadata and handlers expose the same playback to OS and headset controls. The
-summarizer now receives the full raw reply, including fenced code and tables.
+spoken formatter receives the full raw reply, including fenced code and tables, and preserves its detail.
 
 **Design rationale.** A floating card was rejected: at 1024 the composer is
 640px centered and Details overlays the right; at 1440 Details is a column. A
@@ -2913,12 +2913,12 @@ player controls are 44px on mobile; the preview wraps and scrolls rather than
 clipping; the console is clean. The playback panel's note and status wrap at
 320. Switching to another session leaves the player visible and playing.
 
-**Verification.** Speech tests cover prepared-id reuse, always/auto summary
-modes, text preparation, the full-raw-reply summary prompt, and preview without
+**Verification.** Speech tests cover prepared-id reuse, always/auto spoken-version
+modes, text preparation, the detailed full-reply prompt, and preview without
 an engine call. The chat e2e starts Listen, stops and replays from the tab
 cache with one TTS call, switches sessions while playing, pauses/resumes,
 hides/shows the preview, and stops. The G2 e2e opens a speech menu, starts phone
 playback through a fake TTS endpoint, sees `Stop reading`, and stops. Position
 selection is unit-tested for the bottom visible reply, streaming skips, and
 continued newer replies; headphone-label matching is unit-tested too. The full
-gates pass at 1,150 unit tests and 118 e2e tests, including the G2 suite.
+gates pass at 1,151 unit tests and 118 e2e tests, including the G2 suite.

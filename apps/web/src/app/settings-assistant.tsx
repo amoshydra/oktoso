@@ -812,7 +812,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             />
           </label>
           <label className="form-field span-2">
-            <span>Summary</span>
+            <span>Spoken version</span>
             <select
               value={speech.summaryMode}
               onChange={(event) => {
@@ -828,10 +828,10 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           </label>
         </div>
         <p className="form-note">
-          Summary uses the reply model. When useful covers long or code-heavy
-          replies; Always adds one model call before every Listen, including
-          short replies. If the model is unavailable, the stripped draft is
-          read instead.
+          The reply model turns Markdown, code, and tables into listenable
+          prose without shortening the reply. When useful covers long or
+          code-heavy replies; Always adds one model call before every Listen.
+          If the model is unavailable, the stripped draft is read instead.
         </p>
         <p className="form-note">
           Listen appears on completed assistant messages and opens the app-level

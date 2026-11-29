@@ -81,12 +81,17 @@ describe("SpeechService", () => {
     });
     let summaryCalls = 0;
     let speechInput = "";
+    let summaryBody: {
+      max_tokens?: number;
+      messages?: Array<{ content?: string }>;
+    } = {};
     const fetchImpl = (async (
       input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
       if (String(input).endsWith("/chat/completions")) {
         summaryCalls += 1;
+        summaryBody = JSON.parse(String(init?.body)) as typeof summaryBody;
         return new Response(
           JSON.stringify({
             choices: [{ message: { content: "A short summary." } }],
@@ -110,6 +115,13 @@ describe("SpeechService", () => {
     expect(summaryCalls).toBe(1);
     expect(result.document.notes.summaryUsed).toBe(true);
     expect(speechInput).toBe("A short summary.");
+    expect(summaryBody.max_tokens).toBeGreaterThan(1_024);
+    expect(summaryBody.messages?.[0]?.content).toContain(
+      "Preserve every factual detail",
+    );
+    expect(summaryBody.messages?.[0]?.content).not.toContain(
+      "two to four short sentences",
+    );
   });
 
   it("reuses prepared text without a second summary call", async () => {

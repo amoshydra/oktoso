@@ -309,8 +309,8 @@ export function getSpeechPlayback(): SpeechPlayback | undefined {
 
 function speechNote(prepared: SpeechPreview): string | undefined {
   const notes = [
-    prepared.summaryUsed ? "Spoken summary" : undefined,
-    prepared.summaryFailed ? "Read without summary" : undefined,
+    prepared.summaryUsed ? "Reformatted for speech" : undefined,
+    prepared.summaryFailed ? "Read without reformatting" : undefined,
     prepared.codeSkipped ? "Block code skipped" : undefined,
     prepared.truncated ? "Trimmed to 8,000 characters" : undefined,
   ].filter((note): note is string => Boolean(note));

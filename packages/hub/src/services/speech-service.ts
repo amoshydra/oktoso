@@ -16,8 +16,9 @@ import type { Logger } from "../lib/logger";
 import type { AssistantSettingsService } from "./assistant-settings";
 
 const MAX_ERROR_DETAIL = 2_000;
-const SUMMARY_MAX_TOKENS = 320;
-const SUMMARY_TIMEOUT_MS = 15_000;
+const SUMMARY_MAX_TOKENS = 4_096;
+const SUMMARY_TIMEOUT_MS = 60_000;
+const SUMMARY_MIN_TIMEOUT_MS = 30_000;
 const PREPARED_TTL_MS = 10 * 60_000;
 const MAX_PREPARED = 50;
 
@@ -335,7 +336,7 @@ export class SpeechService {
                 content: buildSpeechSummaryPrompt(request),
               },
             ],
-            temperature: 0.2,
+            temperature: 0.1,
             max_tokens: SUMMARY_MAX_TOKENS,
             stream: false,
             ...(config.disableThinking
@@ -343,7 +344,10 @@ export class SpeechService {
               : {}),
           }),
           signal: AbortSignal.timeout(
-            Math.min(config.timeoutMs, SUMMARY_TIMEOUT_MS),
+            Math.min(
+              Math.max(config.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
+              SUMMARY_TIMEOUT_MS,
+            ),
           ),
         },
       );

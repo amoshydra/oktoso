@@ -117,6 +117,21 @@ describe("prepareSpeech", () => {
     expect(doc.segments).toEqual(["Summary with code."]);
   });
 
+  it("keeps a detailed spoken version instead of compressing it", async () => {
+    const raw = "A detailed reply. ".repeat(150);
+    const detailed = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `Detail ${index + 1} keeps the number ${index + 1}, the date 2026-11-29, and the next action.`,
+    ).join(" ");
+    const doc = await prepareSpeech(raw, {
+      summarize: async () => detailed,
+    });
+    expect(doc.notes.summaryUsed).toBe(true);
+    expect(doc.text).toBe(detailed);
+    expect(doc.text.length).toBeGreaterThan(1_000);
+  });
+
   it("summarizes a short code-only reply", async () => {
     const summarize = vi.fn(async () => "The tests passed.");
     const doc = await prepareSpeech("```sh\npnpm test\n```", { summarize });
@@ -191,12 +206,11 @@ describe("buildSpeechSummaryPrompt", () => {
       urls: 0,
       maxChars: 200,
     });
-    expect(prompt).toContain("two to four short sentences");
-    expect(prompt).toContain("stay under 200 characters");
-    expect(prompt).toContain("Do not read fenced code blocks");
-    expect(prompt).toContain(
-      "Full reply (may include code, tables, and formatting):\nThe build passed.",
-    );
+    expect(prompt).toContain("Preserve every factual detail");
+    expect(prompt).toContain("Do not shorten, compress, or omit");
+    expect(prompt).toContain("up to 200 characters");
+    expect(prompt).not.toContain("two to four short sentences");
+    expect(prompt).toContain("Full reply:\nThe build passed.");
   });
 
   it("sends the full reply, including block code, to the summarizer", () => {

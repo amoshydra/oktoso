@@ -47,14 +47,14 @@ server. The `segments` list stays available for a future streaming player.
   is capped at 8,000.
 - `summarize` overrides the saved enable switch for one request. When omitted,
   the Settings value decides. The saved `alwaysSummarize` flag chooses whether
-  a summary runs for every reply or only when useful.
+  a spoken version is generated for every reply or only when useful.
 - It returns JSON with a short-lived `id`, the final `text`, character counts,
-  and summary/code/truncation notes. Prepared text is held in memory for ten
+  and spoken-version/code/truncation notes. Prepared text is held in memory for ten
   minutes, at most 50 entries, and never written to disk. `/preview` remains an
   alias for older clients.
 - `POST /api/v1/speech` accepts either the original `{ text, summarize }` or
   `{ "preparedId": "..." }`. The id path reuses the prepared text, so an
-  Always summary is not generated twice (once for the preview, once for the
+  Always pass is not generated twice (once for the preview, once for the
   audio).
 - The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row.
@@ -75,7 +75,7 @@ pure TypeScript and can run in the hub or a client.
 - `text`: the final spoken text
 - `segments`: sentence-boundary chunks for one or more audio requests
 - `notes`: counts for code blocks, inline code, tables, images, URLs, HTML,
-  emoji, summary use/failure, truncation, and stage failures
+  emoji, spoken-version use/failure, truncation, and stage failures
 
 Behavior:
 
@@ -94,10 +94,10 @@ Behavior:
 - `segments` splits at sentence boundaries, then at spaces for an oversized
   sentence.
 
-Defaults: 8,000 spoken characters, 900 characters per segment, and a summary
-threshold of 2,000 raw characters.
+Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
+version threshold of 2,000 raw characters.
 
-## Summary hook
+## Spoken formatting hook
 
 The module does not call a model. `prepareSpeech` accepts an injected
 `SpeechSummarizer`:
@@ -112,20 +112,23 @@ const result = await prepareSpeech(reply, {
 ```
 
 The hub wires the hook to the configured **reply** model: one non-streaming
-`/chat/completions` call with the prompt, a 15-second cap, and at most 320
-tokens. If reply assistance is off, unconfigured, or returns an error, the
-summary is skipped and the stripped draft is read instead.
+`/chat/completions` call with the prompt, up to 4,096 output tokens, and a
+30–60-second cap. If reply assistance is off, unconfigured, or returns an
+error, the spoken version is skipped and the stripped draft is read instead.
 
-The summary is requested when the raw reply reaches the threshold, or when a
-short reply is mostly block code or table content. **Always** passes a
+The spoken version is requested when the raw reply reaches the threshold, or
+when a short reply is mostly block code or table content. **Always** passes a
 threshold of zero, so every non-empty reply gets the same model call. A failed
-or empty summary falls back to the stripped text instead of failing the turn.
+or empty result falls back to the stripped text instead of failing the turn.
 
 `buildSpeechSummaryPrompt` sends the **full raw reply**, including fenced code
-blocks and tables, as context. It asks for two to four spoken sentences, keeps
-decisions, outcomes, names, numbers, inline code, links, and next actions, and
-tells the model to describe a block that matters rather than read it line by
-line. It still forbids reading long logs and identifiers verbatim.
+blocks and tables, as context. Its job is formatting, not compression: it must
+preserve every factual detail, decision, number, date, name, instruction,
+caveat, and next action. It keeps the original order, turns headings, lists,
+links, and inline code into speech, and describes a code block or table by its
+key inputs, outputs, and values instead of reading punctuation line by line.
+It is allowed to use the full spoken-character budget and is not asked to aim
+for brevity.
 
 ## Plugin boundaries
 
@@ -145,7 +148,7 @@ beside Copy when Voice output is enabled. Pressing it:
 
 1. calls `/api/v1/speech/prepare` and shows the exact spoken text in the player;
 2. calls `/api/v1/speech` with the prepared id;
-3. plays the audio, without a second summary call.
+3. plays the audio, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
 
@@ -157,12 +160,12 @@ card would cover one of them at 1024 or 1320. The bar pushes content instead.
   Play/Pause/Replay, `Show text`/`Hide text`, and Stop. The title opens the
   source session.
 - The expanded preview is medium length: 10rem desktop and 8rem mobile, then
-  scrolls. It shows `Spoken summary`, `Read without summary`, `Block code
-  skipped`, or `Trimmed`.
+  scrolls. It shows `Reformatted for speech`, `Read without reformatting`,
+  `Block code skipped`, or `Trimmed`.
 - Playback is app-level. Switching sessions or views does not stop it; only
   Stop, a new Listen, sign-out, or closing the app does.
 - The tab keeps a bounded blob cache (12 entries, 64 MB) keyed by message,
-  text hash, and the voice/format/speed/summary settings. Replaying a message
+  text hash, and the voice/format/speed/spoken-version settings. Replaying a message
   after Stop or another reply starts immediately without a prepare or audio
   request. Settings changes and sign-out clear it; it does not survive a page
   reload.

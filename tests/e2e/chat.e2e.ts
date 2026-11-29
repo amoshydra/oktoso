@@ -2037,7 +2037,7 @@ describe("voice output", () => {
         .getByLabel("OpenAI-compatible TTS base URL")
         .fill(speech.url);
       await panel.getByLabel("Format").selectOption("wav");
-      const summary = panel.getByLabel("Summary");
+      const summary = panel.getByLabel("Spoken version");
       await expect(summary.inputValue()).resolves.toBe("auto");
       await panel.getByRole("button", { name: "Save voice output" }).click();
       await page!

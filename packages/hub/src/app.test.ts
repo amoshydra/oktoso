@@ -2395,7 +2395,8 @@ describe("hub app", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("x-oktoso-speech-summary")).toBe("used");
-    expect(summaryPrompt).toContain("Prepare an assistant reply to be read aloud.");
+    expect(summaryPrompt).toContain("Rewrite the assistant reply for listening.");
+    expect(summaryPrompt).toContain("Preserve every factual detail");
     expect(summaryPrompt).toContain("A long reply that needs a summary.");
     expect(speechInput).toBe("The short spoken answer.");
   });
