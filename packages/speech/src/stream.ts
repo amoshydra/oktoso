@@ -97,31 +97,29 @@ export function createSpeechStreamSegmenter(
     return true;
   }
 
-  /** Split one over-long sentence at spaces, keeping the tail. */
+  function chooseBoundary(text: string, at: number): number {
+    const window = text.slice(0, at);
+    const clause = Math.max(
+      window.lastIndexOf(", "),
+      window.lastIndexOf("; "),
+      window.lastIndexOf(": "),
+    );
+    if (clause >= Math.floor(at * 0.5)) return clause + 1;
+    const space = window.lastIndexOf(" ");
+    return space > 0 ? space : at;
+  }
+
+  /** Split one over-long sentence at a clause or space, keeping the tail. */
   function splitCurrent(output: string[]): void {
-    const words = current.split(/\s+/).filter(Boolean);
-    current = "";
-    for (const word of words) {
-      const next = current ? `${current} ${word}` : word;
-      if (next.length <= limit()) {
-        current = next;
-        continue;
-      }
-      if (current) {
-        emit(current, output);
+    while (current.length > limit()) {
+      const at = chooseBoundary(current, limit());
+      const head = current.slice(0, at).trim();
+      current = current.slice(at).trim();
+      if (head) emit(head, output);
+      if (first) first = false;
+      if (truncated) {
         current = "";
-      }
-      if (word.length > limit()) {
-        for (let at = 0; at < word.length; at += limit()) {
-          const part = word.slice(at, at + limit());
-          if (at + limit() < word.length) {
-            emit(part, output);
-          } else {
-            current = part;
-          }
-        }
-      } else {
-        current = word;
+        return;
       }
     }
   }

@@ -25,6 +25,21 @@ describe("createSpeechStreamSegmenter", () => {
     expect(emitted[0]).toContain("Devon owns rollback.");
   });
 
+  it("cuts a long first sentence at a clause boundary", () => {
+    const segmenter = createSpeechStreamSegmenter({
+      firstChunkChars: 120,
+      chunkChars: 900,
+    });
+    const long =
+      "The migration is approved, Maya owns the change, and Devon owns rollback, while the incident bridge stays open until Singapore finishes, and the canary limit is eighteen percent of traffic. ";
+    const emitted = segmenter.push(long);
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.length).toBeLessThanOrEqual(120);
+    expect(emitted[0]!.endsWith(",")).toBe(true);
+    expect(emitted[0]).toContain("Devon owns rollback,");
+    expect(segmenter.flush().join(" ")).toContain("canary limit");
+  });
+
   it("packs later sentences up to the chunk target", () => {
     const segmenter = createSpeechStreamSegmenter({
       firstChunkChars: 350,

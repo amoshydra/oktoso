@@ -34,8 +34,10 @@ is retired.
 `SpeechService` calls `POST {baseUrl}/audio/speech` with the OpenAI body
 (`model`, `input`, `voice`, `response_format`, `speed`, `stream: false`) and
 returns the audio bytes. The prepared text is split at sentence boundaries. The
-first segment is capped at 350 characters so playback can start quickly; later
-segments target 900 characters. Each segment is one audio request. The player asks
+batch first segment is capped at 350 characters so playback can start quickly;
+the streamed formatter caps its first segment at 120 characters at a clause or
+space boundary, then targets 900 for later segments. Each segment is one audio
+request. The player asks
 for chunk 0 first, starts it as soon as it arrives, and prefetches the next
 chunk while the current one plays. The prepared id is kept for the whole
 segment sequence, so the model is not called again.
@@ -63,7 +65,8 @@ segment sequence, so the model is not called again.
   formatter writes them; exactly one `done` frame carries the final preview,
   id, text, segments, and notes; an `error` frame ends a failed stream. The
   first segment is emitted as soon as one complete sentence of at least 40
-  characters is available, up to 350 characters; later segments target 900.
+  characters is available, capped at 120 characters at a clause or space
+  boundary; later segments target 900.
   When no spoken version is used, the stream emits `done` only and the client
   uses the prepared id and the existing chunk path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
@@ -100,8 +103,9 @@ pure TypeScript and can run in the hub or a client.
 `prepareSpeech(text, options)` returns:
 
 - `text`: the final spoken text
-- `segments`: sentence-boundary chunks for one or more audio requests; the
-  first is capped at 350 characters so playback can start sooner
+- `segments`: sentence-boundary chunks for one or more audio requests; batch
+  chunking caps the first at 350, while the hub stream caps its first at 120
+  with a clause boundary so playback can start sooner
 - `notes`: counts for code blocks, inline code, tables, images, URLs, HTML,
   emoji, spoken-version use/failure, truncation, and stage failures
 
@@ -124,8 +128,8 @@ Behavior:
 
 Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
 version threshold of 2,000 raw characters. The hub tells the formatter not to
-exceed 7,500 characters and passes `firstChunkChars: 350`, so the first segment
-is smaller than the rest; the 8,000 hard cap remains.
+exceed 7,500 characters and passes `firstChunkChars: 350` for the batch
+chunker and `120` for the streamed first segment; both keep the 8,000 hard cap.
 
 ## Spoken formatting hook
 
@@ -250,7 +254,7 @@ replies until stopped. Playback uses the phone's HTML audio element, so a phone
 speaker or connected headset plays it; the glasses show `Reading M4/10` in the
 chat footer. The menu is available from every screen while reading so Stop is
 always reachable. G2 uses the streamed formatter too: the first complete
-sentence starts phone audio while the rewrite continues, later segments append
+sentence or clause starts phone audio while the rewrite continues, later segments append
 while the current one plays, and the prepared-id chunk path remains the
 fallback when no spoken version is used. If no completed assistant reply is
 visible, the phone status reads `No assistant reply in view.`

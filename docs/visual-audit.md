@@ -2882,9 +2882,10 @@ inline panel are gone.
 The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
 the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
 text`/`Hide text`, and Stop. The title opens the source session. The medium
-preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in sentence segments: the first is capped at 350
-characters, later segments target 900, and the first plays while the next is
-generated. The bar reads `Part 2/5`, and the progress line covers the
+preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
+sentence segments: batch chunks cap the first at 350 characters, the streamed
+first segment caps at 120 at a clause or space boundary, later segments target
+900, and the first plays while the next is generated. The bar reads `Part 2/5`, and the progress line covers the
 sequence. It persists
 across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
 makes a completed replay immediate without another prepare or audio request;
@@ -2990,7 +2991,8 @@ suite.
 `apps/web/src/app/App.tsx`, `docs/speech.md`, `tests/e2e/chat.e2e.ts`.
 
 **What changed.** The spoken rewrite now arrives over SSE. The hub emits a
-`segment` event for each complete sentence, then one `done` preview and id.
+`segment` event for each complete sentence (or a clause-capped first piece),
+then one `done` preview and id.
 The web player starts TTS on the first segment while the formatter is still
 writing, appends later segments, and grows `Part n/N` as they arrive. When no
 spoken version is needed, the stream sends `done` only and the existing
@@ -3013,11 +3015,13 @@ deadlock; the test passes and the first TTS body contains the streamed first
 sentence. Live, a 702-character reply produced its first 59-character segment
 in 0.73s, started audio at 2.04s, and finished formatting at 1.58s; the batch
 path took 1.34s to prepare and 4.11s to first audio, so the streamed path
-started about 2.1s sooner.
+started about 2.1s sooner. For a 301-character first sentence, the 120 cap
+emitted 95 characters at a clause boundary and took 2.37s of TTS instead of
+4.3s under the old 350 cap.
 
-**Verification.** Unit coverage includes sentence-boundary streaming, the
+**Verification.** Unit coverage includes sentence- and clause-boundary streaming, the
 8,000-character stream cap, pre-segment fallback, SSE event parsing, and
-text-keyed audio reuse. The full gates pass at 1,167 unit tests and 123 e2e
+text-keyed audio reuse. The full gates pass at 1,168 unit tests and 123 e2e
 tests, including the G2 suite. The G2 e2e gates the formatter the same way:
-the phone starts audio from the first streamed sentence before the rewrite
-finishes.
+the phone starts audio from the first streamed sentence or clause before the
+rewrite finishes.
