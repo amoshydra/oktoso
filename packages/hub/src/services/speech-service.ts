@@ -11,6 +11,7 @@ import type {
   AssistantSpeechConfig,
   SpeechFormat,
   SpeechPreview,
+  SpeechVoice,
 } from "@amoshydra/oktoso-contracts";
 import { AppError } from "../domain/errors";
 import type { Logger } from "../lib/logger";
@@ -86,6 +87,93 @@ export class SpeechService {
     private readonly logger: Logger,
     private readonly fetchImpl: typeof fetch = fetch.bind(globalThis),
   ) {}
+
+  /** List the voices exposed by the configured OpenAI-compatible engine. */
+  async voices(): Promise<SpeechVoice[]> {
+    const config = this.settings.config().speech;
+    if (!config.enabled) {
+      throw new AppError(
+        "speech_disabled",
+        "Read-aloud is disabled in the hub settings",
+        409,
+        { details: { reason: "disabled" } },
+      );
+    }
+    if (!config.baseUrl.trim()) {
+      throw new AppError(
+        "speech_unavailable",
+        "Read-aloud is not configured",
+        409,
+        { details: { reason: "unconfigured" } },
+      );
+    }
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${trimSlash(config.baseUrl)}/audio/voices`, {
+        headers: {
+          Accept: "application/json",
+          ...(config.apiKey
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : {}),
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch (error) {
+      const timedOut = isTimeoutError(error);
+      throw new AppError(
+        timedOut ? "speech_voices_timeout" : "speech_voices_failed",
+        timedOut
+          ? "The voice list timed out"
+          : "Unable to reach the speech endpoint",
+        timedOut ? 504 : 502,
+        { retryable: true, details: { reason: timedOut ? "timeout" : "network" } },
+      );
+    }
+    if (!response.ok) {
+      throw new AppError(
+        "speech_voices_failed",
+        `The voice endpoint returned HTTP ${response.status}`,
+        502,
+        {
+          retryable: response.status >= 500 || response.status === 429,
+          details: { reason: "upstream", status: response.status },
+        },
+      );
+    }
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = undefined;
+    }
+    const payloadList =
+      payload && typeof payload === "object"
+        ? (payload as { voices?: unknown; data?: unknown })
+        : {};
+    const raw = Array.isArray(payloadList.voices)
+      ? payloadList.voices
+      : Array.isArray(payloadList.data)
+        ? payloadList.data
+        : [];
+    const seen = new Set<string>();
+    const voices: SpeechVoice[] = [];
+    for (const entry of raw) {
+      const id =
+        typeof entry === "string"
+          ? entry
+          : entry && typeof entry === "object" && typeof (entry as { id?: unknown }).id === "string"
+            ? (entry as { id: string }).id
+            : undefined;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const name =
+        entry && typeof entry === "object" && typeof (entry as { name?: unknown }).name === "string"
+          ? (entry as { name: string }).name
+          : undefined;
+      voices.push({ id, ...(name ? { name } : {}) });
+    }
+    return voices;
+  }
 
   /**
    * Prepare text without synthesizing audio. The returned id can be sent to

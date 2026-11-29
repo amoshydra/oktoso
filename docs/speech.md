@@ -70,9 +70,16 @@ segment sequence, so the model is not called again.
 - The browser fetches the route with its normal bearer token and creates a
   short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
   URL. A `blob:` URL is the short-lived ticket.
-- The prepare and audio routes require the `speech` scope. Phone and G2 tokens
-  have it; G2 plays through the phone because the glasses SDK exposes only
-  microphone input, not speaker output.
+- In Settings, `Load voices` fills the datalist from the engine and `Preview
+  voice` saves the panel first, then plays a short unfiltered sample so the
+  voice can be judged without generating a spoken version.
+- `GET /api/v1/speech/voices` asks the configured engine for its voice list
+  (`GET {baseUrl}/audio/voices`) and returns `{ "data": [{ "id": "...",
+  "name": "..." }] }`. Settings uses it to fill the Voice datalist; the field
+  stays free text so an engine with no list endpoint still works.
+- The prepare, audio, and voice routes require the `speech` scope. Phone and G2
+  tokens have it; G2 plays through the phone because the glasses SDK exposes
+  only microphone input, not speaker output.
 
 ## Text preparation
 
@@ -82,7 +89,8 @@ pure TypeScript and can run in the hub or a client.
 `prepareSpeech(text, options)` returns:
 
 - `text`: the final spoken text
-- `segments`: sentence-boundary chunks for one or more audio requests
+- `segments`: sentence-boundary chunks for one or more audio requests; the
+  first is capped at 350 characters so playback can start sooner
 - `notes`: counts for code blocks, inline code, tables, images, URLs, HTML,
   emoji, spoken-version use/failure, truncation, and stage failures
 
@@ -104,7 +112,8 @@ Behavior:
   sentence.
 
 Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
-version threshold of 2,000 raw characters.
+version threshold of 2,000 raw characters. The hub passes `firstChunkChars:
+350`, so the first segment is smaller than the rest.
 
 ## Spoken formatting hook
 

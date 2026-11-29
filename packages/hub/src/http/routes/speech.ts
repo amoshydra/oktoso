@@ -57,6 +57,10 @@ export function registerSpeechRoutes(
     return c.body(result.audio);
   });
 
+  app.get("/api/v1/speech/voices", async (c) =>
+    c.json({ data: await speech.voices() }),
+  );
+
   const prepare = async (c: Context<AppEnv>) => {
     const body = await c.req.json().catch(() => undefined);
     const parsed = zSpeechInput.safeParse(body);

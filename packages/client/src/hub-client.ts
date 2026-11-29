@@ -74,6 +74,7 @@ import type {
   SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
+  SpeechVoice,
   TranscriptionResult,
   TranscriptCacheInput,
   TranscriptCacheView,
@@ -945,6 +946,15 @@ export class HubClient {
         response.headers.get("x-oktoso-speech-characters") ?? 0,
       ),
     };
+  }
+
+  /** Voices exposed by the configured speech endpoint. */
+  async speechVoices(options: { signal?: AbortSignal } = {}): Promise<SpeechVoice[]> {
+    const response = await this.request<{ data: SpeechVoice[] }>(
+      "/api/v1/speech/voices",
+      { signal: options.signal },
+    );
+    return response.data;
   }
 
   /**

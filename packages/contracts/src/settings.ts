@@ -194,6 +194,15 @@ export const zSpeechPreview = z.object({
   truncated: z.boolean(),
 });
 
+export const zSpeechVoice = z.object({
+  id: z.string().min(1),
+  name: z.string().optional(),
+});
+
+export const zSpeechVoices = z.object({
+  data: z.array(zSpeechVoice),
+});
+
 /** Synthesize either fresh text or already-prepared text. */
 export const zSpeechAudioInput = z.union([
   zSpeechInput,
@@ -362,6 +371,7 @@ export type SpeechFormat = z.infer<typeof zSpeechFormat>;
 export type SpeechInput = z.infer<typeof zSpeechInput>;
 export type SpeechAudioInput = z.infer<typeof zSpeechAudioInput>;
 export type SpeechPreview = z.infer<typeof zSpeechPreview>;
+export type SpeechVoice = z.infer<typeof zSpeechVoice>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;
 export type TranscriptCacheStats = z.infer<typeof zTranscriptCacheStats>;

@@ -3348,6 +3348,23 @@ components:
         - summaryFailed
         - codeSkipped
         - truncated
+    SpeechVoices:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                minLength: 1
+              name:
+                type: string
+            required:
+              - id
+      required:
+        - data
     AssistantModels:
       type: object
       properties:
@@ -9016,6 +9033,36 @@ paths:
                 $ref: "#/components/schemas/Error"
         "504":
           description: Speech timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/speech/voices:
+    get:
+      tags:
+        - speech
+      summary: List voices from the speech endpoint
+      responses:
+        "200":
+          description: Voice ids and optional display names
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpeechVoices"
+        "409":
+          description: Read-aloud is disabled or unconfigured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Speech endpoint failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: Speech voice list timed out
           content:
             application/json:
               schema:

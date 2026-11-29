@@ -73,6 +73,35 @@ describe("HubClient.speak", () => {
     expect(result.characters).toBe(42);
   });
 
+  it("lists speech voices", async () => {
+    let captured = "";
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      captured = String(input);
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: "af_heart", name: "Heart" },
+            { id: "am_michael" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const voices = await hub.speechVoices();
+
+    expect(captured).toBe("http://hub/api/v1/speech/voices");
+    expect(voices).toEqual([
+      { id: "af_heart", name: "Heart" },
+      { id: "am_michael" },
+    ]);
+  });
+
   it("previews the prepared spoken text", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {

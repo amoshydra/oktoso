@@ -11,6 +11,7 @@ import {
   zSpeechAudioInput,
   zSpeechInput,
   zSpeechPreview,
+  zSpeechVoices,
   zTranscriptCacheInput,
   zTranscriptCacheView,
   zAttention,
@@ -247,6 +248,7 @@ const SpeechPreviewSchema = registry.register(
   "SpeechPreview",
   zSpeechPreview,
 );
+const SpeechVoicesSchema = registry.register("SpeechVoices", zSpeechVoices);
 const AssistantModelsSchema = registry.register(
   "AssistantModels",
   z.object({
@@ -1397,6 +1399,22 @@ registry.registerPath({
     422: errorResponse("The message has no speakable text"),
     502: errorResponse("Speech endpoint failed"),
     504: errorResponse("Speech timed out"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/speech/voices",
+  tags: ["speech"],
+  summary: "List voices from the speech endpoint",
+  responses: {
+    200: {
+      description: "Voice ids and optional display names",
+      content: json(SpeechVoicesSchema),
+    },
+    409: errorResponse("Read-aloud is disabled or unconfigured"),
+    502: errorResponse("Speech endpoint failed"),
+    504: errorResponse("Speech voice list timed out"),
   },
 });
 

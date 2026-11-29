@@ -166,6 +166,39 @@ describe("SpeechService", () => {
     expect(result.document.text).toBe("Prepared summary.");
   });
 
+  it("lists voices from the configured engine", async () => {
+    const settings = await enabledSettings();
+    const fetchImpl = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      expect(String(input)).toBe("https://tts.example/v1/audio/voices");
+      expect((init?.headers as Record<string, string>).Authorization).toBe(
+        "Bearer speech-key",
+      );
+      return new Response(
+        JSON.stringify({
+          voices: [
+            { id: "af_heart", name: "Heart" },
+            "am_michael",
+            { id: "af_heart" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const voices = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).voices();
+    expect(voices).toEqual([
+      { id: "af_heart", name: "Heart" },
+      { id: "am_michael" },
+    ]);
+  });
+
   it("reuses the prepared id for identical text and settings", async () => {
     const settings = await enabledSettings();
     await settings.update({

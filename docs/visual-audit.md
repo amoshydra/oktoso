@@ -2940,4 +2940,38 @@ chunk 2.2s / 0.38MB, whole reply 13.4s / 2.20MB, so first audio began about
 11.2s sooner. A repeated
 1,920-character prepare went from 3.7s to 2ms with the same id; a repeated
 0.38MB first chunk went from 2.2s to 2ms. The full gates pass at
-1,154 unit tests and 120 e2e tests, including the G2 suite.
+1,156 unit tests and 121 e2e tests, including the G2 suite.
+
+## Voice discovery (2026-11-29)
+
+**Files.** `packages/contracts/src/settings.ts`,
+`packages/contracts/src/openapi.ts`, `packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`, `packages/client/src/hub-client.ts`,
+`apps/web/src/app/settings-assistant.tsx`, `apps/web/src/styles.css`,
+`docs/speech.md`, `docs/ui-ia.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The Voice output panel gains `Load voices` and `Preview
+voice`. `Load voices` asks the hub for the configured engine's list and fills a
+datalist; the voice field stays editable, so an engine without a list endpoint
+still works. `Preview voice` saves the panel, prepares a short sample without
+the spoken-version formatter, and plays it through a local audio element. The
+sample shows a preparing state and can be stopped; leaving Settings releases
+the blob URL.
+
+**Design rationale.** Both actions are secondary. They sit in the existing
+form-actions row and reuse the small-button grammar, so Save remains the only
+primary action. A datalist avoids a new picker surface and keeps arbitrary
+voice ids possible. The preview deliberately skips the spoken-version model so
+the voice, not the formatter, is what the user hears.
+
+**Measured.** The panel was exercised at 1440, 1024, 390, and 320px in dark and
+light against a fixture hub: the document and panel report no horizontal
+overflow, the action row stays inside the panel when space is tight, and the
+preview control stays inside the panel at every width. No type, radius, spacing, or colour
+token was added.
+
+**Verification.** The hub test covers voice parsing, string entries, and
+duplicates. The chat e2e loads two voices, confirms the datalist, previews one
+voice through the fixture TTS server, asserts one synthesis call, and stops the
+sample. The full gates pass at 1,156 unit tests and 121 e2e tests, including
+the G2 suite.

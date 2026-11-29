@@ -1875,6 +1875,7 @@
 }
 
 .settings-assistant > .panel .form-actions {
+  flex-wrap: wrap;
   margin-top: auto;
 }
 

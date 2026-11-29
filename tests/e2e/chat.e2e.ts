@@ -78,6 +78,18 @@ async function startSpeechServer(): Promise<{
   const wav = silentWav();
   const server = createServer((request, response) => {
     if (
+      request.method === "GET" &&
+      request.url?.endsWith("/audio/voices")
+    ) {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          voices: [{ id: "af_heart" }, { id: "am_michael" }],
+        }),
+      );
+      return;
+    }
+    if (
       request.method !== "POST" ||
       !request.url?.endsWith("/audio/speech")
     ) {
@@ -2043,6 +2055,13 @@ describe("voice output", () => {
       await page!
         .getByText("Voice output saved.")
         .waitFor({ state: "visible" });
+      await panel.getByRole("button", { name: "Load speech voices" }).click();
+      await page!
+        .getByText("Loaded 2 voices.")
+        .waitFor({ state: "visible" });
+      expect(
+        await panel.locator("#speech-voice-options option").count(),
+      ).toBe(2);
 
       const settingsSpeech = async () => {
         const response = await page!.request.get(
@@ -2138,6 +2157,104 @@ describe("voice output", () => {
 
       await player.getByRole("button", { name: "Stop read-aloud" }).click();
       await player.waitFor({ state: "detached" });
+    } finally {
+      await speech.server.close();
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
+
+  it("lists voices and previews the selected voice", async () => {
+    const speech = await startSpeechServer();
+    await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: speech.url,
+          model: "kokoro",
+          voice: "af_heart",
+          format: "wav",
+          speed: 1,
+          timeoutMs: 30_000,
+          summarize: false,
+          alwaysSummarize: false,
+        },
+      }),
+    });
+    try {
+      await page!.addInitScript({
+        content:
+          "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+      });
+      await page!.goto(`${BASE_URL}/settings`);
+      await page!
+        .getByRole("heading", { name: "Voice output" })
+        .waitFor({ timeout: 15_000 });
+
+      const panel = page!.locator("article.panel", {
+        has: page!.getByRole("heading", { name: "Voice output" }),
+      });
+      await panel
+        .getByRole("button", { name: "Load speech voices" })
+        .click();
+      await page!
+        .getByText("Loaded 2 voices.")
+        .waitFor({ state: "visible" });
+      expect(
+        await panel.locator("#speech-voice-options option").count(),
+      ).toBe(2);
+
+      await panel
+        .getByRole("button", { name: "Preview the selected voice" })
+        .click();
+      const stopPreview = panel.getByRole("button", {
+        name: "Preview the selected voice",
+      });
+      await expect
+        .poll(() => stopPreview.innerText(), { timeout: 15_000 })
+        .toBe("Stop preview");
+      expect(speech.calls()).toBe(1);
+
+      for (const theme of ["dark", "light"]) {
+        await page!.evaluate((next) => {
+          document.documentElement.dataset.theme = next;
+        }, theme);
+        for (const width of [1440, 1024, 390, 320]) {
+          await page!.setViewportSize({ width, height: 900 });
+          await page!.waitForTimeout(50);
+          expect(
+            await page!.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            ),
+          ).toBeLessThanOrEqual(0);
+          expect(
+            await stopPreview.evaluate(
+              (element) =>
+                element.getBoundingClientRect().right <=
+                document.documentElement.clientWidth,
+            ),
+          ).toBe(true);
+        }
+      }
+      await page!.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+      });
+      await page!.setViewportSize({ width: 1280, height: 800 });
+      await stopPreview.click();
+      await expect.poll(() => stopPreview.innerText()).toBe("Preview voice");
     } finally {
       await speech.server.close();
       await fetch(`${BASE_URL}/api/v1/settings/assistant`, {

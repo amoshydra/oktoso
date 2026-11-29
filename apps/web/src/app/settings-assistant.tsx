@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   AssistantView,
   SpeechFormat,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { stopSpeech } from "./speech";
 
 type SpeechSummaryMode = "off" | "auto" | "always";
 
@@ -58,6 +59,12 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     summaryMode: "auto" as SpeechSummaryMode,
     apiKey: "",
   });
+  const [voiceOptions, setVoiceOptions] = useState<string[]>([]);
+  const [previewState, setPreviewState] = useState<
+    "idle" | "preparing" | "playing"
+  >("idle");
+  const sampleAudio = useRef<HTMLAudioElement | null>(null);
+  const sampleUrl = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<
     "agent" | "reply" | "transcription" | "speech"
@@ -122,6 +129,32 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
   useEffect(() => {
     void load();
   }, [props.client]);
+
+  const releaseSample = () => {
+    const audio = sampleAudio.current;
+    sampleAudio.current = null;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+    }
+    if (sampleUrl.current) {
+      URL.revokeObjectURL(sampleUrl.current);
+      sampleUrl.current = undefined;
+    }
+  };
+
+  const stopPreview = () => {
+    releaseSample();
+    setPreviewState("idle");
+  };
+
+  useEffect(
+    () => () => {
+      releaseSample();
+    },
+    [],
+  );
 
   const save = async (
     target: "agent" | "reply" | "transcription" | "speech",
@@ -194,6 +227,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       } else {
         setSpeech((current) => ({ ...current, apiKey: "" }));
       }
+      return next;
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Unable to save settings",
@@ -227,6 +261,74 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Unable to reach the endpoint",
+      );
+    }
+  };
+
+  const loadVoices = async () => {
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const voices = await props.client.speechVoices();
+      setVoiceOptions(voices.map((voice) => voice.id));
+      setNotice(
+        `Loaded ${voices.length} voice${voices.length === 1 ? "" : "s"}.`,
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to load voices",
+      );
+    }
+  };
+
+  const previewVoice = async () => {
+    if (previewState === "playing") {
+      stopPreview();
+      return;
+    }
+    if (previewState === "preparing") return;
+    setError(undefined);
+    setNotice(undefined);
+    stopSpeech();
+    setPreviewState("preparing");
+    const saved = await save("speech");
+    if (!saved) {
+      setPreviewState("idle");
+      return;
+    }
+    try {
+      const prepared = await props.client.speechPrepare({
+        text: "This is how this voice sounds. The quick brown fox jumps over the lazy dog.",
+        summarize: false,
+      });
+      const audio = await props.client.speak({
+        preparedId: prepared.id,
+        chunk: 0,
+      });
+      const url = URL.createObjectURL(audio.blob);
+      sampleUrl.current = url;
+      const player = new Audio(url);
+      sampleAudio.current = player;
+      player.onended = () => {
+        releaseSample();
+        setPreviewState("idle");
+      };
+      player.onerror = () => {
+        releaseSample();
+        setPreviewState("idle");
+        setError("The voice sample could not be played.");
+      };
+      await player.play();
+      setPreviewState("playing");
+    } catch (reason) {
+      releaseSample();
+      setPreviewState("idle");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to preview the voice",
       );
     }
   };
@@ -735,12 +837,18 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             <span>Voice</span>
             <input
               value={speech.voice}
+              list="speech-voice-options"
               placeholder="af_heart"
               onChange={(event) => {
                 const voice = (event.currentTarget as HTMLInputElement).value;
                 setSpeech((current) => ({ ...current, voice }));
               }}
             />
+            <datalist id="speech-voice-options">
+              {voiceOptions.map((voice) => (
+                <option value={voice} key={voice} />
+              ))}
+            </datalist>
           </label>
           <label className="form-field">
             <span>Format</span>
@@ -841,6 +949,27 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           playback below.
         </p>
         <div className="form-actions">
+          <button
+            className="btn small"
+            type="button"
+            aria-label="Load speech voices"
+            onClick={() => void loadVoices()}
+          >
+            Load voices
+          </button>
+          <button
+            className="btn small"
+            type="button"
+            aria-label="Preview the selected voice"
+            disabled={previewState === "preparing"}
+            onClick={() => void previewVoice()}
+          >
+            {previewState === "preparing"
+              ? "Preparing…"
+              : previewState === "playing"
+                ? "Stop preview"
+                : "Preview voice"}
+          </button>
           <button
             className="btn primary small"
             type="button"

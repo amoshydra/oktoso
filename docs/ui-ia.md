@@ -666,8 +666,9 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
   `When useful`, and `Always`. The copy explains that block code and tables are
   skipped, inline code and URLs are kept, the reply model supplies spoken
   versions when it is available, and the hub never stores the audio or exposes the
-  engine key to the browser. Save persists the panel; there is no separate
-  test player.
+  engine key to the browser. `Load voices` fills the voice datalist from the
+  engine and keeps the field editable; `Preview voice` saves the panel and plays
+  a short sample in the page. Save persists the panel.
 - **Handoffs** sits after Assistant. It is off by default. The panel shows
   `Off`/`On`/`Paused`, a master switch, scope (Same project or All projects),
   Conservative/Balanced/Custom presets, automatic replies per thread, maximum
