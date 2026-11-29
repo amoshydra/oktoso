@@ -4,7 +4,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright";
 import {
   createFakeProviderServer,
   type FakeProviderServer,
@@ -18,6 +23,7 @@ let providers: FakeProviderServer[] = [];
 let root: string | undefined;
 let hub: ChildProcess | undefined;
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
 
 async function waitForHealth(): Promise<void> {
@@ -147,7 +153,11 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!browser) throw new Error("The E2E browser is not ready");
-  page = await browser.newPage();
+  // The production shell registers a service worker. A worker can serve a
+  // request without passing through page.route, which makes route-driven
+  // fixtures flaky on slower runners. Keep every test on the network.
+  context = await browser.newContext({ serviceWorkers: "block" });
+  page = await context.newPage();
   await page.addInitScript((token) => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
@@ -156,7 +166,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await page?.close();
+  await context?.close();
+  context = undefined;
   page = undefined;
   if (providers[0]) {
     await fetch(`${providers[0].url}/api/session/ses_auth/revert`, {
@@ -164,6 +175,24 @@ afterEach(async () => {
     }).catch(() => undefined);
   }
 });
+
+/**
+ * Offline-queue and push coverage needs the real worker. The default context
+ * blocks it so page.route fixtures stay deterministic.
+ */
+async function useServiceWorkerPage(): Promise<void> {
+  if (!browser) throw new Error("The E2E browser is not ready");
+  await context?.close();
+  context = await browser.newContext();
+  page = await context.newPage();
+  await page.addInitScript((token) => {
+    sessionStorage.setItem("oktoso-token", token);
+  }, TOKEN);
+  await page.goto(BASE_URL);
+  await page
+    .getByRole("button", { name: "Sessions" })
+    .waitFor({ timeout: 15_000 });
+}
 
 describe("chat sending", () => {
   it("renders the user message before the send request completes", async () => {
@@ -701,9 +730,15 @@ describe("chat sending", () => {
     await page!
       .getByText("Fake Open WebUI reply: Stream delay")
       .waitFor({ timeout: 10_000 });
-    expect(
-      await page!.locator(".chat-message.assistant .streaming-label").count(),
-    ).toBe(0);
+    await expect
+      .poll(
+        () =>
+          page!
+            .locator(".chat-message.assistant .streaming-label")
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBe(0);
   });
 
   it("shows Open WebUI folders and sends an attachment", async () => {
@@ -2378,6 +2413,7 @@ describe("message search", () => {
 
 describe("offline queue", () => {
   it("queues a send offline, survives a reload, and lands once", async () => {
+    await useServiceWorkerPage();
     await openSession("Fix auth race in gateway");
     await page!.evaluate(() =>
       navigator.serviceWorker.ready.then(() => undefined),
@@ -2420,6 +2456,7 @@ describe("offline queue", () => {
 
 describe("service worker push", () => {
   it("turns a push payload into a notification with the deep link", async () => {
+    await useServiceWorkerPage();
     await page!.evaluate(() =>
       navigator.serviceWorker.ready.then(() => undefined),
     );
@@ -2654,11 +2691,10 @@ describe("transcript loading", () => {
   });
 
   it("shows an error and Retry, never the empty state, when the load fails", async () => {
-    let first = true;
+    let failing = true;
     const route = /\/api\/v1\/sessions\/.+\/messages\?/;
     await page!.route(route, async (handler) => {
-      if (first) {
-        first = false;
+      if (failing) {
         await handler.fulfill({
           status: 500,
           contentType: "application/json",
@@ -2670,12 +2706,15 @@ describe("transcript loading", () => {
     });
 
     await openSession("Port hub to Rust");
-    const alert = page!.getByRole("alert").first();
-    await alert.waitFor({ timeout: 10_000 });
+    const alert = page!.getByRole("alert").filter({
+      has: page!.getByRole("button", { name: "Retry", exact: true }),
+    });
+    await alert.waitFor({ timeout: 15_000 });
     expect(
       await page!.getByText("No messages yet. Send the first prompt below.").count(),
     ).toBe(0);
 
+    failing = false;
     await alert
       .getByRole("button", { name: "Retry", exact: true })
       .click({ timeout: 10_000 });
@@ -3278,6 +3317,12 @@ describe("drafts", () => {
     });
 
     try {
+      // The attention snapshot loads with the app. Reload after installing the
+      // fixture so the Inbox cannot show the pre-route empty snapshot.
+      await page!.reload();
+      await page!
+        .getByRole("button", { name: "Sessions" })
+        .waitFor({ timeout: 15_000 });
       await page!.getByRole("button", { name: "Inbox" }).click();
       const notes = page!.getByLabel("Notes");
       await notes.waitFor({ timeout: 15_000 });

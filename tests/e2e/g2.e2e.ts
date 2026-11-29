@@ -3,7 +3,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright";
 import {
   createFakeProviderServer,
   type FakeProviderServer,
@@ -24,6 +29,7 @@ let providers: FakeProviderServer[] = [];
 let root: string | undefined;
 let hub: ChildProcess | undefined;
 let browser: Browser | undefined;
+let context: BrowserContext | undefined;
 let page: Page | undefined;
 
 async function waitForHealth(): Promise<void> {
@@ -127,7 +133,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!browser) throw new Error("The G2 E2E browser is not ready");
-  page = await browser.newPage();
+  context = await browser.newContext({ serviceWorkers: "block" });
+  page = await context.newPage();
   await page.addInitScript((token) => {
     localStorage.setItem("oktoso-even-g2-token", token);
   }, TOKEN);
@@ -178,7 +185,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await page?.close();
+  await context?.close();
+  context = undefined;
   page = undefined;
 });
 
