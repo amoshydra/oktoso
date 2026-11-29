@@ -3094,5 +3094,7 @@ absent until `Show text`.
 segment cap, and the flush tail. The web and G2 gated formatter tests send only
 a clause before waiting for TTS, proving audio starts before the sentence or
 stream finishes. The chat e2e checks the collapsed default, the bar retry, the
-expanded retry link, and the second formatter call. The full gates pass at
+expanded retry link, and the second formatter call. Live, a 332-character
+single-sentence reply started audio at 2.14s: the first 52-character clause
+was ready in 0.65s and the formatter finished at 1.03s. The full gates pass at
 1,171 unit tests and 124 e2e tests, including the G2 suite.

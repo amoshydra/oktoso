@@ -2715,6 +2715,34 @@ describe("voice output caching", () => {
         await player.locator(".speech-player-preview").count(),
       ).toBe(0);
 
+      for (const theme of ["dark", "light"]) {
+        await page!.evaluate((next) => {
+          document.documentElement.dataset.theme = next;
+        }, theme);
+        for (const width of [1440, 1024, 390, 320]) {
+          await page!.setViewportSize({ width, height: 900 });
+          await page!.waitForTimeout(50);
+          expect(
+            await page!.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            ),
+          ).toBeLessThanOrEqual(0);
+          expect(
+            await retryBar.evaluate(
+              (element) =>
+                element.getBoundingClientRect().right <=
+                document.documentElement.clientWidth,
+            ),
+          ).toBe(true);
+        }
+      }
+      await page!.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+      });
+      await page!.setViewportSize({ width: 1280, height: 800 });
+
       await player.getByRole("button", { name: "Show text" }).click();
       const retry = player.getByRole("button", { name: "Retry formatting" });
       await retry.waitFor({ state: "visible", timeout: 15_000 });
