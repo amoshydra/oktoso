@@ -432,6 +432,10 @@ export function App() {
   useEffect(() => () => stopSpeech(), []);
 
   useEffect(() => {
+    if (auth !== "signed-in") stopSpeech();
+  }, [auth]);
+
+  useEffect(() => {
     if (navigationType !== "push") return;
     const current = routeRef.current;
     if (current.name === "search") return;
