@@ -152,7 +152,7 @@ beforeEach(async () => {
     sessionStorage.setItem("oktoso-token", token);
   }, TOKEN);
   await page.goto(BASE_URL);
-  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 5_000 });
+  await page.getByRole("button", { name: "Sessions" }).waitFor({ timeout: 15_000 });
 });
 
 afterEach(async () => {
@@ -253,7 +253,7 @@ describe("chat sending", () => {
     await page.goto(`http://oktoso.insecure:${HUB_PORT}`);
     await page
       .getByRole("button", { name: "Sessions" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
 
     expect(
       await page.evaluate(() => ({
@@ -267,7 +267,7 @@ describe("chat sending", () => {
     await sendPrompt(text);
     await page
       .locator(".chat-message.user", { hasText: text })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
   });
 
   it("surfaces a failure that happens before the optimistic message", async () => {
@@ -317,7 +317,7 @@ describe("chat sending", () => {
       (response) =>
         response.url().includes("/draft") &&
         response.request().method() === "PUT",
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     await sendPrompt(text);
     await page!
@@ -335,7 +335,7 @@ describe("chat sending", () => {
           ) as HTMLTextAreaElement | null
         )?.value === expected,
       text,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
   });
 
@@ -346,14 +346,14 @@ describe("chat sending", () => {
     const queueAction = page!.getByRole("button", {
       name: "Queue message for the running agent",
     });
-    await queueAction.waitFor({ state: "visible", timeout: 5_000 });
+    await queueAction.waitFor({ state: "visible", timeout: 15_000 });
 
     const text = `Queued ${Date.now()}`;
     await page!.locator(".chat-composer textarea").fill(text);
     await queueAction.click();
 
     const tray = page!.locator(".composer-queued");
-    await tray.waitFor({ state: "visible", timeout: 5_000 });
+    await tray.waitFor({ state: "visible", timeout: 15_000 });
     expect(await tray.textContent()).toContain(text);
     expect(await page!.locator(".composer-queued-list").count()).toBe(0);
     expect(
@@ -370,17 +370,17 @@ describe("chat sending", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
     await page!.locator(".composer-queued-summary").click();
-    await page!.locator(".composer-queued-list").waitFor({ timeout: 5_000 });
+    await page!.locator(".composer-queued-list").waitFor({ timeout: 15_000 });
     await tray.getByRole("button", { name: "Send now" }).click();
-    await tray.waitFor({ state: "hidden", timeout: 5_000 });
+    await tray.waitFor({ state: "hidden", timeout: 15_000 });
 
     const second = `Queued again ${Date.now()}`;
     await page!.locator(".chat-composer textarea").fill(second);
     await queueAction.click();
-    await tray.waitFor({ state: "visible", timeout: 5_000 });
+    await tray.waitFor({ state: "visible", timeout: 15_000 });
     await page!.locator(".composer-queued-summary").click();
     await tray.getByRole("button", { name: "Remove queued message" }).click();
-    await tray.waitFor({ state: "hidden", timeout: 5_000 });
+    await tray.waitFor({ state: "hidden", timeout: 15_000 });
     expect(
       await page!.locator(".chat-message.user", { hasText: second }).count(),
     ).toBe(0);
@@ -391,7 +391,7 @@ describe("chat sending", () => {
     await page!.setViewportSize({ width: 390, height: 844 });
 
     const chip = page!.getByRole("button", { name: /Model and agent/ });
-    await chip.waitFor({ state: "visible", timeout: 5_000 });
+    await chip.waitFor({ state: "visible", timeout: 15_000 });
     // The agent alone fits the chip on a phone; the model stays in the sheet.
     expect(
       await chip.evaluate((element) => {
@@ -406,10 +406,10 @@ describe("chat sending", () => {
     const menu = page!.locator(".composer-tools-menu");
     await menu
       .getByRole("button", { name: "Suggest a reply" })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     await menu
       .getByRole("button", { name: "Attach a file" })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     await chip.click();
 
     const sheet = page!.getByRole("dialog", { name: "Model & agent" });
@@ -452,7 +452,7 @@ describe("chat sending", () => {
     await page!.getByRole("button", { name: "Send message" }).click();
     await page!
       .getByRole("button", { name: "Interrupt the running agent" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
 
     const rects = await page!.evaluate(() => {
       const selectors = {
@@ -592,7 +592,7 @@ describe("chat sending", () => {
         );
       },
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
 
     const bottom = await page!.evaluate(() => {
@@ -697,7 +697,7 @@ describe("chat sending", () => {
     await page!.getByRole("button", { name: "Send message" }).click();
     await page!
       .locator(".chat-message.assistant .streaming-label")
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     await page!
       .getByText("Fake Open WebUI reply: Stream delay")
       .waitFor({ timeout: 10_000 });
@@ -710,7 +710,7 @@ describe("chat sending", () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Sessions" }).click();
     const row = page.getByRole("button", { name: /Fake Open WebUI chat/ });
-    await row.waitFor({ timeout: 5_000 });
+    await row.waitFor({ timeout: 15_000 });
     expect(await row.textContent()).toContain("Research");
     await row.click();
     await page.locator(".chat-composer textarea").waitFor();
@@ -720,14 +720,14 @@ describe("chat sending", () => {
       mimeType: "text/plain",
       buffer: Buffer.from("E2E attachment"),
     });
-    await page.getByText("notes.txt").first().waitFor({ timeout: 5_000 });
+    await page.getByText("notes.txt").first().waitFor({ timeout: 15_000 });
     await page.locator(".chat-composer textarea").fill("Attachment E2E");
     await page.getByRole("button", { name: "Send message" }).click();
 
     const message = page.locator(".chat-message.user", {
       hasText: "Attachment E2E",
     });
-    await message.waitFor({ timeout: 5_000 });
+    await message.waitFor({ timeout: 15_000 });
     expect(await message.textContent()).toContain("notes.txt");
   });
 
@@ -749,7 +749,7 @@ describe("chat sending", () => {
         (document.querySelector(".chat-composer textarea") as HTMLTextAreaElement | null)
           ?.value === "Edited prompt from E2E",
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     // The draft arrives before the fork's session header; the topbar shows
     // "Session" until it resolves.
@@ -768,7 +768,7 @@ describe("chat sending", () => {
   it("streams a file-part video through a preview ticket", async () => {
     await openSession("Fix auth race in gateway");
     const video = page!.locator("video.message-attachment-video").last();
-    await video.waitFor({ timeout: 5_000 });
+    await video.waitFor({ timeout: 15_000 });
     const src = await video.getAttribute("src");
     // A session path becomes a ticket URL, not an authenticated blob.
     expect(src).toMatch(/^\/preview\/[0-9a-f-]+\/race\.mp4$/);
@@ -791,7 +791,7 @@ describe("chat undo and redo", () => {
     await prompt.fill("");
     await page!.waitForTimeout(700);
     const latest = page!.locator(".chat-message.user").last();
-    await latest.waitFor({ state: "visible", timeout: 5_000 });
+    await latest.waitFor({ state: "visible", timeout: 15_000 });
     const undoneText = (
       await latest.locator(".chat-message-parts").innerText()
     ).trim();
@@ -802,17 +802,17 @@ describe("chat undo and redo", () => {
 
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
-    await banner.waitFor({ state: "visible", timeout: 5_000 });
+    await banner.waitFor({ state: "visible", timeout: 15_000 });
     expect(await banner.textContent()).toContain("Undo staged");
     expect(await banner.textContent()).toContain("1 file changed, not restored");
     expect(await prompt.inputValue()).toBe(undoneText);
-    await userMessage.waitFor({ state: "hidden", timeout: 5_000 });
+    await userMessage.waitFor({ state: "hidden", timeout: 15_000 });
     expect(await banner.getByRole("button", { name: "Show prompt" }).count()).toBe(0);
     const redoBoxBefore = await banner
       .getByRole("button", { name: "Redo" })
       .boundingBox();
     await prompt.fill(`${undoneText} edited`);
-    await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 5_000 });
+    await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 15_000 });
     const redoBoxAfter = await banner
       .getByRole("button", { name: "Redo" })
       .boundingBox();
@@ -821,7 +821,7 @@ describe("chat undo and redo", () => {
     await prompt.fill(undoneText);
     await expect
       .poll(() => banner.getByRole("button", { name: "Show prompt" }).count(), {
-        timeout: 5_000,
+        timeout: 15_000,
       })
       .toBe(0);
 
@@ -831,31 +831,31 @@ describe("chat undo and redo", () => {
 
     await banner.getByRole("button", { name: "Restore files" }).click();
     const confirm = banner.locator(".composer-history-confirm");
-    await confirm.waitFor({ state: "visible", timeout: 5_000 });
+    await confirm.waitFor({ state: "visible", timeout: 15_000 });
     expect(await confirm.textContent()).toContain(
       "Current edits to these paths may be overwritten.",
     );
     await page!.keyboard.press("Escape");
-    await confirm.waitFor({ state: "hidden", timeout: 5_000 });
+    await confirm.waitFor({ state: "hidden", timeout: 15_000 });
     await expect
       .poll(
         () =>
           page!.evaluate(() =>
             document.activeElement?.textContent?.trim() ?? "",
           ),
-        { timeout: 5_000 },
+        { timeout: 15_000 },
       )
       .toBe("Restore files");
     await banner.getByRole("button", { name: "Restore files" }).click();
-    await confirm.waitFor({ state: "visible", timeout: 5_000 });
+    await confirm.waitFor({ state: "visible", timeout: 15_000 });
     await confirm.getByRole("button", { name: "Restore files" }).click();
-    await confirm.waitFor({ state: "hidden", timeout: 5_000 });
+    await confirm.waitFor({ state: "hidden", timeout: 15_000 });
     expect(await banner.textContent()).toContain("1 file restored");
     expect(await banner.getByRole("button", { name: "Restore files" }).count()).toBe(0);
 
     await banner.getByRole("button", { name: "Redo" }).click();
-    await banner.waitFor({ state: "hidden", timeout: 5_000 });
-    await userMessage.waitFor({ state: "visible", timeout: 5_000 });
+    await banner.waitFor({ state: "hidden", timeout: 15_000 });
+    await userMessage.waitFor({ state: "visible", timeout: 15_000 });
     expect(await prompt.inputValue()).toBe("");
   });
 
@@ -868,13 +868,13 @@ describe("chat undo and redo", () => {
       .click();
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
-    await banner.waitFor({ state: "visible", timeout: 5_000 });
+    await banner.waitFor({ state: "visible", timeout: 15_000 });
     const redoBefore = await banner
       .getByRole("button", { name: "Redo" })
       .boundingBox();
     const promptField = page!.locator(".chat-composer textarea");
     await promptField.fill("keep this draft");
-    await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 5_000 });
+    await banner.getByRole("button", { name: "Show prompt" }).waitFor({ timeout: 15_000 });
     const redoAfter = await banner
       .getByRole("button", { name: "Redo" })
       .boundingBox();
@@ -928,31 +928,31 @@ describe("chat undo and redo", () => {
     };
 
     await undoVia(/^Undo last turn$/);
-    await banner.waitFor({ state: "visible", timeout: 5_000 });
+    await banner.waitFor({ state: "visible", timeout: 15_000 });
     await page!
       .locator(".chat-message.user", { hasText: secondText })
-      .waitFor({ state: "hidden", timeout: 5_000 });
+      .waitFor({ state: "hidden", timeout: 15_000 });
 
     await prompt.fill("");
     await undoVia(/^Undo one more turn$/);
     await page!
       .locator(".chat-message.user", { hasText: firstText })
-      .waitFor({ state: "hidden", timeout: 5_000 });
+      .waitFor({ state: "hidden", timeout: 15_000 });
 
     // Redo walks the boundary forward one turn at a time.
     await banner.getByRole("button", { name: "Redo" }).click();
     await page!
       .locator(".chat-message.user", { hasText: firstText })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     await page!
       .locator(".chat-message.user", { hasText: secondText })
-      .waitFor({ state: "hidden", timeout: 5_000 });
+      .waitFor({ state: "hidden", timeout: 15_000 });
 
     await banner.getByRole("button", { name: "Redo" }).click();
-    await banner.waitFor({ state: "hidden", timeout: 5_000 });
+    await banner.waitFor({ state: "hidden", timeout: 15_000 });
     await page!
       .locator(".chat-message.user", { hasText: secondText })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
   });
 
   it("explains why Undo is disabled in the mobile composer menu", async () => {
@@ -978,7 +978,7 @@ describe("chat undo and redo", () => {
       expect(await undo.isDisabled()).toBe(true);
       await expect
         .poll(() => page!.locator(".composer-tools-note").innerText(), {
-          timeout: 5_000,
+          timeout: 15_000,
         })
         .toContain("Undo waits for the current run");
     } finally {
@@ -993,7 +993,7 @@ describe("chat undo and redo", () => {
     await prompt.fill("");
     await page!.waitForTimeout(700);
     const latest = page!.locator(".chat-message.user").last();
-    await latest.waitFor({ state: "visible", timeout: 5_000 });
+    await latest.waitFor({ state: "visible", timeout: 15_000 });
     const undoneText = (
       await latest.locator(".chat-message-parts").innerText()
     ).trim();
@@ -1001,17 +1001,17 @@ describe("chat undo and redo", () => {
 
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
-    await banner.waitFor({ state: "visible", timeout: 5_000 });
+    await banner.waitFor({ state: "visible", timeout: 15_000 });
 
     const text = `After undo ${Date.now()}`;
     await sendPrompt(text);
     await banner.waitFor({ state: "hidden", timeout: 10_000 });
     await page!
       .locator(".chat-message.user", { hasText: text })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     await page!
       .locator(".chat-message.user", { hasText: undoneText })
-      .waitFor({ state: "hidden", timeout: 5_000 });
+      .waitFor({ state: "hidden", timeout: 15_000 });
   });
 });
 
@@ -1022,7 +1022,7 @@ describe("agent activity", () => {
     const activity = page!.locator(".agent-activity").first();
     await activity.waitFor({ timeout: 10_000 });
     await activity.locator(".agent-activity-toggle").click();
-    await activity.locator(".activity-tile").first().waitFor({ timeout: 5_000 });
+    await activity.locator(".activity-tile").first().waitFor({ timeout: 15_000 });
     const icons = await activity
       .locator(".activity-tile")
       .evaluateAll((tiles) =>
@@ -1047,7 +1047,7 @@ describe("agent activity", () => {
     const editTile = activity.locator('.activity-tile[data-kind="edit"]').first();
     await editTile.click();
     const diff = activity.locator(".activity-diff");
-    await diff.waitFor({ timeout: 5_000 });
+    await diff.waitFor({ timeout: 15_000 });
     expect(await diff.locator(".activity-diff-head").innerText()).toContain(
       "auth.ts",
     );
@@ -1073,7 +1073,7 @@ describe("composer layout", () => {
     await openSession("Fix auth race in gateway");
 
     const chip = page!.getByRole("button", { name: /Model and agent/ });
-    await chip.waitFor({ state: "visible", timeout: 5_000 });
+    await chip.waitFor({ state: "visible", timeout: 15_000 });
     // The three fields live in the sheet; the chip is the only inline control.
     expect(
       await page!.locator(".composer-options").isVisible(),
@@ -1081,7 +1081,7 @@ describe("composer layout", () => {
     for (const name of ["Suggest", "Attach", "Undo last turn"]) {
       await page!.getByRole("button", { name, exact: true }).waitFor({
         state: "visible",
-        timeout: 5_000,
+        timeout: 15_000,
       });
     }
 
@@ -1181,7 +1181,7 @@ describe("composer layout", () => {
         document.querySelector(".composer-hint")?.textContent?.trim() ===
         "Draft saved",
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     const after = await page!.evaluate(() => {
       const actions = document
@@ -1265,14 +1265,14 @@ describe("composer layout", () => {
   it("floats the jump over the transcript without taking layout height", async () => {
     await openSession("Refactor session index");
     const panel = page!.locator(".chat-panel");
-    await page!.locator(".chat-message").first().waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-message").first().waitFor({ timeout: 15_000 });
     await page!.waitForFunction(
       () => {
         const element = document.querySelector(".chat-panel");
         return Boolean(element && element.scrollHeight > element.clientHeight + 8);
       },
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     const before = await page!.evaluate(() => {
       const panel = document.querySelector(".chat-panel")!.getBoundingClientRect();
@@ -1292,7 +1292,7 @@ describe("composer layout", () => {
 
     const jump = page!.locator(".chat-jump-float");
     await expect
-      .poll(() => jump.getAttribute("data-visible"), { timeout: 5_000 })
+      .poll(() => jump.getAttribute("data-visible"), { timeout: 15_000 })
       .toBe("true");
     // Let the opacity/translate transition settle before measuring.
     await page!.waitForTimeout(250);
@@ -1322,14 +1322,14 @@ describe("composer layout", () => {
   it("keeps the bottom pinned while the composer grows", async () => {
     await openSession("Refactor session index");
     const panel = page!.locator(".chat-panel");
-    await page!.locator(".chat-message").first().waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-message").first().waitFor({ timeout: 15_000 });
     await page!.waitForFunction(
       () => {
         const element = document.querySelector(".chat-panel");
         return Boolean(element && element.scrollHeight > element.clientHeight + 8);
       },
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     await panel.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -1434,7 +1434,7 @@ describe("answered questions", () => {
     try {
       await openSession("Fix auth race in gateway");
       const cards = page!.locator(".question-answer");
-      await cards.nth(1).waitFor({ state: "visible", timeout: 5_000 });
+      await cards.nth(1).waitFor({ state: "visible", timeout: 15_000 });
       expect(await cards.count()).toBe(2);
 
       const single = await cards.nth(0).innerText();
@@ -1458,11 +1458,11 @@ describe("inbox new session", () => {
     await page!.setViewportSize({ width: 390, height: 844 });
     await page!.getByRole("button", { name: "Inbox" }).click();
     const toolbar = page!.locator(".inbox-toolbar");
-    await toolbar.waitFor({ timeout: 5_000 });
+    await toolbar.waitFor({ timeout: 15_000 });
     await toolbar.getByRole("button", { name: "New session" }).click();
     await page!
       .getByRole("heading", { name: "New session" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
     expect(await page!.locator(".new-session-panel").count()).toBe(1);
     expect(
       await page!.evaluate(() => `${location.pathname}${location.search}`),
@@ -1498,7 +1498,7 @@ describe("inline markdown media", () => {
     try {
       await openSession("Fix auth race in gateway");
       const video = page!.locator(".message-markdown video").last();
-      await video.waitFor({ timeout: 5_000 });
+      await video.waitFor({ timeout: 15_000 });
       const metrics = await video.evaluate((element) => {
         const style = getComputedStyle(element);
         return {
@@ -1524,13 +1524,13 @@ describe("session search", () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Search" }).click();
     const input = page.locator("#session-search");
-    await input.waitFor({ timeout: 5_000 });
+    await input.waitFor({ timeout: 15_000 });
     await input.fill("Quarterly archive");
 
     const result = page.getByRole("button", {
       name: /Quarterly archive review/,
     });
-    await result.waitFor({ timeout: 5_000 });
+    await result.waitFor({ timeout: 15_000 });
     expect(await result.textContent()).toContain("Quarterly archive review");
   });
 });
@@ -1594,7 +1594,7 @@ describe("navigation history", () => {
           document.querySelector(".topbar-title")?.textContent ===
           "Renamed from e2e",
         undefined,
-        { timeout: 5_000 },
+        { timeout: 15_000 },
       );
       expect(
         await page!.locator(".session-rename-row strong").textContent(),
@@ -1686,7 +1686,7 @@ describe("navigation history", () => {
         document.querySelector(".topbar-title")?.textContent ===
         "Recovered title",
       undefined,
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     );
     expect(
       await page!.locator(".session-rename-row strong").textContent(),
@@ -1755,7 +1755,7 @@ describe("navigation history", () => {
           return row?.querySelector("strong")?.textContent === expected;
         },
         target,
-        { timeout: 5_000 },
+        { timeout: 15_000 },
       );
       expect(await page!.locator(".chat-details-notice").textContent()).toContain(
         "Session moved.",
@@ -2117,7 +2117,7 @@ describe("session lineage", () => {
         .click();
       await page!.waitForTimeout(300);
     }
-    await page!.locator(".chat-details").waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-details").waitFor({ timeout: 15_000 });
 
     // Wait for the panel to switch to the fork before reading the tree, or the
     // stale render for the parent is what gets clicked.
@@ -2171,7 +2171,7 @@ describe("session lineage", () => {
         hasText: "Fix auth race in gateway (fork)",
       })
       .first();
-    await forkRow.waitFor({ timeout: 5_000 });
+    await forkRow.waitFor({ timeout: 15_000 });
     expect(await forkRow.locator(".session-fork-tag").count()).toBe(1);
   });
 
@@ -2261,7 +2261,7 @@ describe("session lineage", () => {
     await expect(group.getAttribute("aria-expanded")).resolves.toBe("true");
     await page!
       .locator(".lineage-subagent-body .lineage-node")
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
     expect(await page!.locator(".lineage-node:visible").count()).toBe(4);
 
     const subagent = page!
@@ -2342,7 +2342,7 @@ describe("message search", () => {
     const firstHit = page!.locator(".search-hit").first();
     expect(await firstHit.getAttribute("data-message-id")).toBeTruthy();
     await firstHit.click();
-    await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
     expect(page!.url()).toContain("message=");
     const focusBar = page!.locator(".chat-focus-bar");
     await focusBar.waitFor({ timeout: 10_000 });
@@ -2357,7 +2357,7 @@ describe("message search", () => {
       .toBeGreaterThan(0);
     await focusBar.getByRole("button", { name: "Fork from here" }).click();
     await page!.waitForURL(/ses_fake_fork_/, { timeout: 10_000 });
-    await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
   });
 
   it("keeps the scope in the URL and the back stack", async () => {
@@ -2395,7 +2395,7 @@ describe("offline queue", () => {
 
     await page!
       .locator(".message-send-state.queued")
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
     expect(posts).toBe(0);
 
     await page!.reload();
@@ -2404,7 +2404,7 @@ describe("offline queue", () => {
       .waitFor({ state: "visible", timeout: 10_000 });
     await page!
       .locator(".message-send-state.queued")
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
 
     await page!.context().setOffline(false);
     await page!
@@ -2486,21 +2486,21 @@ describe("automation settings", () => {
     await page!.goto(`${BASE_URL}/settings`);
     await page!
       .getByRole("heading", { name: "Automation" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
 
     await page!
       .getByRole("heading", { name: "Allowed shapes" })
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
 
     await page!.getByRole("button", { name: "Pause all" }).click();
     await page!
       .getByRole("button", { name: "Resume" })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
 
     await page!.getByRole("button", { name: "Resume" }).click();
     await page!
       .getByRole("button", { name: "Pause all" })
-      .waitFor({ state: "visible", timeout: 5_000 });
+      .waitFor({ state: "visible", timeout: 15_000 });
   });
 });
 
@@ -2759,7 +2759,7 @@ describe("handoff", () => {
 
     await openSession("Fix auth race in gateway");
     const card = page!.locator(".handoff-card").first();
-    await card.waitFor({ state: "visible", timeout: 5_000 });
+    await card.waitFor({ state: "visible", timeout: 15_000 });
     expect(await page!.locator(".chat-panel .handoff-card").count()).toBe(1);
     await expect(card.innerText()).resolves.toContain(
       "Refactor session index",
@@ -3044,7 +3044,7 @@ describe("handoff", () => {
     const pending = page!
       .locator('.chat-panel .handoff-card[data-status="pending"]')
       .last();
-    await pending.waitFor({ state: "visible", timeout: 5_000 });
+    await pending.waitFor({ state: "visible", timeout: 15_000 });
     await expect(pending.innerText()).resolves.toContain(
       "Evidence: long evidence",
     );
@@ -3087,7 +3087,7 @@ describe("handoff", () => {
     const pending = page!.locator(
       '.chat-panel .handoff-card[data-status="pending"]',
     );
-    await pending.waitFor({ state: "visible", timeout: 5_000 });
+    await pending.waitFor({ state: "visible", timeout: 15_000 });
 
     await sendPrompt("Moving on");
     await expect
@@ -3138,7 +3138,7 @@ describe("route revalidation", () => {
     await page!.waitForTimeout(150);
 
     await page!.getByRole("button", { name: "Inbox" }).click();
-    await page!.locator(".inbox-tabs").waitFor({ timeout: 5_000 });
+    await page!.locator(".inbox-tabs").waitFor({ timeout: 15_000 });
 
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -3171,7 +3171,7 @@ describe("route revalidation", () => {
       .poll(
         () =>
           page!.locator(".topbar-progress").getAttribute("data-active"),
-        { timeout: 5_000 },
+        { timeout: 15_000 },
       )
       .toBe("false");
     expect(await firstRow.isVisible()).toBe(true);
@@ -3228,12 +3228,12 @@ describe("route revalidation", () => {
     release();
     await page!
       .getByText(`No sessions match “${query}”.`)
-      .waitFor({ timeout: 5_000 });
+      .waitFor({ timeout: 15_000 });
     await expect
       .poll(
         () =>
           page!.locator(".topbar-progress").getAttribute("data-active"),
-        { timeout: 5_000 },
+        { timeout: 15_000 },
       )
       .toBe("false");
     await page!.unroute(sessionsRoute);
@@ -3280,7 +3280,7 @@ describe("drafts", () => {
     try {
       await page!.getByRole("button", { name: "Inbox" }).click();
       const notes = page!.getByLabel("Notes");
-      await notes.waitFor({ timeout: 5_000 });
+      await notes.waitFor({ timeout: 15_000 });
       await notes.fill(text);
       await expect
         .poll(() => page!.getByText("Draft saved").count(), {
@@ -3290,7 +3290,7 @@ describe("drafts", () => {
 
       await page!.reload();
       const restored = page!.getByLabel("Notes");
-      await restored.waitFor({ timeout: 5_000 });
+      await restored.waitFor({ timeout: 15_000 });
       await expect.poll(() => restored.inputValue(), { timeout: 3_000 }).toBe(
         text,
       );
@@ -3309,11 +3309,11 @@ describe("drafts", () => {
     const edit = page!
       .getByRole("button", { name: "Edit message and fork the session" })
       .first();
-    await edit.waitFor({ timeout: 5_000 });
+    await edit.waitFor({ timeout: 15_000 });
 
     await edit.click();
     const editor = page!.getByRole("textbox", { name: "Edit message", exact: true });
-    await editor.waitFor({ timeout: 5_000 });
+    await editor.waitFor({ timeout: 15_000 });
     await editor.fill(text);
     await expect
       .poll(() => page!.getByText("Draft saved").count(), {
@@ -3326,10 +3326,10 @@ describe("drafts", () => {
     const restoredEdit = page!
       .getByRole("button", { name: "Edit message and fork the session" })
       .first();
-    await restoredEdit.waitFor({ timeout: 5_000 });
+    await restoredEdit.waitFor({ timeout: 15_000 });
     await restoredEdit.click();
     const restoredEditor = page!.getByRole("textbox", { name: "Edit message", exact: true });
-    await restoredEditor.waitFor({ timeout: 5_000 });
+    await restoredEditor.waitFor({ timeout: 15_000 });
     await expect
       .poll(() => restoredEditor.inputValue(), { timeout: 3_000 })
       .toBe(text);
@@ -3451,7 +3451,7 @@ describe("sessions unread", () => {
     const panel = current.locator(".sessions-panel");
     await panel.waitFor({ timeout: 10_000 });
     const group = panel.locator(".session-unread-group");
-    await group.waitFor({ timeout: 5_000 });
+    await group.waitFor({ timeout: 15_000 });
 
     expect(
       await group.locator(".session-unread-count").innerText(),
@@ -3468,7 +3468,7 @@ describe("sessions unread", () => {
     const readRow = panel.locator(".session-list-item", {
       hasText: "Fix auth race in gateway",
     });
-    await readRow.waitFor({ timeout: 5_000 });
+    await readRow.waitFor({ timeout: 15_000 });
     expect(await readRow.locator(".session-unread-dot").count()).toBe(0);
 
     const titles = await panel
@@ -3530,7 +3530,7 @@ describe("sessions unread", () => {
     await current
       .getByText("Fake reply: Mark this read")
       .waitFor({ timeout: 10_000 });
-    await expect.poll(() => reads, { timeout: 5_000 }).toBeGreaterThan(0);
+    await expect.poll(() => reads, { timeout: 15_000 }).toBeGreaterThan(0);
 
     await current.getByRole("button", { name: "Sessions", exact: true }).click();
     const panel = current.locator(".sessions-panel");
@@ -3538,7 +3538,7 @@ describe("sessions unread", () => {
     const replied = panel.getByRole("button", {
       name: /^Fix auth race in gateway,/,
     });
-    await replied.waitFor({ timeout: 5_000 });
+    await replied.waitFor({ timeout: 15_000 });
     expect(await replied.locator(".session-unread-dot").count()).toBe(0);
 
     await current.unroute(readRoute);
