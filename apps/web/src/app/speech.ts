@@ -4,10 +4,13 @@ import type {
   SpeechAudio,
 } from "@amoshydra/oktoso-client";
 import type { SpeechPreview } from "@amoshydra/oktoso-contracts";
+import { startLoadingCue, stopLoadingCue } from "./sound-cues";
+import { isLoadingCueEnabled } from "./playback-settings";
 
 export type SpeechPhase =
   | "preparing"
   | "synthesizing"
+  | "buffering"
   | "starting"
   | "playing"
   | "paused"
@@ -63,6 +66,7 @@ let chunkCancel: (() => void) | undefined;
 let generation = 0;
 let configFingerprint = "default";
 let expandedPreference = false;
+let bufferingTimer: ReturnType<typeof setTimeout> | undefined;
 let activeStart: SpeechStartInput | undefined;
 let activeClient: HubClient | undefined;
 const cache = new Map<string, CachedSpeech>();
@@ -135,9 +139,30 @@ export function clearSpeechCache(): void {
   cache.clear();
 }
 
+function beginBuffering(note?: string): void {
+  if (!playback || playback.phase === "buffering") return;
+  emit({
+    ...playback,
+    ...(note ? { note } : {}),
+    phase: "buffering",
+  });
+  if (!isLoadingCueEnabled()) return;
+  clearTimeout(bufferingTimer);
+  bufferingTimer = setTimeout(() => {
+    if (playback?.phase === "buffering") startLoadingCue();
+  }, 350);
+}
+
+function endBuffering(): void {
+  clearTimeout(bufferingTimer);
+  bufferingTimer = undefined;
+  stopLoadingCue();
+}
+
 /** One player for the whole app, independent of the visible session. */
 export function stopSpeech(): void {
   generation += 1;
+  endBuffering();
   request?.abort();
   request = undefined;
   chunkCancel?.();
@@ -186,6 +211,7 @@ export async function playSpeech(
   const live: LiveStream = {
     segments: [],
     audio: new Map(),
+    ready: new Set(),
     ended: false,
     partCount: 1,
     wake: undefined,
@@ -216,7 +242,13 @@ export async function playSpeech(
           });
           live.audio.set(event.index, audio);
           audioChain = audio.catch(() => undefined);
-          void audio.then(notify, notify);
+          void audio.then(
+            () => {
+              live.ready.add(event.index);
+              notify();
+            },
+            notify,
+          );
           const current = playback!;
           emit({
             ...current,
@@ -254,6 +286,7 @@ export async function playSpeech(
       }
     } catch (error) {
       if (token !== generation || controller.signal.aborted) {
+        live.stopped = true;
         live.ended = true;
         notify();
         return;
@@ -304,16 +337,26 @@ export async function playSpeech(
   let index = 0;
   for (;;) {
     if (token !== generation) return;
+    if (
+      index > 0 &&
+      !live.ready.has(index) &&
+      !(live.ended && index >= live.segments.length) &&
+      !live.error
+    ) {
+      beginBuffering(live.done ? speechNote(live.done) : undefined);
+    }
     await waitFor(
       live,
       () =>
         live.audio.has(index) ||
         (live.ended && index >= live.segments.length) ||
-        Boolean(live.error),
+        Boolean(live.error) ||
+        live.stopped === true,
     );
     if (token !== generation) return;
     const audio = live.audio.get(index);
     if (!audio) {
+      endBuffering();
       if (live.error) {
         request = undefined;
         emit({
@@ -328,7 +371,9 @@ export async function playSpeech(
     let blob: Blob;
     try {
       blob = await audio;
+      endBuffering();
     } catch (error) {
+      endBuffering();
       if (token !== generation) return;
       request = undefined;
       emit({
@@ -372,6 +417,7 @@ export async function playSpeech(
     if (live.ended && index >= live.segments.length) break;
   }
 
+  endBuffering();
   await producer.catch(() => undefined);
   request = undefined;
   if (live.error) {
@@ -385,9 +431,11 @@ export async function playSpeech(
 interface LiveStream {
   segments: string[];
   audio: Map<number, Promise<Blob>>;
+  ready: Set<number>;
   done?: SpeechPreview;
   error?: Error;
   ended: boolean;
+  stopped?: boolean;
   partCount: number;
   wake?: () => void;
 }
@@ -492,6 +540,7 @@ async function playStreamedChunks(
 
   for (let index = 0; index < chunkCount; index += 1) {
     if (token !== generation) return;
+    let nextReady = false;
     const nextPromise =
       index + 1 < chunkCount
         ? client
@@ -499,7 +548,10 @@ async function playStreamedChunks(
               { preparedId, chunk: index + 1 },
               { signal: request?.signal },
             )
-            .then((result) => result.blob)
+            .then((result) => {
+              nextReady = true;
+              return result.blob;
+            })
         : undefined;
     const finished = await playChunk(
       blobs[index]!,
@@ -513,12 +565,15 @@ async function playStreamedChunks(
       return;
     }
     if (!nextPromise) break;
+    if (!nextReady) beginBuffering(note);
     try {
       const nextBlob = await nextPromise;
+      endBuffering();
       if (token !== generation) return;
       blobs[index + 1] = nextBlob;
       maybeCache();
     } catch (error) {
+      endBuffering();
       if (token !== generation) return;
       request = undefined;
       emit({

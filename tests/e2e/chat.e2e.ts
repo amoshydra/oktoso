@@ -2322,6 +2322,46 @@ describe("voice output", () => {
         };
       `,
     });
+    await page!.addInitScript(() => {
+      const state = { starts: 0 };
+      (
+        window as unknown as { __loadingCueStarts: { starts: number } }
+      ).__loadingCueStarts = state;
+      class FakeAudioContext {
+        state = "running";
+        currentTime = 0;
+        destination = {};
+        createOscillator() {
+          return {
+            type: "sine",
+            frequency: { setValueAtTime() {} },
+            connect() {
+              return this;
+            },
+            start() {
+              state.starts += 1;
+            },
+            stop() {},
+          };
+        }
+        createGain() {
+          return {
+            gain: {
+              setValueAtTime() {},
+              exponentialRampToValueAtTime() {},
+            },
+            connect() {
+              return this;
+            },
+          };
+        }
+        resume() {
+          return Promise.resolve();
+        }
+      }
+      (window as unknown as { AudioContext: unknown }).AudioContext =
+        FakeAudioContext;
+    });
     await page!.goto(BASE_URL);
     await page!.route(prepare, async (route) => {
       await route.fulfill({
@@ -2345,7 +2385,7 @@ describe("voice output", () => {
         chunk?: number;
       };
       if (body.chunk === 1) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
       }
       fulfilled += 1;
       await route.fulfill({
@@ -2373,6 +2413,26 @@ describe("voice output", () => {
       expect(await player.locator(".speech-player-status").innerText()).toContain(
         "Part 1/2",
       );
+      await expect
+        .poll(
+          () => player.getAttribute("data-phase"),
+          { timeout: 2_000 },
+        )
+        .toBe("buffering");
+      await expect
+        .poll(
+          () =>
+            page!.evaluate(
+              () =>
+                (
+                  window as unknown as {
+                    __loadingCueStarts?: { starts: number };
+                  }
+                ).__loadingCueStarts?.starts ?? 0,
+            ),
+          { timeout: 2_000 },
+        )
+        .toBeGreaterThan(0);
       await expect.poll(() => fulfilled, { timeout: 5_000 }).toBe(2);
       await expect
         .poll(

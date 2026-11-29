@@ -3101,3 +3101,35 @@ streamed segment synthesizes in about 6.0s, while the first 52-character
 segment plays for about 11.1s, so the next chunk is ready before the first
 ends. The full gates pass at
 1,172 unit tests and 124 e2e tests, including the G2 suite.
+
+## Audible loading pulse (2026-11-30)
+
+**Files.** `apps/web/src/app/sound-cues.ts`,
+`apps/web/src/app/playback-settings.ts`,
+`apps/web/src/app/settings-playback.tsx`, `apps/web/src/app/speech.ts`,
+`apps/web/src/app/SpeechPlayer.tsx`, `apps/web/src/app/TranscriptViews.tsx`,
+`docs/speech.md`, `docs/ui-ia.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** A buffering phase now sits between read-aloud chunks. The
+bar shows `Part n/N · ···` and the screen-reader status says `Loading the next
+part`; there is no visible English loading label. After a 350ms gap the player
+plays a quiet 392Hz pulse once per second. The pulse stops when audio resumes,
+on pause/stop, or on error. The Read-aloud playback panel adds a device-local
+switch, default on.
+
+**Design rationale.** The user asked for language-independent loading feedback.
+A low, slow pulse reads as work in progress rather than a success or error cue,
+and the 350ms threshold avoids chirping on ordinary chunk transitions. The
+pulse is deliberately quieter than speech and uses the same Web Audio path as
+the existing sound cues, so it does not add a dependency or an audio file.
+
+**Measured.** The buffering state and pulse were checked at 1440, 1024, 390,
+and 320px in dark and light. The `···` status stays in the player bar, the
+preview remains collapsed unless opened, and the loading switch wraps inside
+the playback panel without horizontal overflow. The held-chunk e2e asserts the
+buffering phase and a synthesized pulse start before the second chunk arrives.
+
+**Verification.** The fake AudioContext records oscillator starts; the chunk
+e2e holds the second chunk for one second, sees `data-phase=buffering`, and
+asserts at least one loading pulse. The full gates pass at 1,172 unit tests and
+124 e2e tests, including the G2 suite.

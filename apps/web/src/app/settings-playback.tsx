@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { checkForHeadphones, useHeadphones } from "./audio-output";
 import { Icon } from "./Icon";
-import { setAutoSpeak, useAutoSpeak } from "./playback-settings";
+import {
+  setAutoSpeak,
+  setLoadingCue,
+  useAutoSpeak,
+  useLoadingCue,
+} from "./playback-settings";
 
 function headphoneLabel(
   state: ReturnType<typeof useHeadphones>,
@@ -18,6 +23,7 @@ function headphoneLabel(
 
 export function PlaybackSettingsPanel() {
   const autoSpeak = useAutoSpeak();
+  const loadingCue = useLoadingCue();
   const headphones = useHeadphones();
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string>();
@@ -64,6 +70,20 @@ export function PlaybackSettingsPanel() {
           <span className="form-note">
             Only the visible session, after a turn finishes. The tab must be
             visible. This is best-effort: browsers may hide audio output names.
+          </span>
+        </span>
+      </label>
+      <label className="check-field">
+        <input
+          type="checkbox"
+          checked={loadingCue}
+          onChange={(event) => setLoadingCue(event.currentTarget.checked)}
+        />
+        <span>
+          Play a soft loading pulse while the next part is prepared
+          <span className="form-note">
+            One quiet pulse per second after a short gap. It stops as soon as
+            the next audio starts.
           </span>
         </span>
       </label>

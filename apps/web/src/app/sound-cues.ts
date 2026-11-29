@@ -151,9 +151,16 @@ const TONES: Record<SoundCue, Tone[]> = {
   sent: [{ at: 0, hz: 880, duration: 0.045, type: "sine", gain: 0.5 }],
 };
 
+const LOADING_PULSE: Tone[] = [
+  { at: 0, hz: 392, duration: 0.08, type: "sine", gain: 0.8 },
+];
+const LOADING_VOLUME = 0.35;
+const LOADING_INTERVAL_MS = 1_000;
+
 type AudioContextConstructor = new () => AudioContext;
 
 let context: AudioContext | undefined;
+let loadingTimer: ReturnType<typeof setInterval> | undefined;
 
 function audioContextConstructor(): AudioContextConstructor | undefined {
   if (typeof window === "undefined") return undefined;
@@ -205,13 +212,13 @@ export function installSoundUnlock(): () => void {
   };
 }
 
-function schedule(cue: SoundCue, settings: SoundCueSettings): void {
+function scheduleTones(tones: Tone[], volume: number): void {
   const current = getAudioContext();
   if (!current || current.state !== "running") return;
   const now = current.currentTime;
-  for (const tone of TONES[cue]) {
+  for (const tone of tones) {
     const start = now + tone.at;
-    const peak = Math.max(0.0001, settings.volume * tone.gain * 0.08);
+    const peak = Math.max(0.0001, volume * tone.gain * 0.08);
     const oscillator = current.createOscillator();
     const gain = current.createGain();
     oscillator.type = tone.type;
@@ -227,6 +234,36 @@ function schedule(cue: SoundCue, settings: SoundCueSettings): void {
     oscillator.start(start);
     oscillator.stop(start + tone.duration + 0.02);
   }
+}
+
+function schedule(cue: SoundCue, settings: SoundCueSettings): void {
+  scheduleTones(TONES[cue], settings.volume);
+}
+
+function loadingPulse(): void {
+  scheduleTones(LOADING_PULSE, LOADING_VOLUME);
+}
+
+/** A quiet, once-per-second pulse while the next TTS part is buffering. */
+export function startLoadingCue(): void {
+  if (loadingTimer) return;
+  const current = getAudioContext();
+  if (!current) return;
+  if (current.state === "suspended") {
+    void current
+      .resume()
+      .then(() => loadingPulse())
+      .catch(() => undefined);
+  } else {
+    loadingPulse();
+  }
+  loadingTimer = setInterval(loadingPulse, LOADING_INTERVAL_MS);
+}
+
+export function stopLoadingCue(): void {
+  if (!loadingTimer) return;
+  clearInterval(loadingTimer);
+  loadingTimer = undefined;
 }
 
 export function playSoundCue(

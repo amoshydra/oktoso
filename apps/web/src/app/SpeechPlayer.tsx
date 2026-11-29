@@ -55,6 +55,7 @@ export function SpeechPlayer(props: {
   const busy =
     phase === "preparing" ||
     phase === "synthesizing" ||
+    phase === "buffering" ||
     phase === "starting";
   const playLabel =
     phase === "playing"
@@ -84,9 +85,11 @@ export function SpeechPlayer(props: {
       ? "Preparing spoken text…"
       : phase === "synthesizing"
         ? "Generating audio…"
-        : phase === "starting"
-          ? "Starting audio…"
-          : phase === "playing"
+        : phase === "buffering"
+          ? `${partLabel}···`
+          : phase === "starting"
+            ? "Starting audio…"
+            : phase === "playing"
             ? `${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
             : phase === "paused"
               ? `Paused · ${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
@@ -118,6 +121,7 @@ export function SpeechPlayer(props: {
       className="speech-player"
       data-phase={phase}
       aria-label="Read aloud player"
+      aria-busy={busy}
     >
       <div className="speech-player-bar">
         <button
@@ -193,7 +197,9 @@ export function SpeechPlayer(props: {
           ? "Preparing spoken text"
           : phase === "synthesizing"
             ? "Generating audio"
-            : phase === "starting"
+            : phase === "buffering"
+              ? "Loading the next part"
+              : phase === "starting"
               ? "Starting audio"
               : phase === "playing"
                 ? "Playing read-aloud"

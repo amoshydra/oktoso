@@ -1,12 +1,13 @@
-# Design Lock — v1.102
+# Design Lock — v1.103
 
 Status: **frozen**.
 
-- Version: `design-v1.102`
-- Parent: `design-v1.101`
+- Version: `design-v1.103`
+- Parent: `design-v1.102`
 - Date: 2026-11-29
-- Git tag: `design-v1.102`
+- Git tag: `design-v1.103`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.103 scope: the audible loading pulse and buffering state.
 - v1.102 scope: collapsed preview by default, compact bar retry, and clause-level first audio.
 - v1.101 scope: the formatter-fallback retry action.
 - v1.100 scope: streamed spoken text and first-segment audio.
@@ -2249,3 +2250,5 @@ The `design-v1.100` streamed formatter revision keeps the player geometry and co
 The `design-v1.101` formatter-retry revision adds one quiet secondary link to the expanded player preview. When the formatter falls back, the meta reads `Read without reformatting · Retry formatting`; retry clears the tab cache, sends `refresh: true`, and asks the formatter again. The link reuses the 11px preview meta, accent text, underline, and the existing 2px focus ring; it introduces no new token, card, or primary action. It was checked at 1440, 1024, 390, and 320px in dark and light with no horizontal overflow. The hub test proves refresh bypasses a cached fallback; the chat e2e fails the first formatter call, reads the fallback, clicks retry, and asserts the reformatted text replaces it. The full gates pass at 1,172 unit tests and 124 e2e tests, including the G2 suite.
 
 The `design-v1.102` player-density revision keeps the preview collapsed by default. `Show text` expands it, and the preference is remembered for later playbacks. When the formatter falls back, the collapsed bar shows a quiet `Retry` action with a 44px mobile target; the expanded preview keeps `Read without reformatting · Retry formatting`. The stream now starts audio on the first complete sentence or clause without waiting for sentence-ending punctuation, capped at 120 characters; streamed later segments target 400 characters so the next chunk synthesizes before the current one ends. The bar was checked at 1440, 1024, 390, and 320px in dark and light with no horizontal overflow, and the retry action stays inside the bar. Live, a 332-character single-sentence reply started audio at 2.14s: the first 52-character clause was ready in 0.65s and the formatter finished at 1.03s. A 400-character streamed segment synthesizes in about 6.0s, while the first 52-character segment plays for about 11.1s, so the next chunk is ready before the first ends. The hub and e2e suites cover clause-level start, the collapsed default, the bar and preview retry actions, and the second formatter call. The full gates pass at 1,172 unit tests and 124 e2e tests, including the G2 suite.
+
+The `design-v1.103` loading-feedback revision uses sound instead of an English `Preparing next part` label. While a chunk is buffering, the bar shows `Part n/N · ···`, the play control stays busy, and the screen-reader status says `Loading the next part`. After 350ms the player starts a quiet 392Hz pulse once per second; it stops as soon as audio resumes, on pause/stop, or on error. The Read-aloud playback panel adds a device-local switch, default on. The pulse uses the existing Web Audio context, the 11px meta/status grammar, and no new visual token. The held-chunk e2e asserts the buffering phase and a synthesized pulse start before the second chunk arrives. The full gates pass at 1,172 unit tests and 124 e2e tests, including the G2 suite.

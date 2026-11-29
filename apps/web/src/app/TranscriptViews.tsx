@@ -527,6 +527,7 @@ export function SpeechButton(props: {
   const preparing =
     phase === "preparing" ||
     phase === "synthesizing" ||
+    phase === "buffering" ||
     phase === "starting";
   const label = preparing
     ? "Preparing…"
