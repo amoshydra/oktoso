@@ -3365,6 +3365,91 @@ components:
               - id
       required:
         - data
+    SpeechStreamEvent:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - segment
+            index:
+              type: integer
+              minimum: 0
+            text:
+              type: string
+              minLength: 1
+          required:
+            - type
+            - index
+            - text
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - done
+            preview:
+              type: object
+              properties:
+                id:
+                  type: string
+                  minLength: 1
+                text:
+                  type: string
+                segments:
+                  type: array
+                  items:
+                    type: string
+                  maxItems: 200
+                characters:
+                  type: integer
+                  minimum: 0
+                originalCharacters:
+                  type: integer
+                  minimum: 0
+                summaryRequested:
+                  type: boolean
+                summaryUsed:
+                  type: boolean
+                summaryFailed:
+                  type: boolean
+                codeSkipped:
+                  type: boolean
+                truncated:
+                  type: boolean
+              required:
+                - id
+                - text
+                - segments
+                - characters
+                - originalCharacters
+                - summaryRequested
+                - summaryUsed
+                - summaryFailed
+                - codeSkipped
+                - truncated
+          required:
+            - type
+            - preview
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - error
+            code:
+              type: string
+              minLength: 1
+            message:
+              type: string
+              minLength: 1
+            retryable:
+              type: boolean
+          required:
+            - type
+            - code
+            - message
     AssistantModels:
       type: object
       properties:
@@ -9063,6 +9148,55 @@ paths:
                 $ref: "#/components/schemas/Error"
         "504":
           description: Speech voice list timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/speech/prepare/stream:
+    post:
+      tags:
+        - speech
+      summary: Prepare the text read-aloud will speak as it is written
+      description: "Server-sent events: segment frames carry complete spoken sentences as the formatter writes them, and exactly one done or error frame ends the stream. The done preview carries the prepared id, final text, segments, and notes. When no spoken version is used, the stream emits done only and the client can request audio chunks by prepared id."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpeechInput"
+      responses:
+        "200":
+          description: Streamed spoken text
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/SpeechStreamEvent"
+        "400":
+          description: Invalid text or an unsupported request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Read-aloud is disabled or unconfigured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The message has no speakable text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: The formatter or speech endpoint failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: The formatter timed out
           content:
             application/json:
               schema:

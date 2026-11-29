@@ -194,6 +194,25 @@ export const zSpeechPreview = z.object({
   truncated: z.boolean(),
 });
 
+/** Server-sent events for the streamed spoken rewrite. */
+export const zSpeechStreamEvent = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("segment"),
+    index: z.number().int().nonnegative(),
+    text: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("done"),
+    preview: zSpeechPreview,
+  }),
+  z.object({
+    type: z.literal("error"),
+    code: z.string().min(1),
+    message: z.string().min(1),
+    retryable: z.boolean().optional(),
+  }),
+]);
+
 export const zSpeechVoice = z.object({
   id: z.string().min(1),
   name: z.string().optional(),
@@ -372,6 +391,7 @@ export type SpeechInput = z.infer<typeof zSpeechInput>;
 export type SpeechAudioInput = z.infer<typeof zSpeechAudioInput>;
 export type SpeechPreview = z.infer<typeof zSpeechPreview>;
 export type SpeechVoice = z.infer<typeof zSpeechVoice>;
+export type SpeechStreamEvent = z.infer<typeof zSpeechStreamEvent>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;
 export type TranscriptCacheStats = z.infer<typeof zTranscriptCacheStats>;

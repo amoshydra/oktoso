@@ -1,11 +1,12 @@
 import type { Context, Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import {
   zSpeechAudioInput,
   zSpeechInput,
 } from "@amoshydra/oktoso-contracts";
 import type { SpeechService } from "../../services/speech-service";
 import type { AppEnv } from "../types";
-import { badRequest } from "../../domain/errors";
+import { AppError, badRequest } from "../../domain/errors";
 
 export function registerSpeechRoutes(
   app: Hono<AppEnv>,
@@ -60,6 +61,56 @@ export function registerSpeechRoutes(
   app.get("/api/v1/speech/voices", async (c) =>
     c.json({ data: await speech.voices() }),
   );
+
+  app.post("/api/v1/speech/prepare/stream", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zSpeechInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid speech request", {
+        issues: parsed.error.issues,
+      });
+    }
+
+    c.header("Cache-Control", "no-cache");
+    c.header("X-Accel-Buffering", "no");
+
+    return streamSSE(c, async (stream) => {
+      try {
+        for await (const event of speech.prepareStream({
+          ...parsed.data,
+          signal: c.req.raw.signal,
+        })) {
+          if (stream.aborted || stream.closed) return;
+          await stream.writeSSE({
+            event: event.type,
+            data: JSON.stringify(event),
+          });
+          if (event.type === "done") return;
+        }
+      } catch (error) {
+        if (stream.aborted || stream.closed) return;
+        const failure =
+          error instanceof AppError
+            ? error
+            : new AppError(
+                "speech_stream_failed",
+                "Unable to prepare speech",
+                502,
+              );
+        await stream
+          .writeSSE({
+            event: "error",
+            data: JSON.stringify({
+              type: "error",
+              code: failure.code,
+              message: failure.message,
+              ...(failure.retryable ? { retryable: true } : {}),
+            }),
+          })
+          .catch(() => undefined);
+      }
+    });
+  });
 
   const prepare = async (c: Context<AppEnv>) => {
     const body = await c.req.json().catch(() => undefined);

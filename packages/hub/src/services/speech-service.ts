@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   buildSpeechSummaryPrompt,
+  createSpeechStreamSegmenter,
   prepareSpeech,
+  stripMarkdownForSpeech,
   type SpeechSummarizer,
   type SpeechSummaryRequest,
   type SpeechTextDocument,
@@ -11,6 +13,7 @@ import type {
   AssistantSpeechConfig,
   SpeechFormat,
   SpeechPreview,
+  SpeechStreamEvent,
   SpeechVoice,
 } from "@amoshydra/oktoso-contracts";
 import { AppError } from "../domain/errors";
@@ -26,6 +29,8 @@ const PREPARED_TTL_MS = 10 * 60_000;
 const MAX_PREPARED = 50;
 const MAX_CACHED_AUDIO_BYTES = 64 * 1024 * 1024;
 const FIRST_CHUNK_CHARS = 350;
+const SPEECH_CHUNK_CHARS = 900;
+const SPEECH_MAX_CHARS = 8_000;
 
 const SPEECH_MIME: Record<SpeechFormat, string> = {
   mp3: "audio/mpeg",
@@ -221,6 +226,269 @@ export class SpeechService {
     return { id, ...previewNotes(document) };
   }
 
+  /**
+   * Stream the spoken rewrite as the formatter writes it.
+   *
+   * The first complete sentence is yielded as soon as it is ready, so the
+   * client can start TTS while the rest of the rewrite is still generating.
+   * When no spoken version is used, this yields done only and the client uses
+   * the prepared id for the existing chunked path.
+   */
+  async *prepareStream(input: {
+    text: string;
+    summarize?: boolean;
+    signal?: AbortSignal;
+  }): AsyncGenerator<SpeechStreamEvent> {
+    const config = this.configured();
+    const reply = this.settings.config().reply;
+    const useSummary = input.summarize ?? config.summarize;
+    const contentKey = preparedContentKey(
+      input.text,
+      input.summarize,
+      config,
+      reply,
+    );
+    const existingID = this.preparedByContent.get(contentKey);
+    const existing = existingID ? this.prepared.get(existingID) : undefined;
+    if (existing && existing.expiresAt > Date.now()) {
+      this.prunePrepared();
+      const preview = {
+        id: existingID!,
+        ...previewNotes(existing.document),
+      };
+      if (existing.document.notes.summaryUsed) {
+        for (const [index, segment] of existing.document.segments.entries()) {
+          yield { type: "segment", index, text: segment };
+        }
+      }
+      yield { type: "done", preview };
+      return;
+    }
+    this.preparedByContent.delete(contentKey);
+
+    if (
+      !useSummary ||
+      !reply.enabled ||
+      !reply.baseUrl.trim() ||
+      !reply.model.trim()
+    ) {
+      const preview = await this.prepare({
+        text: input.text,
+        summarize: input.summarize,
+      });
+      yield { type: "done", preview };
+      return;
+    }
+
+    const stripped = stripMarkdownForSpeech(input.text);
+    const segmenter = createSpeechStreamSegmenter({
+      firstChunkChars: FIRST_CHUNK_CHARS,
+      chunkChars: SPEECH_CHUNK_CHARS,
+      maxChars: SPEECH_MAX_CHARS,
+    });
+    const prompt = buildSpeechSummaryPrompt({
+      rawText: input.text,
+      strippedText: stripped.text,
+      codeBlocks: stripped.codeBlocks,
+      inlineCode: stripped.inlineCode,
+      tables: stripped.tables,
+      images: stripped.images,
+      urls: stripped.urls,
+      maxChars: Math.min(SPEECH_MAX_CHARS, SUMMARY_PROMPT_CHAR_LIMIT),
+    });
+    const timeout = AbortSignal.timeout(
+      Math.min(
+        Math.max(reply.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
+        SUMMARY_TIMEOUT_MS,
+      ),
+    );
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, timeout])
+      : timeout;
+    let emitted = 0;
+    let partial = false;
+    try {
+      const response = await this.fetchImpl(
+        `${trimSlash(reply.baseUrl)}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+            ...(reply.apiKey
+              ? { Authorization: `Bearer ${reply.apiKey}` }
+              : {}),
+          },
+          body: JSON.stringify({
+            model: reply.model,
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0.1,
+            max_tokens: SUMMARY_MAX_TOKENS,
+            stream: true,
+            ...(reply.disableThinking
+              ? { chat_template_kwargs: { enable_thinking: false } }
+              : {}),
+          }),
+          signal,
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`formatter HTTP ${response.status}`);
+      }
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream")) {
+        if (!response.body) throw new Error("formatter returned no body");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let stopped = false;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const chunk = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            boundary = buffer.indexOf("\n\n");
+            const data = chunk
+              .split("\n")
+              .filter((line) => line.startsWith("data:"))
+              .map((line) => line.slice(5).trim())
+              .join("");
+            if (!data || data === "[DONE]") continue;
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(data);
+            } catch {
+              continue;
+            }
+            const delta = (parsed as {
+              choices?: Array<{ delta?: { content?: unknown } }>;
+            }).choices?.[0]?.delta?.content;
+            const text = contentText(delta);
+            if (!text) continue;
+            for (const segment of segmenter.push(text)) {
+              yield { type: "segment", index: emitted, text: segment };
+              emitted += 1;
+            }
+            if (segmenter.truncated) {
+              stopped = true;
+              break;
+            }
+          }
+          if (stopped) {
+            await reader.cancel().catch(() => undefined);
+            break;
+          }
+        }
+      } else {
+        const payload = (await response.json().catch(() => undefined)) as {
+          choices?: Array<{ message?: { content?: unknown } }>;
+        };
+        const text = contentText(payload?.choices?.[0]?.message?.content);
+        if (text) {
+          for (const segment of segmenter.push(text)) {
+            yield { type: "segment", index: emitted, text: segment };
+            emitted += 1;
+          }
+        }
+      }
+      for (const segment of segmenter.flush()) {
+        yield { type: "segment", index: emitted, text: segment };
+        emitted += 1;
+      }
+    } catch (error) {
+      if (input.signal?.aborted) return;
+      partial = emitted > 0;
+      this.logger.warn("Speech formatter stream failed", {
+        characters: input.text.length,
+        partial,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    if (emitted === 0) {
+      const fallback = await this.prepare({
+        text: input.text,
+        summarize: false,
+      });
+      const stored = this.prepared.get(fallback.id);
+      if (!stored) {
+        this.preparedByContent.set(contentKey, fallback.id);
+        yield {
+          type: "done",
+          preview: {
+            ...fallback,
+            summaryRequested: true,
+            summaryFailed: true,
+          },
+        };
+        return;
+      }
+      // Keep a separate copy so a later plain prepare of the same text does
+      // not inherit the failed-summary notes.
+      const document: SpeechTextDocument = {
+        ...stored.document,
+        notes: {
+          ...stored.document.notes,
+          summaryRequested: true,
+          summaryFailed: true,
+        },
+      };
+      const id = randomUUID();
+      this.prepared.set(id, {
+        document,
+        expiresAt: Date.now() + PREPARED_TTL_MS,
+      });
+      this.preparedByContent.set(contentKey, id);
+      yield {
+        type: "done",
+        preview: { id, ...previewNotes(document) },
+      };
+      return;
+    }
+
+    const text = segmenter.text;
+    const document: SpeechTextDocument = {
+      text,
+      segments: [...segmenter.segments],
+      notes: {
+        originalChars: input.text.length,
+        spokenChars: text.length,
+        codeBlocks: stripped.codeBlocks,
+        inlineCode: stripped.inlineCode,
+        tables: stripped.tables,
+        images: stripped.images,
+        urls: stripped.urls,
+        htmlTags: stripped.htmlTags,
+        emoji: stripped.emoji,
+        summaryRequested: true,
+        summaryUsed: true,
+        summaryFailed: false,
+        truncated: segmenter.truncated,
+        stageFailures: 0,
+      },
+    };
+    const id = randomUUID();
+    this.prepared.set(id, {
+      document,
+      expiresAt: Date.now() + PREPARED_TTL_MS,
+    });
+    this.preparedByContent.set(contentKey, id);
+    this.prunePrepared();
+    yield {
+      type: "done",
+      preview: { id, ...previewNotes(document) },
+    };
+    if (partial) {
+      this.logger.warn("Speech formatter stopped early", {
+        characters: text.length,
+        segments: segmenter.segments.length,
+      });
+    }
+  }
+
   async synthesize(
     input: SpeechSynthesisInput,
   ): Promise<SpeechSynthesisResult> {
@@ -290,7 +558,7 @@ export class SpeechService {
         : document.text;
     const audioKey = input.preparedId
       ? `${input.preparedId}:${chunkIndex ?? "whole"}:${speechAudioKey(config)}`
-      : undefined;
+      : `text:${createHash("sha256").update(speechText).digest("hex").slice(0, 24)}:${speechAudioKey(config)}`;
     const cachedAudio = audioKey
       ? this.audioCache.get(audioKey)
       : undefined;
@@ -629,6 +897,20 @@ function preparedContentKey(
     .update("\0")
     .update(text)
     .digest("hex");
+}
+
+function contentText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value
+      .map((part) =>
+        part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string"
+          ? (part as { text: string }).text
+          : "",
+      )
+      .join("");
+  }
+  return "";
 }
 
 function previewNotes(

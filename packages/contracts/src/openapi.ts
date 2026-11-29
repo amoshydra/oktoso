@@ -11,6 +11,7 @@ import {
   zSpeechAudioInput,
   zSpeechInput,
   zSpeechPreview,
+  zSpeechStreamEvent,
   zSpeechVoices,
   zTranscriptCacheInput,
   zTranscriptCacheView,
@@ -249,6 +250,10 @@ const SpeechPreviewSchema = registry.register(
   zSpeechPreview,
 );
 const SpeechVoicesSchema = registry.register("SpeechVoices", zSpeechVoices);
+const SpeechStreamEventSchema = registry.register(
+  "SpeechStreamEvent",
+  zSpeechStreamEvent,
+);
 const AssistantModelsSchema = registry.register(
   "AssistantModels",
   z.object({
@@ -1415,6 +1420,32 @@ registry.registerPath({
     409: errorResponse("Read-aloud is disabled or unconfigured"),
     502: errorResponse("Speech endpoint failed"),
     504: errorResponse("Speech voice list timed out"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/speech/prepare/stream",
+  tags: ["speech"],
+  summary: "Prepare the text read-aloud will speak as it is written",
+  description:
+    "Server-sent events: segment frames carry complete spoken sentences as the formatter writes them, and exactly one done or error frame ends the stream. The done preview carries the prepared id, final text, segments, and notes. When no spoken version is used, the stream emits done only and the client can request audio chunks by prepared id.",
+  request: {
+    body: {
+      content: json(SpeechInputSchema),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description: "Streamed spoken text",
+      content: { "text/event-stream": { schema: SpeechStreamEventSchema } },
+    },
+    400: errorResponse("Invalid text or an unsupported request"),
+    409: errorResponse("Read-aloud is disabled or unconfigured"),
+    422: errorResponse("The message has no speakable text"),
+    502: errorResponse("The formatter or speech endpoint failed"),
+    504: errorResponse("The formatter timed out"),
   },
 });
 

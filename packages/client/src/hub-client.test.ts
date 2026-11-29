@@ -102,6 +102,75 @@ describe("HubClient.speak", () => {
     ]);
   });
 
+  it("parses streamed speech events", async () => {
+    const preview = {
+      id: "prepared-stream",
+      text: "First sentence. Second sentence.",
+      segments: ["First sentence.", "Second sentence."],
+      characters: 34,
+      originalCharacters: 60,
+      summaryRequested: true,
+      summaryUsed: true,
+      summaryFailed: false,
+      codeSkipped: false,
+      truncated: false,
+    };
+    const frames =
+      `event: segment\ndata: ${JSON.stringify({
+        type: "segment",
+        index: 0,
+        text: "First sentence.",
+      })}\n\n` +
+      `event: segment\ndata: ${JSON.stringify({
+        type: "segment",
+        index: 1,
+        text: "Second sentence.",
+      })}\n\n` +
+      `event: done\ndata: ${JSON.stringify({
+        type: "done",
+        preview,
+      })}\n\n`;
+    const encoded = new TextEncoder().encode(frames);
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let at = 0; at < encoded.length; at += 17) {
+            controller.enqueue(encoded.slice(at, at + 17));
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const events = [];
+    for await (const event of hub.speechPrepareStream({
+      text: "The raw reply.",
+    })) {
+      events.push(event);
+    }
+
+    expect(captured?.url).toBe("http://hub/api/v1/speech/prepare/stream");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      text: "The raw reply.",
+    });
+    expect(events).toEqual([
+      { type: "segment", index: 0, text: "First sentence." },
+      { type: "segment", index: 1, text: "Second sentence." },
+      { type: "done", preview },
+    ]);
+  });
+
   it("previews the prepared spoken text", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {

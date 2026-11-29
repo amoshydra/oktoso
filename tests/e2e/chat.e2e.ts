@@ -71,10 +71,15 @@ async function startSpeechServer(): Promise<{
   server: Server;
   url: string;
   body: () => string;
+  firstBody: Promise<string>;
   calls: () => number;
 }> {
   let captured = "";
   let calls = 0;
+  let resolveFirstBody: ((value: string) => void) | undefined;
+  const firstBody = new Promise<string>((resolve) => {
+    resolveFirstBody = resolve;
+  });
   const wav = silentWav();
   const server = createServer((request, response) => {
     if (
@@ -101,6 +106,7 @@ async function startSpeechServer(): Promise<{
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
       captured = Buffer.concat(chunks).toString("utf8");
+      if (calls === 1) resolveFirstBody?.(captured);
       response.writeHead(200, { "Content-Type": "audio/wav" });
       response.end(wav);
     });
@@ -113,6 +119,7 @@ async function startSpeechServer(): Promise<{
     server,
     url: `http://127.0.0.1:${port}/v1`,
     body: () => captured,
+    firstBody,
     calls: () => calls,
   };
 }
@@ -2272,7 +2279,20 @@ describe("voice output", () => {
     const wav = silentWav();
     let fulfilled = 0;
     const prepare = /\/api\/v1\/speech\/prepare$/;
+    const prepareStream = /\/api\/v1\/speech\/prepare\/stream$/;
     const speech = /\/api\/v1\/speech$/;
+    const preview = {
+      id: "prepared-chunks",
+      text: "First segment. Second segment.",
+      segments: ["First segment.", "Second segment."],
+      characters: 30,
+      originalCharacters: 30,
+      summaryRequested: false,
+      summaryUsed: false,
+      summaryFailed: false,
+      codeSkipped: false,
+      truncated: false,
+    };
     await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
       method: "PUT",
       headers: {
@@ -2303,20 +2323,17 @@ describe("voice output", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          data: {
-            id: "prepared-chunks",
-            text: "First segment. Second segment.",
-            segments: ["First segment.", "Second segment."],
-            characters: 30,
-            originalCharacters: 30,
-            summaryRequested: false,
-            summaryUsed: false,
-            summaryFailed: false,
-            codeSkipped: false,
-            truncated: false,
-          },
-        }),
+        body: JSON.stringify({ data: preview }),
+      });
+    });
+    await page!.route(prepareStream, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `event: done\ndata: ${JSON.stringify({
+          type: "done",
+          preview,
+        })}\n\n`,
       });
     });
     await page!.route(speech, async (route) => {
@@ -2374,6 +2391,7 @@ describe("voice output", () => {
       await player.getByRole("button", { name: "Stop read-aloud" }).click();
     } finally {
       await page!.unroute(prepare);
+      await page!.unroute(prepareStream);
       await page!.unroute(speech);
       await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
         method: "PUT",
@@ -2382,6 +2400,126 @@ describe("voice output", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
+
+  it("starts audio before the formatter finishes", async () => {
+    const speech = await startSpeechServer();
+    let streamCalls = 0;
+    let formatterFinished = false;
+    const formatter = createServer((request, response) => {
+      if (!request.url?.endsWith("/chat/completions")) {
+        response.writeHead(404).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        void (async () => {
+          const body = JSON.parse(
+            Buffer.concat(chunks).toString("utf8"),
+          ) as { stream?: boolean };
+          if (body.stream !== true) {
+            response.writeHead(400).end();
+            return;
+          }
+          streamCalls += 1;
+          response.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+          });
+          const send = (text: string) =>
+            response.write(
+              `data: ${JSON.stringify({
+                choices: [{ delta: { content: text } }],
+              })}\n\n`,
+            );
+          send(
+            "The migration is approved and Maya owns the change, while Devon owns rollback and the incident bridge stays open. ",
+          );
+
+          // Do not finish the rewrite until TTS has been asked to speak the
+          // first streamed sentence. A batch formatter would deadlock here.
+          const deadline = Date.now() + 5_000;
+          while (speech.calls() === 0 && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          if (speech.calls() === 0) {
+            response.end();
+            return;
+          }
+          send("The canary limit is eighteen percent of traffic. ");
+          response.write("data: [DONE]\n\n");
+          formatterFinished = true;
+          response.end();
+        })();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      formatter.listen(0, "127.0.0.1", resolve);
+    });
+    const formatterPort = (formatter.address() as AddressInfo).port;
+    try {
+      await page!.addInitScript({
+        content:
+          "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+      });
+      await page!.goto(BASE_URL);
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: {
+            enabled: true,
+            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+            model: "formatter",
+            timeoutMs: 5_000,
+          },
+          speech: {
+            enabled: true,
+            baseUrl: speech.url,
+            model: "kokoro",
+            voice: "af_heart",
+            format: "wav",
+            summarize: true,
+            alwaysSummarize: true,
+          },
+        }),
+      });
+      await openSession("Refactor session index");
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+
+      const player = page!.locator(".speech-player");
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+      expect(streamCalls).toBe(1);
+      await expect.poll(() => formatterFinished).toBe(true);
+      expect(await speech.firstBody).toContain(
+        "The migration is approved and Maya owns the change",
+      );
+      expect(speech.calls()).toBeGreaterThan(0);
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+    } finally {
+      await speech.server.close();
+      await new Promise<void>((resolve) => formatter.close(() => resolve()));
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: { enabled: false },
+          speech: { enabled: false },
+        }),
       }).catch(() => undefined);
     }
   });

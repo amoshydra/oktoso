@@ -58,6 +58,16 @@ segment sequence, so the model is not called again.
   The cache is keyed by the reply text plus the speech and formatter settings,
   so preparing the same reply again returns the same id without another model
   call. `/preview` remains an alias for older clients.
+- `POST /api/v1/speech/prepare/stream` accepts the same body and returns
+  `text/event-stream`. `segment` frames carry complete spoken sentences as the
+  formatter writes them; exactly one `done` frame carries the final preview,
+  id, text, segments, and notes; an `error` frame ends a failed stream. The
+  first segment is emitted as soon as one complete sentence of at least 40
+  characters is available, up to 350 characters; later segments target 900.
+  When no spoken version is used, the stream emits `done` only and the client
+  uses the prepared id and the existing chunk path. If the formatter fails
+  before the first segment, the hub falls back to the stripped reply and marks
+  `summaryFailed`; if it fails later, the received segments are kept.
 - `POST /api/v1/speech` accepts either the original `{ text, summarize }`, or
   `{ "preparedId": "...", "chunk": 0 }`. The id path reuses the prepared text,
   so an Always pass is not generated twice. `chunk` is zero-based; omit it to
@@ -66,8 +76,8 @@ segment sequence, so the model is not called again.
 - The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row. Synthesized
   chunks are also kept in a bounded hub memory cache (64 MB, ten minutes) keyed
-  by prepared id and chunk, so G2, a reload, or a repeated request does not
-  call the TTS engine again.
+  by prepared id and chunk, or by the final text for streamed segments, so G2,
+  a reload, or a repeated request does not call the TTS engine again.
 - The browser fetches the route with its normal bearer token and creates a
   short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
   URL. A `blob:` URL is the short-lived ticket.
@@ -78,7 +88,7 @@ segment sequence, so the model is not called again.
   (`GET {baseUrl}/audio/voices`) and returns `{ "data": [{ "id": "...",
   "name": "..." }] }`. Settings uses it to fill the Voice datalist; the field
   stays free text so an engine with no list endpoint still works.
-- The prepare, audio, and voice routes require the `speech` scope. Phone and G2
+- The prepare, stream, audio, and voice routes require the `speech` scope. Phone and G2
   tokens have it; G2 plays through the phone because the glasses SDK exposes
   only microphone input, not speaker output.
 
@@ -176,9 +186,12 @@ a repeated 0.38MB first chunk dropped from 2.2s to 2ms.
 A completed assistant message with text shows one quiet **Listen** action
 beside Copy when Voice output is enabled. Pressing it:
 
-1. calls `/api/v1/speech/prepare` and shows the exact spoken text in the player;
-2. calls `/api/v1/speech` with the prepared id and chunk 0;
-3. plays the first segment while the next segment is synthesized, then continues
+1. calls `/api/v1/speech/prepare/stream` and shows the exact spoken text in the
+   player as it arrives;
+2. starts `/api/v1/speech` for the first streamed segment while the formatter is
+   still writing, or uses the prepared id and chunk 0 when no spoken version is
+   needed;
+3. plays the first segment while later segments are synthesized, then continues
    through the rest, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
@@ -190,7 +203,8 @@ card would cover one of them at 1024 or 1320. The bar pushes content instead.
 - The bar shows the session title, state, elapsed/duration, a 2px progress line,
   Play/Pause/Replay, `Show text`/`Hide text`, and Stop. For chunked audio it
   reads `Part 2/5` and the progress line covers the whole segment sequence. The
-  title opens the source session.
+  part count grows as formatter segments arrive. The title opens the source
+  session.
 - The expanded preview is medium length: 10rem desktop and 8rem mobile, then
   scrolls. It shows `Reformatted for speech`, `Read without reformatting`,
   `Block code skipped`, or `Trimmed`.
@@ -238,6 +252,7 @@ status reads `No assistant reply in view.`
 ## Next slices
 
 1. VR playback once the hardware audio path is confirmed.
-2. Upstream streaming TTS as an alternative to per-segment requests.
-3. Voice discovery and a sample button in Settings.
+2. Stream the formatter through the G2 client as well; the phone/web player
+   already starts on the first segment.
+3. Upstream streaming TTS as an alternative to per-segment requests.
 4. Pronunciation stages for names, file paths, and house style.

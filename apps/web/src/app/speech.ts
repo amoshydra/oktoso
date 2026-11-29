@@ -175,26 +175,235 @@ export async function playSpeech(
 
   const controller = new AbortController();
   request = controller;
-  let prepared: SpeechPreview;
-  try {
-    prepared = await client.speechPrepare(
-      { text: input.text },
-      { signal: controller.signal },
-    );
-  } catch (error) {
-    if (token !== generation) return;
-    request = undefined;
-    emit({
-      ...playback!,
-      phase: "error",
-      error:
+  const live: LiveStream = {
+    segments: [],
+    audio: new Map(),
+    ended: false,
+    partCount: 1,
+    wake: undefined,
+  };
+  const notify = () => {
+    const wake = live.wake;
+    live.wake = undefined;
+    wake?.();
+  };
+  let audioChain: Promise<Blob | undefined> = Promise.resolve(undefined);
+
+  const producer = (async () => {
+    try {
+      for await (const event of client.speechPrepareStream(
+        { text: input.text },
+        { signal: controller.signal },
+      )) {
+        if (token !== generation) return;
+        if (event.type === "segment") {
+          live.segments[event.index] = event.text;
+          live.partCount = Math.max(live.partCount, event.index + 1);
+          const audio = audioChain.then(async () => {
+            const result = await client.speak(
+              { text: event.text, summarize: false },
+              { signal: controller.signal },
+            );
+            return result.blob;
+          });
+          live.audio.set(event.index, audio);
+          audioChain = audio.catch(() => undefined);
+          void audio.then(notify, notify);
+          const current = playback!;
+          emit({
+            ...current,
+            text: live.segments.filter(Boolean).join(" "),
+            ...(current.phase === "preparing" ||
+            current.phase === "synthesizing"
+              ? { phase: "synthesizing" as const }
+              : {}),
+            partCount: live.partCount,
+          });
+        } else if (event.type === "done") {
+          live.done = event.preview;
+          live.ended = true;
+          const note = speechNote(event.preview);
+          emit({
+            ...playback!,
+            text: event.preview.text,
+            ...(note ? { note } : {}),
+            partCount: Math.max(
+              live.partCount,
+              event.preview.segments.length,
+            ),
+          });
+        } else {
+          live.error = new Error(event.message);
+          live.ended = true;
+        }
+        notify();
+      }
+      if (!live.ended) {
+        live.error = new Error("The formatter stream ended early.");
+        live.ended = true;
+        notify();
+      }
+    } catch (error) {
+      if (token !== generation || controller.signal.aborted) {
+        live.ended = true;
+        notify();
+        return;
+      }
+      live.error =
         error instanceof Error
-          ? error.message
-          : "Unable to prepare this reply.",
-    });
+          ? error
+          : new Error("Unable to prepare this reply.");
+      live.ended = true;
+      notify();
+    }
+  })();
+
+  await waitFor(
+    live,
+    () => live.segments.length > 0 || live.ended,
+  );
+  if (token !== generation) return;
+
+  if (live.segments.length === 0) {
+    if (live.done) {
+      await playPrepared(client, live.done, token, key, controller);
+      return;
+    }
+    try {
+      const prepared = await client.speechPrepare(
+        { text: input.text },
+        { signal: controller.signal },
+      );
+      if (token !== generation) return;
+      await playPrepared(client, prepared, token, key, controller);
+    } catch (error) {
+      if (token !== generation) return;
+      request = undefined;
+      emit({
+        ...playback!,
+        phase: "error",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to prepare this reply.",
+      });
+    }
     return;
   }
-  if (token !== generation) return;
+
+  const blobs: Blob[] = [];
+  let index = 0;
+  for (;;) {
+    if (token !== generation) return;
+    await waitFor(
+      live,
+      () =>
+        live.audio.has(index) ||
+        (live.ended && index >= live.segments.length) ||
+        Boolean(live.error),
+    );
+    if (token !== generation) return;
+    const audio = live.audio.get(index);
+    if (!audio) {
+      if (live.error) {
+        request = undefined;
+        emit({
+          ...playback!,
+          phase: "error",
+          error: live.error.message,
+        });
+        return;
+      }
+      break;
+    }
+    let blob: Blob;
+    try {
+      blob = await audio;
+    } catch (error) {
+      if (token !== generation) return;
+      request = undefined;
+      emit({
+        ...playback!,
+        phase: "error",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to prepare the next audio segment.",
+      });
+      return;
+    }
+    if (token !== generation) return;
+    const note = live.done ? speechNote(live.done) : undefined;
+    const partCount = Math.max(
+      live.partCount,
+      live.done?.segments.length ?? 0,
+      index + 1,
+    );
+    const finished = await playChunk(
+      blob,
+      token,
+      index,
+      partCount,
+      note,
+    );
+    if (!finished) return;
+    blobs.push(blob);
+    index += 1;
+    if (live.done && blobs.length === live.segments.length) {
+      cacheStore({
+        key,
+        spokenText: live.done.text,
+        ...(note ? { note } : {}),
+        blobs: [...blobs],
+        createdAt: Date.now(),
+        lastUsedAt: Date.now(),
+      });
+    }
+    if (live.ended && index >= live.segments.length) break;
+  }
+
+  await producer.catch(() => undefined);
+  request = undefined;
+  if (live.error) {
+    emit({ ...playback!, phase: "error", error: live.error.message });
+    return;
+  }
+  emit({ ...playback!, phase: "finished" });
+  syncMediaSession("paused");
+}
+
+interface LiveStream {
+  segments: string[];
+  audio: Map<number, Promise<Blob>>;
+  done?: SpeechPreview;
+  error?: Error;
+  ended: boolean;
+  partCount: number;
+  wake?: () => void;
+}
+
+function waitFor(live: LiveStream, predicate: () => boolean): Promise<void> {
+  if (predicate()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const check = () => {
+      if (predicate()) {
+        live.wake = undefined;
+        resolve();
+      } else {
+        live.wake = check;
+      }
+    };
+    live.wake = check;
+  });
+}
+
+async function playPrepared(
+  client: HubClient,
+  prepared: SpeechPreview,
+  token: number,
+  key: string,
+  controller: AbortController,
+): Promise<void> {
   const segments =
     prepared.segments.length > 0 ? prepared.segments : [prepared.text];
   const note = speechNote(prepared);

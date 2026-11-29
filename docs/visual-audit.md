@@ -2977,3 +2977,41 @@ sample. Live, the configured engine returned 72 voices in 49ms; the preview
 prepared in 5ms and its single chunk took 0.50s / 0.08MB, with a 3ms repeat.
 The full gates pass at 1,157 unit tests and 121 e2e tests, including the G2
 suite.
+
+## Streamed spoken text (2026-11-29)
+
+**Files.** `packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`,
+`packages/speech/src/stream.ts`, `packages/speech/src/prompt.ts`,
+`packages/contracts/src/settings.ts`, `packages/contracts/src/openapi.ts`,
+`packages/client/src/hub-client.ts`, `apps/web/src/app/speech.ts`,
+`apps/web/src/app/App.tsx`, `docs/speech.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The spoken rewrite now arrives over SSE. The hub emits a
+`segment` event for each complete sentence, then one `done` preview and id.
+The web player starts TTS on the first segment while the formatter is still
+writing, appends later segments, and grows `Part n/N` as they arrive. When no
+spoken version is needed, the stream sends `done` only and the existing
+prepared-id chunk path runs unchanged. If the formatter fails before the first
+segment, the hub falls back to the stripped reply and marks `summaryFailed`.
+
+**Design rationale.** The player geometry and controls do not change. The only
+visible difference is that the part count can grow while audio is already
+playing. Starting on the first complete sentence removes the serial wait for
+the full rewrite without shortening the spoken version; it also keeps the
+existing chunk cache and replay path. The first-segment floor is 40 characters
+so a one-word reply does not become its own audio request.
+
+**Measured.** The player bar, preview, title truncation, and 44px mobile
+controls keep the v1.98 geometry at 1440, 1024, 390, and 320px in dark and
+light. The `Part n/N` label updates in place as segments arrive; it does not
+wrap or push the controls. The gated formatter e2e holds the rest of the
+rewrite until the first TTS request arrives, so a batch formatter would
+deadlock; the test passes and the first TTS body contains the streamed first
+sentence.
+
+**Verification.** Unit coverage includes sentence-boundary streaming, the
+8,000-character stream cap, pre-segment fallback, SSE event parsing, and
+text-keyed audio reuse. The full gates pass at 1,167 unit tests and 122 e2e
+tests, including the G2 suite. G2 still uses the batch prepare path; moving it
+to the stream is the next G2 slice.

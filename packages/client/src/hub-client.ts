@@ -74,6 +74,7 @@ import type {
   SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
+  SpeechStreamEvent,
   SpeechVoice,
   TranscriptionResult,
   TranscriptCacheInput,
@@ -108,6 +109,58 @@ export interface SpeechAudio {
   codeSkipped: boolean;
   truncated: boolean;
   characters: number;
+}
+
+function parseSpeechStreamEvent(data: string): SpeechStreamEvent | undefined {
+  if (!data) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+  if (!value || typeof value !== "object") return undefined;
+  const event = value as {
+    type?: unknown;
+    index?: unknown;
+    text?: unknown;
+    preview?: unknown;
+    code?: unknown;
+    message?: unknown;
+    retryable?: unknown;
+  };
+  if (
+    event.type === "segment" &&
+    typeof event.index === "number" &&
+    Number.isInteger(event.index) &&
+    event.index >= 0 &&
+    typeof event.text === "string" &&
+    event.text.length > 0
+  ) {
+    return { type: "segment", index: event.index, text: event.text };
+  }
+  if (
+    event.type === "done" &&
+    event.preview &&
+    typeof event.preview === "object"
+  ) {
+    return { type: "done", preview: event.preview as SpeechPreview };
+  }
+  if (
+    event.type === "error" &&
+    typeof event.code === "string" &&
+    typeof event.message === "string"
+  ) {
+    return {
+      type: "error",
+      code: event.code,
+      message: event.message,
+      ...(typeof event.retryable === "boolean"
+        ? { retryable: event.retryable }
+        : {}),
+    };
+  }
+  return undefined;
 }
 
 export class HubClient {
@@ -970,6 +1023,90 @@ export class HubClient {
       { method: "POST", body: input, signal: options.signal },
     );
     return response.data;
+  }
+
+  /**
+   * Stream the spoken rewrite while the formatter writes it. The first
+   * segment is yielded as soon as it is ready; the stream ends with one done
+   * or error event.
+   */
+  async *speechPrepareStream(
+    input: SpeechInput,
+    options: { signal?: AbortSignal } = {},
+  ): AsyncGenerator<SpeechStreamEvent> {
+    const headers: Record<string, string> = {
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(
+        `${this.baseUrl}/api/v1/speech/prepare/stream`,
+        {
+          method: "POST",
+          headers,
+          credentials: this.credentials,
+          body: JSON.stringify(input),
+          signal: options.signal,
+        },
+      );
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new HubError("network_error", "Unable to reach the hub", {
+        retryable: true,
+        cause: error,
+      });
+    }
+
+    if (!response.ok) {
+      let payload: ErrorResponse | undefined;
+      try {
+        payload = (await response.json()) as ErrorResponse;
+      } catch {
+        payload = undefined;
+      }
+      throw new HubError(
+        payload?.error.code ?? "http_error",
+        payload?.error.message ?? `Hub returned HTTP ${response.status}`,
+        {
+          status: response.status,
+          retryable: payload?.error.retryable ?? response.status >= 500,
+          requestId: payload?.error.requestId,
+          details: payload?.error.details,
+        },
+      );
+    }
+    if (!response.body) {
+      throw new HubError("stream_failed", "The hub returned no stream", {
+        retryable: true,
+      });
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = new SseParser();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (const event of parser.push(decoder.decode(value, { stream: true }))) {
+          const parsed = parseSpeechStreamEvent(event.data);
+          if (!parsed) continue;
+          yield parsed;
+          if (parsed.type === "done" || parsed.type === "error") return;
+        }
+      }
+      for (const event of parser.end()) {
+        const parsed = parseSpeechStreamEvent(event.data);
+        if (!parsed) continue;
+        yield parsed;
+        if (parsed.type === "done" || parsed.type === "error") return;
+      }
+    } finally {
+      reader.releaseLock();
+    }
   }
 
   async uploadAttachment(

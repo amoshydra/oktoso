@@ -177,6 +177,126 @@ describe("SpeechService", () => {
     expect(result.document.notes.truncated).toBe(true);
   });
 
+  it("streams the first segment before the formatter finishes", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    const encoder = new TextEncoder();
+    let release: (() => void) | undefined;
+    const rest = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let formatterFinished = false;
+    const fetchImpl = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (!String(input).endsWith("/chat/completions")) {
+        throw new Error("unexpected fetch");
+      }
+      const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+      expect(body.stream).toBe(true);
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const frame = (text: string) =>
+            controller.enqueue(
+              encoder.encode(
+                `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`,
+              ),
+            );
+          frame(
+            "The migration is approved and Maya owns the change, while Devon owns rollback and the incident bridge stays open. ",
+          );
+          await Promise.race([
+            rest,
+            new Promise<void>((resolve) => setTimeout(resolve, 200)),
+          ]);
+          frame("The canary limit is eighteen percent of traffic. ");
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          formatterFinished = true;
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const events = [];
+    const iterator = service
+      .prepareStream({ text: "A short raw reply.", summarize: true })
+      [Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.done).toBe(false);
+    expect(first.value).toMatchObject({ type: "segment", index: 0 });
+    expect(first.value).toHaveProperty("text");
+    expect(formatterFinished).toBe(false);
+
+    release?.();
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done) break;
+      events.push(next.value);
+    }
+    expect(formatterFinished).toBe(true);
+    const done = events.find((event) => event.type === "done");
+    expect(done).toMatchObject({
+      type: "done",
+      preview: {
+        summaryUsed: true,
+        summaryFailed: false,
+      },
+    });
+  });
+
+  it("falls back when the formatter stream fails before the first segment", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/chat/completions")) {
+        return new Response("nope", { status: 500 });
+      }
+      throw new Error("unexpected fetch");
+    }) as typeof fetch;
+
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const events = [];
+    for await (const event of service.prepareStream({
+      text: "A long reply. ".repeat(200),
+      summarize: true,
+    })) {
+      events.push(event);
+    }
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "done",
+      preview: {
+        summaryRequested: true,
+        summaryFailed: true,
+        summaryUsed: false,
+      },
+    });
+    expect(
+      events[0]?.type === "done" ? events[0].preview.text : "",
+    ).toContain("A long reply.");
+  });
+
   it("reuses prepared text without a second summary call", async () => {
     const settings = await enabledSettings();
     await settings.update({
@@ -341,6 +461,27 @@ describe("SpeechService", () => {
     await expect(
       service.synthesize({ preparedId: prepared.id, chunk: 99 }),
     ).rejects.toMatchObject({ code: "speech_chunk_invalid", status: 400 });
+  });
+
+  it("reuses audio for repeated streamed text segments", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    let engineCalls = 0;
+    const fetchImpl = (async () => {
+      engineCalls += 1;
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const text = "The canary limit is eighteen percent of traffic.";
+
+    const first = await service.synthesize({ text, summarize: false });
+    const second = await service.synthesize({ text, summarize: false });
+
+    expect(engineCalls).toBe(1);
+    expect(second.audio).toEqual(first.audio);
   });
 
   it("does not summarize short prose in the default mode", async () => {
