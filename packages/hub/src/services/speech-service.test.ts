@@ -120,17 +120,17 @@ describe("SpeechService", () => {
       "Preserve every factual detail",
     );
     expect(summaryBody.messages?.[0]?.content).toContain(
-      "up to 7000 characters",
+      "must not exceed 7800 characters",
     );
-    expect(summaryBody.messages?.[0]?.content).not.toContain(
-      "up to 8000 characters",
+    expect(summaryBody.messages?.[0]?.content).toContain(
+      "hard limit, not a target",
     );
     expect(summaryBody.messages?.[0]?.content).not.toContain(
       "two to four short sentences",
     );
   });
 
-  it("asks the formatter for 7,000 characters but still hard-caps at 8,000", async () => {
+  it("tells the formatter 7,800 characters but still hard-caps at 8,000", async () => {
     const settings = await enabledSettings();
     await settings.update({
       speech: { alwaysSummarize: true },
@@ -171,8 +171,8 @@ describe("SpeechService", () => {
       fetchImpl,
     ).synthesize({ text: "Short reply." });
 
-    expect(prompt).toContain("up to 7000 characters");
-    expect(prompt).not.toContain("up to 8000 characters");
+    expect(prompt).toContain("must not exceed 7800 characters");
+    expect(prompt).toContain("hard limit, not a target");
     expect(result.document.text.length).toBeLessThanOrEqual(8_000);
     expect(result.document.notes.truncated).toBe(true);
   });

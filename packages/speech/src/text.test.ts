@@ -221,7 +221,8 @@ describe("buildSpeechSummaryPrompt", () => {
     });
     expect(prompt).toContain("Preserve every factual detail");
     expect(prompt).toContain("Do not shorten, compress, or omit");
-    expect(prompt).toContain("up to 200 characters");
+    expect(prompt).toContain("must not exceed 200 characters");
+    expect(prompt).toContain("hard limit, not a target");
     expect(prompt).not.toContain("two to four short sentences");
     expect(prompt).toContain("Full reply:\nThe build passed.");
   });
