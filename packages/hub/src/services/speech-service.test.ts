@@ -297,6 +297,75 @@ describe("SpeechService", () => {
     ).toContain("A long reply.");
   });
 
+  it("retries the formatter when refresh is set", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: {
+        enabled: true,
+        baseUrl: "https://summary.example/v1",
+        model: "small-model",
+      },
+    });
+    let formatterCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (!String(input).endsWith("/chat/completions")) {
+        throw new Error("unexpected fetch");
+      }
+      formatterCalls += 1;
+      if (formatterCalls === 1) {
+        return new Response("unavailable", { status: 500 });
+      }
+      const frame = (text: string) =>
+        `data: ${JSON.stringify({
+          choices: [{ delta: { content: text } }],
+        })}\n\n`;
+      return new Response(
+        `${frame("The formatted retry is ready. ")}data: [DONE]\n\n`,
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as typeof fetch;
+
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const fallback = [];
+    for await (const event of service.prepareStream({
+      text: "Short reply.",
+      summarize: true,
+    })) {
+      fallback.push(event);
+    }
+    expect(fallback).toEqual([
+      expect.objectContaining({
+        type: "done",
+        preview: expect.objectContaining({
+          summaryFailed: true,
+          summaryUsed: false,
+        }),
+      }),
+    ]);
+
+    const retried = [];
+    for await (const event of service.prepareStream({
+      text: "Short reply.",
+      summarize: true,
+      refresh: true,
+    })) {
+      retried.push(event);
+    }
+    expect(formatterCalls).toBe(2);
+    expect(retried[0]).toMatchObject({
+      type: "segment",
+      text: "The formatted retry is ready.",
+    });
+    expect(retried.at(-1)).toMatchObject({
+      type: "done",
+      preview: {
+        summaryUsed: true,
+        summaryFailed: false,
+      },
+    });
+  });
+
   it("reuses prepared text without a second summary call", async () => {
     const settings = await enabledSettings();
     await settings.update({

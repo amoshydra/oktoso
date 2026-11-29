@@ -59,7 +59,8 @@ segment sequence, so the model is not called again.
   held in memory for ten minutes, at most 50 entries, and never written to disk.
   The cache is keyed by the reply text plus the speech and formatter settings,
   so preparing the same reply again returns the same id without another model
-  call. `/preview` remains an alias for older clients.
+  call. Passing `refresh: true` bypasses that prepared-text cache and asks the
+  formatter again. `/preview` remains an alias for older clients.
 - `POST /api/v1/speech/prepare/stream` accepts the same body and returns
   `text/event-stream`. `segment` frames carry complete spoken sentences as the
   formatter writes them; exactly one `done` frame carries the final preview,
@@ -70,7 +71,8 @@ segment sequence, so the model is not called again.
   When no spoken version is used, the stream emits `done` only and the client
   uses the prepared id and the existing chunk path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
-  `summaryFailed`; if it fails later, the received segments are kept.
+  `summaryFailed`; if it fails later, the received segments are kept. Passing
+  `refresh: true` bypasses the prepared-text cache and retries the formatter.
 - `POST /api/v1/speech` accepts either the original `{ text, summarize }`, or
   `{ "preparedId": "...", "chunk": 0 }`. The id path reuses the prepared text,
   so an Always pass is not generated twice. `chunk` is zero-based; omit it to
@@ -207,6 +209,10 @@ beside Copy when Voice output is enabled. Pressing it:
    through the rest, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
+When the formatter falls back, the preview meta reads `Read without
+reformatting` and offers `Retry formatting`. Retry clears the tab cache, sends
+`refresh: true`, and asks the formatter again; a successful retry replaces the
+fallback audio with the reformatted version.
 
 The player is a persistent bar under the topbar, not a floating overlay. The
 composer owns the bottom edge and Details owns the right edge, so a floating

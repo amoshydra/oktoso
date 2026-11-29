@@ -177,6 +177,8 @@ export const zSpeechInput = z.object({
   text: z.string().min(1).max(MAX_SPEECH_TEXT),
   /** Override the saved summary preference for this request. */
   summarize: z.boolean().optional(),
+  /** Bypass the prepared-text cache and ask the formatter again. */
+  refresh: z.boolean().optional(),
 });
 
 /** The exact text that read-aloud would send to the engine. */

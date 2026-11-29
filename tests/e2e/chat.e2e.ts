@@ -2625,6 +2625,147 @@ describe("voice output caching", () => {
       }).catch(() => undefined);
     }
   });
+  it("retries formatting after the fallback text was read", async () => {
+    let formatterCalls = 0;
+    const formatter = createServer((request, response) => {
+      if (!request.url?.endsWith("/chat/completions")) {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      request.on("end", () => {
+        formatterCalls += 1;
+        if (formatterCalls === 1) {
+          response.writeHead(500).end();
+          return;
+        }
+        response.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+        });
+        response.write(
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  content:
+                    "The index now reconciles by native session ID after the formatting retry. ",
+                },
+              },
+            ],
+          })}\n\n`,
+        );
+        response.write("data: [DONE]\n\n");
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      formatter.listen(0, "127.0.0.1", resolve);
+    });
+    const formatterPort = (formatter.address() as AddressInfo).port;
+    const speech = await startSpeechServer();
+    try {
+      await page!.addInitScript({
+        content:
+          "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+      });
+      await page!.goto(BASE_URL);
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: {
+            enabled: true,
+            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+            model: "formatter",
+            timeoutMs: 5_000,
+          },
+          speech: {
+            enabled: true,
+            baseUrl: speech.url,
+            model: "kokoro",
+            voice: "af_heart",
+            format: "wav",
+            summarize: true,
+            alwaysSummarize: true,
+          },
+        }),
+      });
+      await openSession("Refactor session index");
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+
+      const player = page!.locator(".speech-player");
+      const retry = player.getByRole("button", { name: "Retry formatting" });
+      await retry.waitFor({ state: "visible", timeout: 15_000 });
+      expect(await player.locator(".speech-player-preview-meta").innerText())
+        .toContain("Read without reformatting");
+
+      for (const theme of ["dark", "light"]) {
+        await page!.evaluate((next) => {
+          document.documentElement.dataset.theme = next;
+        }, theme);
+        for (const width of [1440, 1024, 390, 320]) {
+          await page!.setViewportSize({ width, height: 900 });
+          await page!.waitForTimeout(50);
+          expect(
+            await page!.evaluate(
+              () =>
+                document.documentElement.scrollWidth -
+                document.documentElement.clientWidth,
+            ),
+          ).toBeLessThanOrEqual(0);
+          expect(
+            await retry.evaluate(
+              (element) =>
+                element.getBoundingClientRect().right <=
+                document.documentElement.clientWidth,
+            ),
+          ).toBe(true);
+        }
+      }
+      await page!.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+      });
+      await page!.setViewportSize({ width: 1280, height: 800 });
+
+      await retry.click();
+      await expect.poll(() => formatterCalls, { timeout: 15_000 }).toBe(2);
+      await player
+        .locator(".speech-player-preview-text")
+        .waitFor({ state: "visible", timeout: 15_000 });
+      await expect
+        .poll(
+          () => player.locator(".speech-player-preview-text").innerText(),
+          { timeout: 15_000 },
+        )
+        .toContain("after the formatting retry");
+      expect(await retry.count()).toBe(0);
+      await player
+        .getByRole("button", { name: "Pause read-aloud" })
+        .waitFor({ state: "visible", timeout: 15_000 });
+      await player.getByRole("button", { name: "Stop read-aloud" }).click();
+    } finally {
+      await speech.server.close();
+      await new Promise<void>((resolve) => formatter.close(() => resolve()));
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reply: { enabled: false },
+          speech: { enabled: false },
+        }),
+      }).catch(() => undefined);
+    }
+  });
 });
 
 describe("notification settings", () => {

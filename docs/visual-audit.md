@@ -3026,3 +3026,38 @@ text-keyed audio reuse. The full gates pass at 1,169 unit tests and 123 e2e
 tests, including the G2 suite. The G2 e2e gates the formatter the same way:
 the phone starts audio from the first streamed sentence or clause before the
 rewrite finishes.
+
+## Formatter retry (2026-11-30)
+
+**Files.** `packages/contracts/src/settings.ts`, `packages/contracts/src/openapi.ts`,
+`packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`, `packages/client/src/hub-client.ts`,
+`apps/web/src/app/speech.ts`, `apps/web/src/app/SpeechPlayer.tsx`,
+`apps/web/src/styles.css`, `docs/speech.md`, `docs/ui-ia.md`,
+`tests/e2e/chat.e2e.ts`.
+
+**What changed.** When the formatter falls back, the expanded player preview
+shows `Read without reformatting` with a quiet `Retry formatting` link. Retry
+deletes the tab cache for that message, sends `refresh: true`, and asks the
+formatter again. A successful retry replaces the fallback text and audio; a
+second failure keeps the fallback and the retry link. The same `refresh` flag
+is available on the hub prepare and stream routes, so an explicit retry cannot
+hit the cached fallback.
+
+**Design rationale.** The retry belongs to the player, not to each message,
+because only the player knows the fallback was used. It is a text link in the
+existing preview meta, not a new button in the bar, so the play/stop controls
+and the 44px mobile targets do not move. The note remains the explanation; the
+link is the action.
+
+**Measured.** The link was checked at 1440, 1024, 390, and 320px in dark and
+light. The preview meta wraps without horizontal overflow, the link stays
+inside the preview, and the player bar geometry is unchanged. The link uses
+the existing 11px meta size and accent color with a 2px focus ring.
+
+**Verification.** The hub test calls the stream endpoint after a fallback,
+asserts the fallback preview is cached, then retries with `refresh: true` and
+asserts the formatter runs again and returns segments. The chat e2e makes the
+first formatter call fail, waits for the fallback and retry link, clicks it,
+and asserts the second formatter call and reformatted preview text. The full
+gates pass at 1,170 unit tests and 124 e2e tests, including the G2 suite.

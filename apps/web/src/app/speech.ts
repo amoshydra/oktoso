@@ -25,6 +25,8 @@ export interface SpeechPlayback {
   /** The prepared text sent to the engine. Empty until preparation finishes. */
   text: string;
   note?: string;
+  /** The formatter failed and the fallback text was read. */
+  summaryFailed?: boolean;
   phase: SpeechPhase;
   error?: string;
   expanded: boolean;
@@ -44,6 +46,7 @@ interface CachedSpeech {
   key: string;
   spokenText: string;
   note?: string;
+  summaryFailed?: boolean;
   blobs: Blob[];
   createdAt: number;
   lastUsedAt: number;
@@ -146,13 +149,16 @@ export function stopSpeech(): void {
 export async function playSpeech(
   client: HubClient,
   input: SpeechStartInput,
+  options: { refresh?: boolean } = {},
 ): Promise<void> {
   stopSpeech();
   activeStart = input;
   activeClient = client;
   const token = generation;
   const key = cacheKey(input.messageId, input.text);
-  const cached = cache.get(key);
+  const refresh = options.refresh === true;
+  if (refresh) cache.delete(key);
+  const cached = refresh ? undefined : cache.get(key);
   emit({
     generation: token,
     messageId: input.messageId,
@@ -161,6 +167,7 @@ export async function playSpeech(
     sourceText: input.text,
     text: cached?.spokenText ?? "",
     ...(cached?.note ? { note: cached.note } : {}),
+    ...(cached?.summaryFailed ? { summaryFailed: true } : {}),
     phase: cached ? "starting" : "preparing",
     expanded: true,
     partIndex: 0,
@@ -192,7 +199,7 @@ export async function playSpeech(
   const producer = (async () => {
     try {
       for await (const event of client.speechPrepareStream(
-        { text: input.text },
+        { text: input.text, ...(refresh ? { refresh: true } : {}) },
         { signal: controller.signal },
       )) {
         if (token !== generation) return;
@@ -227,6 +234,7 @@ export async function playSpeech(
             ...playback!,
             text: event.preview.text,
             ...(note ? { note } : {}),
+            summaryFailed: event.preview.summaryFailed,
             partCount: Math.max(
               live.partCount,
               event.preview.segments.length,
@@ -271,7 +279,7 @@ export async function playSpeech(
     }
     try {
       const prepared = await client.speechPrepare(
-        { text: input.text },
+        { text: input.text, ...(refresh ? { refresh: true } : {}) },
         { signal: controller.signal },
       );
       if (token !== generation) return;
@@ -354,6 +362,7 @@ export async function playSpeech(
         key,
         spokenText: live.done.text,
         ...(note ? { note } : {}),
+        summaryFailed: live.done.summaryFailed,
         blobs: [...blobs],
         createdAt: Date.now(),
         lastUsedAt: Date.now(),
@@ -411,6 +420,7 @@ async function playPrepared(
     ...playback!,
     text: prepared.text,
     ...(note ? { note } : {}),
+    summaryFailed: prepared.summaryFailed,
     phase: "synthesizing",
     partIndex: 0,
     partCount: segments.length,
@@ -443,7 +453,14 @@ async function playPrepared(
     key,
     note,
     prepared.text,
+    prepared.summaryFailed,
   );
+}
+
+/** Request a fresh formatter pass instead of the cached fallback text. */
+export function retrySpeechFormatting(): void {
+  if (!activeClient || !activeStart) return;
+  void playSpeech(activeClient, activeStart, { refresh: true });
 }
 
 async function playStreamedChunks(
@@ -455,6 +472,7 @@ async function playStreamedChunks(
   key: string,
   note: string | undefined,
   spokenText: string,
+  summaryFailed: boolean,
 ): Promise<void> {
   const blobs: Blob[] = [firstBlob];
   const maybeCache = () => {
@@ -463,6 +481,7 @@ async function playStreamedChunks(
       key,
       spokenText,
       ...(note ? { note } : {}),
+      summaryFailed,
       blobs: [...blobs],
       createdAt: Date.now(),
       lastUsedAt: Date.now(),

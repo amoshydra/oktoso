@@ -189,6 +189,7 @@ export class SpeechService {
   async prepare(input: {
     text: string;
     summarize?: boolean;
+    refresh?: boolean;
   }): Promise<SpeechPreview> {
     const config = this.configured();
     const reply = this.settings.config().reply;
@@ -198,18 +199,22 @@ export class SpeechService {
       config,
       reply,
     );
-    const existingID = this.preparedByContent.get(contentKey);
-    const existing = existingID
-      ? this.prepared.get(existingID)
-      : undefined;
-    if (existing && existing.expiresAt > Date.now()) {
-      this.prunePrepared();
-      return {
-        id: existingID!,
-        ...previewNotes(existing.document),
-      };
+    if (input.refresh) {
+      this.preparedByContent.delete(contentKey);
+    } else {
+      const existingID = this.preparedByContent.get(contentKey);
+      const existing = existingID
+        ? this.prepared.get(existingID)
+        : undefined;
+      if (existing && existing.expiresAt > Date.now()) {
+        this.prunePrepared();
+        return {
+          id: existingID!,
+          ...previewNotes(existing.document),
+        };
+      }
+      this.preparedByContent.delete(contentKey);
     }
-    this.preparedByContent.delete(contentKey);
 
     const document = await this.prepareDocument(
       input.text,
@@ -238,6 +243,7 @@ export class SpeechService {
   async *prepareStream(input: {
     text: string;
     summarize?: boolean;
+    refresh?: boolean;
     signal?: AbortSignal;
   }): AsyncGenerator<SpeechStreamEvent> {
     const config = this.configured();
@@ -249,21 +255,23 @@ export class SpeechService {
       config,
       reply,
     );
-    const existingID = this.preparedByContent.get(contentKey);
-    const existing = existingID ? this.prepared.get(existingID) : undefined;
-    if (existing && existing.expiresAt > Date.now()) {
-      this.prunePrepared();
-      const preview = {
-        id: existingID!,
-        ...previewNotes(existing.document),
-      };
-      if (existing.document.notes.summaryUsed) {
-        for (const [index, segment] of existing.document.segments.entries()) {
-          yield { type: "segment", index, text: segment };
+    if (!input.refresh) {
+      const existingID = this.preparedByContent.get(contentKey);
+      const existing = existingID ? this.prepared.get(existingID) : undefined;
+      if (existing && existing.expiresAt > Date.now()) {
+        this.prunePrepared();
+        const preview = {
+          id: existingID!,
+          ...previewNotes(existing.document),
+        };
+        if (existing.document.notes.summaryUsed) {
+          for (const [index, segment] of existing.document.segments.entries()) {
+            yield { type: "segment", index, text: segment };
+          }
         }
+        yield { type: "done", preview };
+        return;
       }
-      yield { type: "done", preview };
-      return;
     }
     this.preparedByContent.delete(contentKey);
 

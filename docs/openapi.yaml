@@ -3282,6 +3282,8 @@ components:
           maxLength: 20000
         summarize:
           type: boolean
+        refresh:
+          type: boolean
       required:
         - text
     SpeechAudioInput:
@@ -3293,6 +3295,8 @@ components:
               minLength: 1
               maxLength: 20000
             summarize:
+              type: boolean
+            refresh:
               type: boolean
           required:
             - text

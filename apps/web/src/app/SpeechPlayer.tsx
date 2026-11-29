@@ -6,6 +6,7 @@ import {
   pauseSpeech,
   playSpeech,
   resumeSpeech,
+  retrySpeechFormatting,
   stopSpeech,
   toggleSpeechExpanded,
   useSpeechPlayback,
@@ -206,6 +207,20 @@ export function SpeechPlayer(props: {
             <span className="speech-player-preview-meta">
               {playback.note ??
                 (phase === "preparing" ? "Preparing…" : "Read as written")}
+              {playback.summaryFailed ? (
+                <>
+                  {playback.note ? (
+                    <span aria-hidden="true"> · </span>
+                  ) : null}
+                  <button
+                    className="speech-player-retry"
+                    type="button"
+                    onClick={retrySpeechFormatting}
+                  >
+                    Retry formatting
+                  </button>
+                </>
+              ) : null}
             </span>
           </div>
           {playback.text ? (
