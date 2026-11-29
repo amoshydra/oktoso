@@ -35,6 +35,65 @@ describe("HubClient.replyOptions", () => {
   });
 });
 
+describe("HubClient.speak", () => {
+  it("fetches audio as a blob and reads the preparation notes", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: {
+          "content-type": "audio/mpeg",
+          "x-oktoso-speech-summary": "used",
+          "x-oktoso-speech-code-skipped": "true",
+          "x-oktoso-speech-truncated": "false",
+          "x-oktoso-speech-characters": "42",
+        },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const result = await hub.speak({ text: "Read this." });
+
+    expect(captured?.url).toBe("http://hub/api/v1/speech");
+    const headers = new Headers(captured?.init?.headers);
+    expect(headers.get("authorization")).toBe("Bearer owner-token");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      text: "Read this.",
+    });
+    expect(result.blob.size).toBe(3);
+    expect(result.mimeType).toBe("audio/mpeg");
+    expect(result.summaryUsed).toBe(true);
+    expect(result.codeSkipped).toBe(true);
+    expect(result.truncated).toBe(false);
+    expect(result.characters).toBe(42);
+  });
+
+  it("surfaces a hub speech error", async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "speech_disabled",
+            message: "Read-aloud is disabled in the hub settings",
+            retryable: false,
+          },
+        }),
+        { status: 409, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+    const hub = new HubClient({ baseUrl: "", fetchImpl });
+
+    await expect(hub.speak({ text: "Read this." })).rejects.toMatchObject({
+      status: 409,
+      code: "speech_disabled",
+    });
+  });
+});
+
 describe("HubClient.sendMessage", () => {
   it("sends answer metadata and an idempotency key", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;

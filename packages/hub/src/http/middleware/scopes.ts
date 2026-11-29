@@ -49,6 +49,7 @@ export function requiredApiScope(
     return "reply";
   }
   if (path.startsWith("/api/v1/transcribe")) return "transcribe";
+  if (path.startsWith("/api/v1/speech")) return "speech";
   if (path.startsWith("/api/v1/search")) return "search.read";
   if (path.startsWith("/api/v1/attention")) {
     return isRead(method) ? "attention.read" : "attention.act";

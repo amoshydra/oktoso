@@ -3912,6 +3912,17 @@
   outline-offset: 2px;
 }
 
+.message-speech-note {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.message-speech-note.error {
+  color: var(--danger);
+}
+
 .message-markdown {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -7751,8 +7762,17 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   grid-column: 1 / -1;
 }
 
-.settings-agent .check-field .form-note {
+.settings-agent .check-field .form-note,
+.settings-voice .check-field .form-note {
   display: block;
+  margin-top: 2px;
+}
+
+.settings-voice .check-field {
+  align-items: flex-start;
+}
+
+.settings-voice .check-field input {
   margin-top: 2px;
 }
 

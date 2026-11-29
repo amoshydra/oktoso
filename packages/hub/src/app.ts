@@ -17,6 +17,7 @@ import type { AttachmentStore } from "./services/attachment-store";
 import type { ReplyService } from "./services/reply-service";
 import type { ReplyFeedbackStore } from "./services/reply-feedback-store";
 import type { TranscriptionService } from "./services/transcription-service";
+import type { SpeechService } from "./services/speech-service";
 import type { QuestionService } from "./services/question-service";
 import type { NotificationService } from "./services/notification-service";
 import type { LocalDataService } from "./services/local-data";
@@ -53,6 +54,7 @@ import { registerSearchRoutes } from "./http/routes/search";
 import { registerLocalDataRoutes } from "./http/routes/local-data";
 import { registerMetricsRoutes } from "./http/routes/metrics";
 import { registerTranscriptionRoutes } from "./http/routes/transcribe";
+import { registerSpeechRoutes } from "./http/routes/speech";
 import { registerAttentionRoutes } from "./http/routes/attention";
 import { registerEventRoutes } from "./http/routes/events";
 import { registerDiagnosticsRoute } from "./http/routes/diagnostics";
@@ -86,6 +88,7 @@ export interface AppDependencies {
   replies: ReplyService;
   replyFeedback: ReplyFeedbackStore;
   transcription: TranscriptionService;
+  speech: SpeechService;
   questions: QuestionService;
   notifications?: NotificationService;
   actions?: SessionActions;
@@ -129,7 +132,16 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
           "Mcp-Session-Id",
           "Mcp-Protocol-Version",
         ],
-        exposeHeaders: ["X-Request-Id", "Mcp-Session-Id"],
+        exposeHeaders: [
+          "X-Request-Id",
+          "Mcp-Session-Id",
+          "X-Oktoso-Speech-Model",
+          "X-Oktoso-Speech-Voice",
+          "X-Oktoso-Speech-Characters",
+          "X-Oktoso-Speech-Summary",
+          "X-Oktoso-Speech-Code-Skipped",
+          "X-Oktoso-Speech-Truncated",
+        ],
         maxAge: 600,
       }),
     );
@@ -176,6 +188,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
     registerLocalDataRoutes(app, deps.localData);
   }
   registerTranscriptionRoutes(app, deps.transcription);
+  registerSpeechRoutes(app, deps.speech);
   registerAttentionRoutes(app, deps.attention);
   if (deps.notifications) {
     registerNotificationRoutes(app, deps.notifications);

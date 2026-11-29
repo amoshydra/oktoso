@@ -71,6 +71,7 @@ import type {
   SessionListQuery,
   SessionPage,
   SessionSelectionInput,
+  SpeechInput,
   TranscriptionResult,
   TranscriptCacheInput,
   TranscriptCacheView,
@@ -93,6 +94,17 @@ export interface HubClientOptions {
   token?: string;
   credentials?: RequestCredentials;
   fetchImpl?: typeof fetch;
+}
+
+/** Synthesized audio plus the text-preparation notes the UI can show. */
+export interface SpeechAudio {
+  blob: Blob;
+  mimeType: string;
+  summaryUsed: boolean;
+  summaryFailed: boolean;
+  codeSkipped: boolean;
+  truncated: boolean;
+  characters: number;
 }
 
 export class HubClient {
@@ -853,6 +865,84 @@ export class HubClient {
       options.signal,
     );
     return payload.data;
+  }
+
+  /**
+   * Fetch synthesized audio as a blob. Using an authenticated fetch instead
+   * of an `<audio src>` keeps the hub token out of URLs and media elements.
+   */
+  async speak(
+    input: SpeechInput,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SpeechAudio> {
+    const headers: Record<string, string> = {
+      Accept: "audio/*",
+      "Content-Type": "application/json",
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}/api/v1/speech`, {
+        method: "POST",
+        headers,
+        credentials: this.credentials,
+        body: JSON.stringify(input),
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new HubError("network_error", "Unable to reach the hub", {
+        retryable: true,
+        cause: error,
+      });
+    }
+
+    if (!response.ok) {
+      let payload: ErrorResponse | undefined;
+      try {
+        payload = (await response.json()) as ErrorResponse;
+      } catch {
+        payload = undefined;
+      }
+      throw new HubError(
+        payload?.error.code ?? "http_error",
+        payload?.error.message ?? `Hub returned HTTP ${response.status}`,
+        {
+          status: response.status,
+          retryable: payload?.error.retryable ?? response.status >= 500,
+          requestId: payload?.error.requestId,
+          details: payload?.error.details,
+        },
+      );
+    }
+
+    let blob: Blob;
+    try {
+      blob = await response.blob();
+    } catch (error) {
+      throw new HubError("network_error", "The audio download failed", {
+        retryable: true,
+        cause: error,
+      });
+    }
+    return {
+      blob,
+      mimeType:
+        response.headers.get("content-type") ??
+        (blob.type || "audio/mpeg"),
+      summaryUsed:
+        response.headers.get("x-oktoso-speech-summary") === "used",
+      summaryFailed:
+        response.headers.get("x-oktoso-speech-summary") === "failed",
+      codeSkipped:
+        response.headers.get("x-oktoso-speech-code-skipped") === "true",
+      truncated:
+        response.headers.get("x-oktoso-speech-truncated") === "true",
+      characters: Number(
+        response.headers.get("x-oktoso-speech-characters") ?? 0,
+      ),
+    };
   }
 
   async uploadAttachment(

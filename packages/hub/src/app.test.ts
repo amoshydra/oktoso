@@ -19,6 +19,7 @@ import { createSecretBox } from "./lib/secret-box";
 import { ReplyService } from "./services/reply-service";
 import { ReplyFeedbackStore } from "./services/reply-feedback-store";
 import { TranscriptionService } from "./services/transcription-service";
+import { SpeechService } from "./services/speech-service";
 import { QuestionService } from "./services/question-service";
 import { AutomationService } from "./services/automation-service";
 import { IdempotencyService } from "./services/idempotency";
@@ -71,6 +72,7 @@ async function createTestApp(options: {
   auth?: AuthService;
   providerConfigPath?: string;
   transcriptionFetch?: typeof fetch;
+  speechFetch?: typeof fetch;
   openwebui?: boolean;
   templates?: AutomationTemplate[];
 } = {}) {
@@ -148,6 +150,7 @@ async function createTestApp(options: {
     logger,
     options.transcriptionFetch,
   );
+  const speech = new SpeechService(settings, logger, options.speechFetch);
   const questions = new QuestionService(sessions);
   const idempotency = new IdempotencyService(store);
   const actions = new SessionActions(sessions, questions, idempotency);
@@ -225,6 +228,7 @@ async function createTestApp(options: {
     replies,
     replyFeedback,
     transcription,
+    speech,
     questions,
     notifications,
     actions,
@@ -247,6 +251,7 @@ async function createTestApp(options: {
     replies,
     replyFeedback,
     transcription,
+    speech,
     questions,
     notifications,
     automation,
@@ -1902,6 +1907,15 @@ describe("hub app", () => {
           hasApiKey: false,
         },
         transcription: { enabled: false },
+        speech: {
+          enabled: false,
+          model: "kokoro",
+          voice: "af_heart",
+          format: "mp3",
+          speed: 1,
+          summarize: true,
+          hasApiKey: false,
+        },
       },
     });
 
@@ -1911,6 +1925,12 @@ describe("hub app", () => {
       body: JSON.stringify({
         reply: { enabled: false, model: "small-4b" },
         transcription: { enabled: true, baseUrl: "https://stt.example/v1" },
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          voice: "am_michael",
+          speed: 1.1,
+        },
       }),
     });
     expect(updated.status).toBe(200);
@@ -1918,6 +1938,13 @@ describe("hub app", () => {
       data: {
         reply: { enabled: false, model: "small-4b" },
         transcription: { enabled: true, baseUrl: "https://stt.example/v1" },
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          model: "kokoro",
+          voice: "am_michael",
+          speed: 1.1,
+        },
       },
     });
 
@@ -2144,6 +2171,158 @@ describe("hub app", () => {
     expect(await timedOut.json()).toMatchObject({
       error: { code: "transcription_timeout", retryable: true },
     });
+  });
+
+  it("synthesizes speech through the configured endpoint", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const speechFetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      captured = { url: String(input), init };
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const { app } = await createTestApp({ speechFetch });
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const disabled = await app.request("/api/v1/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "hello" }),
+    });
+    expect(disabled.status).toBe(409);
+    expect(await disabled.json()).toMatchObject({
+      error: { code: "speech_disabled" },
+    });
+
+    const saved = await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1/",
+          model: "kokoro",
+          voice: "af_heart",
+          apiKey: "tts-secret",
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+
+    const missing = await app.request("/api/v1/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "" }),
+    });
+    expect(missing.status).toBe(400);
+
+    const response = await app.request("/api/v1/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        text: "## Intro\n\n```ts\nconst x = 1;\n```\n\nDone.",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("audio/mpeg");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-oktoso-speech-code-skipped")).toBe("true");
+    expect(
+      new Uint8Array(await response.arrayBuffer()),
+    ).toEqual(new Uint8Array([1, 2, 3]));
+
+    expect(captured?.url).toBe("https://tts.example/v1/audio/speech");
+    const upstreamHeaders = new Headers(captured?.init?.headers);
+    expect(upstreamHeaders.get("authorization")).toBe("Bearer tts-secret");
+    const payload = JSON.parse(String(captured?.init?.body)) as {
+      input: string;
+      model: string;
+      voice: string;
+      response_format: string;
+      speed: number;
+    };
+    expect(payload.input).toContain("Intro");
+    expect(payload.input).not.toContain("const x");
+    expect(payload.model).toBe("kokoro");
+    expect(payload.voice).toBe("af_heart");
+    expect(payload.response_format).toBe("mp3");
+    expect(payload.speed).toBe(1);
+  });
+
+  it("summarizes long speech through the reply model", async () => {
+    let speechInput = "";
+    let summaryPrompt = "";
+    const speechFetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/chat/completions")) {
+        const body = JSON.parse(String(init?.body)) as {
+          messages: Array<{ content: string }>;
+        };
+        summaryPrompt = body.messages[0]?.content ?? "";
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "The short spoken answer." } }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/audio/speech")) {
+        speechInput = (
+          JSON.parse(String(init?.body)) as { input: string }
+        ).input;
+        return new Response(new Uint8Array([4, 5]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    }) as typeof fetch;
+    const { app } = await createTestApp({ speechFetch });
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        reply: {
+          enabled: true,
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          model: "kokoro",
+          voice: "af_heart",
+          summarize: true,
+        },
+      }),
+    });
+
+    const long = "A long reply that needs a summary. ".repeat(70);
+    const response = await app.request("/api/v1/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: long }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-oktoso-speech-summary")).toBe("used");
+    expect(summaryPrompt).toContain("Prepare an assistant reply to be read aloud.");
+    expect(summaryPrompt).toContain("A long reply that needs a summary.");
+    expect(speechInput).toBe("The short spoken answer.");
   });
 
   it("allows the web client to request the microphone", async () => {

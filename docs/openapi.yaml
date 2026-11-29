@@ -18,6 +18,7 @@ tags:
   - name: replies
   - name: settings
   - name: transcription
+  - name: speech
   - name: events
   - name: search
   - name: notifications
@@ -1077,9 +1078,48 @@ components:
             - model
             - timeoutMs
             - hasApiKey
+        speech:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            baseUrl:
+              type: string
+            model:
+              type: string
+            voice:
+              type: string
+            format:
+              type: string
+              enum:
+                - mp3
+                - wav
+                - opus
+                - flac
+                - aac
+                - pcm
+            speed:
+              type: number
+            timeoutMs:
+              type: integer
+            summarize:
+              type: boolean
+            hasApiKey:
+              type: boolean
+          required:
+            - enabled
+            - baseUrl
+            - model
+            - voice
+            - format
+            - speed
+            - timeoutMs
+            - summarize
+            - hasApiKey
       required:
         - reply
         - transcription
+        - speech
     AssistantStatus:
       type: object
       properties:
@@ -3184,6 +3224,40 @@ components:
               type: integer
               minimum: 1000
               maximum: 120000
+        speech:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            baseUrl:
+              type: string
+            model:
+              type: string
+            voice:
+              type: string
+            format:
+              type: string
+              enum:
+                - mp3
+                - wav
+                - opus
+                - flac
+                - aac
+                - pcm
+            speed:
+              type: number
+              minimum: 0.25
+              maximum: 4
+            timeoutMs:
+              type: integer
+              minimum: 1000
+              maximum: 180000
+            summarize:
+              type: boolean
+            apiKey:
+              type:
+                - string
+                - "null"
     TranscriptionResult:
       type: object
       properties:
@@ -3194,6 +3268,17 @@ components:
       required:
         - text
         - model
+    SpeechInput:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        summarize:
+          type: boolean
+      required:
+        - text
     AssistantModels:
       type: object
       properties:
@@ -8812,6 +8897,56 @@ paths:
                 $ref: "#/components/schemas/Error"
         "504":
           description: Transcription timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/speech:
+    post:
+      tags:
+        - speech
+      summary: Synthesize read-aloud audio
+      description: Strips code and non-speakable Markdown, optionally summarizes long replies through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. Audio is returned as bytes and is not persisted by the hub.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpeechInput"
+      responses:
+        "200":
+          description: Synthesized audio in the configured format
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid text or an unsupported request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Read-aloud is disabled or unconfigured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The message has no speakable text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Speech endpoint failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: Speech timed out
           content:
             application/json:
               schema:

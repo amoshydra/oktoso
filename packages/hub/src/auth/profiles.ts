@@ -21,6 +21,7 @@ export const AUTH_SCOPES = [
   "data.read",
   "data.write",
   "transcribe",
+  "speech",
   "reply",
   "events",
   "admin",

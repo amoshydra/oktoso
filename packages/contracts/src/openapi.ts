@@ -8,6 +8,7 @@ import {
   zAgentOption,
   zAssistantInput,
   zAssistantView,
+  zSpeechInput,
   zTranscriptCacheInput,
   zTranscriptCacheView,
   zAttention,
@@ -235,6 +236,7 @@ const TranscriptionResultSchema = registry.register(
   "TranscriptionResult",
   zTranscriptionResult,
 );
+const SpeechInputSchema = registry.register("SpeechInput", zSpeechInput);
 const AssistantModelsSchema = registry.register(
   "AssistantModels",
   z.object({
@@ -1359,6 +1361,36 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "post",
+  path: "/api/v1/speech",
+  tags: ["speech"],
+  summary: "Synthesize read-aloud audio",
+  description:
+    "Strips code and non-speakable Markdown, optionally summarizes long replies through the configured reply model, and forwards the text to an OpenAI-compatible TTS endpoint. Audio is returned as bytes and is not persisted by the hub.",
+  request: {
+    body: {
+      content: json(SpeechInputSchema),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description: "Synthesized audio in the configured format",
+      content: {
+        "application/octet-stream": {
+          schema: z.string().openapi({ format: "binary" }),
+        },
+      },
+    },
+    400: errorResponse("Invalid text or an unsupported request"),
+    409: errorResponse("Read-aloud is disabled or unconfigured"),
+    422: errorResponse("The message has no speakable text"),
+    502: errorResponse("Speech endpoint failed"),
+    504: errorResponse("Speech timed out"),
+  },
+});
+
+registry.registerPath({
   method: "get",
   path: "/api/v1/sessions/{ref}/reply-options",
   tags: ["replies"],
@@ -1971,6 +2003,7 @@ export function buildOpenApiDocument() {
       { name: "replies" },
       { name: "settings" },
       { name: "transcription" },
+      { name: "speech" },
       { name: "events" },
       { name: "search" },
       { name: "notifications" },

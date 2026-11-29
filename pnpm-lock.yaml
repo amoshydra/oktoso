@@ -142,6 +142,9 @@ importers:
       '@amoshydra/oktoso-providers':
         specifier: workspace:*
         version: link:../providers
+      '@amoshydra/oktoso-speech':
+        specifier: workspace:*
+        version: link:../speech
       '@amoshydra/oktoso-storage':
         specifier: workspace:*
         version: link:../storage
@@ -173,6 +176,8 @@ importers:
       '@amoshydra/oktoso-contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/speech: {}
 
   packages/storage:
     dependencies:

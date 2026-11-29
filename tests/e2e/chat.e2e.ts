@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -41,6 +43,62 @@ async function waitForHealth(): Promise<void> {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** A short silent WAV so Chromium decodes the blob without an audio device. */
+function silentWav(seconds = 0.25): Buffer {
+  const sampleRate = 8_000;
+  const samples = Math.floor(sampleRate * seconds);
+  const data = Buffer.alloc(samples * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+async function startSpeechServer(): Promise<{
+  server: Server;
+  url: string;
+  body: () => string;
+}> {
+  let captured = "";
+  const wav = silentWav();
+  const server = createServer((request, response) => {
+    if (
+      request.method !== "POST" ||
+      !request.url?.endsWith("/audio/speech")
+    ) {
+      response.writeHead(404).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      captured = Buffer.concat(chunks).toString("utf8");
+      response.writeHead(200, { "Content-Type": "audio/wav" });
+      response.end(wav);
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = (server.address() as AddressInfo).port;
+  return {
+    server,
+    url: `http://127.0.0.1:${port}/v1`,
+    body: () => captured,
+  };
 }
 
 async function openSession(title: string): Promise<void> {
@@ -1952,6 +2010,76 @@ describe("responsive history surfaces", () => {
       body: false,
     });
   }
+});
+
+describe("voice output", () => {
+  it("saves the endpoint and reads an assistant reply aloud", async () => {
+    const speech = await startSpeechServer();
+    try {
+      await page!.addInitScript({
+        content:
+          "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
+      });
+      await page!.goto(`${BASE_URL}/settings`);
+      await page!
+        .getByRole("heading", { name: "Voice output" })
+        .waitFor({ timeout: 15_000 });
+
+      const panel = page!.locator("article.panel", {
+        has: page!.getByRole("heading", { name: "Voice output" }),
+      });
+      await panel.getByLabel("Enable read-aloud").check();
+      await panel
+        .getByLabel("OpenAI-compatible TTS base URL")
+        .fill(speech.url);
+      await panel.getByLabel("Format").selectOption("wav");
+      await panel.getByRole("button", { name: "Save voice output" }).click();
+      await page!
+        .getByText("Voice output saved.")
+        .waitFor({ state: "visible" });
+
+      await openSession("Refactor session index");
+      await page!
+        .locator(".chat-message.assistant")
+        .first()
+        .waitFor({ timeout: 15_000 });
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .click();
+      await page!
+        .getByRole("button", { name: "Pause read-aloud" })
+        .first()
+        .waitFor({ state: "visible", timeout: 15_000 });
+      const payload = JSON.parse(speech.body()) as {
+        input: string;
+        response_format: string;
+        voice: string;
+      };
+      expect(payload.input.length).toBeGreaterThan(0);
+      expect(payload.response_format).toBe("wav");
+      expect(payload.voice).toBe("af_heart");
+
+      await page!
+        .getByRole("button", { name: "Stop read-aloud" })
+        .first()
+        .click();
+      await page!
+        .getByRole("button", { name: "Listen to reply" })
+        .first()
+        .waitFor({ state: "visible" });
+    } finally {
+      await speech.server.close();
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
 });
 
 describe("notification settings", () => {

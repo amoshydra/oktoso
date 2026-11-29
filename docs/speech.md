@@ -1,7 +1,8 @@
 # Speech and TTS
 
-Status: text preparation module shipped. The engine, API, and Listen UI are
-next.
+Status: text preparation, the OpenAI-compatible engine adapter, the hub
+route, Settings → Voice output, and the Listen action are shipped. G2/VR
+playback is next.
 
 ## Engine decision
 
@@ -27,6 +28,32 @@ Kitten TTS 2 is much larger and its 1.7B weights use a restrictive community
 license, so it is not a default. Qwen3-TTS (Apache 2.0, 0.6B/1.7B, streaming)
 is the newer local option if GPU quality or cloning becomes a goal. Chatterbox
 is retired.
+
+## Hub path
+
+`SpeechService` calls `POST {baseUrl}/audio/speech` with the OpenAI body
+(`model`, `input`, `voice`, `response_format`, `speed`, `stream: false`) and
+returns the audio bytes. It uses one request for the prepared text up to 8,000
+spoken characters; Kokoro-FastAPI handles sentence boundary stitching on the
+server. The `segments` list stays available for a future streaming player.
+
+`POST /api/v1/speech` accepts:
+
+```json
+{ "text": "The reply text", "summarize": true }
+```
+
+- `text` is required and capped at 20,000 characters. The prepared spoken text
+  is capped at 8,000.
+- `summarize` overrides the saved preference for one request. When omitted,
+  the Settings value decides.
+- The response is `audio/*` with `Cache-Control: no-store`, the audio notes in
+  `X-Oktoso-Speech-*` headers, and no persisted file or database row.
+- The browser fetches the route with its normal bearer token and creates a
+  short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
+  URL. A `blob:` URL is the short-lived ticket.
+- The route requires the phone `speech` scope. G2 does not have it until its
+  audio playback path is confirmed.
 
 ## Text preparation
 
@@ -69,6 +96,11 @@ const result = await prepareSpeech(reply, {
 });
 ```
 
+The hub wires the hook to the configured **reply** model: one non-streaming
+`/chat/completions` call with the prompt, a 15-second cap, and at most 320
+tokens. If reply assistance is off, unconfigured, or returns an error, the
+summary is skipped and the stripped draft is read instead.
+
 The summary is requested when the raw reply reaches the threshold, or when a
 short reply is mostly code/table content. A failed or empty summary falls back
 to the stripped text instead of failing the turn.
@@ -83,17 +115,29 @@ reading code, commands, paths, URLs, tables, logs, and long identifiers.
   Use it for pronunciation fixes, house style, or extra removal rules.
 - `SpeechSummarizer`: injected LLM call. The caller owns the endpoint, key,
   prompt transport, and timeout.
-- `SpeechEngine` (next): synthesize segments, list voices, and report
-  capabilities. The first implementation is the OpenAI-compatible adapter for
-  Kokoro-FastAPI.
+- `SpeechService`: the OpenAI-compatible engine adapter. It owns the endpoint
+  request, content type, timeout, and audio bytes; it does not know which
+  sidecar or container serves the endpoint.
 - The model root belongs to the engine sidecar, not the hub.
+
+## Listen UI
+
+A completed assistant message with text shows one quiet **Listen** action
+beside Copy when Voice output is enabled. It is 28px on desktop and 44px on
+mobile. One player serves the whole app:
+
+- **Listen** fetches the audio and starts playback. Nothing autoplays.
+- **Pause** and **Resume** keep the current position.
+- **Stop** releases the audio and its `blob:` URL.
+- Starting another reply stops the previous one. A route change stops playback.
+- The action is absent while the message streams, and when Voice output is off.
+- An 11px note reports `Spoken summary`, `Read without summary`, `Code skipped`,
+  or `Trimmed to 8,000 characters`. Errors use the danger tone and an alert role
+  instead of a toast.
 
 ## Next slices
 
-1. Hub `SpeechEngine` interface and the OpenAI-compatible adapter.
-2. Settings → Assistant → Voice output, with Kokoro-FastAPI defaults.
-3. `POST /api/v1/speech` with text limits, timeout, no persistence, and a
-   short-lived audio URL.
-4. Assistant-message **Listen** action: one at a time, play/pause/stop, no
-   autoplay, stop on navigation, and a `Summary`/`Code skipped` note.
-5. G2/VR playback only after the hardware audio path is confirmed.
+1. G2/VR playback only after the hardware audio path is confirmed.
+2. Optional streaming playback that consumes `segments` as they arrive.
+3. Voice discovery and a sample button in Settings.
+4. Pronunciation stages for names, file paths, and house style.

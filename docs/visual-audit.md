@@ -2759,3 +2759,51 @@ the action. The assistant e2e proposes a create card from the Overview, edits
 the title and prompt, confirms, waits for `Created`, asserts the session link,
 and finds the new title in the hub session list. The full gates pass at
 1,114 unit tests and 115 e2e tests, including the G2 suite.
+
+## Read-aloud (2026-11-29)
+
+**Files.** `packages/contracts/src/settings.ts`,
+`packages/hub/src/services/speech-service.ts`,
+`packages/hub/src/http/routes/speech.ts`, `packages/hub/src/app.ts`,
+`packages/client/src/hub-client.ts`, `apps/web/src/app/speech.ts`,
+`apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/settings-assistant.tsx`, `apps/web/src/styles.css`,
+`docs/speech.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** A completed assistant message gets a quiet Listen action
+when Voice output is enabled. Settings gains a fourth assistant panel with the
+TTS endpoint, voice, format, speed, timeout, optional key, and a summarize
+switch. One app-wide player owns playback; starting another reply or leaving
+the route stops it. Audio is fetched through the hub with the normal bearer
+token and played from a short-lived blob URL, so no credential appears in an
+audio URL and nothing is persisted. The hub strips code and tables, optionally
+asks the reply model for a spoken summary, and reports `Spoken summary`,
+`Code skipped`, or `Trimmed` in an 11px note.
+
+**Design rationale.** Listen is a message action, not a card or a floating
+player. It sits beside Copy at 28px desktop and 44px mobile, matching the
+existing message-action grammar. The Settings panel reuses the assistant form
+grid, check rows, masked key, and small primary Save; the new format and speed
+fields use existing form-field roles. Errors stay inline because a toast would
+detach the failure from the message that could not be spoken.
+
+**Measured.** Reviewed at 1440, 1024, 390, and 320px in dark and light against
+a fixture hub: the Voice output panel stays inside the settings grid with no
+horizontal overflow; the format select, speed, and timeout fields wrap without
+clipping; the summarize hint sits under its label instead of running into it;
+Listen, Pause, Resume, and Stop remain 28px on desktop and 44px on mobile; the
+note wraps under the actions without moving the composer. The panel and
+message row introduce no type size, radius, spacing step, or colour token. The
+console was clean at every width and theme.
+
+**Verification.** Hub tests cover the disabled and unconfigured states, text
+stripping, the code-skipped header, the summary path and fallback, empty
+speakable text, upstream failures, and timeouts. Client tests cover blob
+responses, preparation headers, and hub errors. The chat e2e enables Voice
+output, opens a session, starts Listen, checks the synthesis body, and stops
+the player. A live adapter check with a code block returned a 39,212-byte,
+2.45-second, 24kHz mono MP3; the response reported code skipped, no summary,
+`no-store`, and an unauthenticated request returned 401. A 1,671-character
+request returned 1.56 MB / 97.2 seconds of audio in 9.4 seconds, so one request
+covers text past the 900-character segment boundary. The full gates pass at
+1,132 unit tests and 116 e2e tests, including the G2 suite.

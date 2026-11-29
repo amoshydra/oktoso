@@ -1,12 +1,13 @@
-# Design Lock — v1.95
+# Design Lock — v1.96
 
 Status: **frozen**.
 
-- Version: `design-v1.95`
-- Parent: `design-v1.94`
+- Version: `design-v1.96`
+- Parent: `design-v1.95`
 - Date: 2026-11-29
-- Git tag: `design-v1.95`
+- Git tag: `design-v1.96`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.96 scope: read-aloud voice output, the Voice output settings panel, and the assistant-message Listen action.
 - v1.95 scope: handoff sender envelope, target-side identity context, and the handoff context audit.
 - v1.94 scope: global Overview assistant session creation.
 - v1.93 scope: handoff auto-approval policy in Settings, per-thread opt-in, `Auto` sent rows, and blocked-reply reasons.
@@ -2025,6 +2026,26 @@ radius, or color token.
   finds the new session in the hub list. The full gates pass at 1,114 unit
   tests and 115 e2e tests, including the G2 suite.
 
+## Read-aloud (v1.96)
+
+- Voice output is one Settings panel with the same panel head, form grid,
+  check rows, masked key, and Save action as the other assistant panels. It
+  adds a format select, a speed field, and a summarize check. No new type role,
+  spacing step, radius, or colour is introduced.
+- A completed assistant message with text gets one quiet `Listen` action
+  beside Copy when Voice output is enabled. It is 28px on desktop and 44px on
+  mobile. `Listen` becomes `Preparing…`, `Pause`, or `Resume`; a quiet `Stop`
+  appears beside it while audio is active. Starting another reply stops the
+  first, nothing autoplays, and a route change stops playback.
+- Audio is fetched through the hub with the normal bearer token and played
+  from a `blob:` URL. The token never appears in an audio URL. The hub stores
+  no audio; the engine key stays in hub settings.
+- An 11px note under the actions reports `Spoken summary`, `Read without
+  summary`, `Code skipped`, or `Trimmed to 8,000 characters`. A playback error
+  is an inline danger-tone alert with an alert role, not a toast.
+- No new screen, route, heading, or primary action. The Settings panel is the
+  fourth assistant card; Listen is a tertiary message action.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2139,3 +2160,5 @@ The `design-v1.93` handoff auto-approval revision adds one Settings panel and on
 The `design-v1.94` assistant-create revision was reviewed at 1440 and 390px in dark and light: the create card stays inside the assistant panel with no horizontal overflow, the provider and directory wrap, the title and optional first prompt retain the existing field rhythm, and the mobile action buttons keep their 44px targets. The assistant e2e proposes a session from the Overview, edits the title and prompt, confirms, waits for `Created`, asserts the session link, and finds the new title in the hub session list. The service test covers the provider/directory context, confirmation, edited fields, and the returned session ref and title. The full gates pass at 1,114 unit tests and 115 e2e tests, including the G2 suite.
 
 The `design-v1.95` handoff sender-envelope revision changes only the text delivered to the target. Every handoff and reply now starts with a `[Cross-session handoff from ...]` envelope that names the source title and ref, says another agent wrote it, and records owner approval or the automatic-reply policy. The original message and the `Handoff-ID` footer follow. Unit and e2e coverage assert the envelope on the root, automatic reply, and synthetic reply paths. The manual context audit compares bare, footer-only, and envelope text against a model; its first sample fixed sender, approval, and reply-action recognition, while destructive-action caution stayed unchanged. The audit is not a CI gate. The full gates pass at 1,120 unit tests and 115 e2e tests, including the G2 suite.
+
+The `design-v1.96` read-aloud revision was reviewed at 1440, 1024, 390, and 320px in dark and light against a fixture hub: the Voice output panel reports no horizontal overflow, the format, speed, and timeout fields wrap without clipping, the summarize hint sits below its label, Listen/Pause/Resume/Stop keep 28px desktop and 44px mobile targets, and the console stays clean. The chat e2e enables Voice output, opens a session, starts Listen, checks the synthesis body, and stops the player. Hub tests cover disabled/unconfigured, stripping, summary and fallback, empty text, upstream failure, and timeout; client tests cover blob responses and errors. A live adapter check returned a 39,212-byte, 2.45-second, 24kHz mono MP3 for a message with a code block, with `no-store`, code skipped, no summary, and 401 without a credential. A 1,671-character request returned 1.56 MB / 97.2 seconds of audio in 9.4 seconds, confirming one request works past the 900-character segment boundary. The full gates pass at 1,132 unit tests and 116 e2e tests, including the G2 suite.

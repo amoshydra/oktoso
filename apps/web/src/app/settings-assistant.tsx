@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import type { AssistantView } from "@amoshydra/oktoso-contracts";
+import type {
+  AssistantView,
+  SpeechFormat,
+} from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 
 export function AssistantSettingsPanel(props: { client: HubClient }) {
@@ -34,8 +37,21 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     timeoutMs: 20000,
     apiKey: "",
   });
+  const [speech, setSpeech] = useState({
+    enabled: false,
+    baseUrl: "",
+    model: "kokoro",
+    voice: "af_heart",
+    format: "mp3" as SpeechFormat,
+    speed: 1,
+    timeoutMs: 90000,
+    summarize: true,
+    apiKey: "",
+  });
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<"agent" | "reply" | "transcription">();
+  const [saving, setSaving] = useState<
+    "agent" | "reply" | "transcription" | "speech"
+  >();
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
 
@@ -71,6 +87,17 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         timeoutMs: next.transcription.timeoutMs,
         apiKey: "",
       });
+      setSpeech({
+        enabled: next.speech.enabled,
+        baseUrl: next.speech.baseUrl,
+        model: next.speech.model,
+        voice: next.speech.voice,
+        format: next.speech.format,
+        speed: next.speech.speed,
+        timeoutMs: next.speech.timeoutMs,
+        summarize: next.speech.summarize,
+        apiKey: "",
+      });
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -86,13 +113,21 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     void load();
   }, [props.client]);
 
-  const save = async (target: "agent" | "reply" | "transcription") => {
+  const save = async (
+    target: "agent" | "reply" | "transcription" | "speech",
+  ) => {
     setSaving(target);
     setError(undefined);
     setNotice(undefined);
     try {
       const value =
-        target === "agent" ? agent : target === "reply" ? reply : transcription;
+        target === "agent"
+          ? agent
+          : target === "reply"
+            ? reply
+            : target === "transcription"
+              ? transcription
+              : speech;
       const next = await props.client.saveAssistantSettings({
         [target]: {
           enabled: value.enabled,
@@ -113,6 +148,14 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           ...(target === "reply"
             ? { disableThinking: reply.disableThinking }
             : {}),
+          ...(target === "speech"
+            ? {
+                voice: speech.voice.trim(),
+                format: speech.format,
+                speed: speech.speed,
+                summarize: speech.summarize,
+              }
+            : {}),
           ...(target !== "agent" && value.apiKey.trim()
             ? { apiKey: value.apiKey.trim() }
             : {}),
@@ -125,7 +168,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             ? "Assistant endpoint"
             : target === "reply"
               ? "Reply assistance"
-              : "Voice transcription"
+              : target === "transcription"
+                ? "Voice transcription"
+                : "Voice output"
         } saved.`,
       );
       if (target === "agent") {
@@ -133,8 +178,10 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         setClearAgentKey(false);
       } else if (target === "reply") {
         setReply((current) => ({ ...current, apiKey: "" }));
-      } else {
+      } else if (target === "transcription") {
         setTranscription((current) => ({ ...current, apiKey: "" }));
+      } else {
+        setSpeech((current) => ({ ...current, apiKey: "" }));
       }
     } catch (reason) {
       setError(
@@ -621,6 +668,171 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             onClick={() => void save("transcription")}
           >
             {saving === "transcription" ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </article>
+
+      <article className="panel settings-voice">
+        <div className="panel-head">
+          <div>
+            <h2>Voice output</h2>
+            <p>
+              Read assistant replies aloud through an OpenAI-compatible TTS
+              endpoint. Code, tables, and URLs are skipped before speaking.
+            </p>
+          </div>
+          <span className="mode-badge">
+            {view?.speech.hasApiKey ? "key saved" : "optional"}
+          </span>
+        </div>
+        <div className="form-grid">
+          <label className="check-field span-2">
+            <input
+              type="checkbox"
+              checked={speech.enabled}
+              onChange={(event) => {
+                const enabled = (event.currentTarget as HTMLInputElement)
+                  .checked;
+                setSpeech((current) => ({ ...current, enabled }));
+              }}
+            />
+            <span>Enable read-aloud</span>
+          </label>
+          <label className="form-field span-2">
+            <span>OpenAI-compatible TTS base URL</span>
+            <input
+              value={speech.baseUrl}
+              placeholder="https://host/v1"
+              onChange={(event) => {
+                const baseUrl = (event.currentTarget as HTMLInputElement).value;
+                setSpeech((current) => ({ ...current, baseUrl }));
+              }}
+            />
+          </label>
+          <label className="form-field">
+            <span>Model</span>
+            <input
+              value={speech.model}
+              placeholder="kokoro"
+              onChange={(event) => {
+                const model = (event.currentTarget as HTMLInputElement).value;
+                setSpeech((current) => ({ ...current, model }));
+              }}
+            />
+          </label>
+          <label className="form-field">
+            <span>Voice</span>
+            <input
+              value={speech.voice}
+              placeholder="af_heart"
+              onChange={(event) => {
+                const voice = (event.currentTarget as HTMLInputElement).value;
+                setSpeech((current) => ({ ...current, voice }));
+              }}
+            />
+          </label>
+          <label className="form-field">
+            <span>Format</span>
+            <select
+              value={speech.format}
+              onChange={(event) => {
+                const format = (event.currentTarget as HTMLSelectElement)
+                  .value as SpeechFormat;
+                setSpeech((current) => ({ ...current, format }));
+              }}
+            >
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV</option>
+              <option value="opus">Opus</option>
+              <option value="flac">FLAC</option>
+              <option value="aac">AAC</option>
+              <option value="pcm">PCM</option>
+            </select>
+          </label>
+          <label className="form-field">
+            <span>Speed</span>
+            <input
+              type="number"
+              min={0.25}
+              max={4}
+              step={0.05}
+              value={speech.speed}
+              onChange={(event) => {
+                const speed = Number(
+                  (event.currentTarget as HTMLInputElement).value,
+                );
+                setSpeech((current) => ({ ...current, speed }));
+              }}
+            />
+          </label>
+          <label className="form-field">
+            <span>Timeout (ms)</span>
+            <input
+              type="number"
+              min={1000}
+              max={180000}
+              value={speech.timeoutMs}
+              onChange={(event) => {
+                const timeoutMs = Number(
+                  (event.currentTarget as HTMLInputElement).value,
+                );
+                setSpeech((current) => ({ ...current, timeoutMs }));
+              }}
+            />
+          </label>
+          <label className="form-field span-2">
+            <span>
+              API key{" "}
+              {view?.speech.hasApiKey
+                ? "(saved; leave blank to keep)"
+                : "(optional)"}
+            </span>
+            <input
+              type="password"
+              value={speech.apiKey}
+              autoComplete="off"
+              placeholder={
+                view?.speech.hasApiKey ? "••••••••" : "No key required"
+              }
+              onChange={(event) => {
+                const apiKey = (event.currentTarget as HTMLInputElement).value;
+                setSpeech((current) => ({ ...current, apiKey }));
+              }}
+            />
+          </label>
+          <label className="check-field span-2">
+            <input
+              type="checkbox"
+              checked={speech.summarize}
+              onChange={(event) => {
+                const summarize = (event.currentTarget as HTMLInputElement)
+                  .checked;
+                setSpeech((current) => ({ ...current, summarize }));
+              }}
+            />
+            <span>
+              Summarize long or code-heavy replies
+              <span className="form-note">
+                Uses the reply model when one is configured. If it is
+                unavailable, the stripped draft is read instead.
+              </span>
+            </span>
+          </label>
+        </div>
+        <p className="form-note">
+          Listen appears on completed assistant messages. The browser fetches
+          audio through the hub; nothing is stored and the engine key stays on
+          the hub.
+        </p>
+        <div className="form-actions">
+          <button
+            className="btn primary small"
+            type="button"
+            aria-label="Save voice output"
+            disabled={saving === "speech"}
+            onClick={() => void save("speech")}
+          >
+            {saving === "speech" ? "Saving…" : "Save"}
           </button>
         </div>
       </article>

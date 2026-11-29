@@ -1,0 +1,51 @@
+import type { Hono } from "hono";
+import { zSpeechInput } from "@amoshydra/oktoso-contracts";
+import type { SpeechService } from "../../services/speech-service";
+import type { AppEnv } from "../types";
+import { badRequest } from "../../domain/errors";
+
+export function registerSpeechRoutes(
+  app: Hono<AppEnv>,
+  speech: SpeechService,
+): void {
+  app.post("/api/v1/speech", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zSpeechInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid speech request", {
+        issues: parsed.error.issues,
+      });
+    }
+
+    const result = await speech.synthesize({
+      ...parsed.data,
+      signal: c.req.raw.signal,
+    });
+    c.header("Content-Type", result.mimeType);
+    c.header("Cache-Control", "no-store");
+    c.header("X-Oktoso-Speech-Model", result.model);
+    c.header("X-Oktoso-Speech-Voice", result.voice);
+    c.header("X-Oktoso-Speech-Characters", String(result.document.text.length));
+    c.header(
+      "X-Oktoso-Speech-Summary",
+      result.document.notes.summaryUsed
+        ? "used"
+        : result.document.notes.summaryFailed
+          ? "failed"
+          : "off",
+    );
+    c.header(
+      "X-Oktoso-Speech-Code-Skipped",
+      result.document.notes.codeBlocks > 0 ||
+        result.document.notes.inlineCode > 0 ||
+        result.document.notes.tables > 0
+        ? "true"
+        : "false",
+    );
+    c.header(
+      "X-Oktoso-Speech-Truncated",
+      result.document.notes.truncated ? "true" : "false",
+    );
+    return c.body(result.audio);
+  });
+}

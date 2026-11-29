@@ -232,6 +232,7 @@ import {
   type View,
 } from "./app-helpers";
 import { Login } from "./LoginView";
+import { stopSpeech } from "./speech";
 import { AssistantSettingsPanel } from "./settings-assistant";
 import {
   approvalAttention,
@@ -423,6 +424,12 @@ export function App() {
       : VIEW_META[view].label;
     document.title = `${label} · Oktoso`;
   }, [chatOpen, activeSession?.title, view]);
+
+  useEffect(() => {
+    stopSpeech();
+  }, [routeKey]);
+
+  useEffect(() => () => stopSpeech(), []);
 
   useEffect(() => {
     if (navigationType !== "push") return;
@@ -1819,6 +1826,7 @@ function SessionDetail(props: {
   const [dictation, setDictation] = useState<DictationState>({ phase: "idle" });
   const [dictationElapsedMs, setDictationElapsedMs] = useState(0);
   const [dictationEnabled, setDictationEnabled] = useState(false);
+  const [speechEnabled, setSpeechEnabled] = useState(false);
   const [suggestEnabled, setSuggestEnabled] = useState(false);
   const [suggestions, setSuggestions] = useState<ReplyOption[]>([]);
   const [suggestState, setSuggestState] = useState<
@@ -2418,6 +2426,7 @@ function SessionDetail(props: {
       .then((view) => {
         if (cancelled) return;
         setDictationEnabled(view.transcription.enabled);
+        setSpeechEnabled(view.speech.enabled);
         setSuggestEnabled(
           view.reply.enabled &&
             view.reply.baseUrl.trim().length > 0 &&
@@ -2427,6 +2436,7 @@ function SessionDetail(props: {
       .catch(() => {
         if (!cancelled) {
           setDictationEnabled(false);
+          setSpeechEnabled(false);
           setSuggestEnabled(false);
         }
       });
@@ -4345,6 +4355,7 @@ function SessionDetail(props: {
                         }
                       }}
                       subagentStatus={childStatus}
+                      speechEnabled={speechEnabled}
                     />
                   ) : item.kind === "compaction" ? (
                     <div

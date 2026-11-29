@@ -41,6 +41,16 @@ const baseConfig: AssistantConfig = {
     model: "",
     timeoutMs: 1_000,
   },
+  speech: {
+    enabled: false,
+    baseUrl: "",
+    model: "kokoro",
+    voice: "af_heart",
+    format: "mp3",
+    speed: 1,
+    timeoutMs: 90_000,
+    summarize: true,
+  },
 };
 
 function settings(

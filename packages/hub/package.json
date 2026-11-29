@@ -10,6 +10,7 @@
     "@amoshydra/oktoso-client": "workspace:*",
     "@amoshydra/oktoso-contracts": "workspace:*",
     "@amoshydra/oktoso-providers": "workspace:*",
+    "@amoshydra/oktoso-speech": "workspace:*",
     "@amoshydra/oktoso-storage": "workspace:*",
     "@block65/webcrypto-web-push": "^2.0.0",
     "@hono/node-server": "^2.1.5",

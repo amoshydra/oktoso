@@ -21,6 +21,13 @@ import { ActivityDiff } from "./ActivityDiff";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
 import {
+  pauseSpeech,
+  playSpeech,
+  resumeSpeech,
+  stopSpeech,
+  useSpeechPlayback,
+} from "./speech";
+import {
   compactionPart,
   messageSegments,
   shellPart,
@@ -507,6 +514,80 @@ export function CopyMessageButton(props: { text: string }) {
   );
 }
 
+export function SpeechButton(props: {
+  client: HubClient;
+  messageId: string;
+  text: string;
+}) {
+  const playback = useSpeechPlayback();
+  const active = playback?.messageId === props.messageId;
+  const phase = active ? playback.phase : undefined;
+  const label =
+    phase === "loading"
+      ? "Preparing…"
+      : phase === "playing"
+        ? "Pause"
+        : phase === "paused"
+          ? "Resume"
+          : "Listen";
+
+  const press = () => {
+    if (phase === "loading") {
+      stopSpeech();
+      return;
+    }
+    if (phase === "playing") {
+      pauseSpeech();
+      return;
+    }
+    if (phase === "paused") {
+      resumeSpeech();
+      return;
+    }
+    void playSpeech(props.client, props.messageId, props.text);
+  };
+
+  return (
+    <>
+      <button
+        className="message-action"
+        type="button"
+        aria-label={
+          phase === "playing"
+            ? "Pause read-aloud"
+            : phase === "paused"
+              ? "Resume read-aloud"
+              : phase === "loading"
+                ? "Cancel read-aloud"
+                : "Listen to reply"
+        }
+        onClick={press}
+      >
+        {label}
+      </button>
+      {active && phase !== "loading" ? (
+        <button
+          className="message-action"
+          type="button"
+          aria-label="Stop read-aloud"
+          onClick={stopSpeech}
+        >
+          Stop
+        </button>
+      ) : null}
+      <span className="sr-only" role="status" aria-live="polite">
+        {phase === "loading"
+          ? "Preparing audio"
+          : phase === "playing"
+            ? "Playing read-aloud"
+            : phase === "paused"
+              ? "Read-aloud paused"
+              : ""}
+      </span>
+    </>
+  );
+}
+
 export function BranchPicker(props: {
   point: BranchPoint;
   busy: boolean;
@@ -587,6 +668,7 @@ export function TranscriptMessage(props: {
   onOpenSession?: (ref: string) => void;
   onStepOpenChange?: (open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
+  speechEnabled?: boolean;
 }) {
   const message = props.message;
   // Keep the provider's part order. A final answer is normally emitted after
@@ -606,6 +688,13 @@ export function TranscriptMessage(props: {
   const showEdit = Boolean(
     props.canEdit && editCopy && !send && !props.editing,
   );
+  const playback = useSpeechPlayback();
+  const speechNote =
+    playback?.messageId === message.id
+      ? playback.error ?? playback.note
+      : undefined;
+  const speechError =
+    playback?.messageId === message.id && playback.phase === "error";
   return (
     <article
       id={`message-${message.id}`}
@@ -827,9 +916,24 @@ export function TranscriptMessage(props: {
                 {props.retryBusy ? "Retrying…" : "Retry"}
               </button>
             ) : null}
+            {copyText && props.speechEnabled ? (
+              <SpeechButton
+                client={props.client}
+                messageId={message.id}
+                text={copyText}
+              />
+            ) : null}
             {copyText ? <CopyMessageButton text={copyText} /> : null}
           </div>
         </div>
+      ) : null}
+      {speechNote ? (
+        <p
+          className={`message-speech-note${speechError ? " error" : ""}`}
+          role={speechError ? "alert" : "status"}
+        >
+          {speechNote}
+        </p>
       ) : null}
     </article>
   );

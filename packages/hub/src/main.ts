@@ -60,6 +60,7 @@ import { McpTokenService } from "./mcp/tokens";
 import { ReplyService } from "./services/reply-service";
 import { ReplyFeedbackStore } from "./services/reply-feedback-store";
 import { TranscriptionService } from "./services/transcription-service";
+import { SpeechService } from "./services/speech-service";
 import { QuestionService } from "./services/question-service";
 import { NotificationService } from "./services/notification-service";
 import { TranscriptCacheService } from "./services/transcript-cache";
@@ -700,6 +701,7 @@ async function main(): Promise<void> {
     });
     await localData.prune();
     const transcription = new TranscriptionService(assistantSettings, logger);
+    const speech = new SpeechService(assistantSettings, logger);
     const questions = new QuestionService(sessions);
     const idempotency = new IdempotencyService(store);
     const actions = new SessionActions(sessions, questions, idempotency);
@@ -833,6 +835,7 @@ async function main(): Promise<void> {
       replies,
       replyFeedback,
       transcription,
+      speech,
       questions,
       notifications,
       actions,

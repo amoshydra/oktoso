@@ -9,7 +9,7 @@ import type {
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import type { SecretBox } from "../lib/secret-box";
 
-const KEY_TARGETS = ["agent", "reply", "transcription"] as const;
+const KEY_TARGETS = ["agent", "reply", "transcription", "speech"] as const;
 
 export class AssistantSettingsService {
   constructor(
@@ -29,6 +29,7 @@ export class AssistantSettingsService {
       agent: this.open(settings.agent),
       reply: this.open(settings.reply),
       transcription: this.open(settings.transcription),
+      speech: this.open(settings.speech),
     };
   }
 
@@ -85,6 +86,12 @@ export class AssistantSettingsService {
         state.settings.transcription = mergeConfig(
           current.transcription,
           this.seal(input.transcription),
+        );
+      }
+      if (input.speech) {
+        state.settings.speech = mergeConfig(
+          current.speech,
+          this.seal(input.speech),
         );
       }
     });
@@ -199,6 +206,17 @@ function toView(config: AssistantConfig): AssistantView {
       model: config.transcription.model,
       timeoutMs: config.transcription.timeoutMs,
       hasApiKey: Boolean(config.transcription.apiKey),
+    },
+    speech: {
+      enabled: config.speech.enabled,
+      baseUrl: config.speech.baseUrl,
+      model: config.speech.model,
+      voice: config.speech.voice,
+      format: config.speech.format,
+      speed: config.speech.speed,
+      timeoutMs: config.speech.timeoutMs,
+      summarize: config.speech.summarize,
+      hasApiKey: Boolean(config.speech.apiKey),
     },
   };
 }

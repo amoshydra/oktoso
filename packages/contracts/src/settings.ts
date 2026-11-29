@@ -4,6 +4,10 @@ export const DEFAULT_REPLY_BASE_URL = "http://127.0.0.1:8080/v1";
 export const DEFAULT_REPLY_MODEL = "gemma-3-4b-it";
 export const DEFAULT_REPLY_TIMEOUT_MS = 8_000;
 export const DEFAULT_TRANSCRIPTION_TIMEOUT_MS = 20_000;
+export const DEFAULT_SPEECH_MODEL = "kokoro";
+export const DEFAULT_SPEECH_VOICE = "af_heart";
+export const DEFAULT_SPEECH_TIMEOUT_MS = 90_000;
+export const MAX_SPEECH_TEXT = 20_000;
 
 export const zAssistantReplyConfig = z.object({
   enabled: z.boolean(),
@@ -20,6 +24,28 @@ export const zAssistantTranscriptionConfig = z.object({
   model: z.string(),
   apiKey: z.string().optional(),
   timeoutMs: z.number().int().min(1_000).max(120_000),
+});
+
+export const zSpeechFormat = z.enum([
+  "mp3",
+  "wav",
+  "opus",
+  "flac",
+  "aac",
+  "pcm",
+]);
+
+export const zAssistantSpeechConfig = z.object({
+  enabled: z.boolean(),
+  baseUrl: z.string(),
+  model: z.string(),
+  voice: z.string(),
+  format: zSpeechFormat,
+  speed: z.number().min(0.25).max(4),
+  timeoutMs: z.number().int().min(1_000).max(180_000),
+  /** Use the reply model to condense long or code-heavy replies. */
+  summarize: z.boolean().default(true),
+  apiKey: z.string().optional(),
 });
 
 export const zAssistantAgentConfig = z.object({
@@ -43,6 +69,16 @@ export const zAssistantConfig = z.object({
   }),
   reply: zAssistantReplyConfig,
   transcription: zAssistantTranscriptionConfig,
+  speech: zAssistantSpeechConfig.default({
+    enabled: false,
+    baseUrl: "",
+    model: DEFAULT_SPEECH_MODEL,
+    voice: DEFAULT_SPEECH_VOICE,
+    format: "mp3",
+    speed: 1,
+    timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
+    summarize: true,
+  }),
 });
 
 export const zAssistantView = z.object({
@@ -70,6 +106,17 @@ export const zAssistantView = z.object({
     baseUrl: z.string(),
     model: z.string(),
     timeoutMs: z.number().int(),
+    hasApiKey: z.boolean(),
+  }),
+  speech: z.object({
+    enabled: z.boolean(),
+    baseUrl: z.string(),
+    model: z.string(),
+    voice: z.string(),
+    format: zSpeechFormat,
+    speed: z.number(),
+    timeoutMs: z.number().int(),
+    summarize: z.boolean(),
     hasApiKey: z.boolean(),
   }),
 });
@@ -101,10 +148,30 @@ export const zAssistantAgentInput = z.object({
   allowWrite: z.boolean().optional(),
 });
 
+export const zAssistantSpeechInput = z.object({
+  enabled: z.boolean().optional(),
+  baseUrl: z.string().optional(),
+  model: z.string().optional(),
+  voice: z.string().optional(),
+  format: zSpeechFormat.optional(),
+  speed: z.number().min(0.25).max(4).optional(),
+  timeoutMs: z.number().int().min(1_000).max(180_000).optional(),
+  summarize: z.boolean().optional(),
+  apiKey: z.string().nullable().optional(),
+});
+
 export const zAssistantInput = z.object({
   agent: zAssistantAgentInput.optional(),
   reply: zAssistantReplyInput.optional(),
   transcription: zAssistantTranscriptionInput.optional(),
+  speech: zAssistantSpeechInput.optional(),
+});
+
+/** Text sent to the hub for read-aloud. */
+export const zSpeechInput = z.object({
+  text: z.string().min(1).max(MAX_SPEECH_TEXT),
+  /** Override the saved summary preference for this request. */
+  summarize: z.boolean().optional(),
 });
 
 export const zAssistantAgentTestInput = z.object({
@@ -239,6 +306,16 @@ export const DEFAULT_ASSISTANT_CONFIG = {
     model: "",
     timeoutMs: DEFAULT_TRANSCRIPTION_TIMEOUT_MS,
   },
+  speech: {
+    enabled: false,
+    baseUrl: "",
+    model: DEFAULT_SPEECH_MODEL,
+    voice: DEFAULT_SPEECH_VOICE,
+    format: "mp3",
+    speed: 1,
+    timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
+    summarize: true,
+  },
 } satisfies z.infer<typeof zAssistantConfig>;
 
 export type AssistantAgentConfig = z.infer<typeof zAssistantAgentConfig>;
@@ -249,6 +326,9 @@ export type AssistantReplyConfig = z.infer<typeof zAssistantReplyConfig>;
 export type AssistantTranscriptionConfig = z.infer<
   typeof zAssistantTranscriptionConfig
 >;
+export type AssistantSpeechConfig = z.infer<typeof zAssistantSpeechConfig>;
+export type SpeechFormat = z.infer<typeof zSpeechFormat>;
+export type SpeechInput = z.infer<typeof zSpeechInput>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;
 export type TranscriptCacheStats = z.infer<typeof zTranscriptCacheStats>;
