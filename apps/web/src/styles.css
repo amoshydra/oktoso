@@ -8036,6 +8036,10 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   margin-top: 2px;
 }
 
+.settings-playback .form-actions {
+  flex-wrap: wrap;
+}
+
 .settings-playback .check-field {
   align-items: flex-start;
 }

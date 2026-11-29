@@ -66,13 +66,22 @@ let chunkCancel: (() => void) | undefined;
 let generation = 0;
 let configFingerprint = "default";
 let expandedPreference = false;
-let bufferingTimer: ReturnType<typeof setTimeout> | undefined;
+let loadingCueTimer: ReturnType<typeof setTimeout> | undefined;
 let activeStart: SpeechStartInput | undefined;
 let activeClient: HubClient | undefined;
 const cache = new Map<string, CachedSpeech>();
 const listeners = new Set<() => void>();
 
 function emit(next: SpeechPlayback | undefined): void {
+  if (
+    !next ||
+    next.phase === "playing" ||
+    next.phase === "paused" ||
+    next.phase === "finished" ||
+    next.phase === "error"
+  ) {
+    endLoadingCue();
+  }
   playback = next;
   for (const listener of listeners) listener();
 }
@@ -139,6 +148,30 @@ export function clearSpeechCache(): void {
   cache.clear();
 }
 
+function canPlayLoadingCue(): boolean {
+  return Boolean(
+    playback &&
+      (playback.phase === "preparing" ||
+        playback.phase === "synthesizing" ||
+        playback.phase === "buffering" ||
+        playback.phase === "starting"),
+  );
+}
+
+function scheduleLoadingCue(): void {
+  if (!isLoadingCueEnabled()) return;
+  clearTimeout(loadingCueTimer);
+  loadingCueTimer = setTimeout(() => {
+    if (canPlayLoadingCue()) startLoadingCue();
+  }, 350);
+}
+
+function endLoadingCue(): void {
+  clearTimeout(loadingCueTimer);
+  loadingCueTimer = undefined;
+  stopLoadingCue();
+}
+
 function beginBuffering(note?: string): void {
   if (!playback || playback.phase === "buffering") return;
   emit({
@@ -146,23 +179,13 @@ function beginBuffering(note?: string): void {
     ...(note ? { note } : {}),
     phase: "buffering",
   });
-  if (!isLoadingCueEnabled()) return;
-  clearTimeout(bufferingTimer);
-  bufferingTimer = setTimeout(() => {
-    if (playback?.phase === "buffering") startLoadingCue();
-  }, 350);
-}
-
-function endBuffering(): void {
-  clearTimeout(bufferingTimer);
-  bufferingTimer = undefined;
-  stopLoadingCue();
+  scheduleLoadingCue();
 }
 
 /** One player for the whole app, independent of the visible session. */
 export function stopSpeech(): void {
   generation += 1;
-  endBuffering();
+  endLoadingCue();
   request?.abort();
   request = undefined;
   chunkCancel?.();
@@ -206,6 +229,7 @@ export async function playSpeech(
     return;
   }
 
+  scheduleLoadingCue();
   const controller = new AbortController();
   request = controller;
   const live: LiveStream = {
@@ -356,7 +380,7 @@ export async function playSpeech(
     if (token !== generation) return;
     const audio = live.audio.get(index);
     if (!audio) {
-      endBuffering();
+      endLoadingCue();
       if (live.error) {
         request = undefined;
         emit({
@@ -371,9 +395,9 @@ export async function playSpeech(
     let blob: Blob;
     try {
       blob = await audio;
-      endBuffering();
+      endLoadingCue();
     } catch (error) {
-      endBuffering();
+      endLoadingCue();
       if (token !== generation) return;
       request = undefined;
       emit({
@@ -417,7 +441,7 @@ export async function playSpeech(
     if (live.ended && index >= live.segments.length) break;
   }
 
-  endBuffering();
+  endLoadingCue();
   await producer.catch(() => undefined);
   request = undefined;
   if (live.error) {
@@ -568,12 +592,12 @@ async function playStreamedChunks(
     if (!nextReady) beginBuffering(note);
     try {
       const nextBlob = await nextPromise;
-      endBuffering();
+      endLoadingCue();
       if (token !== generation) return;
       blobs[index + 1] = nextBlob;
       maybeCache();
     } catch (error) {
-      endBuffering();
+      endLoadingCue();
       if (token !== generation) return;
       request = undefined;
       emit({
@@ -619,6 +643,7 @@ function playChunk(
   partCount: number,
   note: string | undefined,
 ): Promise<boolean> {
+  endLoadingCue();
   return new Promise((resolve) => {
     if (token !== generation) {
       resolve(false);

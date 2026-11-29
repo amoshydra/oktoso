@@ -215,11 +215,11 @@ beside Copy when Voice output is enabled. Pressing it:
    through the rest, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
-While the next segment is buffering, the bar shows `Part n/N · ···` and the
-player does not use an English loading label. After a 350ms gap it plays a
-392Hz pulse once per second at speech-level loudness; the pulse stops as soon
-as the next audio starts. The Read-aloud playback panel has a device-local switch for this pulse,
-on by default. The preview is collapsed by default. `Show text` expands it, and
+While the initial audio or the next segment is loading, the player plays a
+392Hz pulse once per second at speech-level loudness after a 350ms gap. It stops
+as soon as audio starts. Between chunks the bar shows `Part n/N · ···` instead
+of an English loading label. The Read-aloud playback panel has a device-local
+switch for this pulse, on by default. The preview is collapsed by default. `Show text` expands it, and
 that preference is remembered for later playbacks. When the formatter falls back,
 the collapsed bar shows a quiet `Retry` action; the expanded preview reads
 `Read without reformatting` and offers `Retry formatting`. Retry clears the tab

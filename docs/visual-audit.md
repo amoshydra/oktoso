@@ -3110,12 +3110,12 @@ ends. The full gates pass at
 `apps/web/src/app/SpeechPlayer.tsx`, `apps/web/src/app/TranscriptViews.tsx`,
 `docs/speech.md`, `docs/ui-ia.md`, `tests/e2e/chat.e2e.ts`.
 
-**What changed.** A buffering phase now sits between read-aloud chunks. The
+**What changed.** A loading phase covers the first prepare/synthesis and the gaps between read-aloud chunks. The
 bar shows `Part n/N · ···` and the screen-reader status says `Loading the next
-part`; there is no visible English loading label. After a 350ms gap the player
+part`; there is no visible English loading label. After a 350ms initial-load or inter-chunk gap the player
 plays a 392Hz pulse once per second at speech-level loudness. The pulse stops when audio resumes,
 on pause/stop, or on error. The Read-aloud playback panel adds a device-local
-switch, default on.
+switch, default on, and a `Preview loading pulse` button.
 
 **Design rationale.** The user asked for language-independent loading feedback.
 A low, slow pulse reads as work in progress rather than a success or error cue,

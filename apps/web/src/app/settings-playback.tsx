@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { checkForHeadphones, useHeadphones } from "./audio-output";
 import { Icon } from "./Icon";
+import { previewLoadingCue } from "./sound-cues";
 import {
   setAutoSpeak,
   setLoadingCue,
@@ -80,10 +81,10 @@ export function PlaybackSettingsPanel() {
           onChange={(event) => setLoadingCue(event.currentTarget.checked)}
         />
         <span>
-          Play a loading pulse while the next part is prepared
+          Play a loading pulse while audio is being prepared
           <span className="form-note">
-            One 392Hz pulse per second at speech level after a short gap. It
-            stops as soon as the next audio starts.
+            One 392Hz pulse per second at speech level during the first load
+            and between parts. It stops as soon as audio starts.
           </span>
         </span>
       </label>
@@ -92,6 +93,13 @@ export function PlaybackSettingsPanel() {
         <span>{headphoneLabel(headphones)}</span>
       </div>
       <div className="form-actions">
+        <button
+          className="btn small"
+          type="button"
+          onClick={previewLoadingCue}
+        >
+          Preview loading pulse
+        </button>
         <button
           className="btn small"
           type="button"

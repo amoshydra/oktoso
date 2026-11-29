@@ -269,6 +269,18 @@ export function stopLoadingCue(): void {
   loadingTimer = undefined;
 }
 
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Settings preview: play the loading pulse for a few seconds. */
+export function previewLoadingCue(): void {
+  startLoadingCue();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    stopLoadingCue();
+    previewTimer = undefined;
+  }, 2_600);
+}
+
 export function playSoundCue(
   cue: SoundCue,
   settings: SoundCueSettings = readSoundCueSettings(),

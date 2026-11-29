@@ -2317,7 +2317,7 @@ describe("voice output", () => {
       content: `
         HTMLMediaElement.prototype.play = function () {
           const element = this;
-          setTimeout(() => element.dispatchEvent(new Event("ended")), 50);
+          setTimeout(() => element.dispatchEvent(new Event("ended")), 600);
           return Promise.resolve();
         };
       `,
@@ -2384,8 +2384,11 @@ describe("voice output", () => {
       const body = JSON.parse(route.request().postData() ?? "{}") as {
         chunk?: number;
       };
+      if (body.chunk === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
       if (body.chunk === 1) {
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
       }
       fulfilled += 1;
       await route.fulfill({
@@ -2406,6 +2409,28 @@ describe("voice output", () => {
       await player
         .locator(".speech-player-preview-text")
         .waitFor({ state: "visible", timeout: 10_000 });
+      await expect
+        .poll(
+          () =>
+            page!.evaluate(
+              () =>
+                (
+                  window as unknown as {
+                    __loadingCueStarts?: { starts: number };
+                  }
+                ).__loadingCueStarts?.starts ?? 0,
+            ),
+          { timeout: 2_000 },
+        )
+        .toBeGreaterThan(0);
+      const firstAudioCueStarts = await page!.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __loadingCueStarts?: { starts: number };
+            }
+          ).__loadingCueStarts?.starts ?? 0,
+      );
       await player
         .getByRole("button", { name: "Pause read-aloud" })
         .waitFor({ state: "visible", timeout: 10_000 });
@@ -2432,7 +2457,7 @@ describe("voice output", () => {
             ),
           { timeout: 2_000 },
         )
-        .toBeGreaterThan(0);
+        .toBeGreaterThan(firstAudioCueStarts);
       await expect.poll(() => fulfilled, { timeout: 5_000 }).toBe(2);
       await expect
         .poll(

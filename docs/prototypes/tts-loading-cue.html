@@ -328,10 +328,11 @@
       <p class="demo-kicker">Read-aloud · accessibility</p>
       <h1 class="demo-title">Loading has a sound.</h1>
       <p class="demo-lede">
-        The app does not say “preparing next part.” While the next TTS chunk is
-        buffering, the player shows <code>Part n/N · ···</code> and plays a
-        392&nbsp;Hz pulse once per second at speech level after a
-        350&nbsp;ms gap. The pulse stops the moment audio resumes.
+        The app does not say “preparing next part.” While the initial audio or
+        the next TTS chunk is loading, it plays a 392&nbsp;Hz pulse once per
+        second at speech level after a 350&nbsp;ms gap. Between parts the player
+        also shows <code>Part n/N · ···</code>. The pulse stops the moment audio
+        resumes.
       </p>
 
       <section class="demo-player" aria-label="Read aloud player demo">
@@ -357,11 +358,18 @@
         <div class="demo-body">
           <div class="demo-controls">
             <button class="demo-button primary" id="start" type="button">
-              Simulate buffering
+              Simulate loading
             </button>
             <button class="demo-button" id="stop" type="button" disabled>
               Stop
             </button>
+            <label class="demo-field">
+              Phase
+              <select id="mode">
+                <option value="initial" selected>Initial preparation</option>
+                <option value="buffering">Next part buffering</option>
+              </select>
+            </label>
             <label class="demo-field">
               Gap
               <select id="gap">
@@ -378,7 +386,7 @@
           </div>
 
           <ol class="demo-log" id="log" aria-live="polite">
-            <li>Press “Simulate buffering” to start.</li>
+            <li>Press “Simulate loading” to start.</li>
           </ol>
 
           <p class="demo-note">
@@ -395,6 +403,7 @@
     <script>
       const start = document.querySelector("#start");
       const stop = document.querySelector("#stop");
+      const mode = document.querySelector("#mode");
       const gap = document.querySelector("#gap");
       const boost = document.querySelector("#boost");
       const boostLabel = document.querySelector("#boost-label");
@@ -419,14 +428,23 @@
         while (log.children.length > 12) log.firstElementChild.remove();
       }
 
-      function setBuffering() {
-        status.textContent = "Part 2/5 · ···";
-        status.setAttribute("aria-label", "Loading the next part");
+      function setLoading(label) {
+        status.textContent = label;
+        status.setAttribute("aria-label", label);
         spinner.hidden = false;
         playGlyph.hidden = true;
         progress.dataset.indeterminate = "true";
         start.disabled = true;
         stop.disabled = false;
+      }
+
+      function setBuffering() {
+        setLoading("Part 2/5 · ···");
+        status.setAttribute("aria-label", "Loading the next part");
+      }
+
+      function setInitial() {
+        setLoading("Preparing spoken text…");
       }
 
       function setPlaying() {
@@ -468,13 +486,18 @@
         running = true;
         startedAt = Date.now();
         log.replaceChildren();
-        setBuffering();
+        if (mode.value === "initial") setInitial();
+        else setBuffering();
 
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         context = context || new AudioContext();
         if (context.state === "suspended") await context.resume();
 
-        write("gap starts · next chunk is not ready");
+        write(
+          mode.value === "initial"
+            ? "initial load starts · first audio is not ready"
+            : "gap starts · next chunk is not ready",
+        );
         pulseStartTimer = window.setTimeout(() => {
           pulse();
           interval = window.setInterval(pulse, 1000);
@@ -488,7 +511,7 @@
           window.clearInterval(interval);
           interval = undefined;
           setPlaying();
-          write("next chunk ready · pulse stops");
+          write("audio ready · pulse stops");
         }, wait);
       }
 
