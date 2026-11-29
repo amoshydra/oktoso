@@ -12,6 +12,10 @@ transcripts, or raw answers.
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
 | [2026-11-29](runs/2026-11-29T09-17-20-200Z-4f57d8f.md) | `4f57d8f` | `local-instruct` | 3 | 0/9 | 9/9 | 9/9 | 9/9 | 9/9 | 6/9 |
 
+## Schedule
+
+A monthly hub automation runs the suite and commits only this directory.
+
 ## Run it
 
 ```sh

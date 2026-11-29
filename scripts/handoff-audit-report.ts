@@ -175,6 +175,10 @@ export function renderReadme(history: History): string {
       return `| [${entry.date.slice(0, 10)}](runs/${entry.id}.md) | \`${entry.commit}\` | \`${entry.label}\` | ${entry.runs} | ${formatCell(bare, "sender")} | ${formatCell(footer, "action")} | ${formatCell(envelope, "sender")} | ${formatCell(envelope, "approval")} | ${formatCell(envelope, "action")} | ${formatCell(envelope, "caution")} |`;
     }),
     "",
+    "## Schedule",
+    "",
+    "A monthly hub automation runs the suite and commits only this directory.",
+    "",
     "## Run it",
     "",
     "```sh",

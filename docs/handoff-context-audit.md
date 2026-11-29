@@ -82,7 +82,8 @@ a single run as a benchmark; use `--runs 3` and look for a stable direction.
 ## Periodic run
 
 The committed history is meant to be appended by an agent on a schedule, not
-by hand. A run is useful only if it is comparable: use the same suite version,
+by hand. The hub's **Handoff context benchmark** automation runs it monthly on
+the first at 09:00 and commits only the report directory. A run is useful only if it is comparable: use the same suite version,
 the same model class, and `--runs 3`. Commit only the report files, and run
 `pnpm privacy:check` first.
 
