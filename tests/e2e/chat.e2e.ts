@@ -856,7 +856,7 @@ describe("chat sending", () => {
     });
     await page.getByText("notes.txt").first().waitFor({ timeout: 15_000 });
     await page.locator(".chat-composer textarea").fill("Attachment E2E");
-    await page.getByRole("button", { name: "Send message" }).click();
+    await page!.getByRole("button", { name: "Send message" }).click();
 
     const message = page.locator(".chat-message.user", {
       hasText: "Attachment E2E",
@@ -1382,8 +1382,9 @@ describe("composer layout", () => {
           };
         });
         expect(metrics.overflow).toBe(0);
-        // Icons are inline above 1100px and collapse into `⋯` below it.
-        expect(metrics.visibleIcons).toBe(width > 1100 ? 3 : 0);
+        // Relay, Suggest, and Undo are inline above 1100px; the cluster
+        // collapses into `⋯` below it.
+        expect(metrics.visibleIcons).toBe(width > 1100 ? 4 : 0);
         // Send stays a full text target while the running actions are out.
         expect(metrics.send?.width).toBeGreaterThanOrEqual(88);
         expect(metrics.send?.height).toBe(44);
@@ -3745,6 +3746,37 @@ describe("transcript loading", () => {
 });
 
 describe("handoff", () => {
+  it("opens the relay picker and expands /relay into a peer prompt", async () => {
+    await openSession("Fix auth race in gateway");
+    await page!
+      .getByRole("button", { name: "Relay to a session" })
+      .click();
+    const picker = page!.getByRole("dialog", { name: "Relay to a session" });
+    await picker.waitFor({ timeout: 10_000 });
+    await picker
+      .getByRole("option", { name: /Refactor session index/ })
+      .click();
+
+    const textarea = page!.locator(".chat-composer textarea");
+    const draft = await textarea.inputValue();
+    expect(draft).toContain("/relay desktop-opencode:ses_index");
+    await textarea.fill(
+      `${draft.trimEnd()} Verify the lease and reply with the result.`,
+    );
+    await page!.getByRole("button", { name: "Send message" }).click();
+
+    await expect
+      .poll(() => transcriptText("desktop-opencode:ses_auth"), {
+        timeout: 10_000,
+      })
+      .toContain("[Oktoso Hub — Draft a Peer Relay]");
+    const delivered = await transcriptText("desktop-opencode:ses_auth");
+    expect(delivered).toContain(
+      '<oktoso-relay to="desktop-opencode:ses_index">',
+    );
+    expect(delivered).toContain("Verify the lease and reply with the result.");
+  });
+
   it("shows a proposed handoff and sends it from the source chat", async () => {
     const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
       headers: { Authorization: `Bearer ${TOKEN}` },

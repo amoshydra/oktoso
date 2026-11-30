@@ -19,7 +19,8 @@ describe("withReplyFooter", () => {
     expect(text).toContain("Destructive or irreversible actions");
     expect(text).toContain("Handoff-ID: hnd_test");
     expect(text).toContain("handoffs_inbox");
-    expect(text).toContain("Handoff-Reply: hnd_test");
+    expect(text).toContain("<oktoso-relay-reply id=\"hnd_test\">");
+    expect(text).toContain("Relay-Reply: <id>");
   });
 
   it("marks automatic replies as policy-approved, not owner-reviewed", () => {
@@ -84,6 +85,20 @@ describe("extractInBandReply", () => {
     expect(extractInBandReply(innerFence)).toEqual({
       handoffId: "hnd_789",
       message: "Run:\n```sh\njournalctl -b -1\n```",
+    });
+  });
+
+  it("extracts an XML relay-reply block", () => {
+    const text = [
+      "Verified the trace.",
+      "",
+      '<oktoso-relay-reply id="hnd_xml">',
+      "Confirmed: 8.1M rtw89 lines.",
+      "</oktoso-relay-reply>",
+    ].join("\n");
+    expect(extractInBandReply(text)).toEqual({
+      handoffId: "hnd_xml",
+      message: "Confirmed: 8.1M rtw89 lines.",
     });
   });
 

@@ -1402,7 +1402,7 @@ export function App() {
                         <p>Frozen reference and runtime build.</p>
                       </div>
                     </div>
-                    <span className="mono">design-v1.105 · v{health?.version ?? "0.1.0"}</span>
+                    <span className="mono">design-v1.106 · v{health?.version ?? "0.1.0"}</span>
                   </article>
                 </section>
                 <AssistantSettingsPanel client={client as HubClient} />
@@ -1910,6 +1910,10 @@ function SessionDetail(props: {
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const toolsToggleRef = useRef<HTMLButtonElement | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [relayOpen, setRelayOpen] = useState(false);
+  const [relaySessions, setRelaySessions] = useState<Session[]>([]);
+  const [relayLoading, setRelayLoading] = useState(false);
+  const [relayError, setRelayError] = useState<string>();
   const [contextOpen, setContextOpen] = useState(false);
   const contextChipRef = useRef<HTMLButtonElement | null>(null);
   const contextSheetRef = useRef<HTMLElement | null>(null);
@@ -3155,6 +3159,44 @@ function SessionDetail(props: {
     void suggestReplies();
   };
 
+  const openRelayPicker = async () => {
+    setToolsOpen(false);
+    setRelayOpen(true);
+    setRelayLoading(true);
+    setRelayError(undefined);
+    try {
+      const page = await props.client.sessions({ limit: 30 });
+      setRelaySessions(
+        page.data.filter((candidate) => candidate.ref !== props.sessionRef),
+      );
+    } catch (reason) {
+      setRelayError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to load sessions for a relay.",
+      );
+    } finally {
+      setRelayLoading(false);
+    }
+  };
+
+  const chooseRelayTarget = (target: Session) => {
+    const current = draft.trim();
+    const body = /^\/relay\b/i.test(current)
+      ? current.replace(/^\/relay\s+\S*\s*/i, "").trim()
+      : current;
+    const next = `/relay ${target.ref}${body ? ` ${body}` : " "}`;
+    updateDraft(next);
+    setRelayOpen(false);
+    setRelayError(undefined);
+    requestAnimationFrame(() => {
+      const input = composerInputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(next.length, next.length);
+    });
+  };
+
   const toggleDictation = () => {
     setToolsOpen(false);
     if (dictation.phase === "recording") stopDictation();
@@ -3172,6 +3214,10 @@ function SessionDetail(props: {
       uploadingAttachments > 0 ||
       (running && !canSteer && !canQueue)
     ) {
+      return;
+    }
+    if (/^\s*\/relay\b/i.test(text) && !/^\s*\/relay\s+\S+\s+[\s\S]+$/i.test(text)) {
+      setSendError("Use /relay <session> <message>.");
       return;
     }
     // Send always means steer while a steer-capable agent runs. Queue is an
@@ -3989,12 +4035,7 @@ function SessionDetail(props: {
         : undefined;
   const stagedHistory = history?.staged;
   const stagedFiles = stagedHistory?.files ?? [];
-  const hasComposerTools =
-    suggestEnabled ||
-    attachSupported ||
-    dictationSupported ||
-    (running && canSteer && canQueue) ||
-    undoAvailable;
+  const hasComposerTools = true;
   const selectedAgentLabel =
     agentChoices.find((agent) => agent.id === agentValue)?.label ?? "";
   const selectedModelLabel =
@@ -5103,6 +5144,64 @@ function SessionDetail(props: {
                     ))}
                   </div>
                 ) : null}
+                {relayOpen ? (
+                  <div
+                    className="composer-relay"
+                    role="dialog"
+                    aria-label="Relay to a session"
+                  >
+                    <div className="composer-relay-head">
+                      <span>Relay to a session</span>
+                      <button
+                        type="button"
+                        aria-label="Close relay picker"
+                        onClick={() => setRelayOpen(false)}
+                      >
+                        <Icon name="x" size={14} />
+                      </button>
+                    </div>
+                    {relayLoading ? (
+                      <p className="composer-relay-note">Loading sessions…</p>
+                    ) : null}
+                    {relayError ? (
+                      <p className="composer-relay-note error" role="alert">
+                        {relayError}
+                      </p>
+                    ) : null}
+                    {!relayLoading && !relayError ? (
+                      <div
+                        className="composer-relay-list"
+                        role="listbox"
+                        aria-label="Peer sessions"
+                      >
+                        {relaySessions.map((candidate) => (
+                          <button
+                            key={candidate.ref}
+                            type="button"
+                            role="option"
+                            aria-selected="false"
+                            className="composer-relay-row"
+                            onClick={() => chooseRelayTarget(candidate)}
+                          >
+                            <span className="composer-relay-title">
+                              {candidate.title}
+                            </span>
+                            <span className="composer-relay-meta">
+                              {[candidate.project, candidate.providerID]
+                                .filter(Boolean)
+                                .join(" · ") || candidate.ref}
+                            </span>
+                          </button>
+                        ))}
+                        {relaySessions.length === 0 ? (
+                          <p className="composer-relay-note">
+                            No other sessions available.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {suggestState !== "idle" || suggestions.length > 0 ? (
                   <div className="composer-suggest" aria-live="polite">
                     <div className="composer-suggest-head">
@@ -5254,6 +5353,15 @@ function SessionDetail(props: {
                     </button>
                   ) : null}
                   <div className="composer-inline-tools">
+                    <button
+                      className="composer-voice composer-icon composer-desktop-tool"
+                      type="button"
+                      aria-label="Relay to a session"
+                      title="Relay to a session"
+                      onClick={() => void openRelayPicker()}
+                    >
+                      <Icon name="fork" size={20} />
+                    </button>
                     {suggestEnabled ? (
                       <button
                         className="composer-voice composer-icon composer-desktop-tool"
@@ -5365,6 +5473,10 @@ function SessionDetail(props: {
                             role="group"
                             aria-label="Composer tools"
                           >
+                            <button type="button" onClick={() => void openRelayPicker()}>
+                              <Icon name="fork" size={16} />
+                              <span>Relay to a session</span>
+                            </button>
                             {suggestEnabled ? (
                               <button
                                 type="button"

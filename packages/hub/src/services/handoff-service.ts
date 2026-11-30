@@ -10,6 +10,7 @@ import {
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import { badRequest, conflict, notFound, notImplemented } from "../domain/errors";
 import { extractInBandReply, withReplyFooter } from "../domain/handoff-text";
+import { extractRelayProposal } from "../domain/relay-text";
 import type { EventBus } from "./event-bus";
 import type { SessionActions } from "./session-actions";
 import type { SessionService } from "./session-service";
@@ -124,6 +125,7 @@ export class HandoffService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly capturedInBand = new Set<string>();
+  private readonly capturedRelays = new Set<string>();
 
   constructor(private readonly options: HandoffServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -153,6 +155,9 @@ export class HandoffService {
         }
         if (message.role === "assistant" && !message.streaming) {
           void this.captureInBandReplyFromMessage(sessionRef, message).catch(
+            () => undefined,
+          );
+          void this.captureRelayProposalFromMessage(sessionRef, message).catch(
             () => undefined,
           );
         }
@@ -352,14 +357,6 @@ export class HandoffService {
   async captureInBandReplyOnIdle(
     sessionRef: string,
   ): Promise<Handoff | undefined> {
-    const inbound = this.list({ targetRef: sessionRef, status: "sent" }).filter(
-      (parent) =>
-        !this.list({ threadId: parent.threadId ?? parent.id }).some(
-          (entry) =>
-            entry.replyTo === parent.id && entry.status !== "cancelled",
-        ),
-    );
-    if (inbound.length === 0) return undefined;
     if (typeof this.options.sessions.messages !== "function") return undefined;
 
     const page = await this.options.sessions.messages(sessionRef, {
@@ -378,8 +375,65 @@ export class HandoffService {
         message,
       );
       if (captured) return captured;
+      await this.captureRelayProposalFromMessage(sessionRef, message);
     }
     return undefined;
+  }
+
+  /**
+   * Capture a `<oktoso-relay to="…">` block from a source assistant turn and
+   * create the ordinary pending relay card for owner approval.
+   */
+  async captureRelayProposalFromMessage(
+    sessionRef: string,
+    message: Message,
+  ): Promise<Handoff | undefined> {
+    if (message.role !== "assistant" || message.streaming) return undefined;
+    const text = message.parts
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n\n")
+      .trim();
+    if (!text) return undefined;
+    // A provider may echo the expanded request. That is not a proposal; the
+    // source agent must produce its own block after the prompt.
+    if (
+      text.includes("[Oktoso Hub — Draft a Peer Relay]") ||
+      text.includes("<user-relay-request>")
+    ) {
+      return undefined;
+    }
+    const proposal = extractRelayProposal(text);
+    if (!proposal) return undefined;
+
+    let target;
+    try {
+      target = await this.options.sessions.get(proposal.targetRef);
+    } catch {
+      return undefined;
+    }
+    if (target.ref === sessionRef) return undefined;
+    const duplicate = this.list({
+      sourceRef: sessionRef,
+      targetRef: target.ref,
+      status: "pending",
+    }).some((entry) => entry.message === proposal.message);
+    if (duplicate) return undefined;
+
+    const key = `${sessionRef}:${message.id}:${target.ref}`;
+    if (this.capturedRelays.has(key)) return undefined;
+    this.capturedRelays.add(key);
+    if (this.capturedRelays.size > 1_000) {
+      const oldest = this.capturedRelays.values().next().value;
+      if (oldest) this.capturedRelays.delete(oldest);
+    }
+
+    return this.propose({
+      sourceRef: sessionRef,
+      targetRef: target.ref,
+      message: proposal.message,
+      createdBy: "agent",
+      createdByRef: sessionRef,
+    });
   }
 
   policy(): HandoffPolicy {

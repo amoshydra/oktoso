@@ -973,6 +973,72 @@ describe("HandoffService automatic replies", () => {
     });
   });
 
+  it("creates a pending relay from an in-band oktoso-relay block", async () => {
+    const { service, emitMessage } = setup(undefined, undefined, ids("hnd_relay"));
+    const message: Message = {
+      id: "msg_source_relay",
+      sessionRef: source.ref,
+      role: "assistant",
+      createdAt: 2_000,
+      completedAt: 2_100,
+      parts: [
+        {
+          type: "text",
+          text: [
+            "Drafting the relay.",
+            "",
+            `<oktoso-relay to="${target.ref}">`,
+            "Ask: Check the boot -1 trace.",
+            "Evidence: 8.1M rtw89 lines.",
+            "Reply with: root cause and safe checks.",
+            "</oktoso-relay>",
+          ].join("\n"),
+        },
+      ],
+    };
+    emitMessage(message, "updated");
+    emitMessage(message, "updated");
+    await waitFor(() => service.list({ sourceRef: source.ref }).length === 1);
+
+    const relay = service.list({ sourceRef: source.ref })[0];
+    expect(relay).toMatchObject({
+      id: "hnd_relay",
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      status: "pending",
+      createdBy: "agent",
+      createdByRef: source.ref,
+      message:
+        "Ask: Check the boot -1 trace.\nEvidence: 8.1M rtw89 lines.\nReply with: root cause and safe checks.",
+    });
+  });
+
+  it("ignores an echoed relay request as a proposal", async () => {
+    const { service, emitMessage } = setup();
+    emitMessage(
+      {
+        id: "msg_echo",
+        sessionRef: source.ref,
+        role: "assistant",
+        createdAt: 2_000,
+        parts: [
+          {
+            type: "text",
+            text: [
+              "[Oktoso Hub — Draft a Peer Relay]",
+              `<oktoso-relay to="${target.ref}">`,
+              "Ask: echo",
+              "</oktoso-relay>",
+            ].join("\n"),
+          },
+        ],
+      },
+      "updated",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(service.list({ sourceRef: source.ref })).toHaveLength(0);
+  });
+
   it("auto-approves an in-band Handoff-Reply when the thread is opted in", async () => {
     const { service, send, emitMessage } = setup(
       undefined,

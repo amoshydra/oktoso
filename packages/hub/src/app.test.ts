@@ -338,6 +338,20 @@ describe("hub app", () => {
     expect(await response.json()).toMatchObject({ ok: true, version: VERSION });
   });
 
+  it("serves the public relay protocol", async () => {
+    const { app } = await createTestApp();
+    for (const path of ["/llms.txt", "/llm.txt"]) {
+      const response = await app.request(path);
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).toContain("Oktoso peer relay protocol");
+      expect(text).toContain("<oktoso-relay");
+      expect(text).toContain("<oktoso-relay-reply");
+      expect(text).toContain("No tool call is required");
+      expect(text).not.toContain("http");
+    }
+  });
+
   it("requires a hub credential for API routes", async () => {
     const { app } = await createTestApp();
     expect((await app.request("/api/v1/auth/check")).status).toBe(401);

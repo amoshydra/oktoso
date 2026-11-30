@@ -260,6 +260,26 @@ the envelope fixes sender, approval, and action recognition; it does not fix
 caution, so destructive confirmation belongs in the target harness, not only in
 the prompt.
 
+## Relay surface (post-0.3.0)
+
+The user-facing name for agent-to-agent messaging is **relay**. The storage and
+card model remain `handoff` for compatibility.
+
+- Composer: a fork action opens a peer-session picker and inserts
+  `/relay <session-ref> `. The user can type a multi-line request after it.
+- Hub: `SessionActions` expands the command into a top-framed request with the
+  target identity, the source transcript limitation, and a closed
+  `<oktoso-relay to="…">` block. A user body is wrapped in
+  `<user-relay-request>` so pasted Markdown cannot collide with the rules.
+- Source capture: a completed assistant message on the source session with an
+  `<oktoso-relay>` or `Relay-To:` block creates an ordinary pending card.
+- Target reply: `<oktoso-relay-reply id="…">`, `Relay-Reply:`, or the legacy
+  `Handoff-Reply:` line is captured from the target transcript. No MCP call is
+  required.
+- `GET /llms.txt` and `/llm.txt` serve the runtime contract.
+- `handoff_reply` and `handoffs_inbox` are deprecated aliases;
+  `handoff_propose` remains a fallback for autonomous proposals.
+
 ## Review checklist
 
 - Dark and light.

@@ -3193,3 +3193,22 @@ width, its rows wrap, and the no-menu note does not create horizontal overflow.
 `Stop agent`, `Scroll to the bottom`, `Read from here`, starts read-aloud from
 the copy, and confirms the glasses menu becomes `Stop reading`. The full gates
 pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
+
+## Relay composer (2026-11-30)
+
+- The composer gets one quiet branch icon, not a new primary action. It opens a
+  peer-session picker above the textarea; rows use the existing title/meta
+  grammar, the current session is excluded, and selecting a row inserts
+  `/relay <ref> ` without replacing an existing request body.
+- The picker reuses the composer's surface, border, radius, type roles, and
+  focus outline. Rows are 36px on desktop and 44px on mobile; the list scrolls
+  inside 220px instead of growing the composer without a bound.
+- An incomplete `/relay` command is an inline send error, not a sent message.
+  The expanded request is top-framed with the target identity, the source
+  transcript limitation, and a closed `<oktoso-relay>` block. A pasted user body
+  sits inside `<user-relay-request>` so Markdown and code fences cannot collide
+  with the rules.
+- Verified in the chat e2e: opening the picker, selecting a peer, sending a
+  multi-line command, and reading the expanded prompt from the source
+  transcript. No horizontal overflow at the reviewed widths; the picker and
+  rows keep the 44px mobile target.

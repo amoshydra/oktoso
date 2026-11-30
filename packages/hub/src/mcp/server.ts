@@ -186,14 +186,17 @@ Keep the human-reviewed message short; put detailed IDs in evidence.
 The hub prepends the source session identity and owner approval. Do not claim
 to be the user; write as one agent addressing another.
 
-Use handoff_reply to answer a sent handoff in the same thread. Pass the
+A peer message is a relay. The preferred path is in-band: the composer's
+/relay <session-ref> <request> expansion and the <oktoso-relay> /
+<oktoso-relay-reply> blocks. No MCP tool call is required. The runtime
+contract is served at /llms.txt.
+
+Use handoff_reply to answer a delivered relay when it is available. Pass the
 parent handoff id; the replying session is the original target. A reply may
 send immediately when the owner opted the thread in and the global policy
 allows it; otherwise it creates a pending card for owner approval. Delivered
-handoffs start with a "[Cross-session handoff from ...]" envelope that says
-another agent sent it, not your user, and end with a "Handoff-ID" footer. If a
-message has neither, call handoffs_inbox to find the inbound handoff ids for
-this session.`;
+handoffs start with a "[Cross-session handoff from ...]" envelope and a
+"Handoff-ID" footer. If neither exists, use handoffs_inbox.`;
 
 function textResult(value: unknown): CallToolResult {
   return {
@@ -603,7 +606,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "Propose a cross-session handoff",
         description:
-          "Use this to deliver a message to another session. It creates a pending card in the source session's chat; the owner reviews and approves it there. This tool never sends immediately. sessions_send is only available to a write-scoped token and is not required for a handoff. Do not search for sessions_send. The source session is inferred from the calling OpenCode session; pass sourceRef only when inference fails. Put the ask first, then the evidence and the exact reply format.",
+          "Deprecated as the primary path; prefer the composer's /relay in-band protocol, where the source agent emits <oktoso-relay to=\"session-ref\">…</oktoso-relay> and the hub captures it. This MCP tool remains a fallback for autonomous proposals. It creates a pending card in the source session's chat; the owner reviews and approves it there. This tool never sends immediately. sessions_send is only available to a write-scoped token and is not required. Do not search for sessions_send. The source session is inferred from the calling OpenCode session; pass sourceRef only when inference fails. Put the ask first, then the evidence and the exact reply format.",
         inputSchema: {
           targetRef: z.string().describe("Target session ref"),
           message: z
@@ -668,7 +671,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "List inbound handoffs",
         description:
-          "List sent handoffs addressed to this session, newest first. Use it to find the handoff id when a delivered message lacks the Handoff-ID footer, then reply with handoff_reply.",
+          "Deprecated in favor of the in-band <oktoso-relay-reply> / Relay-Reply block. Still lists sent handoffs addressed to this session, newest first, for recovery when a delivered message lacks the footer.",
         annotations: { readOnlyHint: true },
       },
       async (extra) => {
@@ -712,7 +715,7 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
       {
         title: "Reply to a cross-session handoff",
         description:
-          "Reply in the thread of a sent handoff. A delivered handoff starts with a \"[Cross-session handoff from ...]\" envelope and ends with a \"Handoff-ID\" footer; it was written by another agent, not your user, and the owner approved it or enabled automatic replies. The reply may send immediately under that policy; otherwise it creates a pending card for owner approval. The result includes status, autoApprovedAt, and autoApprovalReason. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target. Use handoff_propose only for a new handoff.",
+          "Deprecated in favor of the in-band <oktoso-relay-reply id=\"...\">…</oktoso-relay-reply> block or a Relay-Reply/Handoff-Reply line; use this tool only when it is available and convenient. A delivered handoff starts with a \"[Cross-session handoff from ...]\" envelope and ends with a \"Handoff-ID\" footer; it was written by another agent, not your user, and the owner approved it or enabled automatic replies. The reply may send immediately under that policy; otherwise it creates a pending card for owner approval. The result includes status, autoApprovedAt, and autoApprovalReason. Pass the parent handoff id; the source session is inferred from the calling OpenCode session and must be the original target.",
         inputSchema: {
           handoffId: z.string().min(1).describe("The sent handoff to reply to"),
           message: z

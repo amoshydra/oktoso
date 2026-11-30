@@ -147,6 +147,27 @@ Before adding packages, routes, provider code, storage, or client data layers, r
 
 Keep the dependency rules and vertical-slice order from the code structure document. Do not build all three provider adapters before the OpenCode web slice works.
 
+## Relay protocol
+
+Agent-to-agent messages are **relays**, not task handoffs. The composer and
+agent-facing protocol use that term. Existing storage keys, REST paths, and card
+labels remain `handoff` for compatibility. The preferred path is in-band and
+does not require `oktoso-mcp`:
+
+- The composer accepts `/relay <session-ref> <request>` and expands it for the
+  source agent.
+- The source agent emits `<oktoso-relay to="…">…</oktoso-relay>`.
+- The target replies with `<oktoso-relay-reply id="…">…</oktoso-relay-reply>`, or
+  a `Relay-Reply:` / `Handoff-Reply:` line.
+- The hub captures those blocks from the provider transcript and routes them
+  through the normal owner-approval and bounded auto-reply policy.
+
+`GET /llms.txt` is the public runtime contract. Keep `AGENTS.md`,
+`docs/mcp-northbound.md`, and the in-band parser in sync. `oktoso-mcp` is now a
+discovery/read bridge; `handoff_reply` and `handoffs_inbox` are deprecated.
+`handoff_propose` remains a temporary fallback until the in-band path is fully
+rolled out.
+
 ## Product constraints
 
 - The hub is the product; clients are thin and replaceable.

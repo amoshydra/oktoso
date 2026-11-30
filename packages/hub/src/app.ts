@@ -62,6 +62,7 @@ import { registerNotificationRoutes } from "./http/routes/notifications";
 import { registerAutomationRoutes } from "./http/routes/automation";
 import { registerAssistantRoutes } from "./http/routes/assistant";
 import { registerHandoffRoutes } from "./http/routes/handoffs";
+import { registerLlmsRoutes } from "./http/routes/llms";
 import { registerMcpTokenRoutes } from "./http/routes/mcp-tokens";
 import { registerMcpRoutes } from "./mcp/http";
 import { createServiceMcpApi } from "./mcp/api";
@@ -166,6 +167,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
     startedAt,
     eventSeq: () => deps.eventBus.lastSeq,
   });
+  registerLlmsRoutes(app);
   registerAuthRoutes(app, { auth, version: VERSION });
   registerPairRoutes(app, { auth });
   registerProviderRoutes(app, deps.registry, deps.providerAdmin);

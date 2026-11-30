@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SendInput, SendResult } from "@amoshydra/oktoso-contracts";
 import { badRequest, conflict } from "../domain/errors";
+import { parseRelayCommand, relayRequestPrompt } from "../domain/relay-text";
 import type { IdempotencyService } from "./idempotency";
 import type { QuestionService } from "./question-service";
 import type { SessionService } from "./session-service";
@@ -30,14 +31,40 @@ export class SessionActions {
     private readonly idempotency: IdempotencyService,
   ) {}
 
+  private async expandRelay(ref: string, input: SendInput): Promise<SendInput> {
+    const command = parseRelayCommand(input.text);
+    if (!command) return input;
+    if (input.answer || input.answers) {
+      throw badRequest("A relay command cannot be combined with an answer");
+    }
+    if (input.attachments && input.attachments.length > 0) {
+      throw badRequest("A relay command cannot include attachments");
+    }
+    let target;
+    try {
+      target = await this.sessions.get(command.targetRef);
+    } catch {
+      throw badRequest(`Relay target not found: ${command.targetRef}`);
+    }
+    const source = await this.sessions.get(ref);
+    if (source.ref === target.ref) {
+      throw badRequest("A session cannot relay to itself");
+    }
+    return {
+      ...input,
+      text: relayRequestPrompt(source, target, command.body),
+    };
+  }
+
   async send(
     ref: string,
     input: SendInput,
     idempotencyKey?: string,
     signal?: AbortSignal,
   ): Promise<SendResult> {
+    const effectiveInput = await this.expandRelay(ref, input);
     const cacheKey = idempotencyKey ? `${ref}:${idempotencyKey}` : undefined;
-    const hash = requestHash(input);
+    const hash = requestHash(effectiveInput);
     if (cacheKey) {
       const cached = await this.idempotency.get(cacheKey, hash);
       if (cached !== undefined) return cached as SendResult;
@@ -117,9 +144,13 @@ export class SessionActions {
       this.sessions.sendMessage(
         ref,
         {
-          text: input.text,
-          ...(input.attachments ? { attachments: input.attachments } : {}),
-          ...(input.delivery ? { delivery: input.delivery } : {}),
+          text: effectiveInput.text,
+          ...(effectiveInput.attachments
+            ? { attachments: effectiveInput.attachments }
+            : {}),
+          ...(effectiveInput.delivery
+            ? { delivery: effectiveInput.delivery }
+            : {}),
         },
         signal,
       );

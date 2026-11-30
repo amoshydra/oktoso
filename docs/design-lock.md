@@ -1,12 +1,13 @@
-# Design Lock — v1.105
+# Design Lock — v1.106
 
 Status: **frozen**.
 
-- Version: `design-v1.105`
-- Parent: `design-v1.104`
-- Date: 2026-11-29
-- Git tag: `design-v1.105`
+- Version: `design-v1.106`
+- Parent: `design-v1.105`
+- Date: 2026-11-30
+- Git tag: `design-v1.106`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.106 scope: the composer relay shortcut, peer picker, and in-band relay protocol.
 - v1.105 scope: the G2 phone-side context-menu mirror.
 - v1.104 scope: the G2 formatter-retry menu.
 - v1.103 scope: the audible loading pulse and buffering state.
@@ -2258,3 +2259,6 @@ The `design-v1.103` loading-feedback revision uses sound instead of an English `
 The `design-v1.104` G2 formatter-retry revision adds one contextual menu entry. On chat, `Retry formatting` follows `Read from here` when the last read used the fallback. While reading, `Stop reading` stays first and `Retry formatting` follows. Retry sets the phone status to `Retrying formatting…`, reuses the shared controller's `refresh` path, and keeps the fallback entry if it fails again. The label is 16 bytes, under the 32-byte menu limit; the menu order was checked in the G2 e2e while reading and after Stop. The menu unit tests cover both placements and the idle chat ordering. The full gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
 
 The `design-v1.105` G2 phone-menu revision adds a **Menu** button to the Glasses control preview. It opens a phone-side copy of the current contextual menu in the panel, using the same items and handlers as the glasses menu. Choosing an item runs the action and closes the copy; `Escape` returns focus to Menu. The copy reflects `Stop reading`/`Retry formatting` while reading and appears empty with a plain note on screens that have no menu. The item buttons are 44px, the panel keeps the existing surface/border/radius grammar, and the menu is included in the expanded preview width. The G2 e2e opens the copy, reads its three idle-chat items, starts read-aloud from it, and stops from the glasses menu. The full gates pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
+
+The `design-v1.106` relay revision adds a composer relay action and peer picker without changing the handoff storage or card model. The picker reuses the composer surface and title/meta roles, excludes the current session, and inserts `/relay <ref> `. The hub expands the command into a top-framed request with the target identity, the source transcript limitation, and a closed `<oktoso-relay>` block; a multi-line user body sits inside `<user-relay-request>`. The target can reply in-band with `<oktoso-relay-reply>` or `Relay-Reply:` / `Handoff-Reply:`; no MCP tool is required. The runtime contract is served at `/llms.txt`. The chat e2e opens the picker, selects a peer, sends a multi-line command, and asserts the expanded source prompt. `handoff_reply` and `handoffs_inbox` are deprecated aliases; `handoff_propose` remains a fallback.
+

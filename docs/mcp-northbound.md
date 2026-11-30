@@ -304,7 +304,7 @@ Read-only:
 | `questions_get` | Pending question with choices and risk |
 | `automation_list` | Watchers, start templates, dry-run/pause state, recent runs, approvals, and allowed shapes; `runs`/`approvals` default to 10 and cap at 50, `shapes` defaults to 20 and caps at 100 |
 | `approvals_list` | Actions the automation policy escalated to a human; `limit` defaults to 20 and caps at 100 |
-| `handoff_propose` | Propose a cross-session handoff; creates a pending card in the source chat, records agent provenance, accepts an optional evidence reference, and never sends immediately |
+| `handoff_propose` | Deprecated fallback for a cross-session relay; prefer the in-band `/relay` / `<oktoso-relay>` path. Creates a pending card, records agent provenance, and never sends immediately |
 
 Write (`--allow-write`):
 
@@ -324,6 +324,25 @@ stays inside the hub. Remembered shapes appear as `allowedShapes` and can be
 revoked over HTTP from Settings. A provider-scoped token sees only watchers whose condition names an
 allowed provider, plus watchers without a provider condition; runs, approvals,
 and paused watcher IDs are filtered the same way.
+
+### Relay path
+
+The preferred agent-to-agent path is in-band and does not require MCP:
+
+- The composer expands `/relay <session-ref> <request>` for the source agent.
+- The source agent emits `<oktoso-relay to="…">…</oktoso-relay>`.
+- The hub captures it from the completed assistant message and creates the same
+  pending approval card as `handoff_propose`.
+- The target replies with `<oktoso-relay-reply id="…">…</oktoso-relay-reply>`, or
+  `Relay-Reply:` / `Handoff-Reply:` followed by the text. The hub captures it
+  without a tool call.
+- `handoff_reply` and `handoffs_inbox` remain for one release as compatibility
+  aliases. `handoff_propose` remains a fallback for autonomous proposals.
+
+The runtime contract is served at `GET /llms.txt` (and `/llm.txt`).
+`handoff_reply` and `handoffs_inbox` are deprecated in the tool descriptions but
+remain enabled for compatibility. Keep the read tools: they are the discovery
+path for a session that does not know peer refs.
 
 `handoff_propose` is a proposal, not a send. It resolves the caller's source
 session, creates a pending card in that chat, and returns the handoff metadata.
