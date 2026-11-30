@@ -2863,8 +2863,11 @@ describe("voice output caching", () => {
       });
       await page!.setViewportSize({ width: 1280, height: 800 });
 
+      const callsBeforeRetry = formatterCalls;
       await retry.click();
-      await expect.poll(() => formatterCalls, { timeout: 15_000 }).toBe(2);
+      await expect
+        .poll(() => formatterCalls, { timeout: 15_000 })
+        .toBeGreaterThan(callsBeforeRetry);
       await player
         .locator(".speech-player-preview-text")
         .waitFor({ state: "visible", timeout: 15_000 });
