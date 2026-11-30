@@ -93,7 +93,12 @@ function setup(
       return queueResult;
     },
   );
+  const messages = vi.fn(async () => ({
+    data: [] as Message[],
+    cursor: { next: null, previous: null },
+  }));
   const sessions = {
+    messages,
     get: vi.fn(async (ref: string) => {
       if (ref === source.ref) return source;
       if (ref === target.ref) return target;
@@ -121,7 +126,7 @@ function setup(
     now: clock,
     idFactory,
   });
-  return { service, store, send, publish, queueSynthetic, emitMessage };
+  return { service, store, send, publish, queueSynthetic, emitMessage, messages };
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {
@@ -1010,6 +1015,43 @@ describe("HandoffService automatic replies", () => {
       createdByRef: source.ref,
       message:
         "Ask: Check the boot -1 trace.\nEvidence: 8.1M rtw89 lines.\nReply with: root cause and safe checks.",
+    });
+  });
+
+  it("recovers an uncaptured reply from the target transcript on startup", async () => {
+    const { service, messages } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_recovered"),
+    );
+    const parent = await sentRoot(service);
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_recovered",
+          sessionRef: target.ref,
+          role: "assistant",
+          createdAt: 2_000,
+          completedAt: 2_100,
+          parts: [
+            {
+              type: "text",
+              text: `Recovered answer.\n\n<oktoso-relay-reply id="${parent.id}">\nThe lease released cleanly.\n</oktoso-relay-reply>`,
+            },
+          ],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+
+    await expect(service.recoverInBandReplies()).resolves.toBe(1);
+    const reply = service
+      .list({ threadId: parent.id })
+      .find((entry) => entry.id === "hnd_recovered");
+    expect(reply).toMatchObject({
+      status: "pending",
+      replyTo: parent.id,
+      message: "The lease released cleanly.",
     });
   });
 

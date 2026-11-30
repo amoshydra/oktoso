@@ -126,6 +126,10 @@ export class HandoffService {
   private readonly idFactory: () => string;
   private readonly capturedInBand = new Set<string>();
   private readonly capturedRelays = new Set<string>();
+  private readonly recoveryTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
 
   constructor(private readonly options: HandoffServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -164,14 +168,7 @@ export class HandoffService {
         return;
       }
       if (event.type === "session.updated" && event.sessionRef) {
-        const eventType = (
-          event.data as { eventType?: unknown } | undefined
-        )?.eventType;
-        if (eventType === "session.idle") {
-          void this.captureInBandReplyOnIdle(event.sessionRef).catch(
-            () => undefined,
-          );
-        }
+        this.scheduleInBandRecovery(event.sessionRef);
       }
     });
   }
@@ -348,6 +345,56 @@ export class HandoffService {
       createdBy: "agent",
       createdByRef: sessionRef,
     });
+  }
+
+  /**
+   * Providers do not all emit session.idle, and some only emit streaming
+   * message updates. Debounce a transcript re-read whenever a session with an
+   * unanswered inbound relay changes.
+   */
+  private scheduleInBandRecovery(sessionRef: string): void {
+    if (this.recoveryTimers.has(sessionRef)) return;
+    const unanswered = this.list({
+      targetRef: sessionRef,
+      status: "sent",
+    }).some(
+      (parent) =>
+        !this.list({ threadId: parent.threadId ?? parent.id }).some(
+          (entry) =>
+            entry.replyTo === parent.id && entry.status !== "cancelled",
+        ),
+    );
+    if (!unanswered) return;
+    const timer = setTimeout(() => {
+      this.recoveryTimers.delete(sessionRef);
+      void this.captureInBandReplyOnIdle(sessionRef).catch(() => undefined);
+    }, 300);
+    this.recoveryTimers.set(sessionRef, timer);
+  }
+
+  /** One-shot startup backfill for replies that arrived before an event. */
+  async recoverInBandReplies(): Promise<number> {
+    const cutoff = this.now() - 24 * 60 * 60 * 1_000;
+    const targets = new Set(
+      this.list({ status: "sent" })
+        .filter((parent) => (parent.sentAt ?? parent.createdAt) >= cutoff)
+        .filter(
+          (parent) =>
+            !this.list({ threadId: parent.threadId ?? parent.id }).some(
+              (entry) =>
+                entry.replyTo === parent.id && entry.status !== "cancelled",
+            ),
+        )
+        .map((parent) => parent.targetRef),
+    );
+    let recovered = 0;
+    for (const ref of targets) {
+      const reply = await this.captureInBandReplyOnIdle(ref).catch(
+        () => undefined,
+      );
+      if (reply) recovered += 1;
+    }
+    return recovered;
   }
 
   /**

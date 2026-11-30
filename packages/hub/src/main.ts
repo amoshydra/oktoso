@@ -711,6 +711,9 @@ async function main(): Promise<void> {
       actions,
       events: eventBus,
     });
+    setTimeout(() => {
+      void handoffs.recoverInBandReplies().catch(() => undefined);
+    }, 5_000);
     const assistantAudit = join(resolve(config.dataDir), "assistant-audit.jsonl");
     const assistant = new AssistantService({
       store,
