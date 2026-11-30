@@ -3203,6 +3203,10 @@ pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
 - The picker reuses the composer's surface, border, radius, type roles, and
   focus outline. Rows are 36px on desktop and 44px on mobile; the list scrolls
   inside 220px instead of growing the composer without a bound.
+- Typing `/relay ` opens the picker without a click. Provider-prefix chips and
+  filtering keep the list narrow; Arrow keys, Enter, and Escape work without
+  moving focus out of the textarea. The closed picker stays closed until the
+  draft changes.
 - An incomplete `/relay` command is an inline send error, not a sent message.
   The expanded request is top-framed with the target identity, the source
   transcript limitation, and a closed `<oktoso-relay>` block. A pasted user body

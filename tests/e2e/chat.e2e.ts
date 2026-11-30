@@ -3780,6 +3780,33 @@ describe("handoff", () => {
     expect(delivered).toContain("Verify the lease and reply with the result.");
   });
 
+  it("autocompletes /relay when the draft opens or a provider prefix is typed", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    await textarea.fill("/relay ");
+    const picker = page!.getByRole("dialog", { name: "Relay to a session" });
+    await picker.waitFor({ timeout: 10_000 });
+    await expect
+      .poll(() => picker.getByRole("option").count(), { timeout: 10_000 })
+      .toBeGreaterThan(0);
+
+    await textarea.fill("/relay desktop-opencode:");
+    await expect
+      .poll(() => picker.getByRole("option").count(), { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    const option = picker.getByRole("option", {
+      name: /Refactor session index/,
+    });
+    await option.waitFor({ timeout: 10_000 });
+    await option.click();
+    expect(await textarea.inputValue()).toMatch(
+      /^\/relay desktop-opencode:ses_index\s/,
+    );
+    await expect
+      .poll(() => picker.count(), { timeout: 10_000 })
+      .toBe(0);
+  });
+
   it("shows a proposed handoff and sends it from the source chat", async () => {
     const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
       headers: { Authorization: `Bearer ${TOKEN}` },

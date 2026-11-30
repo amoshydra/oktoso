@@ -1402,7 +1402,7 @@ export function App() {
                         <p>Frozen reference and runtime build.</p>
                       </div>
                     </div>
-                    <span className="mono">design-v1.106 · v{health?.version ?? "0.1.0"}</span>
+                    <span className="mono">design-v1.107 · v{health?.version ?? "0.1.0"}</span>
                   </article>
                 </section>
                 <AssistantSettingsPanel client={client as HubClient} />
@@ -1682,6 +1682,39 @@ function promptFailure(reason: unknown): string {
   return reason instanceof Error ? reason.message : "Unable to send the prompt";
 }
 
+function relayDraft(
+  draft: string,
+): { query: string; hasBody: boolean } | undefined {
+  const match = /^\s*\/relay\b(?:\s+([^\s]*))?([\s\S]*)$/i.exec(draft);
+  if (!match) return undefined;
+  const afterToken = (match[2] ?? "").trimStart();
+  return { query: match[1] ?? "", hasBody: afterToken.length > 0 };
+}
+
+function relaySessionMatches(session: Session, query: string): boolean {
+  const value = query.trim().toLowerCase();
+  if (!value) return true;
+  const colon = value.indexOf(":");
+  if (colon >= 0) {
+    const provider = value.slice(0, colon);
+    const rest = value.slice(colon + 1);
+    if (session.providerID.toLowerCase() !== provider) return false;
+    if (!rest) return true;
+    return [session.title, session.nativeID, session.ref, session.project]
+      .filter((part): part is string => Boolean(part))
+      .some((part) => part.toLowerCase().includes(rest));
+  }
+  return [
+    session.title,
+    session.project,
+    session.providerID,
+    session.ref,
+    session.nativeID,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .some((part) => part.toLowerCase().includes(value));
+}
+
 function SessionDetail(props: {
   client: HubClient;
   sessionRef: string;
@@ -1914,6 +1947,9 @@ function SessionDetail(props: {
   const [relaySessions, setRelaySessions] = useState<Session[]>([]);
   const [relayLoading, setRelayLoading] = useState(false);
   const [relayError, setRelayError] = useState<string>();
+  const [relayActiveIndex, setRelayActiveIndex] = useState(0);
+  const relayLoaded = useRef(false);
+  const relaySuppressed = useRef<string | undefined>(undefined);
   const [contextOpen, setContextOpen] = useState(false);
   const contextChipRef = useRef<HTMLButtonElement | null>(null);
   const contextSheetRef = useRef<HTMLElement | null>(null);
@@ -3159,16 +3195,37 @@ function SessionDetail(props: {
     void suggestReplies();
   };
 
-  const openRelayPicker = async () => {
-    setToolsOpen(false);
-    setRelayOpen(true);
+  const relayDraftState = useMemo(() => relayDraft(draft), [draft]);
+  const relayQuery = relayDraftState?.query ?? "";
+  const filteredRelaySessions = useMemo(
+    () =>
+      relaySessions.filter((candidate) =>
+        relaySessionMatches(candidate, relayQuery),
+      ),
+    [relaySessions, relayQuery],
+  );
+  const relayProviders = useMemo(
+    () =>
+      [...new Set(relaySessions.map((candidate) => candidate.providerID))].sort(),
+    [relaySessions],
+  );
+  const relayChoiceComplete = useMemo(
+    () =>
+      Boolean(relayQuery) &&
+      relaySessions.some((candidate) => candidate.ref === relayQuery),
+    [relayQuery, relaySessions],
+  );
+
+  const loadRelaySessions = useCallback(async () => {
+    if (relayLoaded.current) return;
     setRelayLoading(true);
     setRelayError(undefined);
     try {
-      const page = await props.client.sessions({ limit: 30 });
+      const page = await props.client.sessions({ limit: 50 });
       setRelaySessions(
         page.data.filter((candidate) => candidate.ref !== props.sessionRef),
       );
+      relayLoaded.current = true;
     } catch (reason) {
       setRelayError(
         reason instanceof Error
@@ -3178,7 +3235,33 @@ function SessionDetail(props: {
     } finally {
       setRelayLoading(false);
     }
+  }, [props.client, props.sessionRef]);
+
+  const openRelayPicker = () => {
+    setToolsOpen(false);
+    setRelayOpen(true);
+    void loadRelaySessions();
   };
+
+  const closeRelayPicker = () => {
+    setRelayOpen(false);
+    relaySuppressed.current = draft;
+  };
+
+  useEffect(() => {
+    if (!relayDraftState) return;
+    if (relayDraftState.hasBody || relayChoiceComplete) {
+      setRelayOpen(false);
+      return;
+    }
+    if (relaySuppressed.current === draft) return;
+    setRelayOpen(true);
+    void loadRelaySessions();
+  }, [draft, relayDraftState, relayChoiceComplete, loadRelaySessions]);
+
+  useEffect(() => {
+    if (relayOpen) setRelayActiveIndex(0);
+  }, [relayOpen, relayQuery]);
 
   const chooseRelayTarget = (target: Session) => {
     const current = draft.trim();
@@ -5155,7 +5238,7 @@ function SessionDetail(props: {
                       <button
                         type="button"
                         aria-label="Close relay picker"
-                        onClick={() => setRelayOpen(false)}
+                        onClick={closeRelayPicker}
                       >
                         <Icon name="x" size={14} />
                       </button>
@@ -5169,36 +5252,67 @@ function SessionDetail(props: {
                       </p>
                     ) : null}
                     {!relayLoading && !relayError ? (
-                      <div
-                        className="composer-relay-list"
-                        role="listbox"
-                        aria-label="Peer sessions"
-                      >
-                        {relaySessions.map((candidate) => (
-                          <button
-                            key={candidate.ref}
-                            type="button"
-                            role="option"
-                            aria-selected="false"
-                            className="composer-relay-row"
-                            onClick={() => chooseRelayTarget(candidate)}
+                      <>
+                        {!relayQuery && relayProviders.length > 0 ? (
+                          <div
+                            className="composer-relay-providers"
+                            aria-label="Filter by provider"
                           >
-                            <span className="composer-relay-title">
-                              {candidate.title}
-                            </span>
-                            <span className="composer-relay-meta">
-                              {[candidate.project, candidate.providerID]
-                                .filter(Boolean)
-                                .join(" · ") || candidate.ref}
-                            </span>
-                          </button>
-                        ))}
-                        {relaySessions.length === 0 ? (
-                          <p className="composer-relay-note">
-                            No other sessions available.
-                          </p>
+                            {relayProviders.map((provider) => (
+                              <button
+                                key={provider}
+                                type="button"
+                                onClick={() => {
+                                  updateDraft(`/relay ${provider}:`);
+                                  requestAnimationFrame(() => {
+                                    const input = composerInputRef.current;
+                                    input?.focus();
+                                    input?.setSelectionRange(
+                                      input.value.length,
+                                      input.value.length,
+                                    );
+                                  });
+                                }}
+                              >
+                                {provider}:
+                              </button>
+                            ))}
+                          </div>
                         ) : null}
-                      </div>
+                        <div
+                          className="composer-relay-list"
+                          role="listbox"
+                          aria-label="Peer sessions"
+                        >
+                          {filteredRelaySessions.map((candidate, index) => (
+                            <button
+                              key={candidate.ref}
+                              type="button"
+                              role="option"
+                              aria-selected={index === relayActiveIndex}
+                              className={`composer-relay-row${index === relayActiveIndex ? " active" : ""}`}
+                              onMouseEnter={() => setRelayActiveIndex(index)}
+                              onClick={() => chooseRelayTarget(candidate)}
+                            >
+                              <span className="composer-relay-title">
+                                {candidate.title}
+                              </span>
+                              <span className="composer-relay-meta">
+                                {[candidate.project, candidate.providerID]
+                                  .filter(Boolean)
+                                  .join(" · ") || candidate.ref}
+                              </span>
+                            </button>
+                          ))}
+                          {filteredRelaySessions.length === 0 ? (
+                            <p className="composer-relay-note">
+                              {relayQuery
+                                ? "No sessions match that provider or search."
+                                : "No other sessions available."}
+                            </p>
+                          ) : null}
+                        </div>
+                      </>
                     ) : null}
                   </div>
                 ) : null}
@@ -5271,6 +5385,41 @@ function SessionDetail(props: {
                     updateDraft((event.currentTarget as HTMLTextAreaElement).value)
                   }
                   onKeyDown={(event) => {
+                    if (relayOpen) {
+                      if (
+                        event.key === "ArrowDown" ||
+                        event.key === "ArrowUp"
+                      ) {
+                        if (filteredRelaySessions.length > 0) {
+                          event.preventDefault();
+                          setRelayActiveIndex((current) => {
+                            const delta = event.key === "ArrowDown" ? 1 : -1;
+                            return (
+                              (current + delta + filteredRelaySessions.length) %
+                              filteredRelaySessions.length
+                            );
+                          });
+                        }
+                        return;
+                      }
+                      if (
+                        event.key === "Enter" &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        filteredRelaySessions[relayActiveIndex]
+                      ) {
+                        event.preventDefault();
+                        chooseRelayTarget(
+                          filteredRelaySessions[relayActiveIndex]!,
+                        );
+                        return;
+                      }
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        closeRelayPicker();
+                        return;
+                      }
+                    }
                     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                       event.preventDefault();
                       void send();
