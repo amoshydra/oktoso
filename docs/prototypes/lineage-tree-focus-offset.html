@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · focus offset</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .offset-page {
+        width: min(1100px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .offset-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .offset-page > p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .offset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(300px, 1fr));
+        gap: 28px;
+        align-items: start;
+        margin-top: 28px;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 58px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .tree {
+        display: grid;
+        gap: 2px;
+      }
+
+      .children {
+        position: relative;
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .child-row {
+        position: relative;
+      }
+
+      .fork-row::before {
+        position: absolute;
+        top: 21px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .subagent-row::before {
+        position: absolute;
+        top: 17px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .root-row {
+        display: flex;
+        align-items: start;
+        gap: 7px;
+        padding: 6px 8px;
+      }
+
+      .root-row strong {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .root-row small {
+        display: block;
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .row {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .row.subagent {
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        min-height: 32px;
+      }
+
+      .row.subagent .type-icon {
+        margin-top: 0;
+      }
+
+      .row:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .row:active {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .row.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+        cursor: default;
+      }
+
+      .row.current:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+      }
+
+      .type-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        margin-top: 2px;
+        color: var(--muted);
+      }
+
+      .type-icon svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.35;
+      }
+
+      .row.subagent .type-icon {
+        color: var(--faint);
+      }
+
+      .row.subagent .type-icon svg {
+        width: 10px;
+        height: 10px;
+      }
+
+      .row-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .row strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row.subagent strong {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
+      }
+
+      /* 1. Inset ring: no layout change */
+      .inset .row:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -3px;
+      }
+
+      /* 2. Tight outset: 4px gap + 0 offset */
+      .tight .children {
+        display: grid;
+        gap: 4px;
+      }
+
+      .tight .row:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 0;
+      }
+
+      /* 3. Roomy outset: 8px gap + 2px offset */
+      .roomy .children {
+        display: grid;
+        gap: 8px;
+      }
+
+      .roomy .row:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (max-width: 1000px) {
+        .offset-grid {
+          grid-template-columns: repeat(2, minmax(300px, 1fr));
+        }
+      }
+
+      @media (max-width: 760px) {
+        .offset-page {
+          padding: 20px;
+        }
+
+        .offset-grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="offset-page">
+      <h1>Focus ring offsets</h1>
+      <p>
+        The ring must clear the neighboring row, the parent rail, and the panel
+        edge. Three ways to get that clearance without changing the text
+        position inside the row.
+      </p>
+
+      <section class="offset-grid">
+        <article class="variant">
+          <h2>1 · Inset ring</h2>
+          <p class="note">
+            <code>outline-offset: -3px</code>. The ring sits inside the row. No
+            layout change, no overlap with any other UI.
+          </p>
+          <div class="panel inset">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>4 sessions</em></div>
+              <div class="tree">
+                <div class="root-row">
+                  <strong>Fix auth race in gateway</strong>
+                  <small>root · oktoso</small>
+                </div>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <button class="row subagent" type="button" data-testid="inset-subagent" aria-label="Subagent: Run auth regression">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Run auth regression</strong></span>
+                    </button>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="row current" aria-current="true">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #1)</strong></span>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <button class="row" type="button" data-testid="inset-fork" aria-label="Fork: Fix auth race in gateway (fork #2)">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #2)</strong></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>2 · Outset, 4px gap</h2>
+          <p class="note">
+            <code>outline-offset: 0</code> with a 4px row gap. The ring extends
+            2px each side and keeps 2px clearance. Compact.
+          </p>
+          <div class="panel tight">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>4 sessions</em></div>
+              <div class="tree">
+                <div class="root-row">
+                  <strong>Fix auth race in gateway</strong>
+                  <small>root · oktoso</small>
+                </div>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <button class="row subagent" type="button" data-testid="tight-subagent" aria-label="Subagent: Run auth regression">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Run auth regression</strong></span>
+                    </button>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="row current" aria-current="true">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #1)</strong></span>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <button class="row" type="button" data-testid="tight-fork" aria-label="Fork: Fix auth race in gateway (fork #2)">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #2)</strong></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>3 · Outset, 8px gap</h2>
+          <p class="note">
+            <code>outline-offset: 2px</code> with an 8px row gap. The most
+            conventional ring, with 4px clearance on every side. Taller.
+          </p>
+          <div class="panel roomy">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>4 sessions</em></div>
+              <div class="tree">
+                <div class="root-row">
+                  <strong>Fix auth race in gateway</strong>
+                  <small>root · oktoso</small>
+                </div>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <button class="row subagent" type="button" data-testid="roomy-subagent" aria-label="Subagent: Run auth regression">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Run auth regression</strong></span>
+                    </button>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="row current" aria-current="true">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #1)</strong></span>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <button class="row" type="button" data-testid="roomy-fork" aria-label="Fork: Fix auth race in gateway (fork #2)">
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy"><strong>Fix auth race in gateway (fork #2)</strong></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

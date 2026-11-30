@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage A refinements</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .refinements-page {
+        width: min(1280px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .refinements-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .refinements-page > p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .legend i.dashed {
+        border-top-style: dashed;
+      }
+
+      .legend i.accent {
+        border-top: 2px solid var(--accent);
+      }
+
+      .refinements-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 58px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .node {
+        display: flex;
+        align-items: start;
+        gap: 8px;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+      }
+
+      .node-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .node strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .glyph {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        margin-top: 1px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--faint);
+      }
+
+      .glyph.subagent {
+        border-style: dashed;
+        color: var(--muted);
+      }
+
+      .glyph svg {
+        width: 10px;
+        height: 10px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.4;
+      }
+
+      .tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .tag.subagent {
+        border-style: dashed;
+      }
+
+      /* Shared tree rails */
+      .typed-tree,
+      .typed-tree ul,
+      .fork-tree,
+      .fork-tree ul,
+      .group-list,
+      .group-list ul,
+      .shelf-tree ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .typed-tree ul,
+      .fork-tree ul,
+      .group-list ul,
+      .shelf-tree ul {
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .typed-tree ul.subagent-children,
+      .group-list.subagent-list,
+      .shelf-body {
+        border-left-style: dashed;
+      }
+
+      .typed-tree li,
+      .fork-tree li,
+      .group-list li,
+      .shelf-tree li {
+        position: relative;
+        padding: 1px 0;
+      }
+
+      .typed-tree ul > li::before,
+      .fork-tree ul > li::before,
+      .group-list ul > li::before,
+      .shelf-tree ul > li::before {
+        position: absolute;
+        top: 22px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .typed-tree ul.subagent-children > li::before,
+      .shelf-tree ul.subagent-children > li::before {
+        border-top-style: dashed;
+      }
+
+      /* A2 grouped kinds */
+      .grouped-tree {
+        display: grid;
+        gap: 8px;
+      }
+
+      .group-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .group-head em {
+        margin-left: auto;
+        font-style: normal;
+        font-weight: 500;
+      }
+
+      .group-head .mark {
+        width: 7px;
+        height: 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 2px;
+      }
+
+      .group-head .mark.subagent {
+        border-radius: 1px;
+        border-style: dashed;
+        transform: rotate(45deg);
+      }
+
+      .group-list {
+        margin-left: 3px;
+        padding-left: 10px;
+        border-left: 2px solid var(--border-subtle);
+      }
+
+      .group-list.subagent-list {
+        border-left-style: dashed;
+      }
+
+      /* A3 subagent shelf */
+      .shelf-tree {
+        display: grid;
+        gap: 4px;
+      }
+
+      .shelf {
+        margin-top: 6px;
+        padding: 8px;
+        border: 1px dashed var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .shelf-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .shelf-head em {
+        margin-left: auto;
+        font-style: normal;
+        font-weight: 500;
+      }
+
+      .shelf-body {
+        margin-left: 8px;
+        padding-left: 10px;
+        border-left: 1px dashed var(--border-subtle);
+      }
+
+      @media (max-width: 1100px) {
+        .refinements-grid {
+          grid-template-columns: repeat(2, minmax(300px, 1fr));
+        }
+      }
+
+      @media (max-width: 760px) {
+        .refinements-page {
+          padding: 20px;
+        }
+
+        .refinements-grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="refinements-page">
+      <h1>Refining A · stronger fork vs subagent</h1>
+      <p>
+        Same family in all three: root, two sibling forks, one nested fork, two
+        subagents, and a fork of a subagent. The current session is a fork. The
+        question is how much structural weight the subagent branch should carry.
+      </p>
+
+      <div class="legend">
+        <span><i></i> fork</span>
+        <span><i class="dashed"></i> subagent</span>
+        <span><i class="accent"></i> current</span>
+      </div>
+
+      <section class="refinements-grid">
+        <article class="variant">
+          <h2>A1 · Typed glyphs</h2>
+          <p class="note">
+            Keep the tree interleaved. Every node gets a leading type glyph:
+            branch inside a solid square for a fork, diamond inside a dashed
+            square for a subagent. Lightest change; still the same shape.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="typed-tree">
+                <li>
+                  <div class="node root">
+                    <span class="glyph">
+                      <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                    </span>
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="glyph">
+                          <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="glyph">
+                              <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                            </span>
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="glyph">
+                          <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="glyph subagent">
+                          <svg viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Trace refresh writer</strong>
+                          <small><span class="tag subagent">Subagent</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul class="subagent-children">
+                        <li>
+                          <div class="node">
+                            <span class="glyph">
+                              <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                            </span>
+                            <span class="node-copy">
+                              <strong>Trace refresh writer (fork #1)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="glyph subagent">
+                          <svg viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Check token rotation</strong>
+                          <small><span class="tag subagent">Subagent</span>depth 1</small>
+                        </span>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>A2 · Grouped by kind</h2>
+          <p class="note">
+            Split each parent into a Forks group and a Subagents group, each
+            with its own rail and count. The strongest semantic difference;
+            adds two small labels when a parent has both kinds.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="grouped-tree">
+                <div class="node root">
+                  <span class="glyph">
+                    <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                  </span>
+                  <span class="node-copy">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </span>
+                </div>
+                <div>
+                  <div class="group-head">
+                    <span class="mark"></span>Forks <em>3</em>
+                  </div>
+                  <ul class="group-list">
+                    <li class="current">
+                      <div class="node current">
+                        <span class="glyph">
+                          <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="glyph">
+                              <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                            </span>
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="glyph">
+                          <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+                <div>
+                  <div class="group-head">
+                    <span class="mark subagent"></span>Subagents <em>2</em>
+                  </div>
+                  <ul class="group-list subagent-list">
+                    <li>
+                      <div class="node">
+                        <span class="glyph subagent">
+                          <svg viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Trace refresh writer</strong>
+                          <small><span class="tag subagent">Subagent</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="glyph">
+                              <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                            </span>
+                            <span class="node-copy">
+                              <strong>Trace refresh writer (fork #1)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="glyph subagent">
+                          <svg viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" /></svg>
+                        </span>
+                        <span class="node-copy">
+                          <strong>Check token rotation</strong>
+                          <small><span class="tag subagent">Subagent</span>depth 1</small>
+                        </span>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>A3 · Subagent shelf</h2>
+          <p class="note">
+            Forks stay on the main tree. Subagents move into a dashed, inset
+            shelf with their own label. The most obvious separation; also the
+            heaviest, because it adds a container.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="shelf-tree">
+                <div class="node root">
+                  <span class="glyph">
+                    <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                  </span>
+                  <span class="node-copy">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </span>
+                </div>
+                <ul class="fork-tree">
+                  <li class="current">
+                    <div class="node current">
+                      <span class="glyph">
+                        <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag">Fork</span>depth 1</small>
+                      </span>
+                    </div>
+                    <ul>
+                      <li>
+                        <div class="node">
+                          <span class="glyph">
+                            <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Fix auth race in gateway (fork #2)</strong>
+                            <small><span class="tag">Fork</span>depth 2</small>
+                          </span>
+                        </div>
+                      </li>
+                    </ul>
+                  </li>
+                  <li>
+                    <div class="node">
+                      <span class="glyph">
+                        <svg viewBox="0 0 12 12"><path d="M3 1v10M3 6h3a2 2 0 0 0 2-2V2" /></svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag">Fork</span>depth 1</small>
+                      </span>
+                    </div>
+                  </li>
+                </ul>
+                <div class="shelf">
+                  <div class="shelf-head">
+                    <span class="glyph subagent">
+                      <svg viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" /></svg>
+                    </span>
+                    Subagents <em>2</em>
+                  </div>
+                  <div class="shelf-body">
+                    <div class="node">
+                      <span class="node-copy">
+                        <strong>Trace refresh writer</strong>
+                        <small><span class="tag subagent">Subagent</span>depth 1</small>
+                      </span>
+                    </div>
+                    <div class="node">
+                      <span class="node-copy">
+                        <strong>Trace refresh writer (fork #1)</strong>
+                        <small><span class="tag">Fork</span>depth 2</small>
+                      </span>
+                    </div>
+                    <div class="node">
+                      <span class="node-copy">
+                        <strong>Check token rotation</strong>
+                        <small><span class="tag subagent">Subagent</span>depth 1</small>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script>
+      const a2 = document.querySelectorAll(".variant")[1];
+      if (a2) {
+        const lighter = a2.cloneNode(true);
+        lighter.querySelector("h2").textContent = "A2b · Grouped, lighter";
+        lighter.querySelector(".note").textContent =
+          "Same grouping, without the per-row glyph. The group head, rail, and tag carry the kind, and the title gets the width back. This is the recommended shape.";
+        lighter.querySelectorAll(".glyph").forEach((glyph) => glyph.remove());
+        a2.parentNode.append(lighter);
+      }
+    </script>
+  </body>
+</html>

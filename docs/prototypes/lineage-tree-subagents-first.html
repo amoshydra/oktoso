@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · subagents first</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .subagents-page {
+        width: min(1280px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .subagents-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .subagents-page > p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .legend i.dotted {
+        border-top-style: dotted;
+      }
+
+      .legend i.accent {
+        border-top: 2px solid var(--accent);
+      }
+
+      .subagents-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 62px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .node {
+        display: flex;
+        align-items: start;
+        gap: 8px;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+      }
+
+      .node-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .node strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .tag.subagent {
+        border-style: dashed;
+      }
+
+      .branch-tree,
+      .branch-tree ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .branch-tree ul {
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .branch-tree li {
+        position: relative;
+        padding: 1px 0;
+      }
+
+      .branch-tree ul > li::before {
+        position: absolute;
+        top: 22px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      /* Subagent rows: immediate children, smaller type, no label */
+      .subagent-cluster {
+        position: relative;
+        margin: 2px 0 5px 14px;
+        padding-left: 10px;
+        border-left: 1px dotted var(--border-strong);
+      }
+
+      .subagent-row {
+        position: relative;
+        display: flex;
+        align-items: start;
+        gap: 6px;
+        padding: 3px 0;
+      }
+
+      .subagent-row::before {
+        position: absolute;
+        top: 10px;
+        left: -10px;
+        width: 8px;
+        border-top: 1px dotted var(--border-strong);
+        content: "";
+      }
+
+      .subagent-row .node-copy strong {
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+
+      .subagent-row .node-copy small {
+        font-size: 10px;
+      }
+
+      /* No-stem and inset variants */
+      .subagent-plain {
+        display: grid;
+        gap: 1px;
+        margin: 2px 0 5px 14px;
+      }
+
+      .subagent-plain .subagent-row {
+        padding: 3px 0;
+      }
+
+      .subagent-plain .subagent-row::before {
+        content: none;
+      }
+
+      .subagent-inset {
+        display: grid;
+        gap: 1px;
+        margin: 3px 0 6px 14px;
+        padding: 4px 8px;
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--surface-2) 62%, transparent);
+      }
+
+      .subagent-inset .subagent-row {
+        padding: 3px 0;
+      }
+
+      .subagent-inset .subagent-row::before {
+        content: none;
+      }
+
+      @media (max-width: 1100px) {
+        .subagents-grid {
+          grid-template-columns: repeat(2, minmax(300px, 1fr));
+        }
+      }
+
+      @media (max-width: 760px) {
+        .subagents-page {
+          padding: 20px;
+        }
+
+        .subagents-grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="subagents-page">
+      <h1>Subagents first</h1>
+      <p>
+        Each session lists its immediate subagents first in a smaller type size,
+        then its fork children in the normal tree. No leaf language, no extra
+        group label: the SUBAGENT and FORK tags carry the kind.
+      </p>
+
+      <div class="legend">
+        <span><i></i> fork branch</span>
+        <span><i class="dotted"></i> subagent stem</span>
+        <span><i class="accent"></i> current session</span>
+      </div>
+
+      <section class="subagents-grid">
+        <article class="variant">
+          <h2>S1 · Dotted stem</h2>
+          <p class="note">
+            Subagents sit immediately under the session in 11px type, with a
+            dotted stem that stops after the last one. Forks follow in 12px
+            with the normal solid elbows.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node">
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <div class="subagent-cluster">
+                    <div class="subagent-row">
+                      <span class="node-copy">
+                        <strong>Run auth regression</strong>
+                        <small><span class="tag subagent">Subagent</span>depth 1</small>
+                      </span>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <div class="subagent-cluster">
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Trace refresh writer</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Check token rotation</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>S2 · No stem</h2>
+          <p class="note">
+            The smallest change: subagents first, 11px type, indented, with no
+            connector at all. The smaller size and the SUBAGENT tag do the
+            work; the fork tree keeps its solid elbows.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node">
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <div class="subagent-plain">
+                    <div class="subagent-row">
+                      <span class="node-copy">
+                        <strong>Run auth regression</strong>
+                        <small><span class="tag subagent">Subagent</span>depth 1</small>
+                      </span>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <div class="subagent-plain">
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Trace refresh writer</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Check token rotation</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>S3 · Inset strip</h2>
+          <p class="note">
+            Subagents first in 11px type, wrapped in a very quiet inset strip
+            with no label. Stronger grouping than a stem, but adds a container
+            around every parent with subagents.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node">
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <div class="subagent-inset">
+                    <div class="subagent-row">
+                      <span class="node-copy">
+                        <strong>Run auth regression</strong>
+                        <small><span class="tag subagent">Subagent</span>depth 1</small>
+                      </span>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <div class="subagent-inset">
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Trace refresh writer</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                        <div class="subagent-row">
+                          <span class="node-copy">
+                            <strong>Check token rotation</strong>
+                            <small><span class="tag subagent">Subagent</span>depth 1</small>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

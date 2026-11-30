@@ -1094,6 +1094,28 @@ describe("HandoffService automatic replies", () => {
     });
     await service.approve(reply!.id);
     expect(service.list({ sourceRef: source.ref })[0]?.replyState).toBe("sent");
+
+    // A later turn is still a reply row; it must report its own answer state.
+    emitMessage({
+      id: "msg_short_code_tail",
+      sessionRef: source.ref,
+      role: "assistant",
+      createdAt: 3_000,
+      completedAt: 3_100,
+      parts: [
+        {
+          type: "text",
+          text: `<oktoso-relay-reply id="hnd_short_re">\nTail reply.\n</oktoso-relay-reply>`,
+        },
+      ],
+    });
+    await waitFor(
+      () => service.list({ threadId: parent.id }).length === 3,
+    );
+    expect(
+      service.list({ sourceRef: target.ref }).find((entry) => entry.id === reply!.id)
+        ?.replyState,
+    ).toBe("pending");
   });
 
   it("publishes a visible failure for an unmatchable reply block", async () => {

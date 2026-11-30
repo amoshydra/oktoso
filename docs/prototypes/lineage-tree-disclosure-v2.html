@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · disclosure v2</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .page {
+        width: min(1000px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .page > p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+        max-width: 700px;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 58px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .tree,
+      .tree ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .children {
+        position: relative;
+        display: grid;
+        gap: 6px;
+        margin: 6px 0 0 8px;
+        padding-left: 8px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .child {
+        position: relative;
+      }
+
+      .children > .child::before {
+        position: absolute;
+        left: -8px;
+        width: 8px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .children > .child-fork::before,
+      .children > .child-current::before {
+        top: 16px;
+      }
+
+      .children > .child-header::before {
+        top: 14px;
+      }
+
+      .children > .child:last-child::after {
+        position: absolute;
+        left: -8px;
+        top: 16px;
+        bottom: 0;
+        width: 1px;
+        background: var(--surface);
+        content: "";
+      }
+
+      .children > .child-header:last-child::after {
+        top: 14px;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+      }
+
+      button.row {
+        cursor: pointer;
+      }
+
+      button.row:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      button.row:active {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .row:focus-visible,
+      .group-header:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .row.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .row.root {
+        align-items: flex-start;
+        padding: 6px 8px;
+      }
+
+      .row-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .row-title {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row-meta {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .row.subagent {
+        gap: 6px;
+        min-height: 28px;
+        padding: 2px 8px;
+      }
+
+      .row.subagent .row-title {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
+      }
+
+      .icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        color: var(--muted);
+        stroke-width: 1.5;
+      }
+
+      .icon svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .row.subagent .icon {
+        color: var(--faint);
+        stroke-width: 1.4;
+      }
+
+      /* Labeled group header. It is a section control, not a session row. */
+      .group-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 28px;
+        padding: 2px 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--faint);
+        font: inherit;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        line-height: 1.35;
+        text-align: left;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+
+      .group-header:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+        color: var(--muted);
+      }
+
+      .group-header:active {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .group-count {
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .chevron {
+        display: grid;
+        flex: none;
+        place-items: center;
+        margin-left: auto;
+        transition: transform 120ms ease;
+      }
+
+      .chevron svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.5;
+      }
+
+      .group-header[aria-expanded="true"] .chevron {
+        transform: rotate(90deg);
+      }
+
+      .group-body {
+        display: grid;
+        gap: 6px;
+        margin: 6px 0 6px 8px;
+      }
+
+      .group-body[hidden] {
+        display: none;
+      }
+
+      .railed .group-body {
+        position: relative;
+        padding-left: 8px;
+        border-left: 1px solid var(--border);
+      }
+
+      .railed .group-body > .row {
+        position: relative;
+      }
+
+      .railed .group-body > .row::before {
+        position: absolute;
+        top: 14px;
+        left: -8px;
+        width: 8px;
+        border-top: 1px solid var(--border);
+        content: "";
+      }
+
+      .railed .group-body::after {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 1px;
+        height: 14px;
+        background: var(--surface);
+        content: "";
+      }
+
+      @media (max-width: 760px) {
+        .page {
+          padding: 20px;
+        }
+
+        .grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <h1>Disclosure v2</h1>
+      <p>
+        The disclosure is now a labeled section control, not a silent count and
+        not a session row. The child list is visually inset under the label.
+        Everything starts collapsed.
+      </p>
+
+      <div class="legend">
+        <span><i></i> fork / current child</span>
+        <span><i></i> SUBAGENTS section</span>
+      </div>
+
+      <section class="grid">
+        <article class="variant">
+          <h2>V1 · Inset child list</h2>
+          <p class="note">
+            The header says SUBAGENTS and the count. The child rows inset under
+            it, with bot icons and 11px titles. Forks stay on the child line.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>8 sessions</em></div>
+              <ul class="tree">
+                <li>
+                  <button class="row root" type="button" aria-label="Root session: Fix auth race in gateway">
+                    <span class="row-copy">
+                      <span class="row-title">Fix auth race in gateway</span>
+                      <span class="row-meta">root · oktoso</span>
+                    </span>
+                  </button>
+                  <div class="children">
+                    <div class="child child-header">
+                      <button class="group-header" type="button" aria-expanded="false" aria-controls="v1-root" aria-label="Show 2 subagents of Fix auth race in gateway" data-show-label="Show 2 subagents of Fix auth race in gateway" data-hide-label="Hide 2 subagents of Fix auth race in gateway">
+                        <span>Subagents</span>
+                        <span class="group-count">2</span>
+                        <span class="chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></span>
+                      </button>
+                      <div class="group-body" id="v1-root" hidden>
+                        <button class="row subagent" type="button" aria-label="Subagent: Run auth regression">
+                          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                          <span class="row-copy"><span class="row-title">Run auth regression</span></span>
+                        </button>
+                        <button class="row subagent" type="button" aria-label="Subagent: Check token rotation">
+                          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                          <span class="row-copy"><span class="row-title">Check token rotation</span></span>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="child child-current">
+                      <div class="row current" aria-current="true">
+                        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                        <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #1)</span></span>
+                      </div>
+                      <div class="children">
+                        <div class="child child-fork">
+                          <button class="row" type="button" aria-label="Fork: Fix auth race in gateway (fork #2)">
+                            <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                            <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #2)</span></span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="child child-fork">
+                      <button class="row" type="button" aria-label="Fork: Fix auth race in gateway (fork #1)">
+                        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                        <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #1)</span></span>
+                      </button>
+                      <div class="children">
+                        <div class="child child-header">
+                          <button class="group-header" type="button" aria-expanded="false" aria-controls="v1-fork" aria-label="Show 2 subagents of Fix auth race in gateway (fork #1)" data-show-label="Show 2 subagents of Fix auth race in gateway (fork #1)" data-hide-label="Hide 2 subagents of Fix auth race in gateway (fork #1)">
+                            <span>Subagents</span>
+                            <span class="group-count">2</span>
+                            <span class="chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></span>
+                          </button>
+                          <div class="group-body" id="v1-fork" hidden>
+                            <button class="row subagent" type="button" aria-label="Subagent: Trace refresh writer">
+                              <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                              <span class="row-copy"><span class="row-title">Trace refresh writer</span></span>
+                            </button>
+                            <button class="row subagent" type="button" aria-label="Subagent: Inspect token store">
+                              <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                              <span class="row-copy"><span class="row-title">Inspect token store</span></span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant railed">
+          <h2>V2 · Inset child list with rail</h2>
+          <p class="note">
+            Same labeled header, but the child list gets a quiet left rail. More
+            explicit grouping; a little more indent and visual weight.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>8 sessions</em></div>
+              <ul class="tree">
+                <li>
+                  <button class="row root" type="button" aria-label="Root session: Fix auth race in gateway">
+                    <span class="row-copy">
+                      <span class="row-title">Fix auth race in gateway</span>
+                      <span class="row-meta">root · oktoso</span>
+                    </span>
+                  </button>
+                  <div class="children">
+                    <div class="child child-header">
+                      <button class="group-header" type="button" aria-expanded="false" aria-controls="v2-root" aria-label="Show 2 subagents of Fix auth race in gateway" data-show-label="Show 2 subagents of Fix auth race in gateway" data-hide-label="Hide 2 subagents of Fix auth race in gateway">
+                        <span>Subagents</span>
+                        <span class="group-count">2</span>
+                        <span class="chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></span>
+                      </button>
+                      <div class="group-body" id="v2-root" hidden>
+                        <button class="row subagent" type="button" aria-label="Subagent: Run auth regression">
+                          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                          <span class="row-copy"><span class="row-title">Run auth regression</span></span>
+                        </button>
+                        <button class="row subagent" type="button" aria-label="Subagent: Check token rotation">
+                          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                          <span class="row-copy"><span class="row-title">Check token rotation</span></span>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="child child-current">
+                      <div class="row current" aria-current="true">
+                        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                        <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #1)</span></span>
+                      </div>
+                      <div class="children">
+                        <div class="child child-fork">
+                          <button class="row" type="button" aria-label="Fork: Fix auth race in gateway (fork #2)">
+                            <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                            <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #2)</span></span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="child child-fork">
+                      <button class="row" type="button" aria-label="Fork: Fix auth race in gateway (fork #1)">
+                        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><circle cx="7" cy="5" r="2.1" /><circle cx="7" cy="19" r="2.1" /><circle cx="17" cy="9" r="2.1" /><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9" /></svg></span>
+                        <span class="row-copy"><span class="row-title">Fix auth race in gateway (fork #1)</span></span>
+                      </button>
+                      <div class="children">
+                        <div class="child child-header">
+                          <button class="group-header" type="button" aria-expanded="false" aria-controls="v2-fork" aria-label="Show 2 subagents of Fix auth race in gateway (fork #1)" data-show-label="Show 2 subagents of Fix auth race in gateway (fork #1)" data-hide-label="Hide 2 subagents of Fix auth race in gateway (fork #1)">
+                            <span>Subagents</span>
+                            <span class="group-count">2</span>
+                            <span class="chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></span>
+                          </button>
+                          <div class="group-body" id="v2-fork" hidden>
+                            <button class="row subagent" type="button" aria-label="Subagent: Trace refresh writer">
+                              <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                              <span class="row-copy"><span class="row-title">Trace refresh writer</span></span>
+                            </button>
+                            <button class="row subagent" type="button" aria-label="Subagent: Inspect token store">
+                              <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10"><rect x="6" y="8.4" width="12" height="10" rx="2.4" /><path d="M12 8.4V5.6" /><circle cx="12" cy="4.4" r="1.6" /><path d="M9.4 13.2h.01M14.6 13.2h.01" /></svg></span>
+                              <span class="row-copy"><span class="row-title">Inspect token store</span></span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script>
+      document.querySelectorAll("button.group-header").forEach((button) => {
+        button.addEventListener("click", () => {
+          const body = document.getElementById(button.getAttribute("aria-controls"));
+          if (!body) return;
+          const expanded = button.getAttribute("aria-expanded") === "true";
+          button.setAttribute("aria-expanded", String(!expanded));
+          button.setAttribute(
+            "aria-label",
+            expanded ? button.dataset.showLabel : button.dataset.hideLabel,
+          );
+          body.hidden = expanded;
+        });
+      });
+    </script>
+  </body>
+</html>

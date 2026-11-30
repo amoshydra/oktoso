@@ -250,7 +250,6 @@ export class HandoffService {
       )
       .sort((left, right) => right.createdAt - left.createdAt);
     return rows.map((handoff) => {
-      if (handoff.replyTo) return handoff;
       const latest = state.handoffs
         .filter(
           (entry) =>

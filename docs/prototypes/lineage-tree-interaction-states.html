@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · interaction states</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .states-page {
+        width: min(900px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .states-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .states-page > p {
+        max-width: 700px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .state-hint {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 20px 0 24px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .state-hint code {
+        color: var(--muted);
+        font-family: var(--font-mono);
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .tree {
+        display: grid;
+        gap: 2px;
+      }
+
+      .children {
+        position: relative;
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .child-row {
+        position: relative;
+      }
+
+      .fork-row::before {
+        position: absolute;
+        top: 21px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .subagent-row::before {
+        position: absolute;
+        top: 17px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .root-row {
+        display: flex;
+        align-items: start;
+        gap: 7px;
+        padding: 6px 8px;
+      }
+
+      .root-row strong {
+        display: block;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .root-row small {
+        display: block;
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      /* R1 rows: same child line, solid elbows. */
+      .row {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        width: 100%;
+        min-height: 32px;
+        padding: 5px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .row.subagent {
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        min-height: 32px;
+      }
+
+      .row.subagent .type-icon {
+        margin-top: 0;
+      }
+
+      .row:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .row:active {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .row:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .row.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+        cursor: default;
+      }
+
+      .row.current:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+      }
+
+      .type-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        margin-top: 2px;
+        color: var(--muted);
+      }
+
+      .type-icon svg {
+        width: 14px;
+        height: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.35;
+      }
+
+      .row.subagent .type-icon {
+        color: var(--faint);
+      }
+
+      .row.subagent .type-icon svg {
+        width: 10px;
+        height: 10px;
+      }
+
+      .row-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .row strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row.subagent strong {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
+      }
+
+      .row small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      @media (max-width: 760px) {
+        .states-page {
+          padding: 20px;
+        }
+
+        .row {
+          min-height: 44px;
+        }
+
+        .row.subagent {
+          min-height: 44px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="states-page">
+      <h1>R1 interaction states</h1>
+      <p>
+        Hover, pressed, focus-visible, and current. The fork and subagent rows
+        are real buttons; the current row is not interactive. Tab moves only
+        through the buttons.
+      </p>
+
+      <div class="state-hint">
+        <span><code>Hover</code> border + surface-2</span>
+        <span><code>Pressed</code> strong border + surface-3</span>
+        <span><code>Focus</code> 2px accent, 1px offset</span>
+        <span><code>Current</code> not focusable, no hover change</span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Session details</div>
+        <div class="panel-body">
+          <div class="lineage-head">Lineage <em>7 sessions</em></div>
+          <div class="tree">
+            <div class="root-row">
+              <strong>Fix auth race in gateway</strong>
+              <small>root · oktoso</small>
+            </div>
+            <div class="children">
+              <div class="child-row subagent-row">
+                <button
+                  class="row subagent"
+                  type="button"
+                  data-testid="subagent-row"
+                  aria-label="Subagent: Run auth regression"
+                >
+                  <span class="type-icon" aria-hidden="true">
+                    <svg viewBox="0 0 12 12">
+                      <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                      <path d="M6 4.2V2.8" />
+                      <circle cx="6" cy="2.2" r=".8" />
+                      <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                    </svg>
+                  </span>
+                  <span class="row-copy">
+                    <strong>Run auth regression</strong>
+                  </span>
+                </button>
+              </div>
+
+              <div class="child-row fork-row">
+                <div class="row current" data-testid="current-row" aria-current="true">
+                  <span class="type-icon" aria-hidden="true">
+                    <svg viewBox="0 0 12 12">
+                      <circle cx="3.5" cy="2.5" r="1.1" />
+                      <circle cx="3.5" cy="9.5" r="1.1" />
+                      <circle cx="8.5" cy="4.5" r="1.1" />
+                      <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                    </svg>
+                  </span>
+                  <span class="row-copy">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                  </span>
+                </div>
+                <div class="children">
+                  <div class="child-row fork-row">
+                    <button
+                      class="row"
+                      type="button"
+                      data-testid="fork-nested"
+                      aria-label="Fork: Fix auth race in gateway (fork #2)"
+                    >
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="row-copy">
+                        <strong>Fix auth race in gateway (fork #2)</strong>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="child-row fork-row">
+                <button
+                  class="row"
+                  type="button"
+                  data-testid="fork-row"
+                  aria-label="Fork: Fix auth race in gateway (fork #1)"
+                >
+                  <span class="type-icon" aria-hidden="true">
+                    <svg viewBox="0 0 12 12">
+                      <circle cx="3.5" cy="2.5" r="1.1" />
+                      <circle cx="3.5" cy="9.5" r="1.1" />
+                      <circle cx="8.5" cy="4.5" r="1.1" />
+                      <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                    </svg>
+                  </span>
+                  <span class="row-copy">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                  </span>
+                </button>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <button
+                      class="row subagent"
+                      type="button"
+                      data-testid="subagent-row-2"
+                      aria-label="Subagent: Trace refresh writer"
+                    >
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="row-copy">
+                        <strong>Trace refresh writer</strong>
+                      </span>
+                    </button>
+                  </div>
+                  <div class="child-row subagent-row">
+                    <button
+                      class="row subagent"
+                      type="button"
+                      data-testid="subagent-row-3"
+                      aria-label="Subagent: Check token rotation"
+                    >
+                      <span class="type-icon" aria-hidden="true">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="row-copy">
+                        <strong>Check token rotation</strong>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

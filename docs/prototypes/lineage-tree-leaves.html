@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · branches and leaves</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .leaves-page {
+        width: min(1280px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .leaves-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .leaves-page > p {
+        max-width: 760px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .legend i.dotted {
+        border-top-style: dotted;
+      }
+
+      .legend i.accent {
+        border-top: 2px solid var(--accent);
+      }
+
+      .leaves-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 62px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .node {
+        display: flex;
+        align-items: start;
+        gap: 8px;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+      }
+
+      .node-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .node strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .tag.subagent {
+        border-style: dashed;
+      }
+
+      .leaf-icon {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        color: var(--muted);
+      }
+
+      .leaf-icon svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.3;
+      }
+
+      /* Branch tree */
+      .branch-tree,
+      .branch-tree ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .branch-tree ul {
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .branch-tree li {
+        position: relative;
+        padding: 1px 0;
+      }
+
+      .branch-tree ul > li::before {
+        position: absolute;
+        top: 22px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      /* Leaf clusters */
+      .leaf-cluster {
+        position: relative;
+        margin: 2px 0 5px 14px;
+        padding-left: 10px;
+        border-left: 1px dotted var(--border-strong);
+      }
+
+      .leaf-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 0 1px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .leaf-head em {
+        margin-left: auto;
+        font-style: normal;
+        font-weight: 500;
+      }
+
+      .leaf-row {
+        position: relative;
+        display: flex;
+        align-items: start;
+        gap: 6px;
+        padding: 3px 0;
+      }
+
+      .leaf-row::before {
+        position: absolute;
+        top: 11px;
+        left: -10px;
+        width: 8px;
+        border-top: 1px dotted var(--border-strong);
+        content: "";
+      }
+
+      .leaf-copy {
+        display: grid;
+        gap: 0;
+        min-width: 0;
+      }
+
+      .leaf-copy strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .leaf-copy small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      /* A2 sectioned */
+      .section-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 8px 0 4px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .section-head em {
+        margin-left: auto;
+        font-style: normal;
+        font-weight: 500;
+      }
+
+      .leaf-groups {
+        display: grid;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
+      .leaf-group {
+        padding-left: 10px;
+        border-left: 1px dotted var(--border-strong);
+      }
+
+      .leaf-parent {
+        overflow: hidden;
+        padding: 1px 0 3px;
+        color: var(--faint);
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .leaf-parent strong {
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      /* A3 badges */
+      .node-wrap {
+        position: relative;
+      }
+
+      .node-wrap > .node {
+        padding-right: 8px;
+      }
+
+      .leaf-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        margin-left: auto;
+        padding: 1px 5px;
+        border: 1px dotted var(--border-strong);
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+      }
+
+      .leaf-badge svg {
+        width: 10px;
+        height: 10px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.3;
+      }
+
+      @media (max-width: 1100px) {
+        .leaves-grid {
+          grid-template-columns: repeat(2, minmax(300px, 1fr));
+        }
+      }
+
+      @media (max-width: 760px) {
+        .leaves-page {
+          padding: 20px;
+        }
+
+        .leaves-grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="leaves-page">
+      <h1>Branches and leaves</h1>
+      <p>
+        A subagent is a terminal leaf, not a fork. The fork tree stays a tree;
+        subagent sessions attach as leaves with a dotted stem and never
+        continue a branch.
+      </p>
+
+      <div class="legend">
+        <span><i></i> fork branch</span>
+        <span><i class="dotted"></i> subagent leaf</span>
+        <span><i class="accent"></i> current session</span>
+      </div>
+
+      <section class="leaves-grid">
+        <article class="variant">
+          <h2>L1 · Leaf clusters</h2>
+          <p class="note">
+            Leaves hang directly under the session that spawned them. A dotted
+            stem and leaf glyph say “terminal”; fork children keep the solid
+            elbow. Best balance of context and clarity.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node">
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <div class="leaf-cluster">
+                    <div class="leaf-head">
+                      <span class="leaf-icon">
+                        <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                      </span>
+                      Leaves <em>1</em>
+                    </div>
+                    <div class="leaf-row">
+                      <span class="leaf-icon">
+                        <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                      </span>
+                      <span class="leaf-copy">
+                        <strong>Run auth regression</strong>
+                        <small><span class="tag subagent">Subagent</span>leaf</small>
+                      </span>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <div class="leaf-cluster">
+                        <div class="leaf-head">
+                          <span class="leaf-icon">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                          </span>
+                          Leaves <em>2</em>
+                        </div>
+                        <div class="leaf-row">
+                          <span class="leaf-icon">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                          </span>
+                          <span class="leaf-copy">
+                            <strong>Trace refresh writer</strong>
+                            <small><span class="tag subagent">Subagent</span>leaf</small>
+                          </span>
+                        </div>
+                        <div class="leaf-row">
+                          <span class="leaf-icon">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                          </span>
+                          <span class="leaf-copy">
+                            <strong>Check token rotation</strong>
+                            <small><span class="tag subagent">Subagent</span>leaf</small>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>L2 · Branches / Leaves</h2>
+          <p class="note">
+            Two sections: the fork tree, then the leaves grouped by the session
+            that spawned them. Unambiguous and easy to scan; loses the exact
+            in-tree position of each leaf.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="section-head">Branches <em>4</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node">
+                    <span class="node-copy">
+                      <strong>Fix auth race in gateway</strong>
+                      <small>root · oktoso</small>
+                    </span>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+              <div class="section-head">Leaves <em>3</em></div>
+              <div class="leaf-groups">
+                <div class="leaf-group">
+                  <div class="leaf-parent">From <strong>Fix auth race in gateway</strong></div>
+                  <div class="leaf-row">
+                    <span class="leaf-icon">
+                      <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                    </span>
+                    <span class="leaf-copy">
+                      <strong>Run auth regression</strong>
+                      <small><span class="tag subagent">Subagent</span>leaf</small>
+                    </span>
+                  </div>
+                </div>
+                <div class="leaf-group">
+                  <div class="leaf-parent">From <strong>Fix auth race in gateway (fork #1)</strong></div>
+                  <div class="leaf-row">
+                    <span class="leaf-icon">
+                      <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                    </span>
+                    <span class="leaf-copy">
+                      <strong>Trace refresh writer</strong>
+                      <small><span class="tag subagent">Subagent</span>leaf</small>
+                    </span>
+                  </div>
+                  <div class="leaf-row">
+                    <span class="leaf-icon">
+                      <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                    </span>
+                    <span class="leaf-copy">
+                      <strong>Check token rotation</strong>
+                      <small><span class="tag subagent">Subagent</span>leaf</small>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>L3 · Leaf badges</h2>
+          <p class="note">
+            The tree stays compact: a leaf count sits in the row and expands
+            in place. Best for large families; leaf titles are hidden until
+            opened.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="branch-tree">
+                <li>
+                  <div class="node-wrap">
+                    <div class="node">
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway</strong>
+                        <small>root · oktoso</small>
+                      </span>
+                      <span class="leaf-badge">
+                        <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /></svg>
+                        1
+                      </span>
+                    </div>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <span class="node-copy">
+                          <strong>Fix auth race in gateway (fork #1)</strong>
+                          <small><span class="tag">Fork</span>depth 1</small>
+                        </span>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <span class="node-copy">
+                              <strong>Fix auth race in gateway (fork #2)</strong>
+                              <small><span class="tag">Fork</span>depth 2</small>
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node-wrap">
+                        <div class="node">
+                          <span class="node-copy">
+                            <strong>Fix auth race in gateway (fork #1)</strong>
+                            <small><span class="tag">Fork</span>depth 1</small>
+                          </span>
+                          <span class="leaf-badge">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /></svg>
+                            2
+                          </span>
+                        </div>
+                      </div>
+                      <div class="leaf-cluster">
+                        <div class="leaf-row">
+                          <span class="leaf-icon">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                          </span>
+                          <span class="leaf-copy">
+                            <strong>Trace refresh writer</strong>
+                            <small><span class="tag subagent">Subagent</span>leaf</small>
+                          </span>
+                        </div>
+                        <div class="leaf-row">
+                          <span class="leaf-icon">
+                            <svg viewBox="0 0 12 12"><path d="M2.5 9.5C2.5 5 5.5 2.5 10 2.5c0 4.5-2.5 7-7 7Z" /><path d="M2.5 9.5C4 7.5 6 6 8 5" /></svg>
+                          </span>
+                          <span class="leaf-copy">
+                            <strong>Check token rotation</strong>
+                            <small><span class="tag subagent">Subagent</span>leaf</small>
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

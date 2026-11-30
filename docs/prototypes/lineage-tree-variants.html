@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage tree directions</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .variants-page {
+        width: min(1500px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .variants-page > header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 8px;
+      }
+
+      .variants-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .variants-page > header p {
+        max-width: 680px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .legend i.dashed {
+        border-top-style: dashed;
+      }
+
+      .legend i.accent {
+        border-top: 2px solid var(--accent);
+      }
+
+      .variants-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+      }
+
+      .variant {
+        min-width: 0;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 42px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .node {
+        display: grid;
+        gap: 1px;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+      }
+
+      .node strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .tag {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .tag.fork {
+        border-style: solid;
+      }
+
+      .tag.subagent {
+        border-style: dashed;
+      }
+
+      /* A. Elbow tree */
+      .tree-elbow,
+      .tree-elbow ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .tree-elbow ul {
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .tree-elbow ul.subagent-children {
+        border-left-style: dashed;
+      }
+
+      .tree-elbow li {
+        position: relative;
+        padding: 1px 0;
+      }
+
+      .tree-elbow ul > li::before {
+        position: absolute;
+        top: 22px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .tree-elbow ul.subagent-children > li::before {
+        border-top-style: dashed;
+      }
+
+      /* B. Git lanes */
+      .git-tree {
+        position: relative;
+        padding-left: 34px;
+      }
+
+      .git-gutter {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 30px;
+        height: 100%;
+        color: var(--border-strong);
+      }
+
+      .git-row {
+        min-height: 46px;
+        padding: 5px 0;
+      }
+
+      .git-row .node {
+        padding: 5px 7px;
+      }
+
+      /* C. Rail + cards */
+      .rail-tree,
+      .rail-tree ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .rail-tree > li {
+        position: relative;
+      }
+
+      .rail-tree ul {
+        position: relative;
+        margin-left: 9px;
+        padding-left: 14px;
+        border-left: 2px solid var(--border-subtle);
+      }
+
+      .rail-tree ul.subagent-children {
+        border-left-style: dashed;
+      }
+
+      .rail-tree li > .node {
+        position: relative;
+        margin: 2px 0;
+      }
+
+      .rail-tree ul > li > .node::before {
+        position: absolute;
+        top: 15px;
+        left: -19px;
+        width: 7px;
+        height: 7px;
+        border: 2px solid var(--border-strong);
+        border-radius: 50%;
+        background: var(--surface);
+        content: "";
+      }
+
+      .rail-tree ul > li.current > .node::before {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      /* D. Depth columns */
+      .depth-columns {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        align-items: start;
+      }
+
+      .depth-column {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .depth-label {
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .depth-column .node {
+        padding: 5px;
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .depth-column .node strong {
+        white-space: normal;
+      }
+
+      .depth-column .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      /* E. Collapsible path */
+      .path-tree {
+        display: grid;
+        gap: 4px;
+      }
+
+      .path-tree .node {
+        margin-left: calc(var(--depth) * 12px);
+      }
+
+      .collapse-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+        margin-left: 12px;
+        padding: 7px 8px;
+        border: 1px dashed var(--border-subtle);
+        border-radius: var(--radius-sm);
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .collapse-row button {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--accent);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      /* F. Nested cards */
+      .card-tree {
+        display: grid;
+        gap: 4px;
+      }
+
+      .card-node {
+        padding: 6px 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .card-node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .card-node strong {
+        display: block;
+        overflow: hidden;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .card-node small {
+        color: var(--faint);
+        font-size: 10px;
+      }
+
+      .card-children {
+        display: grid;
+        gap: 4px;
+        margin: 4px 0 2px 8px;
+        padding-left: 10px;
+        border-left: 2px solid var(--border-subtle);
+      }
+
+      .card-children.subagent-children {
+        border-left-style: dashed;
+      }
+
+      @media (max-width: 900px) {
+        .variants-page {
+          padding: 20px;
+        }
+
+        .variants-page > header {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="variants-page">
+      <header>
+        <div>
+          <h1>Lineage tree directions</h1>
+          <p>
+            Same family data in six shapes: the source, two sibling forks, one
+            nested fork, two subagents, and a fork of a subagent. The current
+            session is a fork.
+          </p>
+        </div>
+      </header>
+
+      <div class="legend">
+        <span><i></i> fork edge</span>
+        <span><i class="dashed"></i> subagent edge</span>
+        <span><i class="accent"></i> current session</span>
+      </div>
+
+      <section class="variants-grid">
+        <article class="variant">
+          <h2>A · Elbow tree</h2>
+          <p class="note">
+            Familiar file-tree grammar. Solid elbows are forks, dashed elbows
+            are subagents. Compact at 300px; deep nesting eats title width.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="tree-elbow">
+                <li>
+                  <div class="node root">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <strong>Fix auth race in gateway (fork #2)</strong>
+                            <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                      </div>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Trace refresh writer</strong>
+                        <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                      </div>
+                      <ul class="subagent-children">
+                        <li>
+                          <div class="node">
+                            <strong>Trace refresh writer (fork #1)</strong>
+                            <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Check token rotation</strong>
+                        <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>B · Git lanes</h2>
+          <p class="note">
+            Reads like a commit graph: one lane per branch, curves at the split.
+            The most literal “git tree”; lane count and 300px width are the
+            constraints.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="git-tree">
+                <svg class="git-gutter" viewBox="0 0 32 322" fill="none" aria-hidden="true">
+                  <path d="M8 23V46C8 57 20 57 20 69" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M20 69V92C20 103 30 103 30 115" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M8 23V138C8 149 20 149 20 161" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M8 23V184C8 195 12 195 12 207" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" />
+                  <path d="M12 207V230C12 241 24 241 24 253" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M8 23V276C8 287 12 287 12 299" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" />
+                  <circle cx="8" cy="23" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="20" cy="69" r="4" fill="var(--accent)" />
+                  <circle cx="30" cy="115" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="20" cy="161" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="12" cy="207" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="24" cy="253" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="12" cy="299" r="3.5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node current">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Fix auth race in gateway (fork #2)</strong>
+                    <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Trace refresh writer</strong>
+                    <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Trace refresh writer (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                  </div>
+                </div>
+                <div class="git-row">
+                  <div class="node">
+                    <strong>Check token rotation</strong>
+                    <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>C · Rail + card stack</h2>
+          <p class="note">
+            A single branch rail with node dots. Easy to scan and easy to
+            implement; less explicit about where a branch splits than elbows
+            or lanes.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <ul class="rail-tree">
+                <li>
+                  <div class="node">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </div>
+                  <ul>
+                    <li class="current">
+                      <div class="node current">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                      </div>
+                      <ul>
+                        <li>
+                          <div class="node">
+                            <strong>Fix auth race in gateway (fork #2)</strong>
+                            <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                      </div>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Trace refresh writer</strong>
+                        <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                      </div>
+                      <ul class="subagent-children">
+                        <li>
+                          <div class="node">
+                            <strong>Trace refresh writer (fork #1)</strong>
+                            <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                          </div>
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      <div class="node">
+                        <strong>Check token rotation</strong>
+                        <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                      </div>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>D · Depth columns</h2>
+          <p class="note">
+            One column per depth makes sibling forks line up. Strong for shallow
+            families; needs more than 300px once a family reaches three or four
+            depths.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="depth-columns">
+                <div class="depth-column">
+                  <div class="depth-label">Root</div>
+                  <div class="node">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root</small>
+                  </div>
+                </div>
+                <div class="depth-column">
+                  <div class="depth-label">Depth 1</div>
+                  <div class="node current">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork</small>
+                  </div>
+                  <div class="node">
+                    <strong>Fix auth race in gateway (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork</small>
+                  </div>
+                  <div class="node">
+                    <strong>Trace refresh writer</strong>
+                    <small><span class="tag subagent">Subagent</span>subagent</small>
+                  </div>
+                  <div class="node">
+                    <strong>Check token rotation</strong>
+                    <small><span class="tag subagent">Subagent</span>subagent</small>
+                  </div>
+                </div>
+                <div class="depth-column">
+                  <div class="depth-label">Depth 2</div>
+                  <div class="node">
+                    <strong>Fix auth race in gateway (fork #2)</strong>
+                    <small><span class="tag fork">Fork</span>fork</small>
+                  </div>
+                  <div class="node">
+                    <strong>Trace refresh writer (fork #1)</strong>
+                    <small><span class="tag fork">Fork</span>fork</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>E · Collapsible path</h2>
+          <p class="note">
+            Shows the current ancestry first, then one quiet row for the
+            siblings. Best for large families and narrow panels; siblings are
+            one action away, not always visible.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="path-tree">
+                <div class="node root">
+                  <strong>Fix auth race in gateway</strong>
+                  <small>root · oktoso</small>
+                </div>
+                <div class="node current" style="--depth: 1">
+                  <strong>Fix auth race in gateway (fork #1)</strong>
+                  <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                </div>
+                <div class="node" style="--depth: 2">
+                  <strong>Fix auth race in gateway (fork #2)</strong>
+                  <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                </div>
+                <div class="collapse-row">
+                  <span>2 forks · 2 subagents in this family</span>
+                  <button type="button">Show</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>F · Nested cards</h2>
+          <p class="note">
+            Each branch is a card inside a rail. The clearest per-branch hit
+            target; also the heaviest. It risks turning the whole tree into
+            bordered boxes.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="card-tree">
+                <div class="card-node">
+                  <strong>Fix auth race in gateway</strong>
+                  <small>root · oktoso</small>
+                  <div class="card-children">
+                    <div class="card-node current">
+                      <strong>Fix auth race in gateway (fork #1)</strong>
+                      <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                      <div class="card-children">
+                        <div class="card-node">
+                          <strong>Fix auth race in gateway (fork #2)</strong>
+                          <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="card-node">
+                      <strong>Fix auth race in gateway (fork #1)</strong>
+                      <small><span class="tag fork">Fork</span>fork · depth 1</small>
+                    </div>
+                    <div class="card-node">
+                      <strong>Trace refresh writer</strong>
+                      <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                      <div class="card-children subagent-children">
+                        <div class="card-node">
+                          <strong>Trace refresh writer (fork #1)</strong>
+                          <small><span class="tag fork">Fork</span>fork · depth 2</small>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="card-node">
+                      <strong>Check token rotation</strong>
+                      <small><span class="tag subagent">Subagent</span>subagent · depth 1</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

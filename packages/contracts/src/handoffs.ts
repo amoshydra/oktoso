@@ -53,7 +53,7 @@ export const zHandoff = z.object({
   sourceProject: z.string().optional(),
   /** The source owner opted this thread into automatic replies. */
   autoApproveReplies: z.boolean().optional(),
-  /** Computed for a root: the latest reply in this thread is pending/sent. */
+  /** Computed for a sent turn: whether its latest reply is pending/sent. */
   replyState: z.enum(["pending", "sent", "failed"]).optional(),
   /** Set only when the hub sent this row without owner approval. */
   autoApprovedAt: z.number().int().nonnegative().optional(),

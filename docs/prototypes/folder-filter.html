@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Folder filter — normal state</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .folder-filter {
+        padding: 0 var(--space-3) var(--space-3);
+      }
+
+      .folder-filter label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+
+      .folder-select {
+        width: 100%;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-2);
+        color: var(--text);
+        border-radius: var(--radius-sm);
+        padding: var(--space-2) var(--space-3);
+        font-size: var(--text-sm);
+        outline: 0;
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%);
+      }
+
+      .folder-select:focus {
+        border-color: var(--accent);
+      }
+
+      .folder-note {
+        margin: 6px 0 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        line-height: 1.5;
+      }
+
+      .folder-status {
+        padding: 0 var(--space-3) var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .folder-context {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin: 0 0 var(--space-4);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .folder-context-label {
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+
+      .folder-context code {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .folder-context-source {
+        margin-left: auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .design-note {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.55;
+      }
+
+      .design-note strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .provider-toggle {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .provider-toggle input {
+        margin-top: 2px;
+        accent-color: var(--accent);
+      }
+
+      body.provider-dots .provider-badge.opencode i {
+        background: var(--opencode);
+      }
+
+      body.provider-dots .provider-badge.openwebui i {
+        background: var(--openwebui);
+      }
+
+      body.provider-dots .provider-badge.hermes i {
+        background: var(--hermes);
+      }
+
+      .wireframe-note {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-sm);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.4;
+      }
+
+      .wireframe-note b {
+        color: var(--text);
+      }
+      .wireframe-links {
+        margin-left: auto;
+        display: flex;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+      }
+      .wireframe-link {
+        margin-left: 0;
+        color: var(--accent);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .wireframe-link:hover {
+        text-decoration: underline;
+      }
+    
+      .scenario-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      @media (max-width: 760px) {
+        .scenario-label {
+          display: none;
+        }
+      }
+      .scenario-switch {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+      }
+      .scenario-option {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .scenario-option:hover {
+        color: var(--text);
+      }
+      .scenario-option.active {
+        background: color-mix(in srgb, var(--accent) 13%, var(--surface-2));
+        color: var(--accent);
+      }
+
+      @media (max-width: 1180px) {
+        .scenario-label {
+          display: none;
+        }
+        .scenario-option {
+          padding: 2px 7px;
+        }
+      }
+      @media (max-width: 760px) {
+        .scenario-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      @media (max-width: 760px) {
+        .scenario-label {
+          display: none;
+        }
+      }
+      .scenario-switch {
+          display: none;
+        }
+      }
+
+    </style>
+  </head>
+  <body>
+    <div class="app view-chat">
+      <nav class="rail" aria-label="Primary">
+        <div class="rail-logo" aria-label="Oktoso" title="Oktoso">O</div>
+        <button class="rail-btn" type="button" title="Inbox">
+          <span aria-hidden="true">▤</span><span class="label">Inbox</span>
+        </button>
+        <button class="rail-btn active" type="button" title="Sessions">
+          <span aria-hidden="true">≡</span><span class="label">Sessions</span>
+        </button>
+        <button class="rail-btn" type="button" title="Search">
+          <span aria-hidden="true">⌕</span><span class="label">Search</span>
+        </button>
+        <button class="rail-btn" type="button" title="Providers">
+          <span aria-hidden="true">◇</span><span class="label">Providers</span>
+        </button>
+        <button class="rail-btn" type="button" title="Settings">
+          <span aria-hidden="true">⚙</span><span class="label">Settings</span>
+        </button>
+        <div class="rail-footer">
+          <div class="rail-status">
+            <span><i style="background:var(--success)"></i>3 live</span>
+            <span><i style="background:var(--faint)"></i>0 down</span>
+          </div>
+          <button class="theme-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">☾</button>
+        </div>
+      </nav>
+
+      <aside class="sidebar" aria-label="Sessions">
+        <div class="sidebar-head">
+          <div class="sidebar-title">Sessions</div>
+          <button class="icon-btn" type="button" title="New session" aria-label="New session">+</button>
+        </div>
+        <div class="sidebar-search">
+          <input id="session-search" placeholder="Search sessions" aria-label="Search sessions" />
+        </div>
+        <div class="filters" role="group" aria-label="Provider filter">
+          <button class="chip active" type="button" data-provider="all">All</button>
+          <button class="chip" type="button" data-provider="opencode">OpenCode</button>
+          <button class="chip" type="button" data-provider="openwebui">Open WebUI</button>
+        </div>
+
+        <div class="folder-filter">
+          <label for="folder-select">Folder</label>
+          <select class="folder-select" id="folder-select">
+            <option value="all">All folders</option>
+            <optgroup label="OpenCode directories">
+              <option value="/home/me/repos/oktoso">/home/me/repos/oktoso</option>
+              <option value="/home/me/repos/oktoso-api">/home/me/repos/oktoso-api</option>
+            </optgroup>
+            <optgroup label="Open WebUI folders">
+              <option value="Research">Research</option>
+              <option value="Research / Deep Research">Research / Deep Research</option>
+            </optgroup>
+            <option value="unfiled">Unfiled</option>
+          </select>
+          <p class="folder-note">
+            One folder key. OpenCode uses its directory; Open WebUI uses its folder path.
+          </p>
+        </div>
+        <div class="folder-status" id="folder-status"></div>
+        <div class="session-list" id="session-list"></div>
+      </aside>
+
+      <main class="main">
+        <div class="topbar">
+          <div style="min-width:0">
+            <h1 class="topbar-title">Sessions</h1>
+            <div class="topbar-sub">Folder filter wireframe · normal state</div>
+          </div>
+          <div class="topbar-spacer"></div>
+          <span class="scenario-label">Review</span>
+          <div class="scenario-switch" role="group" aria-label="Wireframe state">
+            <a class="scenario-option active" href="folder-filter.html" title="5 sessions">Normal</a>
+            <a class="scenario-option" href="folder-filter-many.html" title="100 sessions in one folder">1 folder</a>
+            <a class="scenario-option" href="folder-filter-three.html" title="3 folders × 100 sessions">3 folders</a>
+            <a class="scenario-option" href="folder-filter-hundred.html" title="100 folders">100 folders</a>
+          </div>
+          <span class="mode-badge">Wireframe</span>
+        </div>
+
+        <div class="chat-wrap">
+          <div class="transcript">
+            <div class="transcript-inner">
+              <div class="chat-session-head">
+                <h2 class="chat-session-title" id="chat-title">Fix the auth race</h2>
+                <div class="chat-session-meta" id="chat-meta"></div>
+              </div>
+
+              <div class="folder-context" id="folder-context"></div>
+
+              <article class="message user">
+                <div class="message-role"><span class="avatar">Y</span>You <span class="session-time">2m</span></div>
+                <div class="message-body">Continue with the failing test.</div>
+              </article>
+
+              <article class="message assistant">
+                <div class="message-role"><span class="avatar">A</span>Agent <span class="session-time">1m</span></div>
+                <div class="message-body">
+                  The failing test is in <code>auth.test.ts</code>. I am narrowing it to the
+                  double-refresh case. The session is now scoped to this folder instead of the
+                  recent-session window.
+                </div>
+              </article>
+
+              <div class="wireframe-note" style="margin-top: 18px">
+                <span><b>Preview:</b> selecting a folder fetches older sessions from that provider folder,
+                not just the recent list.</span>
+                <span class="wireframe-links">
+                  <a class="wireframe-link" href="folder-filter-many.html">1 folder →</a>
+                  <a class="wireframe-link" href="folder-filter-three.html">3 folders →</a>
+                  <a class="wireframe-link" href="folder-filter-hundred.html">100 folders →</a>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-wrap">
+            <div class="composer">
+              <textarea placeholder="Reply to Fix the auth race…" aria-label="Message"></textarea>
+              <div class="composer-bar">
+                <select class="composer-select" aria-label="Agent"><option>build</option></select>
+                <select class="composer-select" aria-label="Model"><option>claude-sonnet</option></select>
+                <div class="spacer"></div>
+                <button class="send-btn" type="button" aria-label="Send">↑</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="details" aria-label="Session details">
+        <div class="details-head">
+          <div class="details-title">Details</div>
+        </div>
+        <section class="details-section">
+          <div class="details-label">Provider</div>
+          <div class="details-value" id="detail-provider"></div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Project</div>
+          <div class="details-value" id="detail-project"></div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Folder</div>
+          <div class="details-value mono" id="detail-folder"></div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Directory</div>
+          <div class="details-value mono" id="detail-directory"></div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Status</div>
+          <div class="details-value" id="detail-status"></div>
+        </section>
+
+        <section class="details-section">
+          <div class="details-label">Design notes</div>
+          <div class="design-note">
+            <p><strong>One Folder control.</strong> OpenCode directories and Open WebUI folders live in one menu, grouped by provider.</p>
+            <p><strong>Fetch on select.</strong> A selected folder asks the provider for that folder’s sessions, including older chats outside the recent window.</p>
+            <p><strong>Unfiled stays visible.</strong> Sessions without a folder remain under All folders.</p>
+            <p>The other states are stress tests of the same layout, not alternative designs.</p>
+            <p><a href="folder-filter-many.html">One folder · 100 →</a> · <a href="folder-filter-three.html">Three folders · 300 →</a></p>
+          </div>
+          <label class="provider-toggle">
+            <input type="checkbox" id="provider-dots" />
+            <span>Preview provider color dots. Current design keeps provider identity neutral in lists; this is a proposal only.</span>
+          </label>
+        </section>
+      </aside>
+    </div>
+
+    <script>
+      const sessions = [
+        {
+          ref: 'desktop-opencode:ses_auth',
+          title: 'Fix the auth race',
+          provider: 'opencode',
+          providerLabel: 'OpenCode',
+          project: 'oktoso',
+          folder: '/home/me/repos/oktoso',
+          directory: '/home/me/repos/oktoso',
+          status: 'running',
+          unread: false,
+          updated: 'now',
+        },
+        {
+          ref: 'desktop-opencode:ses_index',
+          title: 'Refactor session index',
+          provider: 'opencode',
+          providerLabel: 'OpenCode',
+          project: 'oktoso-api',
+          folder: '/home/me/repos/oktoso-api',
+          directory: '/home/me/repos/oktoso-api',
+          status: 'idle',
+          unread: true,
+          updated: '8m',
+        },
+        {
+          ref: 'human-openwebui:chat_deep',
+          title: 'Compare RAG strategies',
+          provider: 'openwebui',
+          providerLabel: 'Open WebUI',
+          project: 'Research / Deep Research',
+          folder: 'Research / Deep Research',
+          directory: '',
+          status: 'idle',
+          unread: false,
+          updated: '1h',
+        },
+        {
+          ref: 'human-openwebui:chat_research',
+          title: 'Summarize papers',
+          provider: 'openwebui',
+          providerLabel: 'Open WebUI',
+          project: 'Research',
+          folder: 'Research',
+          directory: '',
+          status: 'idle',
+          unread: false,
+          updated: '3h',
+        },
+        {
+          ref: 'human-openwebui:chat_unfiled',
+          title: 'New chat',
+          provider: 'openwebui',
+          providerLabel: 'Open WebUI',
+          project: 'Unfiled',
+          folder: 'unfiled',
+          directory: '',
+          status: 'idle',
+          unread: false,
+          updated: 'yesterday',
+        },
+      ];
+
+      const state = {
+        folder: 'all',
+        provider: 'all',
+        query: '',
+        selected: sessions[0],
+      };
+
+      const folderSelect = document.getElementById('folder-select');
+      const folderStatus = document.getElementById('folder-status');
+      const sessionList = document.getElementById('session-list');
+      const search = document.getElementById('session-search');
+      const providerDots = document.getElementById('provider-dots');
+      const themeToggle = document.getElementById('theme-toggle');
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      }
+
+      function providerBadge(session) {
+        return `<span class="provider-badge ${session.provider}"><i></i>${escapeHtml(session.providerLabel)}</span>`;
+      }
+
+      function visibleSessions() {
+        const query = state.query.trim().toLowerCase();
+        return sessions.filter((session) => {
+          if (state.provider !== 'all' && session.provider !== state.provider) return false;
+          if (state.folder !== 'all' && session.folder !== state.folder) return false;
+          if (!query) return true;
+          return [session.title, session.project, session.folder, session.providerLabel]
+            .join(' ')
+            .toLowerCase()
+            .includes(query);
+        });
+      }
+
+      function folderLabel(value) {
+        if (value === 'all') return 'All folders';
+        if (value === 'unfiled') return 'Unfiled';
+        return value;
+      }
+
+      function renderList() {
+        const list = visibleSessions();
+        folderStatus.textContent =
+          state.folder === 'all'
+            ? `${list.length} sessions across OpenCode directories and Open WebUI folders.`
+            : `${list.length} session${list.length === 1 ? '' : 's'} from ${folderLabel(state.folder)}. Older sessions are fetched on demand.`;
+
+        if (list.length === 0) {
+          sessionList.innerHTML =
+            '<div class="empty" style="margin:12px 4px"><strong>No sessions</strong>Try another folder or provider.</div>';
+          return;
+        }
+
+        const groups = [
+          ['OpenCode directories', list.filter((session) => session.provider === 'opencode')],
+          ['Open WebUI folders', list.filter((session) => session.provider === 'openwebui')],
+        ];
+        sessionList.innerHTML = groups
+          .filter(([, rows]) => rows.length > 0)
+          .map(
+            ([label, rows]) => `
+              <div class="list-label">${escapeHtml(label)}</div>
+              ${rows
+                .map(
+                  (session) => `
+                    <button class="session-row ${session.ref === state.selected.ref ? 'active' : ''} ${session.unread ? 'unread' : ''}" type="button" data-session="${escapeHtml(session.ref)}">
+                      <span class="session-dot ${escapeHtml(session.status)}" aria-hidden="true"></span>
+                      <span class="session-main">
+                        <span class="session-title">${escapeHtml(session.title)}</span>
+                        <span class="session-meta">
+                          ${providerBadge(session)}
+                          <span>${escapeHtml(session.folder === 'unfiled' ? 'Unfiled' : session.project)}</span>
+                        </span>
+                      </span>
+                      <span class="session-flags">
+                        <span class="session-time">${escapeHtml(session.updated)}</span>
+                      </span>
+                    </button>`,
+                )
+                .join('')}`,
+          )
+          .join('');
+      }
+
+      function renderSelected() {
+        const session = state.selected;
+        document.getElementById('chat-title').textContent = session.title;
+        document.getElementById('chat-meta').innerHTML = [
+          providerBadge(session),
+          `<span>${escapeHtml(session.project)}</span>`,
+          `<span class="dot-sep">·</span>`,
+          `<span class="status-chip"><i></i>${escapeHtml(session.status)}</span>`,
+        ].join('');
+        document.getElementById('folder-context').innerHTML = `
+          <span class="folder-context-label">Folder</span>
+          <code>${escapeHtml(session.folder === 'unfiled' ? 'No folder' : session.folder)}</code>
+          <span class="folder-context-source">${session.provider === 'opencode' ? 'OpenCode directory' : 'Open WebUI folder'}</span>
+        `;
+        document.getElementById('detail-provider').innerHTML = providerBadge(session);
+        document.getElementById('detail-project').textContent = session.project || '—';
+        document.getElementById('detail-folder').textContent =
+          session.folder === 'unfiled' ? '—' : session.folder;
+        document.getElementById('detail-directory').textContent = session.directory || '—';
+        document.getElementById('detail-status').textContent = session.status;
+      }
+
+      folderSelect.addEventListener('change', () => {
+        state.folder = folderSelect.value;
+        renderList();
+      });
+
+      document.querySelectorAll('[data-provider]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.provider = chip.dataset.provider;
+          document.querySelectorAll('[data-provider]').forEach((item) => {
+            item.classList.toggle('active', item === chip);
+          });
+          renderList();
+        });
+      });
+
+      search.addEventListener('input', () => {
+        state.query = search.value;
+        renderList();
+      });
+
+      sessionList.addEventListener('click', (event) => {
+        const row = event.target.closest('[data-session]');
+        if (!row) return;
+        const session = sessions.find((item) => item.ref === row.dataset.session);
+        if (!session) return;
+        state.selected = session;
+        renderList();
+        renderSelected();
+      });
+
+      providerDots.addEventListener('change', () => {
+        document.body.classList.toggle('provider-dots', providerDots.checked);
+      });
+
+      themeToggle.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = next;
+        themeToggle.textContent = next === 'light' ? '☀' : '☾';
+      });
+
+      const initialFolder = new URLSearchParams(location.search).get("folder");
+      if (
+        initialFolder &&
+        [...folderSelect.options].some((option) => option.value === initialFolder)
+      ) {
+        folderSelect.value = initialFolder;
+        state.folder = initialFolder;
+      }
+
+      renderList();
+      renderSelected();
+    </script>
+  </body>
+</html>

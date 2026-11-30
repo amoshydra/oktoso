@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lineage · subagents left</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .left-page {
+        width: min(1000px, 100%);
+        margin: 0 auto;
+        padding: 32px;
+      }
+
+      .left-page h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .left-page > p {
+        max-width: 740px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 24px 0 28px;
+        color: var(--faint);
+        font-size: 11px;
+      }
+
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .legend i {
+        width: 22px;
+        border-top: 1px solid var(--border-strong);
+      }
+
+      .legend i.accent {
+        border-top: 2px solid var(--accent);
+      }
+
+      .left-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(300px, 1fr));
+        gap: 32px;
+        align-items: start;
+        max-width: 700px;
+      }
+
+      .variant > h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .variant > .note {
+        min-height: 58px;
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .panel {
+        width: 100%;
+        max-width: 300px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px 16px 16px;
+      }
+
+      .lineage-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: var(--faint);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .lineage-head em {
+        color: var(--faint);
+        font-size: 10px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .node {
+        display: flex;
+        align-items: start;
+        gap: 7px;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+      }
+
+      .node-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .node strong {
+        overflow: hidden;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .node small {
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .node.current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .type-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        margin-top: 2px;
+        color: var(--muted);
+      }
+
+      .type-icon svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.35;
+      }
+
+      .type-icon.subagent {
+        color: var(--faint);
+      }
+
+      .type-icon.subagent svg {
+        width: 10px;
+        height: 10px;
+      }
+
+      /* One continuous parent rail. */
+      .tree {
+        display: grid;
+        gap: 2px;
+      }
+
+      .children {
+        position: relative;
+        margin-left: 10px;
+        padding-left: 12px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .child-row {
+        position: relative;
+      }
+
+      .fork-row::before {
+        position: absolute;
+        top: 21px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .subagent-row {
+        position: relative;
+        padding: 3px 0;
+      }
+
+      .subagent-row::before {
+        position: absolute;
+        top: 11px;
+        left: -12px;
+        width: 10px;
+        border-top: 1px solid var(--border-subtle);
+        content: "";
+      }
+
+      .subagent-row .node {
+        gap: 6px;
+        padding: 2px 0;
+      }
+
+      .subagent-row .node strong {
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+
+      /* R2: subagents sit closer to the trunk; forks branch further right. */
+      .left-bias .subagent-row {
+        margin-left: -6px;
+      }
+
+      .left-bias .subagent-row::before {
+        left: -6px;
+        width: 6px;
+      }
+
+      .left-bias .fork-row {
+        margin-left: 4px;
+      }
+
+      .left-bias .fork-row::before {
+        left: -16px;
+        width: 16px;
+      }
+
+      @media (max-width: 760px) {
+        .left-page {
+          padding: 20px;
+        }
+
+        .left-grid {
+          grid-template-columns: minmax(300px, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="left-page">
+      <h1>Subagents back to the left</h1>
+      <p>
+        Both are immediate children, so both use a proper solid tree elbow. The
+        branch icon marks a fork; the bot icon marks a subagent. Subagents keep
+        the smaller type and no depth. The parent rail stays continuous.
+      </p>
+
+      <div class="legend">
+        <span><i></i> solid child elbow</span>
+        <span><i class="accent"></i> current session</span>
+      </div>
+
+      <section class="left-grid">
+        <article class="variant">
+          <h2>R1 · Same child line</h2>
+          <p class="note">
+            Both subagents and forks start on the same child line. The hierarchy
+            comes from the icon, 11px vs 12px title, single-line subagent row,
+            and first position. The elbows are solid for both.
+          </p>
+          <div class="panel">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="tree">
+                <div class="node">
+                  <span class="node-copy">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </span>
+                </div>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <div class="node">
+                      <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Run auth regression</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="node current">
+                      <span class="type-icon" title="Fork" aria-label="Fork">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small>depth 1</small>
+                      </span>
+                    </div>
+                    <div class="children">
+                      <div class="child-row fork-row">
+                        <div class="node">
+                          <span class="type-icon" title="Fork" aria-label="Fork">
+                            <svg viewBox="0 0 12 12">
+                              <circle cx="3.5" cy="2.5" r="1.1" />
+                              <circle cx="3.5" cy="9.5" r="1.1" />
+                              <circle cx="8.5" cy="4.5" r="1.1" />
+                              <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Fix auth race in gateway (fork #2)</strong>
+                            <small>depth 2</small>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="node">
+                      <span class="type-icon" title="Fork" aria-label="Fork">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small>depth 1</small>
+                      </span>
+                    </div>
+                    <div class="children">
+                      <div class="child-row subagent-row">
+                        <div class="node">
+                          <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                            <svg viewBox="0 0 12 12">
+                              <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                              <path d="M6 4.2V2.8" />
+                              <circle cx="6" cy="2.2" r=".8" />
+                              <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Trace refresh writer</strong>
+                          </span>
+                        </div>
+                      </div>
+                      <div class="child-row subagent-row">
+                        <div class="node">
+                          <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                            <svg viewBox="0 0 12 12">
+                              <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                              <path d="M6 4.2V2.8" />
+                              <circle cx="6" cy="2.2" r=".8" />
+                              <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Check token rotation</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="variant">
+          <h2>R2 · Subagents closer to the trunk</h2>
+          <p class="note">
+            Subagents move 10px left of the forks, right next to the continuous
+            rail. Forks branch further right. Both elbows are solid; the icon
+            and type size do the type distinction.
+          </p>
+          <div class="panel left-bias">
+            <div class="panel-head">Session details</div>
+            <div class="panel-body">
+              <div class="lineage-head">Lineage <em>7 sessions</em></div>
+              <div class="tree">
+                <div class="node">
+                  <span class="node-copy">
+                    <strong>Fix auth race in gateway</strong>
+                    <small>root · oktoso</small>
+                  </span>
+                </div>
+                <div class="children">
+                  <div class="child-row subagent-row">
+                    <div class="node">
+                      <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                        <svg viewBox="0 0 12 12">
+                          <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                          <path d="M6 4.2V2.8" />
+                          <circle cx="6" cy="2.2" r=".8" />
+                          <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Run auth regression</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="node current">
+                      <span class="type-icon" title="Fork" aria-label="Fork">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small>depth 1</small>
+                      </span>
+                    </div>
+                    <div class="children">
+                      <div class="child-row fork-row">
+                        <div class="node">
+                          <span class="type-icon" title="Fork" aria-label="Fork">
+                            <svg viewBox="0 0 12 12">
+                              <circle cx="3.5" cy="2.5" r="1.1" />
+                              <circle cx="3.5" cy="9.5" r="1.1" />
+                              <circle cx="8.5" cy="4.5" r="1.1" />
+                              <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Fix auth race in gateway (fork #2)</strong>
+                            <small>depth 2</small>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="child-row fork-row">
+                    <div class="node">
+                      <span class="type-icon" title="Fork" aria-label="Fork">
+                        <svg viewBox="0 0 12 12">
+                          <circle cx="3.5" cy="2.5" r="1.1" />
+                          <circle cx="3.5" cy="9.5" r="1.1" />
+                          <circle cx="8.5" cy="4.5" r="1.1" />
+                          <path d="M3.5 3.6v4.8M8.5 5.6v1.4a2 2 0 0 1-2 2H5" />
+                        </svg>
+                      </span>
+                      <span class="node-copy">
+                        <strong>Fix auth race in gateway (fork #1)</strong>
+                        <small>depth 1</small>
+                      </span>
+                    </div>
+                    <div class="children">
+                      <div class="child-row subagent-row">
+                        <div class="node">
+                          <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                            <svg viewBox="0 0 12 12">
+                              <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                              <path d="M6 4.2V2.8" />
+                              <circle cx="6" cy="2.2" r=".8" />
+                              <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Trace refresh writer</strong>
+                          </span>
+                        </div>
+                      </div>
+                      <div class="child-row subagent-row">
+                        <div class="node">
+                          <span class="type-icon subagent" title="Subagent" aria-label="Subagent">
+                            <svg viewBox="0 0 12 12">
+                              <rect x="3" y="4.2" width="6" height="5" rx="1.2" />
+                              <path d="M6 4.2V2.8" />
+                              <circle cx="6" cy="2.2" r=".8" />
+                              <path d="M4.7 6.6h.01M7.3 6.6h.01" />
+                            </svg>
+                          </span>
+                          <span class="node-copy">
+                            <strong>Check token rotation</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

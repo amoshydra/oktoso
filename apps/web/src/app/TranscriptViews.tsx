@@ -309,6 +309,15 @@ export function HandoffMessage({
             ? " · Session receipt queued for its next turn."
             : ""}
         </p>
+        {handoff.replyState ? (
+          <p className="handoff-reply-state">
+            {handoff.replyState === "pending"
+              ? `Reply waiting in ${handoff.targetTitle}`
+              : handoff.replyState === "sent"
+                ? "Replied"
+                : "Reply failed"}
+          </p>
+        ) : null}
         {!handoff.replyTo && onAutoChange ? (
           <div className="handoff-thread-control">
             <label className="check-field handoff-auto-check">

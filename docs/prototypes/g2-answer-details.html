@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G2 prototype — answer descriptions</title>
+<style>
+  :root {
+    --green: #00ff00;
+    --dim: rgb(0 255 0 / 51%);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #0b0d0b;
+    color: #e8efe9;
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  }
+  header.page { max-width: 1280px; margin: 0 auto 14px; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  p.sub { margin: 0; color: #98a49a; font-size: 12px; line-height: 1.5; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; max-width: 1280px; }
+  button.ctrl {
+    background: #141a15;
+    color: #dfe8e0;
+    border: 1px solid #2b362d;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.ctrl:hover { background: #1a231b; }
+  button.ctrl.active { border-color: var(--green); color: var(--green); }
+  .stage-wrap { width: 100%; max-width: 1280px; overflow: hidden; }
+  .stage {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    border-radius: 10px;
+    overflow: hidden;
+    transform-origin: top left;
+    box-shadow: 0 30px 90px rgb(0 0 0 / 55%);
+  }
+  .bg {
+    position: absolute;
+    inset: -8px;
+    background: url("g2-background.png") center / cover no-repeat;
+    filter: blur(8px);
+  }
+  .tint { position: absolute; inset: 0; background: rgb(0 0 0 / 16%); }
+  .screen {
+    position: absolute;
+    left: 64px;
+    top: 72px;
+    width: 576px;
+    height: 288px;
+    transform: scale(2);
+    transform-origin: top left;
+    color: var(--green);
+    font-family: "Inter", "DejaVu Sans", sans-serif;
+    font-size: 15px;
+    line-height: 27px;
+    letter-spacing: 0.01em;
+    user-select: none;
+  }
+  .h {
+    position: absolute;
+    top: 6px;
+    left: 2px;
+    right: 2px;
+    height: 28px;
+    line-height: 28px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .body {
+    position: absolute;
+    top: 34px;
+    left: 2px;
+    right: 2px;
+    height: 52px;
+    overflow: hidden;
+    white-space: pre-wrap;
+  }
+  .body.text {
+    top: 38px;
+    height: 198px;
+  }
+  .list {
+    position: absolute;
+    top: 88px;
+    left: 4px;
+    right: 4px;
+    height: 156px;
+    overflow: hidden;
+  }
+  .row {
+    height: 37px;
+    line-height: 37px;
+    padding: 0 10px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .row.on { border-color: var(--green); color: var(--green); }
+  .foot {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    bottom: 8px;
+    height: 28px;
+    line-height: 28px;
+    color: var(--green);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .scrollbar { position: absolute; top: 92px; right: 0; width: 2px; height: 148px; }
+  .scrollbar i { position: absolute; left: 0; width: 2px; background: var(--dim); }
+  .readerbar { position: absolute; top: 40px; right: 0; width: 2px; height: 196px; }
+  .readerbar i { position: absolute; left: 0; width: 2px; background: var(--dim); }
+  .below { max-width: 1280px; display: grid; grid-template-columns: 1fr 360px; gap: 20px; margin-top: 18px; }
+  .card {
+    background: #111612;
+    border: 1px solid #2b362d;
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .card h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+  .card p { margin: 0; color: #98a49a; font-size: 12px; line-height: 1.55; }
+  textarea {
+    width: 100%;
+    min-height: 92px;
+    background: #0b100c;
+    color: #e8efe9;
+    border: 1px solid #2b362d;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 14px;
+    resize: vertical;
+  }
+  .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .log {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid #2b362d;
+    border-radius: 8px;
+    color: #94a096;
+    font-family: ui-monospace, "IBM Plex Mono", monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    max-height: 130px;
+    overflow: auto;
+    white-space: pre-wrap;
+  }
+  kbd { border: 1px solid #2b362d; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 10px; }
+  @media (max-width: 900px) {
+    .below { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <header class="page">
+    <h1>G2 prototype — answer descriptions</h1>
+    <p class="sub">576×288 framebuffer, 2× on the fixed background. One rule: selecting a choice never sends; only a <b>Send</b> row sends. Text taps only read. <kbd>↑</kbd>/<kbd>↓</kbd> move, <kbd>Enter</kbd> chooses, <kbd>Esc</kbd> backs.</p>
+  </header>
+
+  <div class="scenarios" id="scenarios"></div>
+
+  <div class="stage-wrap" id="stageWrap">
+    <div class="stage" id="stage">
+      <div class="bg"></div>
+      <div class="tint"></div>
+      <div class="screen" id="screen"></div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="card">
+      <h2>Phone companion</h2>
+      <p>Used by <b>Type your own answer</b> and the voice edit path.</p>
+      <textarea id="phoneInput">Let's use Postgres and add an index on email.</textarea>
+      <div class="actions">
+        <button class="ctrl" id="phoneSend">Send answer</button>
+        <button class="ctrl" id="phoneCancel">Cancel</button>
+        <button class="ctrl" id="back">Back</button>
+        <button class="ctrl" id="reset">Reset</button>
+      </div>
+      <div class="log" id="log">action log</div>
+    </div>
+    <div class="card">
+      <h2>The unified rule</h2>
+      <p><b>Only a Send row sends.</b> Every choice opens the same REVIEW page: the answer text, then <b>Send</b>, <b>Read full text…</b> (only when it overflows), and <b>Back</b>. Short or long, the send gesture and the tap count are identical.</p>
+      <p style="margin-top:8px">Reading is a separate, read-only surface: seven lines, swipe scrolls, taps never send. A short guard after a screen change ignores the second click of a double tap.</p>
+      <p style="margin-top:8px"><b>Row grammar:</b> <b>1–9</b> are answers; <b>›</b> rows open a page or an action. Both are text-only, so they work in monochrome.</p>
+    </div>
+  </div>
+
+<script>
+const SCENARIOS = {
+  short: {
+    name: "Short answer",
+    header: "ANSWER · Fix auth race",
+    question: "Should I continue with the double-refresh case?",
+    context: "The single-refresh path is already covered.",
+    choices: [
+      { label: "Yes, continue", text: "Yes, continue with the double-refresh case." },
+      { label: "No, revert", text: "No, revert the last two commits and retry." },
+      { label: "Other", free: true }
+    ]
+  },
+  long: {
+    name: "Long answer text",
+    header: "ANSWER · Direction",
+    question: "Which direction should I take?",
+    context: "The spike changes the build.",
+    choices: [
+      {
+        label: "MetaHuman spike",
+        text: "Yes, take the MetaHuman spike. Best visual quality, but three days of setup, a heavier build, and a dependency on the Epic toolchain the team has not used before. It also needs a Windows machine for the first bake, a separate CI runner with a GPU, and a licensing review that has to happen before any code lands. The team has no prior experience with it, so the first week is realistically a training week. The renderer also changes how we author materials, which ripples into the art pipeline and the review process."
+      },
+      {
+        label: "In-house pass",
+        text: "No, keep the in-house pass. Lower risk and faster to ship, with a look that is good enough for the first release."
+      },
+      { label: "Other", free: true }
+    ]
+  },
+  overflow: {
+    name: "Long question",
+    header: "ANSWER · Migration",
+    question: "Which migration strategy should we use for the session index, given that the table is large and the deploy cannot take a write lock for more than a few seconds? The previous attempt stalled because the backfill held a lock for eleven minutes, and the rollback path was never tested. We need something that can be paused, resumed, and verified per batch, without a window where reads see a half-written index.",
+    context: "",
+    choices: [
+      { label: "Dual-write, then backfill", text: "Use dual-write, then backfill: no downtime, two deploys." },
+      { label: "Backfill offline", text: "Backfill offline: one deploy, with a read-only window." },
+      { label: "Other", free: true }
+    ]
+  },
+  free: {
+    name: "Free-form",
+    header: "ANSWER · Clarify",
+    question: "What should the retry budget be for the new watcher, given the provider's rate limit and the fact that a failed turn already retries once?",
+    context: "",
+    choices: []
+  }
+};
+
+const state = {
+  key: "short",
+  scenario: SCENARIOS.short,
+  screen: "answer",
+  cursor: 0,
+  scroll: 0,
+  review: null,
+  reader: null,
+  transcript: "",
+  renderedScreen: "",
+  screenShownAt: 0
+};
+const ROWS = 4;
+const READER_LINES = 7;
+const screenEl = document.getElementById("screen");
+const logEl = document.getElementById("log");
+const phoneInput = document.getElementById("phoneInput");
+
+function log(line) {
+  logEl.textContent = `${line}\n` + logEl.textContent.split("\n").slice(0, 7).join("\n");
+}
+function wrap(text, width) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    if (!line) line = word;
+    else if ((line + " " + word).length <= width) line += " " + word;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function clip(text, max = 54) {
+  return text.length <= max ? text : text.slice(0, max - 1) + "…";
+}
+function el(className, text) {
+  const node = document.createElement("div");
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+/**
+ * Ignore input for 300 ms after a screen change. The host can deliver the
+ * second click of a double tap to the new screen; a deliberate second tap
+ * happens after the reader has seen the page.
+ */
+function guardTransition() {
+  return performance.now() - state.screenShownAt < 300;
+}
+
+function answerRows() {
+  const s = state.scenario;
+  const rows = [];
+  // Options are values and are numbered; every action opens a page and is
+  // marked with the chevron from the glyph legend. No colour is involved.
+  const act = (label) => `› ${label}`;
+  if (wrap(s.question, 54).length > 2) {
+    rows.push({ kind: "question", label: act("Read question…") });
+  }
+  let option = 0;
+  s.choices.forEach((choice) => {
+    if (choice.free) return;
+    option += 1;
+    rows.push({ kind: "choice", choice, label: `${option} ${choice.label}` });
+  });
+  if (s.choices.some((c) => c.free)) {
+    rows.push({ kind: "type", label: act("Type your own answer") });
+  } else if (s.choices.length > 0) {
+    rows.push({ kind: "type", label: act("Type answer") });
+  }
+  if (s.choices.length === 0) {
+    rows.unshift({ kind: "voice", label: act("Speak answer") });
+    rows.push({ kind: "type", label: act("Type your own answer") });
+  } else {
+    rows.push({ kind: "voice", label: act("Speak answer") });
+  }
+  rows.push({ kind: "suggested", label: act("Suggested answers") });
+  rows.push({ kind: "read", label: act("Read chat") });
+  rows.push({ kind: "stop", label: act("Stop agent") });
+  return rows;
+}
+
+function reviewRows() {
+  const text = state.review.text;
+  const rows = [{ kind: "send", label: "Send" }];
+  if (wrap(text, 54).length > 2) rows.push({ kind: "full", label: "Read full text…" });
+  rows.push({ kind: "back", label: "Back" });
+  return rows;
+}
+
+function renderList({ header, body, rows, footer, keyPrefix }) {
+  screenEl.append(el("h", header));
+  screenEl.append(el("body", body));
+  const visible = rows.slice(state.scroll, state.scroll + ROWS);
+  const list = el("list");
+  visible.forEach((row, offset) => {
+    const index = state.scroll + offset;
+    const node = el("row" + (index === state.cursor ? " on" : ""), clip(row.label));
+    node.onclick = () => { if (guardTransition()) return; state.cursor = index; activateRow(row, keyPrefix); };
+    list.append(node);
+  });
+  screenEl.append(list);
+  if (rows.length > ROWS) {
+    const bar = el("scrollbar");
+    const thumb = document.createElement("i");
+    const height = Math.max(18, Math.round(148 * (ROWS / rows.length)));
+    thumb.style.height = `${height}px`;
+    thumb.style.top = `${Math.round((148 - height) * (state.scroll / Math.max(1, rows.length - ROWS)))}px`;
+    bar.append(thumb);
+    screenEl.append(bar);
+  }
+  screenEl.append(el("foot", footer));
+}
+
+function render() {
+  screenEl.replaceChildren();
+  if (state.renderedScreen !== state.screen) {
+    state.renderedScreen = state.screen;
+    state.screenShownAt = performance.now();
+  }
+  const s = state.scenario;
+
+  if (state.screen === "answer") {
+    const q = wrap(s.question, 54);
+    const body = q.slice(0, 2).map((line, i) => (i === 0 ? `Q  ${line}` : `   ${line}`));
+    if (q.length < 2 && s.context) body.push(`   ${clip(s.context, 51)}`);
+    const rows = answerRows();
+    const max = Math.max(0, rows.length - ROWS);
+    state.scroll = Math.min(state.scroll, max);
+    renderList({
+      header: s.header,
+      body: body.join("\n"),
+      rows,
+      footer: "Swipe choose · Tap to open · Back ×2",
+      keyPrefix: "answer"
+    });
+    return;
+  }
+
+  if (state.screen === "review") {
+    const text = state.review.text;
+    const lines = wrap(text, 54);
+    const body = lines.slice(0, 2);
+    if (lines.length > 2) {
+      const last = body[1] ?? "";
+      body[1] = last.length < 53 ? `${last}…` : `${last.slice(0, 52)}…`;
+    }
+    const rows = reviewRows();
+    state.scroll = 0;
+    state.cursor = 0;
+    renderList({
+      header: `REVIEW · ${clip(state.review.label, 38)}`,
+      body: body.join("\n"),
+      rows,
+      footer: "Tap send · Back ×2",
+      keyPrefix: "review"
+    });
+    return;
+  }
+
+  if (state.screen === "reader") {
+    const reader = state.reader;
+    screenEl.append(el("h", reader.header));
+    const total = reader.lines.length;
+    const max = Math.max(0, total - READER_LINES);
+    reader.offset = Math.min(reader.offset, max);
+    const visible = reader.lines.slice(reader.offset, reader.offset + READER_LINES);
+    // Read-only: no click handler. A tap can never send from here.
+    screenEl.append(el("body text", visible.join("\n")));
+    if (total > READER_LINES) {
+      const bar = el("readerbar");
+      const thumb = document.createElement("i");
+      const height = Math.max(18, Math.round(196 * (READER_LINES / total)));
+      thumb.style.height = `${height}px`;
+      thumb.style.top = `${Math.round((196 - height) * (reader.offset / Math.max(1, max)))}px`;
+      bar.append(thumb);
+      screenEl.append(bar);
+    }
+    const counter = `${reader.offset + 1}-${Math.min(total, reader.offset + READER_LINES)}/${total}`;
+    screenEl.append(el("foot", `Swipe read · Back ×2 · ${counter}`));
+    return;
+  }
+
+  if (state.screen === "suggested") {
+    screenEl.append(el("h", "SUGGESTED · Tap to send"));
+    screenEl.append(el("body", "Model candidates for the question."));
+    const list = el("list");
+    ["Yes, continue with it.", "No, revert and retry.", "Do it after the tests pass."].forEach((text, index) => {
+      const node = el("row" + (index === 0 ? " on" : ""), clip(text));
+      node.onclick = () => { if (guardTransition()) return; send(text); };
+      list.append(node);
+    });
+    screenEl.append(list);
+    screenEl.append(el("foot", "Tap to send · Back ×2"));
+    return;
+  }
+
+  if (state.screen === "voice") {
+    screenEl.append(el("h", "VOICE"));
+    const body = el("body text", "Listening…\n\nTap when done.\n\nUp to 60 s.");
+    body.onclick = () => {
+      if (guardTransition()) return;
+      state.transcript = "Use Postgres, and add an index on email first.";
+      state.screen = "voicedone";
+      state.cursor = 0;
+      state.scroll = 0;
+      render();
+    };
+    screenEl.append(body);
+    screenEl.append(el("foot", "Tap to stop · Back cancels"));
+    return;
+  }
+
+  if (state.screen === "voicedone") {
+    // Same rule as REVIEW: a row sends, never the text.
+    screenEl.append(el("h", "VOICE · answer"));
+    screenEl.append(el("body", wrap(state.transcript, 54).slice(0, 2).join("\n")));
+    const list = el("list");
+    [{ id: "send", label: "Send" }, { id: "edit", label: "Edit on phone" }, { id: "back", label: "Back" }]
+      .forEach((row, index) => {
+        const node = el("row" + (index === 0 ? " on" : ""), row.label);
+        node.onclick = () => {
+          if (guardTransition()) return;
+          if (row.id === "send") send(state.transcript);
+          else if (row.id === "edit") { state.screen = "answer"; phoneInput.focus(); render(); }
+          else back();
+        };
+        list.append(node);
+      });
+    screenEl.append(list);
+    screenEl.append(el("foot", "Tap send · Back ×2"));
+    return;
+  }
+
+  if (state.screen === "sent") {
+    screenEl.append(el("h", "SENT · answer"));
+    const body = el("body text", `Sent\n“${clip(state.transcript, 50)}”`);
+    body.onclick = () => { if (!guardTransition()) back(); };
+    screenEl.append(body);
+    screenEl.append(el("foot", "Tap to return · Back ×2"));
+  }
+}
+
+function activateRow(row, prefix) {
+  if (prefix === "review") {
+    if (row.kind === "send") return send(state.review.text);
+    if (row.kind === "full") return openReader(
+      `READ · ${clip(state.review.label, 36)}`,
+      wrap(state.review.text, 54)
+    );
+    if (row.kind === "back") return back();
+    return;
+  }
+  if (row.kind === "question") {
+    return openReader("QUESTION", wrap(state.scenario.question, 54));
+  }
+  if (row.kind === "choice") {
+    state.screen = "review";
+    state.review = { label: row.choice.label, text: row.choice.text || row.choice.label };
+    state.cursor = 0;
+    state.scroll = 0;
+    log(`review: ${row.choice.label}`);
+    render();
+    return;
+  }
+  if (row.kind === "type") {
+    phoneInput.focus();
+    log("phone: type your own answer");
+    return;
+  }
+  if (row.kind === "voice") {
+    state.screen = "voice";
+    log("voice: listening");
+    render();
+    return;
+  }
+  if (row.kind === "suggested") {
+    state.screen = "suggested";
+    log("open suggestions");
+    render();
+    return;
+  }
+  if (row.kind === "read") {
+    log("read chat (prototype)");
+    return;
+  }
+  if (row.kind === "stop") {
+    log("stop agent (prototype)");
+  }
+}
+
+function openReader(header, lines) {
+  state.screen = "reader";
+  state.reader = { header, lines, offset: 0 };
+  log(`read: ${header}`);
+  render();
+}
+function send(text) {
+  state.transcript = text;
+  state.screen = "sent";
+  log(`send: ${clip(text, 40)}`);
+  render();
+}
+function back() {
+  if (state.screen === "answer") return;
+  state.screen = state.screen === "reader" ? "review" : "answer";
+  state.reader = null;
+  state.scroll = 0;
+  state.cursor = 0;
+  render();
+}
+function move(delta) {
+  if (state.screen === "reader") {
+    const total = state.reader.lines.length;
+    const max = Math.max(0, total - READER_LINES);
+    state.reader.offset = Math.max(0, Math.min(max, state.reader.offset + delta));
+    render();
+    return;
+  }
+  if (state.screen !== "answer" && state.screen !== "review") return;
+  const rows = state.screen === "review" ? reviewRows() : answerRows();
+  state.cursor = Math.max(0, Math.min(rows.length - 1, state.cursor + delta));
+  if (state.cursor < state.scroll) state.scroll = state.cursor;
+  if (state.cursor >= state.scroll + ROWS) state.scroll = state.cursor - ROWS + 1;
+  render();
+}
+function setScenario(key) {
+  state.key = key;
+  state.scenario = SCENARIOS[key];
+  state.screen = "answer";
+  state.cursor = 0;
+  state.scroll = 0;
+  state.review = null;
+  state.reader = null;
+  state.renderedScreen = "";
+  document.querySelectorAll("#scenarios .ctrl").forEach((node) => node.classList.toggle("active", node.dataset.key === key));
+  log(`scenario: ${state.scenario.name}`);
+  render();
+}
+
+const bar = document.getElementById("scenarios");
+Object.entries(SCENARIOS).forEach(([key, scenario]) => {
+  const button = document.createElement("button");
+  button.className = "ctrl";
+  button.dataset.key = key;
+  button.textContent = scenario.name;
+  button.onclick = () => setScenario(key);
+  bar.append(button);
+});
+
+document.getElementById("back").onclick = back;
+document.getElementById("reset").onclick = () => setScenario(state.key);
+document.getElementById("phoneSend").onclick = () => send(phoneInput.value.trim() || "(empty)");
+document.getElementById("phoneCancel").onclick = back;
+window.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
+  else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
+  else if (event.key === "Enter") {
+    if (guardTransition()) return;
+    if (state.screen === "answer") {
+      const row = answerRows()[state.cursor];
+      if (row) activateRow(row, "answer");
+    } else if (state.screen === "review") {
+      const row = reviewRows()[state.cursor];
+      if (row) activateRow(row, "review");
+    } else if (state.screen === "sent") {
+      back();
+    }
+  } else if (event.key === "Escape") back();
+});
+
+function fit() {
+  const stage = document.getElementById("stage");
+  const wrapEl = document.getElementById("stageWrap");
+  const scale = Math.min(1, (wrapEl.clientWidth || 1280) / 1280);
+  stage.style.transform = `scale(${scale})`;
+  wrapEl.style.height = `${720 * scale}px`;
+}
+window.addEventListener("resize", fit);
+fit();
+setScenario("short");
+</script>
+</body>
+</html>
