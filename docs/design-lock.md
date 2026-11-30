@@ -1,12 +1,13 @@
-# Design Lock — v1.107
+# Design Lock — v1.108
 
 Status: **frozen**.
 
-- Version: `design-v1.107`
-- Parent: `design-v1.106`
-- Date: 2026-11-30
-- Git tag: `design-v1.107`
+- Version: `design-v1.108`
+- Parent: `design-v1.107`
+- Date: 2026-12-01
+- Git tag: `design-v1.108`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.108 scope: short relay codes, visible capture failures, and the source-side reply indicator.
 - v1.107 scope: `/relay` auto-open, provider-prefix filtering, and keyboard session selection.
 - v1.106 scope: the composer relay shortcut, peer picker, and in-band relay protocol.
 - v1.105 scope: the G2 phone-side context-menu mirror.
@@ -2265,3 +2266,4 @@ The `design-v1.106` relay revision adds a composer relay action and peer picker 
 
 The `design-v1.107` relay-autocomplete revision opens the peer picker as soon as the draft matches `/relay ` and keeps it open while the first argument is incomplete. Typing a provider prefix such as `provider:` filters the picker to that provider; the rest of the token filters by title, project, native ID, or ref. Provider chips at the top insert the prefix. Arrow keys move the active row, Enter selects it, Escape closes the picker without changing the draft, and a closed picker stays closed until the draft changes. The chat e2e writes `/relay `, filters by provider, selects a peer, and asserts the inserted ref. The full gates pass at 1,195 unit tests and 127 e2e tests.
 
+The `design-v1.108` relay-resilience revision keeps the relay surface unchanged and makes capture failures visible. Relay footers now carry a 12-character `Relay-Code` beside the full `Handoff-ID`, and the reply block uses the short code; the hub resolves an exact ID first, then a unique 12-character prefix on a sent relay. A reply block whose code matches nothing, or that arrives from a session that is not the relay target, publishes a dismissible alert above the composer instead of disappearing. A sent root row shows a quiet 11px reply indicator: `Reply waiting in <target>` while the reply is pending, `Replied` once sent, and `Reply failed` when sending failed. No new type, spacing, or color token is introduced, and no thread turn cap is added because every reply already requires owner approval.

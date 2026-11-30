@@ -19,8 +19,21 @@ describe("withReplyFooter", () => {
     expect(text).toContain("Destructive or irreversible actions");
     expect(text).toContain("Handoff-ID: hnd_test");
     expect(text).toContain("handoffs_inbox");
+    expect(text).toContain("Relay-Code: hnd_test");
     expect(text).toContain("<oktoso-relay-reply id=\"hnd_test\">");
     expect(text).toContain("Relay-Reply: <id>");
+  });
+
+  it("uses a short relay code in the reply block and keeps the full ID", () => {
+    const text = withReplyFooter("Yes.", {
+      ...handoff,
+      id: "hnd_9fe0a960-9bf1-4231-87b0-07f3992cf972",
+    });
+    expect(text).toContain("Relay-Code: hnd_9fe0a960");
+    expect(text).toContain('id="hnd_9fe0a960"');
+    expect(text).toContain(
+      "Handoff-ID: hnd_9fe0a960-9bf1-4231-87b0-07f3992cf972",
+    );
   });
 
   it("marks automatic replies as policy-approved, not owner-reviewed", () => {

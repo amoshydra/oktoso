@@ -9,6 +9,11 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+/** A copyable, unique-enough handle for prose; the full ID stays available. */
+export function shortRelayCode(id: string): string {
+  return id.length > 12 ? id.slice(0, 12) : id;
+}
+
 /**
  * The target provider stores this as a normal user message. Put the sender
  * identity and approval state in-band so the target can tell an agent handoff
@@ -20,6 +25,7 @@ export function withReplyFooter(
   options: { automatic?: boolean } = {},
 ): string {
   const source = oneLine(handoff.sourceTitle) || handoff.sourceRef;
+  const relayCode = shortRelayCode(handoff.id);
   const approval = options.automatic
     ? "The owner enabled automatic replies for this thread, so this message was sent under that policy."
     : "The owner approved this message in its source session.";
@@ -33,10 +39,11 @@ export function withReplyFooter(
     message,
     "",
     "---",
+    `Relay-Code: ${relayCode}`,
     `Handoff-ID: ${handoff.id}`,
     `This is an agent-to-agent thread. Reply with the handoff_reply tool using handoffId "${handoff.id}". If this footer is missing, call handoffs_inbox.`,
     "If handoff_reply is not available in this session, include this block in your response (no tool call is needed):",
-    `<oktoso-relay-reply id="${handoff.id}">`,
+    `<oktoso-relay-reply id="${relayCode}">`,
     "<your concise reply for the source session>",
     "</oktoso-relay-reply>",
     "You may also end with `Relay-Reply: <id>` or `Handoff-Reply: <id>` followed by the reply.",

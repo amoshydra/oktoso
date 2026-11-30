@@ -1055,6 +1055,71 @@ describe("HandoffService automatic replies", () => {
     });
   });
 
+  it("resolves a short relay code and reports the reply state to the source", async () => {
+    const { service, emitMessage } = setup(
+      undefined,
+      undefined,
+      ids(
+        "hnd_9fe0a960-9bf1-4231-87b0-07f3992cf972",
+        "hnd_short_reply",
+      ),
+    );
+    const parent = await sentRoot(service);
+    emitMessage(
+      {
+        id: "msg_short_code",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: 2_000,
+        completedAt: 2_100,
+        parts: [
+          {
+            type: "text",
+            text: `<oktoso-relay-reply id="hnd_9fe0a960">\nShort code reply.\n</oktoso-relay-reply>`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await waitFor(() => service.list({ threadId: parent.id }).length === 2);
+    const root = service.list({ sourceRef: source.ref })[0];
+    expect(root?.replyState).toBe("pending");
+
+    const reply = service
+      .list({ threadId: parent.id })
+      .find((entry) => entry.id === "hnd_short_reply");
+    expect(reply).toMatchObject({
+      replyTo: parent.id,
+      message: "Short code reply.",
+    });
+    await service.approve(reply!.id);
+    expect(service.list({ sourceRef: source.ref })[0]?.replyState).toBe("sent");
+  });
+
+  it("publishes a visible failure for an unmatchable reply block", async () => {
+    const { service, emitMessage, publish } = setup();
+    emitMessage(
+      {
+        id: "msg_bad_code",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: 2_000,
+        completedAt: 2_100,
+        parts: [
+          {
+            type: "text",
+            text: `<oktoso-relay-reply id="hnd_missing_code">\nLost.\n</oktoso-relay-reply>`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await waitFor(() =>
+      publish.mock.calls.some((call) => call[0] === "handoff.capture_failed"),
+    );
+    expect(service.list({ threadId: "hnd_missing_code" })).toHaveLength(0);
+  });
+
   it("ignores an echoed relay request as a proposal", async () => {
     const { service, emitMessage } = setup();
     emitMessage(

@@ -1947,6 +1947,7 @@ function SessionDetail(props: {
   const [relaySessions, setRelaySessions] = useState<Session[]>([]);
   const [relayLoading, setRelayLoading] = useState(false);
   const [relayError, setRelayError] = useState<string>();
+  const [relayCaptureWarning, setRelayCaptureWarning] = useState<string>();
   const [relayActiveIndex, setRelayActiveIndex] = useState(0);
   const relayLoaded = useRef(false);
   const relaySuppressed = useRef<string | undefined>(undefined);
@@ -4041,6 +4042,24 @@ function SessionDetail(props: {
     stepPanelOpen,
   ]);
 
+
+  useEffect(() => {
+    const latest = props.events
+      .filter(
+        (event) =>
+          event.type === "handoff.capture_failed" &&
+          event.sessionRef === props.sessionRef,
+      )
+      .sort((left, right) => right.seq - left.seq)[0];
+    if (!latest) return;
+    const reason = (latest.data as { reason?: unknown } | undefined)?.reason;
+    setRelayCaptureWarning(
+      typeof reason === "string"
+        ? reason
+        : "A relay reply block could not be matched to a sent relay.",
+    );
+  }, [props.events, props.sessionRef]);
+
   useEffect(
     () => () => {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
@@ -4935,6 +4954,21 @@ function SessionDetail(props: {
               </div>
             ) : null}
 
+            {relayCaptureWarning ? (
+              <div
+                className="alert handoff-capture-warning"
+                role="alert"
+              >
+                <span>{relayCaptureWarning}</span>
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => setRelayCaptureWarning(undefined)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             <div className="chat-composer-wrap">
               <span className="sr-only" role="status" aria-live="polite">
                 {handoffNotice}

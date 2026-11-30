@@ -14,6 +14,7 @@ export const zHubEventType = z.enum([
   "attention.resolved",
   "handoff.created",
   "handoff.updated",
+  "handoff.capture_failed",
   "automation.run",
   "automation.approval",
   "provider.status",

@@ -3982,6 +3982,14 @@ describe("handoff", () => {
       threadId: parent.data.threadId ?? parentId,
       replyTo: parentId,
     });
+    const listed = (await (
+      await page!.request.get(`${BASE_URL}/api/v1/handoffs`, {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      })
+    ).json()) as { data: Array<{ id: string; replyState?: string }> };
+    expect(listed.data.find((row) => row.id === parentId)?.replyState).toBe(
+      "pending",
+    );
     const cancelled = await page!.request.post(
       `${BASE_URL}/api/v1/handoffs/${reply.data.id}/cancel`,
       { headers: { Authorization: `Bearer ${TOKEN}` } },
@@ -4030,6 +4038,7 @@ describe("handoff", () => {
       expect(delivered).toContain("another agent, not by your user");
       expect(delivered).toContain("The owner approved this message");
       expect(delivered).toContain("Handoff-ID:");
+      expect(delivered).toContain("Relay-Code:");
       expect(delivered).toContain("call handoffs_inbox");
 
       const replied = await page!.request.post(

@@ -126,6 +126,7 @@ export class HandoffService {
   private readonly idFactory: () => string;
   private readonly capturedInBand = new Set<string>();
   private readonly capturedRelays = new Set<string>();
+  private readonly captureWarnings = new Set<string>();
   private readonly recoveryTimers = new Map<
     string,
     ReturnType<typeof setTimeout>
@@ -237,9 +238,9 @@ export class HandoffService {
       threadId?: string;
     } = {},
   ): Handoff[] {
-    return this.options.store
-      .getState()
-      .handoffs.filter(
+    const state = this.options.store.getState();
+    const rows = state.handoffs
+      .filter(
         (handoff) =>
           (!query.sourceRef || handoff.sourceRef === query.sourceRef) &&
           (!query.targetRef || handoff.targetRef === query.targetRef) &&
@@ -248,6 +249,39 @@ export class HandoffService {
             (handoff.threadId ?? handoff.id) === query.threadId),
       )
       .sort((left, right) => right.createdAt - left.createdAt);
+    return rows.map((handoff) => {
+      if (handoff.replyTo) return handoff;
+      const latest = state.handoffs
+        .filter(
+          (entry) =>
+            entry.replyTo === handoff.id && entry.status !== "cancelled",
+        )
+        .sort((left, right) => right.createdAt - left.createdAt)[0];
+      if (!latest) return handoff;
+      const replyState =
+        latest.status === "sent"
+          ? "sent"
+          : latest.status === "pending"
+            ? "pending"
+            : latest.status === "failed"
+              ? "failed"
+              : undefined;
+      return replyState ? { ...handoff, replyState } : handoff;
+    });
+  }
+
+  /** Exact ID, or a unique 12-character relay code. */
+  private resolveHandoff(id: string): Handoff | undefined {
+    const exact = this.get(id);
+    if (exact) return exact;
+    if (!id.startsWith("hnd_") || id.length < 12) return undefined;
+    const prefix = id.slice(0, 12);
+    const matches = this.options.store
+      .getState()
+      .handoffs.filter(
+        (handoff) => handoff.status === "sent" && handoff.id.startsWith(prefix),
+      );
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   get(id: string): Handoff | undefined {
@@ -262,7 +296,7 @@ export class HandoffService {
    * still approves it before anything is sent.
    */
   async reply(parentId: string, input: ReplyHandoffInput): Promise<Handoff> {
-    const parent = this.get(parentId);
+    const parent = this.resolveHandoff(parentId);
     if (!parent) throw notFound("Handoff not found");
     if (parent.status !== "sent") {
       throw conflict("Only a sent handoff can be replied to");
@@ -290,7 +324,9 @@ export class HandoffService {
       threadId: parent.threadId ?? parent.id,
       replyTo: parent.id,
     });
-    return this.autoApproveReply(reply, parent);
+    const result = await this.autoApproveReply(reply, parent);
+    await this.publishThreadRoot(parent);
+    return result;
   }
 
   /**
@@ -312,8 +348,16 @@ export class HandoffService {
     const extracted = extractInBandReply(text);
     if (!extracted) return undefined;
 
-    const parent = this.get(extracted.handoffId);
+    const parent = this.resolveHandoff(extracted.handoffId);
     if (!parent || parent.status !== "sent" || parent.targetRef !== sessionRef) {
+      await this.publishCaptureFailure(
+        sessionRef,
+        extracted.handoffId,
+        parent?.targetRef !== undefined && parent.targetRef !== sessionRef
+          ? "This reply block came from a session that is not the relay target."
+          : "No sent relay matches this reply code.",
+        message.id,
+      );
       return undefined;
     }
     if (
@@ -345,6 +389,36 @@ export class HandoffService {
       createdBy: "agent",
       createdByRef: sessionRef,
     });
+  }
+
+  private async publishThreadRoot(parent: Handoff): Promise<void> {
+    const root = this.get(parent.threadId ?? parent.id);
+    if (!root) return;
+    await this.options.events
+      .publish("handoff.updated", { handoff: root }, { sessionRef: root.sourceRef })
+      .catch(() => undefined);
+  }
+
+  private async publishCaptureFailure(
+    sessionRef: string,
+    handoffId: string,
+    reason: string,
+    messageID: string,
+  ): Promise<void> {
+    const key = `${messageID}:${handoffId}`;
+    if (this.captureWarnings.has(key)) return;
+    this.captureWarnings.add(key);
+    if (this.captureWarnings.size > 1_000) {
+      const oldest = this.captureWarnings.values().next().value;
+      if (oldest) this.captureWarnings.delete(oldest);
+    }
+    await this.options.events
+      .publish(
+        "handoff.capture_failed",
+        { handoffId, reason },
+        { sessionRef },
+      )
+      .catch(() => undefined);
   }
 
   /**
@@ -801,6 +875,7 @@ export class HandoffService {
       entry.updatedAt = this.now();
     });
     await this.publish("handoff.updated", handoff);
+    if (handoff.replyTo) await this.publishThreadRoot(handoff);
     return handoff;
   }
 
@@ -888,6 +963,7 @@ export class HandoffService {
       }).then(async (handoff) => {
         if (options.automatic) await this.recordAutoSend(handoff, sentAt);
         await this.publish("handoff.updated", handoff);
+        if (sending.replyTo) await this.publishThreadRoot(sending);
         return handoff;
       });
     } catch (reason) {
@@ -898,6 +974,7 @@ export class HandoffService {
         entry.updatedAt = this.now();
       });
       await this.publish("handoff.updated", failed);
+      if (sending.replyTo) await this.publishThreadRoot(sending);
       return failed;
     }
   }
