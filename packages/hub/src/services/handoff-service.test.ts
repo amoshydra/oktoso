@@ -884,4 +884,126 @@ describe("HandoffService automatic replies", () => {
     expect(view.usage.day).toBe(1);
     expect(view.usage.recent.map((entry) => entry.id)).toEqual(["hnd_auto"]);
   });
+
+  it("captures an in-band Handoff-Reply block from a completed target assistant turn", async () => {
+    const { service, emitMessage } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_inband"),
+    );
+    const parent = await sentRoot(service);
+
+    // Streaming chunks must not trigger an incomplete reply.
+    emitMessage(
+      {
+        id: "msg_target_1",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: 1_500,
+        streaming: true,
+        parts: [
+          {
+            type: "text",
+            text: `Working...\n\nHandoff-Reply: ${parent.id}\nPartial answer`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(service.list({ replyTo: parent.id } as never)).toHaveLength(1);
+
+    // A non-target session cannot spoof a reply for this handoff.
+    emitMessage(
+      {
+        id: "msg_wrong_sender",
+        sessionRef: source.ref,
+        role: "assistant",
+        createdAt: 1_600,
+        parts: [
+          {
+            type: "text",
+            text: `Handoff-Reply: ${parent.id}\nSpoofed from source`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(service.list({ threadId: parent.id })).toHaveLength(1);
+
+    // Completed assistant message on the target session creates the reply once.
+    const completed: Message = {
+      id: "msg_target_1",
+      sessionRef: target.ref,
+      role: "assistant",
+      createdAt: 1_500,
+      completedAt: 1_700,
+      parts: [
+        {
+          type: "text",
+          text: [
+            "I verified the trace over SSH.",
+            "",
+            "---",
+            `Handoff-Reply: ${parent.id}`,
+            "Confirmed: 8.1M rtw89 lines and 51 GiB available RAM.",
+          ].join("\n"),
+        },
+      ],
+    };
+    emitMessage(completed, "updated");
+    emitMessage(completed, "updated");
+    await waitFor(() => service.list({ threadId: parent.id }).length === 2);
+
+    const replies = service
+      .list({ threadId: parent.id })
+      .filter((entry) => entry.replyTo === parent.id);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toMatchObject({
+      id: "hnd_inband",
+      sourceRef: target.ref,
+      targetRef: source.ref,
+      replyTo: parent.id,
+      threadId: parent.id,
+      status: "pending",
+      createdBy: "agent",
+      createdByRef: target.ref,
+      message: "Confirmed: 8.1M rtw89 lines and 51 GiB available RAM.",
+    });
+  });
+
+  it("auto-approves an in-band Handoff-Reply when the thread is opted in", async () => {
+    const { service, send, emitMessage } = setup(
+      undefined,
+      undefined,
+      ids("hnd_root", "hnd_inband_auto"),
+    );
+    await service.updatePolicy(autoPolicy);
+    const parent = await sentRoot(service, { auto: true });
+
+    emitMessage(
+      {
+        id: "msg_target_auto",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: 2_000,
+        completedAt: 2_100,
+        parts: [
+          {
+            type: "text",
+            text: `Done.\n\nHandoff-Reply: ${parent.id}\nYes, the lease released.`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await waitFor(
+      () =>
+        service
+          .list({ threadId: parent.id })
+          .find((entry) => entry.id === "hnd_inband_auto")?.status === "sent",
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });

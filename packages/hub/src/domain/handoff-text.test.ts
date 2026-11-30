@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withReplyFooter } from "./handoff-text";
+import { extractInBandReply, withReplyFooter } from "./handoff-text";
 
 const handoff = {
   id: "hnd_test",
@@ -19,6 +19,7 @@ describe("withReplyFooter", () => {
     expect(text).toContain("Destructive or irreversible actions");
     expect(text).toContain("Handoff-ID: hnd_test");
     expect(text).toContain("handoffs_inbox");
+    expect(text).toContain("Handoff-Reply: hnd_test");
   });
 
   it("marks automatic replies as policy-approved, not owner-reviewed", () => {
@@ -30,5 +31,65 @@ describe("withReplyFooter", () => {
   it("keeps the original message unchanged after the envelope", () => {
     const text = withReplyFooter("Line one.\nLine two.", handoff);
     expect(text).toContain("\n\nLine one.\nLine two.\n\n---");
+  });
+});
+
+describe("extractInBandReply", () => {
+  it("extracts a trailing Handoff-Reply block after local transcript prose", () => {
+    const text = [
+      "I checked the kernel journal over SSH.",
+      "",
+      "---",
+      "Handoff-Reply: hnd_86bd0f06-43cf-445c-8770-78d1f01de08b",
+      "Confirmed: boot -1 logged 8.1M rtw89 lines and 51 GiB free RAM.",
+      "Safe to disable wlan0.",
+    ].join("\n");
+    expect(extractInBandReply(text)).toEqual({
+      handoffId: "hnd_86bd0f06-43cf-445c-8770-78d1f01de08b",
+      message:
+        "Confirmed: boot -1 logged 8.1M rtw89 lines and 51 GiB free RAM.\nSafe to disable wlan0.",
+    });
+  });
+
+  it("unwraps an outer code fence or blockquote while preserving inner code fences", () => {
+    const fenced = [
+      "Done.",
+      "```text",
+      "Handoff-Reply: hnd_123",
+      "First line.",
+      "```",
+    ].join("\n");
+    expect(extractInBandReply(fenced)).toEqual({
+      handoffId: "hnd_123",
+      message: "First line.",
+    });
+
+    const quoted = [
+      "> **Handoff-Reply:** `hnd_456`",
+      "> Quoted line 1.",
+      "> Quoted line 2.",
+    ].join("\n");
+    expect(extractInBandReply(quoted)).toEqual({
+      handoffId: "hnd_456",
+      message: "Quoted line 1.\nQuoted line 2.",
+    });
+
+    const innerFence = [
+      "Handoff-Reply: hnd_789",
+      "Run:",
+      "```sh",
+      "journalctl -b -1",
+      "```",
+    ].join("\n");
+    expect(extractInBandReply(innerFence)).toEqual({
+      handoffId: "hnd_789",
+      message: "Run:\n```sh\njournalctl -b -1\n```",
+    });
+  });
+
+  it("ignores the instruction footer placeholder or empty reply blocks", () => {
+    const instruction = withReplyFooter("Did the lease release?", handoff);
+    expect(extractInBandReply(instruction)).toBeUndefined();
+    expect(extractInBandReply("Handoff-Reply: hnd_test\n   \n")).toBeUndefined();
   });
 });

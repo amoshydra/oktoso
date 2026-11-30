@@ -245,7 +245,11 @@ owner.]
 Automatic replies say the owner enabled automatic replies instead of claiming
 a manual approval. The same envelope is used for turn delivery and synthetic
 delivery. The `Handoff-ID` footer follows the message, with the
-`handoff_reply` and `handoffs_inbox` instructions.
+`handoff_reply` and `handoffs_inbox` instructions plus an in-band
+`Handoff-Reply: <id>` fallback for sessions without `oktoso-mcp` installed.
+When a completed assistant message on the target session ends with a
+`Handoff-Reply: <id>` block, the hub extracts that block and routes it through
+the same reply and auto-approval pipeline.
 
 A manual audit compares bare, footer-only, and envelope text against a model.
 It measures sender recognition, approval recognition, reply-action choice, and

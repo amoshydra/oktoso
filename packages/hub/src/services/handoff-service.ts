@@ -9,7 +9,7 @@ import {
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import { badRequest, conflict, notFound, notImplemented } from "../domain/errors";
-import { withReplyFooter } from "../domain/handoff-text";
+import { extractInBandReply, withReplyFooter } from "../domain/handoff-text";
 import type { EventBus } from "./event-bus";
 import type { SessionActions } from "./session-actions";
 import type { SessionService } from "./session-service";
@@ -123,31 +123,51 @@ function syntheticReceipt(handoff: Handoff, at: number) {
 export class HandoffService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
+  private readonly capturedInBand = new Set<string>();
 
   constructor(private readonly options: HandoffServiceOptions) {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `hnd_${randomUUID()}`);
     options.events.subscribe((event) => {
       if (
-        event.type !== "message.created" &&
-        event.type !== "message.updated"
+        event.type === "message.created" ||
+        event.type === "message.updated"
       ) {
+        const message = (event.data as { message?: Message } | undefined)
+          ?.message;
+        if (!message) return;
+        const sessionRef = event.sessionRef ?? message.sessionRef;
+        if (!sessionRef) return;
+        if (message.role === "user") {
+          // A new user message means the conversation moved on. Pending proposals
+          // are stale; abort them instead of leaving an action at the bottom.
+          // Updates to an older user message must not abort a newer proposal, so
+          // an update only cancels proposals created at or before that message.
+          void this.cancelPendingForSource(
+            sessionRef,
+            event.type === "message.updated"
+              ? { createdBefore: message.createdAt }
+              : {},
+          ).catch(() => undefined);
+          return;
+        }
+        if (message.role === "assistant" && !message.streaming) {
+          void this.captureInBandReplyFromMessage(sessionRef, message).catch(
+            () => undefined,
+          );
+        }
         return;
       }
-      const message = (event.data as { message?: Message } | undefined)?.message;
-      if (!message || message.role !== "user") return;
-      const sourceRef = event.sessionRef ?? message.sessionRef;
-      if (!sourceRef) return;
-      // A new user message means the conversation moved on. Pending proposals
-      // are stale; abort them instead of leaving an action at the bottom.
-      // Updates to an older user message must not abort a newer proposal, so
-      // an update only cancels proposals created at or before that message.
-      void this.cancelPendingForSource(
-        sourceRef,
-        event.type === "message.updated"
-          ? { createdBefore: message.createdAt }
-          : {},
-      ).catch(() => undefined);
+      if (event.type === "session.updated" && event.sessionRef) {
+        const eventType = (
+          event.data as { eventType?: unknown } | undefined
+        )?.eventType;
+        if (eventType === "session.idle") {
+          void this.captureInBandReplyOnIdle(event.sessionRef).catch(
+            () => undefined,
+          );
+        }
+      }
     });
   }
 
@@ -269,6 +289,97 @@ export class HandoffService {
       replyTo: parent.id,
     });
     return this.autoApproveReply(reply, parent);
+  }
+
+  /**
+   * Capture an in-band Handoff-Reply block from a completed assistant message
+   * when the target session does not have oktoso-mcp installed.
+   */
+  async captureInBandReplyFromMessage(
+    sessionRef: string,
+    message: Message,
+  ): Promise<Handoff | undefined> {
+    if (message.role !== "assistant" || message.streaming) return undefined;
+    const text = message.parts
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n\n")
+      .trim();
+    if (!text) {
+      return this.captureInBandReplyOnIdle(sessionRef);
+    }
+    const extracted = extractInBandReply(text);
+    if (!extracted) return undefined;
+
+    const parent = this.get(extracted.handoffId);
+    if (!parent || parent.status !== "sent" || parent.targetRef !== sessionRef) {
+      return undefined;
+    }
+    if (
+      parent.sentAt !== undefined &&
+      message.createdAt > 0 &&
+      message.createdAt < parent.sentAt
+    ) {
+      return undefined;
+    }
+
+    const key = `${parent.id}:${message.id}`;
+    if (this.capturedInBand.has(key)) return undefined;
+    const alreadyReplied = this.list({
+      threadId: parent.threadId ?? parent.id,
+    }).some(
+      (entry) => entry.replyTo === parent.id && entry.status !== "cancelled",
+    );
+    if (alreadyReplied) return undefined;
+
+    this.capturedInBand.add(key);
+    if (this.capturedInBand.size > 1_000) {
+      const oldest = this.capturedInBand.values().next().value;
+      if (oldest) this.capturedInBand.delete(oldest);
+    }
+
+    return this.reply(parent.id, {
+      sourceRef: sessionRef,
+      message: extracted.message,
+      createdBy: "agent",
+      createdByRef: sessionRef,
+    });
+  }
+
+  /**
+   * Fallback for providers that stream deltas and emit session.idle without
+   * full message parts in message.updated.
+   */
+  async captureInBandReplyOnIdle(
+    sessionRef: string,
+  ): Promise<Handoff | undefined> {
+    const inbound = this.list({ targetRef: sessionRef, status: "sent" }).filter(
+      (parent) =>
+        !this.list({ threadId: parent.threadId ?? parent.id }).some(
+          (entry) =>
+            entry.replyTo === parent.id && entry.status !== "cancelled",
+        ),
+    );
+    if (inbound.length === 0) return undefined;
+    if (typeof this.options.sessions.messages !== "function") return undefined;
+
+    const page = await this.options.sessions.messages(sessionRef, {
+      limit: 5,
+      order: "desc",
+    });
+    for (const message of page.data) {
+      if (message.role !== "assistant" || message.streaming) continue;
+      const text = message.parts
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n\n")
+        .trim();
+      if (!text) continue;
+      const captured = await this.captureInBandReplyFromMessage(
+        sessionRef,
+        message,
+      );
+      if (captured) return captured;
+    }
+    return undefined;
   }
 
   policy(): HandoffPolicy {
