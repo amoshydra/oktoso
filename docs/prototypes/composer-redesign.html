@@ -22,12 +22,8 @@
       }
 
       .cx-head {
-        position: sticky;
-        top: 0;
-        z-index: 30;
         border-bottom: 1px solid var(--border-subtle);
-        background: color-mix(in srgb, var(--bg) 88%, transparent);
-        backdrop-filter: blur(12px);
+        background: var(--bg);
       }
 
       .cx-head-inner {
@@ -951,7 +947,7 @@
       @media (max-width: 760px) {
         .cx-head-inner {
           flex-direction: column;
-          padding: 16px;
+          padding: 12px 16px;
         }
 
         .cx-page {
