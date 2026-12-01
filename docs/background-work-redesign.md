@@ -86,32 +86,59 @@ the session Details.
 
 ## A in the session chat
 
-The chat is the second half of A. The chosen layout is a **live work dock
-between the transcript and the composer**:
+The first chat pass used a persistent dock with a header, item tabs, a scrolling
+body, and a pinned action footer. It was too busy. The lite options keep A's
+inline expansion but reduce the permanent chrome to one small indicator.
 
-- A persistent `3 running` indicator sits in the topbar. It is always reachable,
-  even when the transcript is scrolled away from the background row.
-- The in-flow background chip at the end of the transcript remains. Both the
-  topbar indicator and the chip open the same dock.
-- The dock is 640px wide on desktop, aligned to the transcript and composer. It
-  is a card, not a modal: the chat stays interactive and the composer remains
-  visible below it.
-- The dock header has a state dot, `Live work`, the count, and a collapse
-  control. A selector row switches between running shells and subagents.
-- The dock body scrolls. The action footer stays pinned.
-- A shell shows its command, session, working directory, live output, the
-  detected URL, Copy, Open session, and Stop.
-- A subagent shows the task, recent activity, `Open chat`, a steer box with
-  Send, and Stop.
-- Opening the dock keeps the transcript pinned to the bottom. Closing it returns
-  focus to the topbar indicator.
-- On mobile, the dock is still in flow, capped at 52dvh. The footer stays
-  visible, the output/body scrolls, and the composer remains below it.
-- Session Details is unchanged and still describes session metadata. It no
-  longer lists background work.
+All three default to the collapsed state. The chat stays clean until the user
+asks for the live work.
 
-Prototype: [`prototypes/session-chat-work.html`](prototypes/session-chat-work.html)
-(`pnpm prototype`, then `/session-chat-work.html`).
+### A1 · Inline card
+
+The only indicator is a small `3 running` chip at the end of the transcript.
+Clicking replaces it with a compact card: command or task, state and elapsed,
+live output or recent activity, one primary action, Stop, and Next. There is no
+topbar count, no status line, and no dock.
+
+- Strong: least chrome; the live work lives where the conversation ended.
+- Weak: the indicator scrolls away when the transcript is long.
+- Best for: reading a session without monitoring it.
+
+### A2 · Status line
+
+One 30px line sits above the composer: `● pnpm dev · 1.2 m · +2` with a
+chevron. Clicking expands a compact panel above the line; the line stays as the
+header. It is always visible, even when the transcript is scrolled.
+
+- Strong: best balance of discoverability and quietness.
+- Weak: a permanent row above the composer; `+N` still needs a Next action.
+- Best for: a session where a shell or agent is expected to keep running.
+
+### A3 · Topbar peek
+
+Only a small `● 3 live` pill in the topbar. Clicking opens a transient popover
+under the topbar with one item: title, state, output or activity, primary
+action, Stop, and Next. Clicking outside closes it.
+
+- Strong: quietest chat surface; the indicator never scrolls away.
+- Weak: the popover covers transcript content; the count needs a learning
+  moment to read as background work rather than unread.
+- Best for: occasional monitoring with the chat as the primary surface.
+
+### Lite comparison
+
+| Variant | Permanent chrome | Discoverability | Output room | Multiple items | Mobile |
+| --- | --- | --- | --- | --- | --- |
+| A1 Inline | None until opened | Medium: can scroll away | Inline, 126px preview | Next | Strong |
+| A2 Status | One 30px line | Strong: always visible | Panel above the line | `+N` and Next | Strong |
+| A3 Peek | One topbar pill | Strong: always visible | Popover, 380px | Next | Good; overlaps transcript |
+
+Every variant uses the same compact card payload: command/task, state, elapsed,
+session link, output/activity, one primary action, Stop, and Next. No tabs, no
+duplicate footer, no details.
+
+Prototype: [`prototypes/session-chat-lite.html`](prototypes/session-chat-lite.html)
+(`pnpm prototype`, then `/session-chat-lite.html`).
 
 ## Self-audit
 
@@ -123,16 +150,20 @@ Prototype: [`prototypes/session-chat-work.html`](prototypes/session-chat-work.ht
 
 ## Chosen direction
 
-**A · Inline workbench** is the direction. The chat implementation is the live
-work dock described above.
+**A · Inline workbench** is the chosen direction. The chat placement is still
+being compared across A1, A2, and A3.
 
 - Output is visible as soon as the item is expanded. A chunk of output is not a
   second click.
 - The row body or chevron opens the work; the session name opens the session.
 - Each state has one obvious next action. Stop on a subagent requires
   confirmation; Stop on a shell can act directly.
-- The topbar indicator is persistent; the transcript chip is the in-flow anchor.
-- This is one dock, not a new route or a new Details section.
+- The default is collapsed. No tabs, no duplicate header, no pinned footer.
+- Details stays session metadata and does not list background work.
+
+A2 is the most balanced candidate: one persistent line, a compact expansion,
+and a chat that is otherwise unchanged. A1 is the least disruptive. A3 is the
+quietest. Pick one before production work.
 
 B and C remain in the exploration page as references for a later triage pass.
 They are not the chosen direction.
@@ -155,10 +186,13 @@ The prototypes are static and use mock data.
 intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
 grouped cards and peek dialog, and the self-audit.
 
-[`session-chat-work.html`](prototypes/session-chat-work.html) is the chosen
-direction in context: the persistent topbar indicator, the transcript chip, the
-multi-item live work dock, shell output, subagent activity, the steer box, and
-the pinned action footer. The composer stays visible throughout.
+[`session-chat-lite.html`](prototypes/session-chat-lite.html) compares the
+three lite chat placements: A1 inline card, A2 status line, and A3 topbar peek.
+Each defaults to collapsed and uses the same compact card payload.
+
+[`session-chat-work.html`](prototypes/session-chat-work.html) is the earlier,
+busier chat pass with a persistent dock, tabs, and a pinned footer. It remains
+as a reference, not the recommended direction.
 
 Both pages are checked in dark and light at 1440, 1024, 390, and 320px with no
 document horizontal overflow. The prototypes have no production wiring and do
