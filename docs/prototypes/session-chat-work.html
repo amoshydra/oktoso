@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Session chat live work</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      body {
+        overflow: hidden;
+      }
+
+      .demo-bar {
+        display: flex;
+        min-height: 40px;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0 var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--rail);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .demo-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .demo-bar .btn {
+        min-height: 28px;
+        padding: 4px 8px;
+        font-size: var(--text-xs);
+      }
+
+      .demo-link {
+        margin-left: auto;
+        color: var(--accent);
+        font-size: var(--text-xs);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .demo-note {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .app.chat-page {
+        height: calc(100dvh - 40px);
+      }
+
+      .chat-page .transcript-inner,
+      .chat-page .composer,
+      .chat-page .live-dock {
+        width: min(640px, 100%);
+      }
+
+      .chat-page .transcript {
+        padding: var(--space-4) var(--space-5) var(--space-3);
+      }
+
+      .chat-page .composer-wrap {
+        padding: 0 var(--space-5) var(--space-3);
+      }
+
+      .chat-page .topbar-title {
+        max-width: min(420px, 40vw);
+      }
+
+      .chat-page .chat-session-head {
+        margin-bottom: var(--space-2);
+      }
+
+      .chat-page .message {
+        padding: var(--space-3) 0;
+      }
+
+      .chat-page .message-body {
+        font-size: var(--text-base);
+      }
+
+      .topbar-live {
+        display: inline-flex;
+        min-height: 32px;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .topbar-live:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .topbar-live .chat-background-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--success);
+      }
+
+      .topbar-live-chevron {
+        display: inline-flex;
+        color: var(--faint);
+        transition: transform 140ms ease;
+      }
+
+      .topbar-live[aria-expanded="true"] .topbar-live-chevron {
+        transform: rotate(180deg);
+      }
+
+      .topbar-live-count {
+        display: none;
+      }
+
+      .chat-background-row {
+        display: flex;
+        justify-content: flex-start;
+        padding: var(--space-2) 0 var(--space-1);
+      }
+
+      .chat-background-chip {
+        display: inline-flex;
+        min-height: 32px;
+        align-items: center;
+        gap: var(--space-2);
+        max-width: min(100%, 20rem);
+        padding: 0 var(--space-3);
+        overflow: hidden;
+        border: 1px solid color-mix(in srgb, var(--success) 38%, var(--border));
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .chat-background-chip:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .chat-background-chip .chat-background-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .chat-background-chip .chat-background-chevron {
+        display: inline-flex;
+        color: var(--faint);
+      }
+
+      .live-dock-wrap {
+        flex: 0 0 auto;
+        padding: 0 var(--space-5) var(--space-2);
+      }
+
+      .live-dock {
+        display: flex;
+        max-height: 360px;
+        flex-direction: column;
+        margin: 0 auto;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-md);
+      }
+
+      .live-dock-head {
+        display: flex;
+        min-height: 42px;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0 var(--space-3);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .live-dock-head h2 {
+        margin: 0;
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .live-dock-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .live-dock-collapse {
+        display: inline-grid;
+        width: 28px;
+        height: 28px;
+        margin-left: auto;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--faint);
+      }
+
+      .live-dock-collapse:hover {
+        border-color: var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .live-tabs {
+        display: flex;
+        flex: 0 0 auto;
+        gap: 4px;
+        padding: 6px var(--space-3);
+        overflow-x: auto;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-2);
+        scrollbar-width: none;
+      }
+
+      .live-tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .live-tab {
+        display: inline-flex;
+        min-height: 32px;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+        max-width: 190px;
+        padding: 0 8px;
+        overflow: hidden;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+      }
+
+      .live-tab:hover {
+        background: var(--surface);
+        color: var(--text);
+      }
+
+      .live-tab[aria-pressed="true"] {
+        border-color: var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: inset 0 -2px 0 var(--accent), var(--shadow-sm);
+      }
+
+      .live-tab-icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        color: var(--faint);
+      }
+
+      .live-tab-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .live-tab-state {
+        width: 5px;
+        height: 5px;
+        flex: 0 0 auto;
+        border-radius: var(--radius-pill);
+        background: var(--success);
+      }
+
+      .live-body {
+        display: grid;
+        min-height: 0;
+        flex: 1 1 auto;
+        grid-auto-rows: max-content;
+        align-content: start;
+        gap: var(--space-2);
+        padding: var(--space-3);
+        overflow: auto;
+      }
+
+      .live-kicker {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .live-kicker .status-chip {
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+
+      .live-time {
+        margin-left: auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+
+      .live-title {
+        overflow-wrap: anywhere;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .live-title.subagent {
+        font-family: var(--font-ui);
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .live-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .live-meta button {
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--accent);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .live-meta code {
+        overflow-wrap: anywhere;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .live-output {
+        max-height: 138px;
+        margin: 0;
+        padding: var(--space-2);
+        overflow: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .live-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .live-actions .btn {
+        min-height: 32px;
+      }
+
+      .live-foot {
+        display: grid;
+        min-width: 0;
+        flex: 0 0 auto;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-2);
+        padding: 8px 12px 10px;
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface);
+      }
+
+      .live-foot .live-actions {
+        margin: 0;
+      }
+
+      .live-foot .live-steer {
+        margin: 0;
+      }
+
+      .live-task {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+
+      .live-timeline {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .live-timeline li {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr);
+        gap: var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .live-timeline time {
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .live-steer {
+        display: flex;
+        min-width: 0;
+        align-items: flex-start;
+        gap: var(--space-2);
+      }
+
+      .live-steer textarea {
+        min-height: 48px;
+        flex: 1 1 auto;
+        resize: vertical;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        padding: var(--space-2);
+        font: inherit;
+        font-size: var(--text-sm);
+        line-height: 1.45;
+      }
+
+      .live-steer textarea::placeholder {
+        color: var(--faint);
+      }
+
+      .live-steer .btn {
+        min-height: 48px;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        z-index: 100;
+        max-width: calc(100vw - 32px);
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-3);
+        color: var(--text);
+        font-size: var(--text-sm);
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, 8px);
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (max-width: 760px) {
+        .demo-bar {
+          padding: 0 var(--space-3);
+        }
+
+        .demo-note {
+          display: none;
+        }
+
+        .demo-link {
+          display: none;
+        }
+
+        .app.chat-page {
+          height: calc(100dvh - 40px);
+        }
+
+        .chat-page .transcript {
+          padding: var(--space-3) var(--space-4) var(--space-2);
+        }
+
+        .chat-page .composer-wrap {
+          padding: 0 var(--space-3) var(--space-2);
+        }
+
+        .live-dock-wrap {
+          padding: 0 var(--space-3) var(--space-2);
+        }
+
+        .live-dock {
+          max-height: 52dvh;
+        }
+
+        .topbar-live {
+          min-width: 44px;
+          min-height: 44px;
+          justify-content: center;
+          padding: 0 8px;
+        }
+
+        .topbar-live-label {
+          display: none;
+        }
+
+        .topbar-live-count {
+          display: inline;
+        }
+
+        .topbar-live-chevron {
+          display: none;
+        }
+
+        .chat-page .topbar-title {
+          max-width: none;
+        }
+
+        .chat-page .topbar-actions .icon-btn[data-open-provider],
+        .chat-page .topbar-actions [data-more] {
+          display: none;
+        }
+
+        .live-tab {
+          min-height: 44px;
+        }
+
+        .live-dock-collapse {
+          width: 44px;
+          height: 44px;
+        }
+
+        .live-actions .btn,
+        .live-steer .btn {
+          min-height: 44px;
+        }
+
+        .live-steer .btn.danger {
+          width: 44px;
+          min-width: 44px;
+          padding: 0;
+        }
+
+        .live-steer {
+          flex-wrap: nowrap;
+        }
+
+        .live-steer textarea {
+          flex: 1 1 auto;
+          min-width: 0;
+          font-size: 16px;
+        }
+
+        .live-output {
+          max-height: none;
+        }
+
+
+        .chat-background-chip {
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 400px) {
+        .live-icon-action {
+          width: 44px;
+          min-width: 44px;
+          padding: 0;
+        }
+
+        .live-action-label {
+          display: none;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .demo-label {
+          display: none;
+        }
+
+        .live-send-label {
+          display: none;
+        }
+
+        .live-steer .btn.primary {
+          width: 44px;
+          min-width: 44px;
+          padding: 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="demo-bar">
+      <span class="demo-label">Prototype · session chat</span>
+      <button class="btn small" type="button" id="demo-toggle">Hide live work</button>
+      <span class="demo-note">Details stays session metadata</span>
+      <button class="btn small" type="button" id="demo-theme">Theme</button>
+      <a class="demo-link" href="background-work.html">Back to concepts</a>
+    </div>
+
+    <div class="app view-chat details-closed chat-page" id="app">
+      <nav class="rail" aria-label="Primary">
+        <div class="rail-logo" role="img" aria-label="Oktoso" title="Oktoso">
+          <svg width="36" height="36" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+            <rect width="512" height="512" rx="116" fill="var(--accent)"/>
+            <path d="M 256 96 L 369 143 L 416 256 L 369 369 L 256 416 L 143 369 L 96 256 L 143 143 Z" fill="none" stroke="var(--on-accent)" stroke-width="44" stroke-linejoin="round"/>
+            <circle cx="256" cy="256" r="44" fill="var(--on-accent)"/>
+          </svg>
+        </div>
+        <button class="rail-btn" type="button" title="Overview">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span class="label">Overview</span>
+        </button>
+        <button class="rail-btn" type="button" title="Inbox">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 13h4l2 2h4l2-2h4"/></svg>
+          <span class="label">Inbox</span>
+          <span class="count">1</span>
+        </button>
+        <button class="rail-btn active" type="button" title="Sessions">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10H9l-4 4V5z"/></svg>
+          <span class="label">Sessions</span>
+        </button>
+        <button class="rail-btn" type="button" title="Search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+          <span class="label">Search</span>
+        </button>
+        <button class="rail-btn" type="button" title="Providers">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 4v6M4 17h16M17 14v6"/></svg>
+          <span class="label">Providers</span>
+        </button>
+        <button class="rail-btn" type="button" title="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
+          <span class="label">Settings</span>
+        </button>
+        <div class="rail-footer">
+          <div class="rail-status">
+            <span><i style="background: var(--success)"></i>2 live</span>
+            <span><i style="background: var(--faint)"></i>1 down</span>
+          </div>
+          <button class="theme-btn" type="button" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          </button>
+        </div>
+      </nav>
+
+      <aside class="sidebar" aria-label="Sessions">
+        <div class="sidebar-head">
+          <div class="sidebar-title">Sessions</div>
+          <button class="icon-btn" type="button" title="New session" aria-label="New session">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div class="sidebar-search">
+          <input placeholder="Search sessions" aria-label="Search sessions" />
+        </div>
+        <div class="filters">
+          <button class="chip active" type="button" aria-pressed="true">All</button>
+          <button class="chip" type="button" aria-pressed="false">OpenCode</button>
+          <button class="chip" type="button" aria-pressed="false">Open WebUI</button>
+          <button class="chip" type="button" aria-pressed="false">Hermes</button>
+        </div>
+        <div class="session-list">
+          <div class="list-label">Pinned</div>
+          <button class="session-row active" type="button">
+            <span class="session-dot running" aria-hidden="true"></span>
+            <span class="session-main">
+              <span class="session-title">Fix auth race in gateway</span>
+              <span class="session-meta"><span class="provider-badge"><i></i>OpenCode</span><span>oktoso</span></span>
+            </span>
+            <span class="session-flags"><span class="session-time">2m</span></span>
+          </button>
+          <div class="list-label">Today</div>
+          <button class="session-row" type="button">
+            <span class="session-dot idle" aria-hidden="true"></span>
+            <span class="session-main">
+              <span class="session-title">Refactor session index</span>
+              <span class="session-meta"><span class="provider-badge"><i></i>OpenCode</span><span>oktoso-api</span></span>
+            </span>
+            <span class="session-flags"><span class="session-time">18m</span></span>
+          </button>
+          <button class="session-row" type="button">
+            <span class="session-dot idle" aria-hidden="true"></span>
+            <span class="session-main">
+              <span class="session-title">Q4 planning</span>
+              <span class="session-meta"><span class="provider-badge"><i></i>Open WebUI</span><span>Product</span></span>
+            </span>
+            <span class="session-flags"><span class="session-time">22m</span></span>
+          </button>
+          <button class="session-row" type="button">
+            <span class="session-dot idle" aria-hidden="true"></span>
+            <span class="session-main">
+              <span class="session-title">Pi deployment notes</span>
+              <span class="session-meta"><span class="provider-badge"><i></i>Hermes</span><span>rpi</span></span>
+            </span>
+            <span class="session-flags"><span class="session-time">58m</span></span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="topbar">
+          <button class="icon-btn mobile-back" type="button" aria-label="Back">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div style="min-width: 0">
+            <h1 class="topbar-title">Fix auth race in gateway</h1>
+          </div>
+          <div class="topbar-spacer"></div>
+          <button class="topbar-live" type="button" id="topbar-live" aria-expanded="true" aria-controls="live-dock" aria-label="3 background tasks running. Hide live work.">
+            <span class="chat-background-dot" aria-hidden="true"></span>
+            <span class="topbar-live-label">3 running</span>
+            <span class="topbar-live-count">3</span>
+            <span class="topbar-live-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </button>
+          <div class="topbar-actions">
+            <button class="icon-btn" type="button" data-details title="Session details" aria-label="Session details">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M15 5v14"/></svg>
+            </button>
+            <button class="icon-btn" type="button" data-open-provider title="Open in provider" aria-label="Open in provider">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/></svg>
+            </button>
+            <button class="icon-btn" type="button" data-more title="More" aria-label="More">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="chat-wrap">
+          <div class="transcript" id="transcript">
+            <div class="transcript-inner">
+              <div class="chat-session-head">
+                <div class="chat-session-meta">
+                  <span class="provider-badge"><i></i>OpenCode</span>
+                  <span class="dot-sep">·</span><span>oktoso</span>
+                  <span class="dot-sep">·</span><span>build</span>
+                  <span class="dot-sep">·</span><span>claude-sonnet</span>
+                  <span class="dot-sep">·</span><span class="status-chip running"><i></i>running</span>
+                </div>
+              </div>
+
+              <div class="message user">
+                <div class="message-role"><span class="avatar">Y</span>You</div>
+                <div class="message-body">
+                  <p>Fix the auth race in the gateway. The refresh path has two writers and the token rotates while a request is reading it.</p>
+                </div>
+              </div>
+
+              <div class="message assistant">
+                <div class="message-role"><span class="avatar">A</span>Agent</div>
+                <div class="message-body">
+                  <details class="reasoning">
+                    <summary>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M15 5v14"/></svg>
+                      Reasoning
+                    </summary>
+                    <div class="reasoning-body">Two callers can enter rotate() before the write. I will serialize rotation and start the dev server so we can check the browser flow.</div>
+                  </details>
+                  <p>The race comes from two writers sharing the refresh token. I will serialize rotation and keep a dev server running while I check the failing test.</p>
+                  <div class="tool-card">
+                    <div class="tool-head">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5-5 5M12 17h7"/></svg>
+                      <span class="tool-name">shell</span>
+                      <span class="tool-status">completed</span>
+                    </div>
+                    <div class="tool-body">pnpm test -- auth.test.ts
+ ✓ auth.test.ts (34 tests)
+ × rotates the token once</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="message user">
+                <div class="message-role"><span class="avatar">Y</span>You</div>
+                <div class="message-body">
+                  <p>Continue with the failing test. Keep the dev server up so I can check the browser.</p>
+                </div>
+              </div>
+
+              <div class="message assistant">
+                <div class="message-role"><span class="avatar">A</span>Agent</div>
+                <div class="message-body">
+                  <p>The failing test is in <code>auth.test.ts</code>. I narrowed it to the double-refresh case and started <code>pnpm dev</code> on 5173. The live work is available above the composer.</p>
+                  <span class="streaming-cursor" aria-hidden="true"></span>
+                </div>
+              </div>
+
+              <div class="chat-background-row" id="background-row" hidden>
+                <button class="chat-background-chip" type="button" id="background-chip" aria-expanded="false" aria-controls="live-dock" aria-label="3 background tasks running. Show live work.">
+                  <span class="chat-background-dot" aria-hidden="true"></span>
+                  <span class="chat-background-label">3 running</span>
+                  <span class="chat-background-chevron" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="live-dock-wrap">
+            <section class="live-dock" id="live-dock" aria-label="Live work">
+              <div class="live-dock-head">
+                <span class="chat-background-dot" aria-hidden="true"></span>
+                <h2>Live work</h2>
+                <span class="live-dock-count" id="live-dock-count"></span>
+                <button class="live-dock-collapse" type="button" id="dock-collapse" aria-expanded="true" aria-controls="live-dock-body" aria-label="Hide live work">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </div>
+              <div class="live-tabs" id="live-tabs" aria-label="Running work"></div>
+              <div class="live-body" id="live-dock-body" role="region" aria-label="Selected work"></div>
+              <div class="live-foot" id="live-dock-foot"></div>
+            </section>
+          </div>
+
+          <div class="composer-wrap">
+            <form class="composer" id="composer-form">
+              <textarea id="composer" placeholder="Reply…" rows="1"></textarea>
+              <div class="composer-bar">
+                <button class="composer-context-chip" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                  <span class="composer-context-label"><span class="composer-context-agent">build</span> · Claude Sonnet</span>
+                </button>
+                <span class="spacer"></span>
+                <button class="btn small" type="button" data-interrupt>Interrupt</button>
+                <button class="send-btn" type="submit">Steer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Mobile navigation">
+      <button class="bottom-btn" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        <span>Overview</span>
+      </button>
+      <button class="bottom-btn" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 13h4l2 2h4l2-2h4"/></svg>
+        <span>Inbox</span>
+      </button>
+      <button class="bottom-btn active" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10H9l-4 4V5z"/></svg>
+        <span>Sessions</span>
+      </button>
+      <button class="bottom-btn" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+        <span>Search</span>
+      </button>
+      <button class="bottom-btn" type="button">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const ICONS = {
+        terminal: '<path d="m5 7 5 5-5 5M12 17h7"/>',
+        bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/>',
+        link: '<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+        copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+        arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',
+        send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+      };
+
+      function icon(name, size = 16) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
+      }
+
+      function esc(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      function hostOf(url) {
+        try {
+          return new URL(url).host;
+        } catch {
+          return url;
+        }
+      }
+
+      const items = [
+        {
+          id: "sh_dev",
+          kind: "shell",
+          title: "pnpm dev",
+          state: "running",
+          elapsed: "1.2 m",
+          session: "Refactor session index",
+          cwd: "/home/me/oktoso-api",
+          urls: ["http://localhost:5173/"],
+          output:
+            "VITE v7.1.3  ready in 412 ms\n\n  Local:   http://localhost:5173/\n  Network: http://192.0.2.10:5173/\n\n12:21:04 [vite] hmr update /src/app.tsx\n12:21:19 [vite] hmr update /src/app.tsx",
+        },
+        {
+          id: "sh_test",
+          kind: "shell",
+          title: "watch -n 5 pnpm test",
+          state: "running",
+          elapsed: "42 s",
+          session: "Fix auth race in gateway",
+          cwd: "/home/me/oktoso",
+          urls: [],
+          output:
+            " ✓ auth.test.ts (34 tests)\n\n Test Files  1 passed\n      Tests  34 passed\n   Duration  1.42s\n\n[watching for file changes]",
+        },
+        {
+          id: "sa_review",
+          kind: "subagent",
+          agent: "general",
+          title: "Check the refresh fix",
+          state: "running",
+          elapsed: "3.1 m",
+          session: "Fix auth race in gateway",
+          task: "Review the token rotation change and report regressions.",
+          activity: [
+            { at: "12:22:04", text: "Read auth.ts" },
+            { at: "12:21:40", text: "Searched for rotateToken" },
+            { at: "12:21:12", text: "Opened packages/hub/src/auth/service.ts" },
+          ],
+        },
+      ];
+
+      const byID = new Map(items.map((item) => [item.id, item]));
+      let selected = "sh_dev";
+      let dockOpen = true;
+
+      const transcript = document.getElementById("transcript");
+      const dock = document.getElementById("live-dock");
+      const dockBody = document.getElementById("live-dock-body");
+      const dockFoot = document.getElementById("live-dock-foot");
+      const dockCount = document.getElementById("live-dock-count");
+      const tabs = document.getElementById("live-tabs");
+      const topbarLive = document.getElementById("topbar-live");
+      const backgroundChip = document.getElementById("background-chip");
+      const backgroundRow = document.getElementById("background-row");
+      const dockCollapse = document.getElementById("dock-collapse");
+      const demoToggle = document.getElementById("demo-toggle");
+
+      function statePill(item) {
+        return `<span class="status-chip ${item.state === "running" ? "running" : ""}"><i></i>${item.state === "running" ? "running" : "exited"}</span>`;
+      }
+
+      function tabsHTML() {
+        return items
+          .map(
+            (item) => `<button class="live-tab" type="button" data-live="${item.id}" aria-pressed="${item.id === selected}">
+              <span class="live-tab-icon">${icon(item.kind === "shell" ? "terminal" : "bot", 14)}</span>
+              <span class="live-tab-label">${esc(item.title)}</span>
+              <span class="live-tab-state" aria-hidden="true"></span>
+            </button>`,
+          )
+          .join("");
+      }
+
+      function shellHTML(item) {
+        return `<div class="live-kicker"><span>Shell</span>${statePill(item)}<span class="live-time">${esc(item.elapsed)}</span></div>
+          <div class="live-title">${esc(item.title)}</div>
+          <div class="live-meta"><span>Desktop OpenCode</span><span>·</span><button type="button" data-session="${item.id}">${esc(item.session)}</button><span>·</span><code>${esc(item.cwd)}</code></div>
+          <pre class="live-output">${esc(item.output)}</pre>`;
+      }
+
+      function subagentHTML(item) {
+        return `<div class="live-kicker"><span>Subagent</span>${statePill(item)}<span class="live-time">${esc(item.elapsed)}</span></div>
+          <div class="live-title subagent">${esc(item.title)}</div>
+          <div class="live-meta"><span>${esc(item.agent)} agent</span><span>·</span><button type="button" data-session="${item.id}">${esc(item.session)}</button><span>·</span><button type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button></div>
+          <p class="live-task">${esc(item.task)}</p>
+          <ul class="live-timeline">${item.activity.map((entry) => `<li><time>${esc(entry.at)}</time><span>${esc(entry.text)}</span></li>`).join("")}</ul>`;
+      }
+
+      function renderTabs() {
+        tabs.innerHTML = tabsHTML();
+        dockCount.textContent = `${items.length} running`;
+      }
+
+      function footHTML(item) {
+        if (item.kind === "shell") {
+          return `<div class="live-actions">
+            ${item.urls.length ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 14)} Open ${esc(hostOf(item.urls[0]))}</a>` : ""}
+            <button class="btn small live-icon-action" type="button" data-copy="${item.id}" aria-label="Copy command">${icon("copy", 14)} <span class="live-action-label">Copy command</span></button>
+            <button class="btn ghost small live-icon-action" type="button" data-session="${item.id}" aria-label="Open session">${icon("external", 14)} <span class="live-action-label">Open session</span></button>
+            <button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 14)} Stop</button>
+          </div>`;
+        }
+        return `<div class="live-steer"><textarea placeholder="Message this subagent…"></textarea><button class="btn primary small" type="button" data-steer="${item.id}">${icon("send", 14)} <span class="live-send-label">Send</span></button><button class="btn danger small" type="button" data-stop="${item.id}" aria-label="Stop subagent" title="Stop subagent">${icon("stop", 14)}</button></div>`;
+      }
+
+      function renderBody() {
+        const item = byID.get(selected) ?? items[0];
+        dockBody.innerHTML = item.kind === "shell" ? shellHTML(item) : subagentHTML(item);
+        dockFoot.innerHTML = footHTML(item);
+      }
+
+      function renderDock() {
+        renderTabs();
+        renderBody();
+      }
+
+      function setDock(open, focus = false) {
+        dockOpen = open;
+        dock.hidden = !open;
+        backgroundRow.hidden = open;
+        topbarLive.setAttribute("aria-expanded", String(open));
+        topbarLive.setAttribute(
+          "aria-label",
+          open
+            ? "3 background tasks running. Hide live work."
+            : "3 background tasks running. Show live work.",
+        );
+        dockCollapse.setAttribute("aria-expanded", String(open));
+        demoToggle.textContent = open ? "Hide live work" : "Show live work";
+        if (open) {
+          requestAnimationFrame(() => {
+            transcript.scrollTop = transcript.scrollHeight;
+          });
+        } else if (focus) {
+          topbarLive.focus();
+        }
+      }
+
+      function toast(message) {
+        const node = document.getElementById("toast");
+        node.textContent = message;
+        node.classList.add("show");
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(() => node.classList.remove("show"), 1800);
+      }
+
+      topbarLive.addEventListener("click", () => setDock(!dockOpen));
+      backgroundChip.addEventListener("click", () => setDock(true));
+      dockCollapse.addEventListener("click", () => setDock(false, true));
+      demoToggle.addEventListener("click", () => setDock(!dockOpen, !dockOpen));
+
+      tabs.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-live]");
+        if (!button) return;
+        selected = button.dataset.live;
+        tabs.querySelectorAll("[data-live]").forEach((tab) => {
+          tab.setAttribute("aria-pressed", String(tab.dataset.live === selected));
+        });
+        renderBody();
+      });
+
+      dock.addEventListener("click", (event) => {
+        const copy = event.target.closest("[data-copy]");
+        if (copy) {
+          const item = byID.get(copy.dataset.copy);
+          if (item) {
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(item.title).then(
+                () => toast("Command copied"),
+                () => toast("Copy unavailable"),
+              );
+            } else {
+              toast("Command copied");
+            }
+          }
+          return;
+        }
+        const stop = event.target.closest("[data-stop]");
+        if (stop) {
+          const item = byID.get(stop.dataset.stop);
+          if (item) toast(`Stop requested for ${item.title}`);
+          return;
+        }
+        const session = event.target.closest("[data-session]");
+        if (session) {
+          const item = byID.get(session.dataset.session);
+          if (item) toast(`Would open ${item.session}`);
+          return;
+        }
+        const chat = event.target.closest("[data-chat]");
+        if (chat) {
+          const item = byID.get(chat.dataset.chat);
+          if (item) toast(`Would open ${item.title}`);
+          return;
+        }
+        const steer = event.target.closest("[data-steer]");
+        if (steer) {
+          const item = byID.get(steer.dataset.steer);
+          const box = steer.closest(".live-steer")?.querySelector("textarea");
+          const value = box?.value.trim();
+          if (!item || !value) {
+            box?.focus();
+            toast("Write an instruction first");
+            return;
+          }
+          box.value = "";
+          toast("Instruction queued");
+        }
+      });
+
+      document.getElementById("composer-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const composer = document.getElementById("composer");
+        const value = composer.value.trim();
+        if (!value) {
+          composer.focus();
+          return;
+        }
+        composer.value = "";
+        toast("Session message queued");
+      });
+
+      document.querySelector("[data-details]").addEventListener("click", () => {
+        toast("Details stays session metadata");
+      });
+
+      document.querySelector("[data-open-provider]").addEventListener("click", () => {
+        toast("Would open the provider");
+      });
+
+      document.querySelector("[data-more]").addEventListener("click", () => {
+        toast("More actions");
+      });
+
+      document.querySelector("[data-interrupt]").addEventListener("click", () => {
+        toast("Interrupt requested");
+      });
+
+      function toggleTheme() {
+        const light = document.documentElement.dataset.theme !== "light";
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+      }
+
+      document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+      document.getElementById("demo-theme").addEventListener("click", toggleTheme);
+
+      renderDock();
+      setDock(true);
+    </script>
+  </body>
+</html>

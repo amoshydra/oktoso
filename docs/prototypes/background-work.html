@@ -225,6 +225,17 @@
         font-size: var(--text-sm);
       }
 
+      .bw-chat-link {
+        margin: 8px 0 0;
+        font-size: var(--text-sm);
+      }
+
+      .bw-chat-link a {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
       .bw-best {
         display: inline-flex;
         align-items: center;
@@ -1373,6 +1384,7 @@
               <div>
                 <h2>Inline workbench</h2>
                 <p>Click a row to unfold the thing you came for: live output, links, and the two actions that matter. The list stays exactly where it is. In the session chat, the same expansion opens above the composer from the background chip, instead of opening Details.</p>
+                <p class="bw-chat-link"><a href="session-chat-work.html">See A inside a session chat →</a></p>
               </div>
               <span class="bw-best">Best for quick checks</span>
             </div>
@@ -1525,12 +1537,13 @@
         </div>
 
         <div class="bw-recommendation" style="margin-top: 16px">
-          <h3>Recommendation: B on desktop, A on mobile and in chat, C’s action logic everywhere</h3>
+          <h3>Chosen direction: A · Inline workbench</h3>
           <p>
-            Use the split workbench on the Overview at desktop widths. Use the
-            inline expansion in the session chat and on phones. Borrow C’s rule
-            that each state has one obvious next action, but keep the quiet row
-            grammar from the current list.
+            A stays. The session chat uses the same expansion as a live work
+            dock above the composer. The persistent topbar indicator and the
+            in-flow transcript chip open it; the composer stays usable. B and C
+            remain useful references for a later triage pass, but A is the
+            direction.
           </p>
           <ul>
             <li><strong>Row body or chevron:</strong> open the work inspector. Never the session Details.</li>

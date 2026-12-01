@@ -84,6 +84,35 @@ the session Details.
   session across cards; overkill for one item.
 - **Fit:** high for Overview triage, medium for chat. Medium-high cost.
 
+## A in the session chat
+
+The chat is the second half of A. The chosen layout is a **live work dock
+between the transcript and the composer**:
+
+- A persistent `3 running` indicator sits in the topbar. It is always reachable,
+  even when the transcript is scrolled away from the background row.
+- The in-flow background chip at the end of the transcript remains. Both the
+  topbar indicator and the chip open the same dock.
+- The dock is 640px wide on desktop, aligned to the transcript and composer. It
+  is a card, not a modal: the chat stays interactive and the composer remains
+  visible below it.
+- The dock header has a state dot, `Live work`, the count, and a collapse
+  control. A selector row switches between running shells and subagents.
+- The dock body scrolls. The action footer stays pinned.
+- A shell shows its command, session, working directory, live output, the
+  detected URL, Copy, Open session, and Stop.
+- A subagent shows the task, recent activity, `Open chat`, a steer box with
+  Send, and Stop.
+- Opening the dock keeps the transcript pinned to the bottom. Closing it returns
+  focus to the topbar indicator.
+- On mobile, the dock is still in flow, capped at 52dvh. The footer stays
+  visible, the output/body scrolls, and the composer remains below it.
+- Session Details is unchanged and still describes session metadata. It no
+  longer lists background work.
+
+Prototype: [`prototypes/session-chat-work.html`](prototypes/session-chat-work.html)
+(`pnpm prototype`, then `/session-chat-work.html`).
+
 ## Self-audit
 
 | Concept | Best at | Fails at | Context | Long output | Mobile | Effort |
@@ -92,21 +121,21 @@ the session Details.
 | B · Split | Monitoring and acting without losing the list | A single-item glance; width on tablet | Strong | Strong | Good as a drawer | Medium |
 | C · Cards | Triage across mixed work | Quiet background state; single item | Medium | Good via peek | Good | Medium-high |
 
-## Recommendation
+## Chosen direction
 
-Use **B on desktop**, **A on mobile and in the session chat**, and **C's action
-logic everywhere**:
+**A · Inline workbench** is the direction. The chat implementation is the live
+work dock described above.
 
-- The Overview gets a split workbench at desktop widths.
-- The session chat and phones use inline expansion or a sheet.
-- Each state has one obvious next action, but the row keeps the current quiet
-  grammar.
-- Output is visible as soon as the item is selected. A chunk of output is not a
+- Output is visible as soon as the item is expanded. A chunk of output is not a
   second click.
-- Stop on a subagent requires confirmation. Stop on a shell can act directly
-  when the user is looking at it.
+- The row body or chevron opens the work; the session name opens the session.
+- Each state has one obvious next action. Stop on a subagent requires
+  confirmation; Stop on a shell can act directly.
+- The topbar indicator is persistent; the transcript chip is the in-flow anchor.
+- This is one dock, not a new route or a new Details section.
 
-This is one panel, not a new route or navigation destination.
+B and C remain in the exploration page as references for a later triage pass.
+They are not the chosen direction.
 
 ## What not to do
 
@@ -120,15 +149,17 @@ This is one panel, not a new route or navigation destination.
 
 ## Prototype notes
 
-The prototype is static and uses mock data. It demonstrates:
+The prototypes are static and use mock data.
 
-- intent cards for shells and subagents;
-- A's inline expansion with output, links, facts, and actions;
-- B's split list and inspector, including the mobile drawer and subagent
-  steering box;
-- C's grouped cards and the peek dialog;
-- the self-audit and recommendation sections.
+[`background-work.html`](prototypes/background-work.html) demonstrates the
+intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
+grouped cards and peek dialog, and the self-audit.
 
-It is checked in dark and light at 1440, 1024, 390, and 320px with no document
-horizontal overflow. The audit table scrolls inside its wrapper at narrow
-widths. The prototype has no production wiring and does not call a provider.
+[`session-chat-work.html`](prototypes/session-chat-work.html) is the chosen
+direction in context: the persistent topbar indicator, the transcript chip, the
+multi-item live work dock, shell output, subagent activity, the steer box, and
+the pinned action footer. The composer stays visible throughout.
+
+Both pages are checked in dark and light at 1440, 1024, 390, and 320px with no
+document horizontal overflow. The prototypes have no production wiring and do
+not call a provider.
