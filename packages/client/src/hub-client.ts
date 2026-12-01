@@ -261,6 +261,7 @@ export class HubClient {
   async shells(query: ShellListQuery = {}): Promise<ShellPage> {
     const params = new URLSearchParams();
     if (query.provider) params.set("provider", query.provider);
+    if (query.sessionRef) params.set("sessionRef", query.sessionRef);
     if (query.status) params.set("status", query.status);
     const suffix = params.size > 0 ? `?${params.toString()}` : "";
     return this.request<ShellPage>(`/api/v1/shells${suffix}`);

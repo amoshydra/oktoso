@@ -60,6 +60,9 @@ export class ShellService {
       });
     });
     const cached = this.sessions.cached();
+    const target = query.sessionRef
+      ? cached.find((session) => session.ref === query.sessionRef)
+      : undefined;
     const directories = new Map<string, string[]>();
     for (const session of cached) {
       if (!session.directory) continue;
@@ -72,17 +75,24 @@ export class ShellService {
       .adapters()
       .filter(supportsShells)
       .filter((adapter) => !query.provider || adapter.id === query.provider)
+      .filter((adapter) => !target || adapter.id === target.providerID)
       .filter(
         (adapter) => !providerUnavailableReason(this.registry, adapter.id),
       );
 
     const results = await Promise.allSettled(
       adapters.map(async (adapter) => {
+        const scoped =
+          target?.directory && target.providerID === adapter.id
+            ? [target.directory]
+            : directories.get(adapter.id) ?? [];
         const shells = await adapter.listShells(
-          { directories: directories.get(adapter.id) ?? [] },
+          { directories: scoped },
           syncSignal(this.registry, adapter.id, this.listTimeoutMs),
         );
-        return shells.map((shell) => enrich(shell, cached));
+        return shells
+          .filter((shell) => !target || shell.sessionRef === target.ref)
+          .map((shell) => enrich(shell, cached));
       }),
     );
 

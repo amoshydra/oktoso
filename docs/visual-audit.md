@@ -3260,3 +3260,38 @@ output paging, event mapping, hub enrichment, and shell event fan-out. The chat
 e2e renders a running fake shell on Overview, asserts its session title and
 `localhost:5173` link, opens the session from the panel, and checks the four
 review widths for overflow.
+
+## Session shell indicator (2026-12-01)
+
+**Files.** `apps/web/src/app/App.tsx`, `packages/hub/src/services/shell-service.ts`,
+`packages/contracts/src/shells.ts`, `packages/client/src/hub-client.ts`,
+`packages/testing/src/fake-providers.ts`, `docs/ui-ia.md`,
+`docs/design-lock.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The chat's existing background chip and Details **Background**
+section now include running shells from the provider's shell list, not only
+`shell` parts in the loaded transcript. A shell with no transcript part still
+appears as `1 shell running`; Details lists its command, running pill, and
+elapsed time. The chat requests only the open session's shells and removes a
+provider shell when a transcript part already represents the same native ID.
+
+**Design rationale.** Some provider tools start commands without writing a
+`shell` message part, so the transcript alone cannot answer "is something
+running?". The provider shell list is authoritative, but it should not invent a
+second visual language: the existing in-flow chip and Details section are
+already the approved surface for live background work. Scoping the request to
+the session directory keeps the indicator cheap enough to poll. The chip keeps
+its 44px mobile target and the Details rows keep their 14px icon, 12px type,
+running pill, and 11px elapsed meta.
+
+**Measured.** No type, spacing, radius, or color token changed. The chip and
+Details section keep the same geometry as the previous background row. The
+session-scoped shell query asks one provider for one directory instead of every
+provider directory. The chat polls every five seconds while a shell is live and
+every fifteen seconds otherwise.
+
+**Verification.** The chat e2e opens a session whose only running command has no
+transcript shell part, waits for the background chip, opens Details, and reads
+the command. Unit coverage checks session-scoped directory selection and
+session-ref filtering. The full gates pass at 1,214 unit tests and 129 e2e
+tests.

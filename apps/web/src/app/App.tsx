@@ -47,6 +47,7 @@ import type {
   SessionSelectionInput,
   SessionStatus,
   SessionWarning,
+  Shell,
 } from "@amoshydra/oktoso-contracts";
 import {
   HubClient,
@@ -4343,6 +4344,7 @@ function SessionDetail(props: {
   const [childStatus, setChildStatus] = useState<
     Record<string, Session["status"] | "unknown">
   >({});
+  const [liveShells, setLiveShells] = useState<Shell[]>([]);
 
   const refreshChildren = useCallback(async () => {
     if (subagentRefs.length === 0) return;
@@ -4386,11 +4388,64 @@ function SessionDetail(props: {
     if (touched) void refreshChildren().catch(() => undefined);
   }, [props.events, refreshChildren, subagentRefs]);
 
+  const refreshShells = useCallback(async () => {
+    if (!session?.providerID) return;
+    try {
+      const page = await props.client.shells({
+        provider: session.providerID,
+        sessionRef: props.sessionRef,
+      });
+      setLiveShells(page.data);
+    } catch {
+      // Shell tracking is auxiliary; keep the last snapshot.
+    }
+  }, [props.client, props.sessionRef, session?.providerID]);
+
+  useEffect(() => {
+    void refreshShells();
+  }, [refreshShells]);
+
+  const lastShellEvent = useMemo(() => {
+    for (let index = props.events.length - 1; index >= 0; index -= 1) {
+      const event = props.events[index];
+      if (!event) continue;
+      if (event.type.startsWith("shell.")) return event.seq;
+      if (event.type !== "session.updated") continue;
+      const data = event.data as { eventType?: unknown } | undefined;
+      if (
+        typeof data?.eventType === "string" &&
+        data.eventType.startsWith("shell.")
+      ) {
+        return event.seq;
+      }
+    }
+    return undefined;
+  }, [props.events]);
+
+  useEffect(() => {
+    if (lastShellEvent === undefined) return;
+    void refreshShells();
+  }, [lastShellEvent, refreshShells]);
+
+  const hasLiveShells = liveShells.some(
+    (shell) => shell.status === "running",
+  );
+  useEffect(() => {
+    const timer = setInterval(
+      () => void refreshShells(),
+      hasLiveShells ? 5_000 : 15_000,
+    );
+    return () => clearInterval(timer);
+  }, [hasLiveShells, refreshShells]);
+
   const backgroundItems = useMemo<BackgroundItem[]>(() => {
     const items: BackgroundItem[] = [];
+    const transcriptShellIDs = new Set<string>();
     for (const message of messages) {
       const part = shellPart(message);
-      if (!part || part.status !== "running" || !part.background) continue;
+      if (!part) continue;
+      transcriptShellIDs.add(part.id);
+      if (part.status !== "running" || !part.background) continue;
       items.push({
         key: `shell:${part.id}`,
         kind: "shell",
@@ -4400,6 +4455,21 @@ function SessionDetail(props: {
         meta:
           part.startedAt !== undefined
             ? `${formatDuration(Date.now() - part.startedAt)} elapsed`
+            : "running",
+      });
+    }
+    for (const shell of liveShells) {
+      if (shell.status !== "running") continue;
+      if (transcriptShellIDs.has(shell.nativeID)) continue;
+      items.push({
+        key: `shell:${shell.id}`,
+        kind: "shell",
+        label: "Background shell",
+        detail: shell.command,
+        status: "running",
+        meta:
+          shell.startedAt !== undefined
+            ? `${formatDuration(Date.now() - shell.startedAt)} elapsed`
             : "running",
       });
     }
@@ -4426,7 +4496,7 @@ function SessionDetail(props: {
       }
     }
     return items;
-  }, [messages, session?.providerID, childStatus]);
+  }, [messages, session?.providerID, childStatus, liveShells]);
   const backgroundSubagents = backgroundItems.filter(
     (item) => item.kind === "subagent",
   ).length;

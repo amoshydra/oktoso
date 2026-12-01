@@ -103,6 +103,17 @@ const DEFAULT_OPENCODE_SHELLS: FakeOpenCodeShell[] = [
     metadata: { sessionID: "ses_index", background: true },
     time: { started: Date.now() - 72_000 },
   },
+  {
+    id: "sh_fake_auth",
+    status: "running",
+    command: "sleep 900",
+    cwd: "/home/me/oktoso",
+    shell: "/bin/zsh",
+    file: "/tmp/sh_fake_auth.log",
+    pid: 4343,
+    metadata: { sessionID: "ses_auth", background: true },
+    time: { started: Date.now() - 120_000 },
+  },
 ];
 
 const OPENCODE_SHELLS: FakeOpenCodeShell[] = structuredClone(

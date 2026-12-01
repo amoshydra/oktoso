@@ -115,6 +115,27 @@ describe("ShellService", () => {
     ]);
   });
 
+  it("scopes a session query to that session's directory and id", async () => {
+    const { service, listShells } = setup();
+    listShells.mockResolvedValue([
+      shell(),
+      {
+        ...shell(),
+        id: "opencode:sh_2",
+        nativeID: "sh_2",
+        sessionRef: "opencode:ses_2",
+      },
+    ]);
+
+    const page = await service.list({ sessionRef: "opencode:ses_1" });
+
+    expect(listShells).toHaveBeenCalledWith(
+      { directories: ["/home/me/project"] },
+      expect.anything(),
+    );
+    expect(page.data.map((entry) => entry.id)).toEqual(["opencode:sh_1"]);
+  });
+
   it("resolves a session directory when reading output", async () => {
     const { service, shellOutput } = setup();
 

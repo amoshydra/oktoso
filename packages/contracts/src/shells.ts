@@ -67,6 +67,8 @@ export const zShellOutput = z.object({
 
 export const zShellListQuery = z.object({
   provider: z.string().optional(),
+  /** Only shells owned by this session. */
+  sessionRef: z.string().optional(),
   status: z.enum(["running", "all"]).optional(),
 });
 

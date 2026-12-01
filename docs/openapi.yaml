@@ -5890,6 +5890,8 @@ components:
       properties:
         provider:
           type: string
+        sessionRef:
+          type: string
         status:
           type: string
           enum:
@@ -9733,6 +9735,11 @@ paths:
             type: string
           required: false
           name: provider
+          in: query
+        - schema:
+            type: string
+          required: false
+          name: sessionRef
           in: query
         - schema:
             type: string

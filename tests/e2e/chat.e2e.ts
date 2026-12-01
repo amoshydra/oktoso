@@ -300,8 +300,9 @@ describe("overview shells", () => {
     await panel
       .locator(".shell-item-command", { hasText: "pnpm dev" })
       .waitFor({ timeout: 15_000 });
+    const devItem = panel.locator(".shell-item", { hasText: "pnpm dev" });
     await expect(
-      panel.locator(".shell-item-session").textContent(),
+      devItem.locator(".shell-item-session").textContent(),
     ).resolves.toContain("Refactor session index");
 
     const link = panel.locator(".shell-link", { hasText: "localhost:5173" });
@@ -320,11 +321,25 @@ describe("overview shells", () => {
     }
     await page!.setViewportSize({ width: 1280, height: 900 });
 
-    await panel.locator(".shell-item-session").click();
+    await devItem.locator(".shell-item-session").click();
     await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
     await expect(page!.locator(".topbar-title").textContent()).resolves.toContain(
       "Refactor session index",
     );
+  });
+});
+
+describe("session shell indicator", () => {
+  it("shows a provider shell that has no transcript shell part", async () => {
+    await openSession("Fix auth race in gateway");
+    const chip = page!.locator(".chat-background-chip");
+    await chip.waitFor({ timeout: 15_000 });
+    await expect(chip.textContent()).resolves.toMatch(/running/);
+
+    await chip.click();
+    const item = page!.locator(".background-item", { hasText: "sleep 900" });
+    await item.waitFor({ timeout: 10_000 });
+    await expect(item.textContent()).resolves.toContain("sleep 900");
   });
 });
 
