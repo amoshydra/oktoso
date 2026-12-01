@@ -1,0 +1,2018 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Background work redesign</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      .bw-page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px 72px;
+      }
+
+      .bw-head {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        border-bottom: 1px solid var(--border-subtle);
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        backdrop-filter: blur(12px);
+      }
+
+      .bw-head-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .bw-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .bw-head h1 {
+        margin: 4px 0 0;
+        max-width: 760px;
+        font-size: var(--text-xl);
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .bw-lede {
+        max-width: 760px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .bw-section {
+        margin-top: var(--space-6);
+      }
+
+      .bw-section-head {
+        display: grid;
+        gap: 4px;
+        margin-bottom: var(--space-4);
+      }
+
+      .bw-section-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-section-head p {
+        max-width: 760px;
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .bw-intent-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+      }
+
+      .bw-intent-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        padding: var(--space-4);
+        display: grid;
+        align-content: start;
+        gap: var(--space-2);
+      }
+
+      .bw-intent-card h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-intent-card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .bw-intent-card ul {
+        display: grid;
+        gap: 4px;
+        margin: 4px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .bw-intent-card li {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        gap: 6px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .bw-intent-card li::before {
+        content: "→";
+        color: var(--faint);
+      }
+
+      .bw-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .bw-tab {
+        flex: 1 1 180px;
+        min-height: 36px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        padding: 6px 10px;
+        font: inherit;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .bw-tab span {
+        display: inline-grid;
+        width: 18px;
+        height: 18px;
+        margin-right: 6px;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+      }
+
+      .bw-tab[aria-selected="true"] {
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: inset 0 -2px 0 var(--accent), var(--shadow-sm);
+      }
+
+      .bw-tab[aria-selected="true"] span {
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+        color: var(--accent);
+      }
+
+      .bw-concept {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .bw-concept-head {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-3);
+      }
+
+      .bw-letter {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--accent);
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .bw-concept-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-concept-head p {
+        max-width: 760px;
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .bw-best {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        margin-left: auto;
+        padding: 2px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        white-space: nowrap;
+      }
+
+      .bw-mock {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        padding: var(--space-4);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .bw-mock-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+      }
+
+      .bw-mock-head h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-mock-head p {
+        margin: 2px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .bw-micro {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .bw-work-list {
+        display: grid;
+      }
+
+      .bw-work-row {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .bw-work-row:first-child {
+        border-top: 0;
+      }
+
+      .bw-work-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        border: 0;
+        background: transparent;
+        color: inherit;
+        padding: 12px 0;
+        font: inherit;
+        text-align: left;
+      }
+
+      .bw-work-toggle:hover .bw-work-title {
+        color: var(--accent);
+      }
+
+      .bw-work-icon {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--faint);
+      }
+
+      .bw-work-main {
+        display: grid;
+        min-width: 0;
+        flex: 1 1 auto;
+        gap: 1px;
+      }
+
+      .bw-work-title {
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 600;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bw-work-meta {
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .bw-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+        padding: 2px 7px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        white-space: nowrap;
+      }
+
+      .bw-state i {
+        width: 5px;
+        height: 5px;
+        border-radius: var(--radius-pill);
+        background: var(--faint);
+      }
+
+      .bw-state.running {
+        border-color: color-mix(in srgb, var(--warning) 42%, var(--border));
+        color: var(--warning);
+      }
+
+      .bw-state.running i {
+        background: var(--warning);
+      }
+
+      .bw-state.error {
+        border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+        color: var(--danger);
+      }
+
+      .bw-state.error i {
+        background: var(--danger);
+      }
+
+      .bw-work-time {
+        flex: 0 0 auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .bw-chevron {
+        display: inline-flex;
+        flex: 0 0 auto;
+        color: var(--faint);
+        transition: transform 140ms ease;
+      }
+
+      .bw-work-row.open .bw-chevron {
+        transform: rotate(90deg);
+      }
+
+      .bw-work-detail {
+        padding: 0 0 var(--space-4) 38px;
+      }
+
+      .bw-detail-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(210px, 260px);
+        gap: var(--space-4);
+      }
+
+      .bw-output-wrap {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .bw-output-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .bw-output {
+        max-height: 13rem;
+        margin: 0;
+        padding: var(--space-2);
+        overflow: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .bw-output.tall {
+        max-height: 280px;
+      }
+
+      .bw-facts {
+        display: grid;
+        align-content: start;
+        gap: var(--space-2);
+      }
+
+      .bw-fact {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .bw-fact > span:first-child {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .bw-fact > span:last-child,
+      .bw-fact > code,
+      .bw-fact > button {
+        overflow-wrap: anywhere;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .bw-fact > code {
+        color: var(--muted);
+      }
+
+      .bw-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+      }
+
+      .bw-actions .btn {
+        min-height: 32px;
+      }
+
+      .bw-linkish {
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--accent);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .bw-linkish:hover {
+        color: var(--accent-strong);
+      }
+
+      .bw-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 2px;
+      }
+
+      .bw-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 32px;
+        padding: 2px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        text-decoration: none;
+      }
+
+      .bw-link:hover {
+        border-color: var(--accent);
+      }
+
+      .bw-workbench {
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+        gap: var(--space-3);
+        align-items: start;
+      }
+
+      .bw-workbench-list {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        padding: var(--space-3);
+      }
+
+      .bw-list-group + .bw-list-group {
+        margin-top: var(--space-4);
+      }
+
+      .bw-list-group h4 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 0 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .bw-list-row {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: var(--space-2);
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: inherit;
+        padding: 8px;
+        font: inherit;
+        text-align: left;
+      }
+
+      .bw-list-row:hover {
+        background: var(--surface-2);
+      }
+
+      .bw-list-row[aria-pressed="true"] {
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .bw-list-main {
+        display: grid;
+        min-width: 0;
+        flex: 1 1 auto;
+        gap: 1px;
+      }
+
+      .bw-list-main .bw-work-title {
+        font-size: var(--text-sm);
+      }
+
+      .bw-list-end {
+        display: grid;
+        flex: 0 0 auto;
+        justify-items: end;
+        gap: 2px;
+      }
+
+      .bw-inspector {
+        position: sticky;
+        top: 96px;
+        display: flex;
+        max-height: calc(100vh - 120px);
+        min-height: 480px;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .bw-inspector-head {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .bw-inspector-title {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 auto;
+        align-items: flex-start;
+        gap: var(--space-2);
+      }
+
+      .bw-inspector-title h3 {
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-inspector-title p {
+        margin: 2px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .bw-inspector-state {
+        display: grid;
+        flex: 0 0 auto;
+        justify-items: end;
+        gap: 2px;
+      }
+
+      .bw-inspector-body {
+        display: grid;
+        flex: 1 1 auto;
+        align-content: start;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        overflow: auto;
+      }
+
+      .bw-inspector-foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+        border-radius: 0 0 var(--radius-md) var(--radius-md);
+        background: var(--surface);
+      }
+
+      .bw-inspector-foot .bw-actions {
+        margin-top: 0;
+      }
+
+      .bw-icon-btn {
+        display: inline-grid;
+        width: 32px;
+        height: 32px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+      }
+
+      .bw-icon-btn:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+      }
+
+      .bw-inspector-close {
+        display: none;
+      }
+
+      .bw-backdrop {
+        display: none;
+      }
+
+      .bw-label {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .bw-prose {
+        margin: 0;
+        color: var(--text);
+        font-size: var(--text-sm);
+      }
+
+      .bw-timeline {
+        display: grid;
+        gap: 5px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .bw-timeline li {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: var(--space-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .bw-timeline time {
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bw-steer {
+        display: grid;
+        gap: var(--space-2);
+        padding-top: var(--space-2);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .bw-steer textarea {
+        width: 100%;
+        min-height: 72px;
+        resize: vertical;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        padding: var(--space-2);
+        font: inherit;
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .bw-steer textarea::placeholder {
+        color: var(--faint);
+      }
+
+      .bw-audit-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--surface-2);
+      }
+
+      .bw-audit-strip h3 {
+        margin: 0 0 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .bw-audit-strip p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .bw-cards {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .bw-group {
+        display: grid;
+        gap: var(--space-2);
+      }
+
+      .bw-group-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .bw-group-head h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .bw-group-head p {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .bw-card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: var(--space-3);
+      }
+
+      .bw-action-card {
+        display: grid;
+        align-content: start;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .bw-action-card.serving {
+        border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .bw-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .bw-card-main {
+        display: grid;
+        gap: 2px;
+        border: 0;
+        background: none;
+        color: inherit;
+        padding: 0;
+        font: inherit;
+        text-align: left;
+      }
+
+      .bw-card-main strong {
+        overflow-wrap: anywhere;
+        font-size: var(--text-base);
+        font-weight: 600;
+        line-height: 1.35;
+      }
+
+      .bw-card-main span {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .bw-card-main:hover strong {
+        color: var(--accent);
+      }
+
+      .bw-card-note {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.45;
+      }
+
+      .bw-card-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-top: 2px;
+      }
+
+      .bw-card-actions .btn {
+        min-height: 32px;
+      }
+
+      .bw-table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .bw-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
+      }
+
+      .bw-table th,
+      .bw-table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .bw-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .bw-table th {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .bw-table td:first-child {
+        color: var(--text);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .bw-table td {
+        color: var(--muted);
+      }
+
+      .bw-recommendation {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+      }
+
+      .bw-recommendation h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .bw-recommendation p,
+      .bw-recommendation li {
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .bw-recommendation ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding-left: 18px;
+      }
+
+      .bw-dont {
+        display: grid;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .bw-dont h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .bw-dont ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .bw-dialog {
+        width: min(560px, calc(100vw - 32px));
+        max-height: min(720px, calc(100vh - 48px));
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .bw-dialog::backdrop {
+        background: rgb(0 0 0 / 52%);
+        backdrop-filter: blur(2px);
+      }
+
+      .bw-dialog-head {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        padding: var(--space-4);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .bw-dialog-head h3 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+        font-weight: 600;
+      }
+
+      .bw-dialog-body {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        overflow: auto;
+      }
+
+      .bw-dialog-foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .bw-toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        z-index: 100;
+        max-width: calc(100vw - 32px);
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-3);
+        color: var(--text);
+        font-size: var(--text-sm);
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, 8px);
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .bw-toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      .bw-footer {
+        margin-top: var(--space-6);
+        padding-top: var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .bw-panel[hidden] {
+        display: none !important;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (max-width: 700px) {
+        .bw-table-wrap {
+          overflow: visible;
+        }
+
+        .bw-table,
+        .bw-table tbody,
+        .bw-table tr,
+        .bw-table td {
+          display: block;
+          width: 100%;
+        }
+
+        .bw-table thead {
+          display: none;
+        }
+
+        .bw-table tr {
+          padding: 12px;
+          border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .bw-table tr:last-child {
+          border-bottom: 0;
+        }
+
+        .bw-table td {
+          display: grid;
+          grid-template-columns: 104px minmax(0, 1fr);
+          gap: 8px;
+          padding: 2px 0;
+          border: 0;
+          font-size: var(--text-xs);
+        }
+
+        .bw-table td:first-child {
+          display: block;
+          padding-bottom: 4px;
+          color: var(--text);
+          font-size: var(--text-sm);
+          white-space: normal;
+        }
+
+        .bw-table td::before {
+          color: var(--faint);
+          font-size: var(--text-2xs);
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+
+        .bw-table td:nth-child(2)::before {
+          content: "Best at";
+        }
+
+        .bw-table td:nth-child(3)::before {
+          content: "Fails at";
+        }
+
+        .bw-table td:nth-child(4)::before {
+          content: "Context";
+        }
+
+        .bw-table td:nth-child(5)::before {
+          content: "Long output";
+        }
+
+        .bw-table td:nth-child(6)::before {
+          content: "Mobile";
+        }
+
+        .bw-table td:nth-child(7)::before {
+          content: "Effort";
+        }
+      }
+
+      @media (max-width: 900px) {
+        .bw-head-inner {
+          padding: 16px;
+        }
+
+        .bw-page {
+          padding: 0 16px 56px;
+        }
+
+        .bw-intent-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .bw-concept-head {
+          flex-wrap: wrap;
+        }
+
+        .bw-best {
+          margin-left: 46px;
+        }
+
+        .bw-detail-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .bw-workbench {
+          grid-template-columns: 1fr;
+        }
+
+        .bw-inspector {
+          position: fixed;
+          inset: 0 0 0 auto;
+          z-index: 50;
+          width: min(420px, 100%);
+          max-height: none;
+          min-height: 0;
+          border-radius: 0;
+          transform: translateX(100%);
+          transition: transform 180ms ease;
+        }
+
+        .bw-workbench.inspecting .bw-inspector {
+          transform: translateX(0);
+        }
+
+        .bw-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 40;
+          display: none;
+          border: 0;
+          background: rgb(0 0 0 / 48%);
+        }
+
+        .bw-workbench.inspecting .bw-backdrop {
+          display: block;
+        }
+
+        .bw-inspector-close {
+          display: inline-grid;
+        }
+
+        .bw-audit-strip {
+          grid-template-columns: 1fr;
+        }
+
+        .bw-actions .btn,
+        .bw-card-actions .btn,
+        .bw-inspector-foot .btn,
+        .bw-dialog-foot .btn {
+          min-height: 44px;
+        }
+
+        .bw-icon-btn {
+          width: 44px;
+          height: 44px;
+        }
+
+        .bw-steer textarea {
+          font-size: 16px;
+        }
+
+        .bw-link {
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .bw-head h1 {
+          font-size: var(--text-lg);
+        }
+
+        .bw-tabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+        }
+
+        .bw-tab {
+          flex: 0 0 auto;
+          min-height: 44px;
+        }
+
+        .bw-best {
+          margin-left: 0;
+        }
+
+        .bw-work-toggle {
+          flex-wrap: nowrap;
+        }
+
+        .bw-work-main {
+          flex: 1 1 0;
+        }
+
+        .bw-work-time {
+          margin-left: 0;
+        }
+
+        .bw-work-detail {
+          padding-left: 0;
+        }
+
+        .bw-mock {
+          padding: var(--space-3);
+        }
+
+        .bw-card-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bw-head">
+      <div class="bw-head-inner">
+        <div>
+          <p class="bw-eyebrow">Design exploration · 2026-12-01</p>
+          <h1>Shells and subagents should be workbenches, not signposts.</h1>
+          <p class="bw-lede">
+            Clicking a running item should answer the question that made the user
+            click: what is it doing, is it serving anything, and can I stop or
+            steer it? This page compares three ways to do that without turning
+            every row into another navigation step.
+          </p>
+        </div>
+        <button class="btn small" type="button" id="theme-toggle">Light</button>
+      </div>
+    </header>
+
+    <main class="bw-page">
+      <section class="bw-section" aria-labelledby="intent-title">
+        <div class="bw-section-head">
+          <p class="bw-eyebrow">01 · Intent</p>
+          <h2 id="intent-title">What the click is asking</h2>
+          <p>
+            A shell click is usually “show me the output” or “what is this
+            serving?”. A subagent click is usually “what has it found?” and
+            “can I tell it something?”. Session metadata is rarely the first
+            question.
+          </p>
+        </div>
+        <div class="bw-intent-grid">
+          <article class="bw-intent-card">
+            <p class="bw-eyebrow">Shell</p>
+            <h3>“Is it still doing the thing?”</h3>
+            <p>Primary intent: read the live tail. Secondary: open a URL, stop it, copy the command, or jump to the owning session.</p>
+            <ul>
+              <li>Output tail with a visible follow state</li>
+              <li>Detected URL or port, prominent when present</li>
+              <li>Stop and copy without leaving the list</li>
+              <li>Session title only as context, not a second Details</li>
+            </ul>
+          </article>
+          <article class="bw-intent-card">
+            <p class="bw-eyebrow">Subagent</p>
+            <h3>“What is it doing, and can I steer it?”</h3>
+            <p>Primary intent: read the latest activity. Secondary: send an instruction, stop it, or open its chat.</p>
+            <ul>
+              <li>Task and latest activity, not launch metadata</li>
+              <li>One instruction box close to the status</li>
+              <li>Open chat and Stop as explicit actions</li>
+              <li>Parent session as context, not the destination</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="bw-section" aria-labelledby="variants-title">
+        <div class="bw-section-head">
+          <p class="bw-eyebrow">02 · Concepts</p>
+          <h2 id="variants-title">Three ways to make the list actionable</h2>
+          <p>Switch between the concepts. Each mock is interactive; actions show a toast instead of touching a real provider.</p>
+        </div>
+
+        <div class="bw-tabs" role="tablist" aria-label="Redesign concepts">
+          <button class="bw-tab" id="tab-a" role="tab" aria-controls="panel-a" aria-selected="true" tabindex="0">
+            <span>A</span> Inline
+          </button>
+          <button class="bw-tab" id="tab-b" role="tab" aria-controls="panel-b" aria-selected="false" tabindex="-1">
+            <span>B</span> Split
+          </button>
+          <button class="bw-tab" id="tab-c" role="tab" aria-controls="panel-c" aria-selected="false" tabindex="-1">
+            <span>C</span> Cards
+          </button>
+        </div>
+
+        <section class="bw-panel" id="panel-a" role="tabpanel" aria-labelledby="tab-a">
+          <div class="bw-concept">
+            <div class="bw-concept-head">
+              <span class="bw-letter">A</span>
+              <div>
+                <h2>Inline workbench</h2>
+                <p>Click a row to unfold the thing you came for: live output, links, and the two actions that matter. The list stays exactly where it is. In the session chat, the same expansion opens above the composer from the background chip, instead of opening Details.</p>
+              </div>
+              <span class="bw-best">Best for quick checks</span>
+            </div>
+            <div class="bw-mock">
+              <div class="bw-mock-head">
+                <div>
+                  <h3>Live work</h3>
+                  <p>Running shells and subagents across your agents.</p>
+                </div>
+                <span class="bw-micro">3 running · 2 finished</span>
+              </div>
+              <div class="bw-work-list" id="list-a"></div>
+            </div>
+            <div class="bw-audit-strip">
+              <div>
+                <h3>Strong</h3>
+                <p>Fastest path to output. No context switch, no navigation, no second panel. One-handed use works.</p>
+              </div>
+              <div>
+                <h3>Weak</h3>
+                <p>Long output pushes the list. Steering needs a second surface. Several open rows become noisy.</p>
+              </div>
+              <div>
+                <h3>Fit</h3>
+                <p>High for shells; medium for subagents. Low implementation cost.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bw-panel" id="panel-b" role="tabpanel" aria-labelledby="tab-b" hidden>
+          <div class="bw-concept">
+            <div class="bw-concept-head">
+              <span class="bw-letter">B</span>
+              <div>
+                <h2>Split workbench</h2>
+                <p>The list stays. The selected item gets a real inspector with output or a reply box, and actions pinned where you need them.</p>
+              </div>
+              <span class="bw-best">Recommended on desktop</span>
+            </div>
+            <div class="bw-workbench" id="workbench-b">
+              <div class="bw-workbench-list">
+                <div class="bw-mock-head">
+                  <div>
+                    <h3>Live work</h3>
+                    <p>Select an item to inspect it.</p>
+                  </div>
+                  <span class="bw-micro">5 items</span>
+                </div>
+                <div id="list-b"></div>
+              </div>
+              <aside class="bw-inspector" id="inspector-b" aria-label="Selected work item"></aside>
+              <button class="bw-backdrop" type="button" data-close-inspector tabindex="-1" aria-label="Close inspector"></button>
+            </div>
+            <div class="bw-audit-strip">
+              <div>
+                <h3>Strong</h3>
+                <p>Best for monitoring while working. Long output gets room. Steering lives beside the status. List context never disappears.</p>
+              </div>
+              <div>
+                <h3>Weak</h3>
+                <p>Costs width. Needs an empty state. On a tablet it becomes a drawer, so it is two layouts to maintain.</p>
+              </div>
+              <div>
+                <h3>Fit</h3>
+                <p>High for both shells and subagents. Medium implementation cost. The recommended desktop form.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bw-panel" id="panel-c" role="tabpanel" aria-labelledby="tab-c" hidden>
+          <div class="bw-concept">
+            <div class="bw-concept-head">
+              <span class="bw-letter">C</span>
+              <div>
+                <h2>Action-first cards</h2>
+                <p>Group by what the user can do next, not by process type. Each card leads with one action; the body opens a peek, not the session Details.</p>
+              </div>
+              <span class="bw-best">Best for triage</span>
+            </div>
+            <div class="bw-cards" id="cards-c"></div>
+            <div class="bw-audit-strip">
+              <div>
+                <h3>Strong</h3>
+                <p>Makes the next action obvious. A serving shell and a steering subagent look different. Good when several agents are active.</p>
+              </div>
+              <div>
+                <h3>Weak</h3>
+                <p>More visual weight than the quiet background row. Grouping can scatter one session across cards. Overkill for one item.</p>
+              </div>
+              <div>
+                <h3>Fit</h3>
+                <p>High for Overview triage; medium for chat. Medium-high implementation cost.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="bw-section" aria-labelledby="audit-title">
+        <div class="bw-section-head">
+          <p class="bw-eyebrow">03 · Self-audit</p>
+          <h2 id="audit-title">Where each concept wins and fails</h2>
+          <p>The list was already readable. The redesign has to earn its complexity by making the click answer a real question.</p>
+        </div>
+        <div class="bw-table-wrap">
+          <table class="bw-table">
+            <thead>
+              <tr>
+                <th>Concept</th>
+                <th>Best at</th>
+                <th>Fails at</th>
+                <th>Context</th>
+                <th>Long output</th>
+                <th>Mobile</th>
+                <th>Effort</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A · Inline</td>
+                <td>Quick status and output checks</td>
+                <td>Steering, several open items</td>
+                <td>Strong</td>
+                <td>Weak</td>
+                <td>Strong</td>
+                <td>Low</td>
+              </tr>
+              <tr>
+                <td>B · Split</td>
+                <td>Monitoring and acting without losing the list</td>
+                <td>A single-item glance; width on tablet</td>
+                <td>Strong</td>
+                <td>Strong</td>
+                <td>Good as a drawer</td>
+                <td>Medium</td>
+              </tr>
+              <tr>
+                <td>C · Cards</td>
+                <td>Triage across mixed work</td>
+                <td>Quiet background state; single item</td>
+                <td>Medium</td>
+                <td>Good via peek</td>
+                <td>Good</td>
+                <td>Medium-high</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bw-recommendation" style="margin-top: 16px">
+          <h3>Recommendation: B on desktop, A on mobile and in chat, C’s action logic everywhere</h3>
+          <p>
+            Use the split workbench on the Overview at desktop widths. Use the
+            inline expansion in the session chat and on phones. Borrow C’s rule
+            that each state has one obvious next action, but keep the quiet row
+            grammar from the current list.
+          </p>
+          <ul>
+            <li><strong>Row body or chevron:</strong> open the work inspector. Never the session Details.</li>
+            <li><strong>Session name:</strong> open the session. This is the only navigation in the row.</li>
+            <li><strong>Row actions:</strong> act immediately. Stop, Copy, Open link, Steer, Open chat.</li>
+            <li><strong>Session Details:</strong> keep it session metadata. Remove the Background section from it once the work inspector exists.</li>
+          </ul>
+        </div>
+
+        <div class="bw-dont" style="margin-top: 16px">
+          <h3>What not to do</h3>
+          <ul>
+            <li>Do not make the whole row open session Details. It answers a question the user did not ask.</li>
+            <li>Do not hide output behind a second click after selecting the item.</li>
+            <li>Do not show PID, output file path, provider base URL, or raw refs in the primary view.</li>
+            <li>Do not put a one-tap Stop on a subagent without a confirmation; stopping work is destructive.</li>
+            <li>Do not add a new route or navigation destination. This is a panel, not a product area.</li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="bw-footer">
+        Static exploration · mock data only · no production change. Built from the
+        `design-v1.110` tokens and rules.
+      </footer>
+    </main>
+
+    <dialog class="bw-dialog" id="peek" aria-labelledby="peek-title">
+      <div class="bw-dialog-head">
+        <div style="flex: 1 1 auto; min-width: 0">
+          <p class="bw-eyebrow" id="peek-kind"></p>
+          <h3 id="peek-title"></h3>
+        </div>
+        <button class="bw-icon-btn" type="button" data-close-dialog aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="bw-dialog-body" id="peek-body"></div>
+      <div class="bw-dialog-foot" id="peek-foot"></div>
+    </dialog>
+
+    <div class="bw-toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const ICONS = {
+        terminal: '<path d="m5 7 5 5-5 5M12 17h7"/>',
+        bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/>',
+        chevron: '<path d="m9 6 6 6-6 6"/>',
+        link: '<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+        copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+        arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+        send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+        close: '<path d="m6 6 12 12M18 6 6 18"/>',
+      };
+
+      function icon(name, size = 16) {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
+      }
+
+      function esc(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      function hostOf(url) {
+        try {
+          return new URL(url).host;
+        } catch {
+          return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        }
+      }
+
+      const items = [
+        {
+          id: "sh_dev",
+          kind: "shell",
+          title: "pnpm dev",
+          state: "running",
+          session: "Refactor session index",
+          project: "oktoso-api",
+          cwd: "/home/me/oktoso-api",
+          provider: "Desktop OpenCode",
+          elapsed: "1.2 m",
+          started: "08:21",
+          pid: 4242,
+          urls: ["http://localhost:5173/"],
+          ports: [5173],
+          note: "Vite is serving the project.",
+          output:
+            "VITE v7.1.3  ready in 412 ms\n\n  Local:   http://localhost:5173/\n  Network: http://192.0.2.10:5173/\n\n12:21:04 [vite] hmr update /src/app.tsx\n12:21:19 [vite] hmr update /src/app.tsx",
+        },
+        {
+          id: "sh_test",
+          kind: "shell",
+          title: "watch -n 5 pnpm test",
+          state: "running",
+          session: "Fix auth race in gateway",
+          project: "oktoso",
+          cwd: "/home/me/oktoso",
+          provider: "Desktop OpenCode",
+          elapsed: "42 s",
+          started: "08:22",
+          pid: 4343,
+          urls: [],
+          ports: [],
+          note: "Tests are green on the last run.",
+          output:
+            " ✓ auth.test.ts (34 tests)\n\n Test Files  1 passed\n      Tests  34 passed\n   Duration  1.42s\n\n[watching for file changes]",
+        },
+        {
+          id: "sh_build",
+          kind: "shell",
+          title: "pnpm build",
+          state: "exited",
+          exit: 0,
+          session: "Refactor session index",
+          project: "oktoso-api",
+          cwd: "/home/me/oktoso-api",
+          provider: "Desktop OpenCode",
+          elapsed: "1.4 s",
+          started: "08:19",
+          pid: undefined,
+          urls: [],
+          ports: [],
+          note: "Finished with exit 0.",
+          output: "built in 1.4s",
+        },
+        {
+          id: "sa_review",
+          kind: "subagent",
+          agent: "general",
+          title: "Check the refresh fix",
+          state: "running",
+          session: "Fix auth race in gateway",
+          project: "oktoso",
+          elapsed: "3.1 m",
+          latest: "Reading auth.ts · 12:22:04",
+          task: "Review the token rotation change and report regressions.",
+          activity: [
+            { at: "12:22:04", text: "Read auth.ts" },
+            { at: "12:21:40", text: "Searched for rotateToken" },
+            { at: "12:21:12", text: "Opened packages/hub/src/auth/service.ts" },
+          ],
+          output: "",
+        },
+        {
+          id: "sa_search",
+          kind: "subagent",
+          agent: "explore",
+          title: "Find relay tests",
+          state: "exited",
+          session: "Relay test session",
+          project: "oktoso",
+          elapsed: "48 s",
+          latest: "Found 3 relay tests in the handoff service tests.",
+          task: "Find every test that covers in-band relay replies.",
+          activity: [
+            { at: "12:18:52", text: "Found 3 tests in handoff-service.test.ts" },
+            { at: "12:18:30", text: "Searched for oktoso-relay" },
+          ],
+          output: "",
+        },
+      ];
+
+      const byID = new Map(items.map((item) => [item.id, item]));
+
+      function statePill(item) {
+        if (item.state === "running") {
+          return `<span class="bw-state running"><i></i>running</span>`;
+        }
+        if (item.state === "exited") {
+          const failed = item.exit !== undefined && item.exit !== 0;
+          return `<span class="bw-state${failed ? " error" : ""}">${failed ? "exit " + item.exit : "exit 0"}</span>`;
+        }
+        return `<span class="bw-state">${esc(item.state)}</span>`;
+      }
+
+      function meta(item) {
+        if (item.kind === "shell") {
+          return `${esc(item.provider)} · ${esc(item.cwd)}`;
+        }
+        return `${esc(item.agent)} agent · ${esc(item.session)}`;
+      }
+
+      function sessionFact(item) {
+        return `<div class="bw-fact"><span>Session</span><button class="bw-linkish" type="button" data-action="session" data-id="${item.id}">${esc(item.session)}</button></div>`;
+      }
+
+      function urlsFact(item) {
+        if (!item.urls?.length) return "";
+        return `<div class="bw-fact"><span>Serving</span><div class="bw-links">${item.urls
+          .map(
+            (url) =>
+              `<a class="bw-link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(hostOf(url))}</a>`,
+          )
+          .join("")}</div></div>`;
+      }
+
+      function actionBar(item) {
+        const link =
+          item.kind === "shell" && item.urls?.length
+            ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 14)} Open ${esc(hostOf(item.urls[0]))}</a>`
+            : "";
+        const main =
+          item.kind === "shell"
+            ? `<button class="btn small" type="button" data-action="copy" data-id="${item.id}">${icon("copy", 14)} Copy command</button>`
+            : `<button class="btn small" type="button" data-action="open-chat" data-id="${item.id}">${icon("arrow", 14)} Open chat</button>`;
+        const stop =
+          item.state === "running"
+            ? `<button class="btn danger small" type="button" data-action="stop" data-id="${item.id}">${icon("stop", 14)} Stop</button>`
+            : "";
+        return `<div class="bw-actions">${link}${main}<button class="btn ghost small" type="button" data-action="session" data-id="${item.id}">${icon("external", 14)} Open session</button>${stop}</div>`;
+      }
+
+      function shellFacts(item) {
+        return `${sessionFact(item)}<div class="bw-fact"><span>Working directory</span><code>${esc(item.cwd)}</code></div><div class="bw-fact"><span>Running for</span><span>${esc(item.started)} · ${esc(item.elapsed)}</span></div>${urlsFact(item)}`;
+      }
+
+      function shellDetail(item, tall = false) {
+        return `<div class="bw-detail-grid"><div class="bw-output-wrap"><div class="bw-output-head"><span>${item.state === "running" ? "Live output" : "Output"}</span><span>${item.state === "running" ? "follow" : "captured"}</span></div><pre class="bw-output${tall ? " tall" : ""}">${esc(item.output)}</pre></div><div class="bw-facts">${shellFacts(item)}</div></div>`;
+      }
+
+      function timeline(item) {
+        if (!item.activity?.length) return "";
+        return `<div><span class="bw-label">Recent activity</span><ul class="bw-timeline">${item.activity.map((entry) => `<li><time>${esc(entry.at)}</time><span>${esc(entry.text)}</span></li>`).join("")}</ul></div>`;
+      }
+
+      function subagentDetail(item) {
+        return `<div class="bw-detail-grid"><div class="bw-output-wrap"><div><span class="bw-label">Task</span><p class="bw-prose">${esc(item.task)}</p></div>${timeline(item)}</div><div class="bw-facts">${sessionFact(item)}<div class="bw-fact"><span>Agent</span><span>${esc(item.agent)}</span></div><div class="bw-fact"><span>Running for</span><span>${esc(item.elapsed)}</span></div></div></div>`;
+      }
+
+      function detailA(item) {
+        return `${item.kind === "shell" ? shellDetail(item) : subagentDetail(item)}${actionBar(item)}`;
+      }
+
+      function renderA() {
+        const running = items.filter((item) => item.state === "running");
+        const finished = items.filter((item) => item.state !== "running");
+        document.getElementById("list-a").innerHTML = [...running, ...finished]
+          .map(
+            (item) => `<div class="bw-work-row" data-kind="${item.kind}">
+              <button class="bw-work-toggle" type="button" data-toggle="${item.id}" aria-expanded="false" aria-controls="a-${item.id}">
+                <span class="bw-work-icon">${icon(item.kind === "shell" ? "terminal" : "bot", 15)}</span>
+                <span class="bw-work-main"><span class="bw-work-title">${esc(item.title)}</span><span class="bw-work-meta">${meta(item)}</span></span>
+                ${statePill(item)}
+                <span class="bw-work-time">${esc(item.elapsed)}</span>
+                <span class="bw-chevron">${icon("chevron", 15)}</span>
+              </button>
+              <div class="bw-work-detail" id="a-${item.id}" hidden>${detailA(item)}</div>
+            </div>`,
+          )
+          .join("");
+      }
+
+      function rowB(item) {
+        return `<button class="bw-list-row" type="button" data-select="${item.id}" aria-pressed="false">
+          <span class="bw-work-icon">${icon(item.kind === "shell" ? "terminal" : "bot", 15)}</span>
+          <span class="bw-list-main"><span class="bw-work-title">${esc(item.title)}</span><span class="bw-work-meta">${meta(item)}</span></span>
+          <span class="bw-list-end">${statePill(item)}<span class="bw-work-time">${esc(item.elapsed)}</span></span>
+        </button>`;
+      }
+
+      function renderB() {
+        const running = items.filter((item) => item.state === "running");
+        const finished = items.filter((item) => item.state !== "running");
+        document.getElementById("list-b").innerHTML = `<div class="bw-list-group"><h4>Live <span>${running.length}</span></h4>${running.map(rowB).join("")}</div><div class="bw-list-group"><h4>Recently finished <span>${finished.length}</span></h4>${finished.map(rowB).join("")}</div>`;
+      }
+
+      function inspectorB(item) {
+        const close = `<button class="bw-icon-btn bw-inspector-close" type="button" data-close-inspector aria-label="Close inspector">${icon("close", 16)}</button>`;
+        const head = `<div class="bw-inspector-head"><div class="bw-inspector-title"><span class="bw-work-icon">${icon(item.kind === "shell" ? "terminal" : "bot", 15)}</span><div><h3>${esc(item.title)}</h3><p>${meta(item)}</p></div></div><div class="bw-inspector-state">${statePill(item)}<span class="bw-work-time">${esc(item.elapsed)}</span></div>${close}</div>`;
+        if (item.kind === "shell") {
+          return `${head}<div class="bw-inspector-body">${shellDetail(item, true)}</div><div class="bw-inspector-foot">${actionBar(item)}</div>`;
+        }
+        return `${head}<div class="bw-inspector-body"><div><span class="bw-label">Task</span><p class="bw-prose">${esc(item.task)}</p></div>${timeline(item)}<div class="bw-steer"><label class="bw-label" for="steer-b">Send an instruction</label><textarea id="steer-b" placeholder="Keep going, but check the relay path too…"></textarea><div class="bw-actions"><button class="btn primary small" type="button" data-action="steer" data-id="${item.id}">${icon("send", 14)} Send</button><button class="btn ghost small" type="button" data-action="open-chat" data-id="${item.id}">Open chat</button><button class="btn danger small" type="button" data-action="stop" data-id="${item.id}">${icon("stop", 14)} Stop</button></div></div></div>`;
+      }
+
+      let selectedB = "sh_dev";
+
+      function selectB(id, openDrawer) {
+        const item = byID.get(id);
+        if (!item) return;
+        selectedB = id;
+        document.querySelectorAll("[data-select]").forEach((row) => {
+          row.setAttribute("aria-pressed", String(row.dataset.select === id));
+        });
+        document.getElementById("inspector-b").innerHTML = inspectorB(item);
+        const bench = document.getElementById("workbench-b");
+        if (openDrawer && window.matchMedia("(max-width: 900px)").matches) {
+          bench.classList.add("inspecting");
+        }
+      }
+
+      function closeB() {
+        document.getElementById("workbench-b").classList.remove("inspecting");
+      }
+
+      function cardC(item, serving = false) {
+        const eyebrow = item.kind === "shell" ? "Shell" : "Subagent";
+        const primary =
+          serving && item.urls?.length
+            ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 14)} Open ${esc(hostOf(item.urls[0]))}</a>`
+            : item.kind === "subagent"
+              ? `<button class="btn primary small" type="button" data-action="open-chat" data-id="${item.id}">${icon("arrow", 14)} Open chat</button>`
+              : item.kind === "shell" && item.state === "running"
+                ? `<button class="btn primary small" type="button" data-peek="${item.id}">${icon("terminal", 14)} View output</button>`
+                : `<button class="btn small" type="button" data-action="session" data-id="${item.id}">${icon("external", 14)} Open session</button>`;
+        const secondary =
+          item.state === "running" && item.kind === "subagent"
+            ? `<button class="btn ghost small" type="button" data-peek="${item.id}">${icon("send", 14)} Steer</button>`
+            : item.state === "running"
+              ? `<button class="btn ghost small" type="button" data-action="stop" data-id="${item.id}">${icon("stop", 14)} Stop</button>`
+              : `<button class="btn ghost small" type="button" data-peek="${item.id}">Inspect</button>`;
+        return `<article class="bw-action-card${serving ? " serving" : ""}">
+          <div class="bw-card-top"><span class="bw-eyebrow">${eyebrow}${serving ? " · serving" : ""}</span>${statePill(item)}</div>
+          <button class="bw-card-main" type="button" data-peek="${item.id}"><strong>${esc(item.title)}</strong><span>${esc(item.session)} · ${esc(item.elapsed)}</span></button>
+          <p class="bw-card-note">${esc(item.note ?? item.latest ?? "")}</p>
+          <div class="bw-card-actions">${primary}${secondary}</div>
+        </article>`;
+      }
+
+      function renderC() {
+        const serving = items.filter((item) => item.kind === "shell" && item.state === "running" && item.urls?.length);
+        const running = items.filter((item) => item.state === "running" && !serving.includes(item));
+        const finished = items.filter((item) => item.state !== "running");
+        document.getElementById("cards-c").innerHTML = `<div class="bw-group"><div class="bw-group-head"><h3>Serving</h3><p>Something is listening</p></div><div class="bw-card-grid">${serving.map((item) => cardC(item, true)).join("")}</div></div><div class="bw-group"><div class="bw-group-head"><h3>Running</h3><p>No action needed yet</p></div><div class="bw-card-grid">${running.map((item) => cardC(item)).join("")}</div></div><div class="bw-group"><div class="bw-group-head"><h3>Recently finished</h3><p>Read-only unless you need the output</p></div><div class="bw-card-grid">${finished.map((item) => cardC(item)).join("")}</div></div>`;
+      }
+
+      const dialog = document.getElementById("peek");
+
+      function openPeek(item) {
+        document.getElementById("peek-kind").textContent = item.kind === "shell" ? "Shell" : "Subagent";
+        document.getElementById("peek-title").textContent = item.title;
+        if (item.kind === "shell") {
+          document.getElementById("peek-body").innerHTML = shellDetail(item, true);
+          document.getElementById("peek-foot").innerHTML = actionBar(item);
+        } else {
+          document.getElementById("peek-body").innerHTML = `<div><span class="bw-label">Task</span><p class="bw-prose">${esc(item.task)}</p></div>${timeline(item)}<div class="bw-steer"><label class="bw-label" for="steer-peek">Send an instruction</label><textarea id="steer-peek" placeholder="Keep going, but check the relay path too…"></textarea></div>`;
+          document.getElementById("peek-foot").innerHTML = `<button class="btn primary small" type="button" data-action="steer" data-id="${item.id}">${icon("send", 14)} Send</button><button class="btn ghost small" type="button" data-action="open-chat" data-id="${item.id}">${icon("arrow", 14)} Open chat</button><button class="btn danger small" type="button" data-action="stop" data-id="${item.id}">${icon("stop", 14)} Stop</button><button class="btn ghost small" type="button" data-action="session" data-id="${item.id}">${icon("external", 14)} Open session</button>`;
+        }
+        dialog.showModal();
+      }
+
+      function toast(message) {
+        const node = document.getElementById("toast");
+        node.textContent = message;
+        node.classList.add("show");
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(() => node.classList.remove("show"), 1800);
+      }
+
+      function commandFor(item) {
+        return item.kind === "shell" ? item.title : item.task;
+      }
+
+      document.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-toggle]");
+        if (toggle) {
+          const id = toggle.dataset.toggle;
+          const detail = document.getElementById(`a-${id}`);
+          const expanded = toggle.getAttribute("aria-expanded") === "true";
+          toggle.setAttribute("aria-expanded", String(!expanded));
+          detail.hidden = expanded;
+          toggle.closest(".bw-work-row").classList.toggle("open", !expanded);
+          return;
+        }
+
+        const select = event.target.closest("[data-select]");
+        if (select) {
+          selectB(select.dataset.select, true);
+          return;
+        }
+
+        const peek = event.target.closest("[data-peek]");
+        if (peek) {
+          const item = byID.get(peek.dataset.peek);
+          if (item) openPeek(item);
+          return;
+        }
+
+        const close = event.target.closest("[data-close-inspector]");
+        if (close) {
+          closeB();
+          return;
+        }
+
+        if (event.target.closest("[data-close-dialog]")) {
+          dialog.close();
+          return;
+        }
+
+        const action = event.target.closest("[data-action]");
+        if (!action) return;
+        const item = byID.get(action.dataset.id);
+        if (!item) return;
+        if (action.dataset.action === "copy") {
+          const text = commandFor(item);
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).then(
+              () => toast("Command copied"),
+              () => toast("Copy unavailable"),
+            );
+          } else {
+            toast("Command copied");
+          }
+          return;
+        }
+        if (action.dataset.action === "stop") {
+          toast(`Stop requested for ${item.title}`);
+          return;
+        }
+        if (action.dataset.action === "session") {
+          toast(`Would open ${item.session}`);
+          return;
+        }
+        if (action.dataset.action === "open-chat") {
+          toast(`Would open ${item.title}`);
+          return;
+        }
+        if (action.dataset.action === "steer") {
+          const container = action.closest("dialog, .bw-inspector, .bw-work-detail, .bw-action-card") ?? document;
+          const box = container.querySelector(".bw-steer textarea");
+          const value = box?.value.trim();
+          if (!value) {
+            box?.focus();
+            toast("Write an instruction first");
+            return;
+          }
+          if (box) box.value = "";
+          toast("Instruction queued");
+        }
+      });
+
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeB();
+      });
+
+      const tabs = [...document.querySelectorAll(".bw-tab")];
+      function activateTab(id) {
+        if (id !== "b") closeB();
+        tabs.forEach((tab) => {
+          const active = tab.id === `tab-${id}`;
+          tab.setAttribute("aria-selected", String(active));
+          tab.tabIndex = active ? 0 : -1;
+        });
+        document.querySelectorAll(".bw-panel").forEach((panel) => {
+          panel.hidden = panel.id !== `panel-${id}`;
+        });
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => activateTab(tab.id.replace("tab-", "")));
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          event.preventDefault();
+          const next = (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[next].focus();
+          activateTab(tabs[next].id.replace("tab-", ""));
+        });
+      });
+
+      const themeButton = document.getElementById("theme-toggle");
+      themeButton.addEventListener("click", () => {
+        const light = document.documentElement.dataset.theme !== "light";
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        themeButton.textContent = light ? "Dark" : "Light";
+      });
+
+      renderA();
+      renderB();
+      renderC();
+      selectB(selectedB, false);
+      activateTab("a");
+    </script>
+  </body>
+</html>

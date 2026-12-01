@@ -27,6 +27,9 @@ Open <http://127.0.0.1:4174>.
 
 ## Demo pages
 
+- [Background work redesign](background-work.html) — compare an inline
+  workbench, a split inspector, and action-first cards for running shells and
+  subagents. The page includes the intent model and self-audit.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.
