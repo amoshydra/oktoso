@@ -57,6 +57,7 @@ export function requiredApiScope(
   if (path.startsWith("/api/v1/questions")) return "sessions.read";
   if (
     path.startsWith("/api/v1/sessions") ||
+    path.startsWith("/api/v1/shells") ||
     path.startsWith("/api/v1/attachments")
   ) {
     return isRead(method) ? "sessions.read" : "sessions.write";

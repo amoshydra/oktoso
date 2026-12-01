@@ -226,9 +226,11 @@ export function OverviewShells(props: {
       ) : null}
 
       {shells.length === 0 ? (
-        <div className="empty">
-          {loading || checking ? "Checking shells…" : "No running shells."}
-        </div>
+        error ? null : (
+          <div className="empty">
+            {loading || checking ? "Checking shells…" : "No running shells."}
+          </div>
+        )
       ) : (
         <ul className="shell-list">
           {shells.map((shell) => (
