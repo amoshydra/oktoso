@@ -30,9 +30,9 @@ Open <http://127.0.0.1:4174>.
 - [Background work redesign](background-work.html) — compare an inline
   workbench, a split inspector, and action-first cards for running shells and
   subagents. The page includes the intent model and self-audit.
-- [Session chat live work options](session-chat-lite.html) — three lite
-  placements for the inline workbench: transcript card, status line, and topbar
-  peek. Each defaults to collapsed.
+- [Session chat live work options](session-chat-lite.html) — opens on the
+  refined A2 status line, with the A1 transcript card and A3 topbar peek kept
+  for comparison. Each starts collapsed.
 - [Session chat live work dock](session-chat-work.html) — the earlier, busier
   chat pass with tabs and a pinned footer, kept for comparison.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz

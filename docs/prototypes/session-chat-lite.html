@@ -532,15 +532,86 @@
         margin: 0 auto;
       }
 
+      .status-unit {
+        width: 100%;
+        border: 1px solid transparent;
+        border-radius: var(--radius-md);
+        background: transparent;
+      }
+
+      .status-unit.open {
+        border-color: var(--border);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .status-panel {
+        display: grid;
+        gap: var(--space-2);
+        padding: 10px 12px 8px;
+      }
+
+      .status-panel-head {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .status-kind {
+        flex: 0 0 auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .status-session {
+        min-width: 0;
+        overflow: hidden;
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--accent);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .status-copy {
+        display: inline-grid;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 auto;
+        margin-left: auto;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--faint);
+      }
+
+      .status-copy:hover {
+        border-color: var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
       .status-line {
         display: flex;
         width: 100%;
         min-height: 30px;
         align-items: center;
         gap: var(--space-2);
-        padding: 0 2px;
+        padding: 0 12px;
         border: 0;
         border-top: 1px solid var(--border-subtle);
+        border-radius: 0 0 11px 11px;
         background: transparent;
         color: var(--muted);
         font: inherit;
@@ -584,12 +655,6 @@
         transform: rotate(180deg);
       }
 
-      .a2-panel {
-        margin-bottom: 2px;
-        border-bottom-left-radius: 0;
-        border-bottom-right-radius: 0;
-        box-shadow: none;
-      }
 
       /* A3: topbar peek */
 
@@ -727,6 +792,11 @@
           min-height: 44px;
         }
 
+        .status-copy {
+          width: 44px;
+          height: 44px;
+        }
+
         .peek {
           top: 60px;
           right: var(--space-3);
@@ -766,8 +836,8 @@
     <div class="proto-bar">
       <span class="proto-title">Session chat · live work</span>
       <div class="proto-tabs" role="group" aria-label="Live work placement">
-        <button class="proto-tab" type="button" aria-pressed="true" data-variant="a1">A1 · Inline</button>
-        <button class="proto-tab" type="button" aria-pressed="false" data-variant="a2">A2 · Status</button>
+        <button class="proto-tab" type="button" aria-pressed="false" data-variant="a1">A1 · Inline</button>
+        <button class="proto-tab" type="button" aria-pressed="true" data-variant="a2">A2 · Status</button>
         <button class="proto-tab" type="button" aria-pressed="false" data-variant="a3">A3 · Peek</button>
       </div>
       <button class="proto-theme" type="button" id="theme-toggle">Theme</button>
@@ -917,7 +987,7 @@
 
       const byID = new Map(items.map((item) => [item.id, item]));
       const selectedOrder = items.map((item) => item.id);
-      let variant = "a1";
+      let variant = "a2";
       let open = false;
       let selected = selectedOrder[0];
 
@@ -926,6 +996,11 @@
       const a3Toggle = document.getElementById("a3-toggle");
       const a3Popover = document.getElementById("a3-popover");
       const transcript = document.getElementById("transcript");
+
+      function nextAction(item) {
+        if (items.length <= 1) return "";
+        return `<button class="btn ghost small next" type="button" data-next>Next · ${selectedOrder.indexOf(item.id) + 1}/${items.length}</button>`;
+      }
 
       function itemContent(item, withHeader) {
         const header = withHeader
@@ -948,7 +1023,7 @@
             : item.kind === "shell"
               ? `<button class="btn primary small" type="button" data-copy="${item.id}">${icon("copy", 13)} Copy command</button>`
               : `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`;
-        const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button><button class="btn ghost small next" type="button" data-next>Next · ${selectedOrder.indexOf(item.id) + 1}/${items.length}</button></div>`;
+        const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
         return `${header}${meta}${body}${actions}`;
       }
 
@@ -965,13 +1040,29 @@
         }
       }
 
+      function panelContent(item) {
+        const head = `<div class="status-panel-head"><span class="status-kind">${item.kind === "shell" ? "Shell" : "Subagent"}</span><button class="status-session" type="button" data-session="${item.id}">${esc(item.session)}</button>${item.kind === "shell" ? `<button class="status-copy" type="button" data-copy="${item.id}" aria-label="Copy command" title="Copy command">${icon("copy", 14)}</button>` : ""}</div>`;
+        const body =
+          item.kind === "shell"
+            ? `<pre class="live-output">${esc(item.output)}</pre>`
+            : `<p class="live-task">${esc(item.task)}</p><ul class="live-activity">${item.activity.map((entry) => `<li><time>${esc(entry.at)}</time><span>${esc(entry.text)}</span></li>`).join("")}</ul>`;
+        const primary =
+          item.kind === "shell" && item.urls.length
+            ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 13)} Open ${esc(hostOf(item.urls[0]))}</a>`
+            : item.kind === "subagent"
+              ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
+              : "";
+        const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
+        return `${head}${body}${actions}`;
+      }
+
       function renderA2() {
         const item = byID.get(selected);
-        const line = `<button class="status-line" type="button" data-toggle-a2 aria-expanded="${open}" aria-controls="a2-live" aria-label="Live work: ${esc(item.title)}, ${esc(item.elapsed)}, ${selectedOrder.indexOf(item.id) + 1} of ${items.length}. ${open ? "Hide" : "Show"}."><span class="dot" aria-hidden="true"></span><span class="status-command">${esc(item.title)}</span><span class="status-time">${esc(item.elapsed)}</span><span class="status-more">+${items.length - 1}</span><span class="status-chevron" aria-hidden="true">${icon("chevron", 13)}</span></button>`;
+        const line = `<button class="status-line" type="button" data-toggle-a2 aria-expanded="${open}" aria-controls="a2-live" aria-label="Live work: ${esc(item.title)}, ${esc(item.elapsed)}, ${selectedOrder.indexOf(item.id) + 1} of ${items.length}. ${open ? "Hide" : "Show"}."><span class="dot" aria-hidden="true"></span><span class="status-command">${esc(item.title)}</span><span class="status-time">${esc(item.elapsed)}</span>${items.length > 1 ? `<span class="status-more">+${items.length - 1}</span>` : ""}<span class="status-chevron" aria-hidden="true">${icon("chevron", 13)}</span></button>`;
         const panel = open
-          ? `<div class="live-card a2-panel" id="a2-live">${itemContent(item, false)}</div>`
+          ? `<div class="status-panel" id="a2-live">${panelContent(item)}</div>`
           : "";
-        a2Slot.innerHTML = `<div class="a2-inner">${panel}${line}</div>`;
+        a2Slot.innerHTML = `<div class="a2-inner"><div class="status-unit${open ? " open" : ""}">${panel}${line}</div></div>`;
       }
 
       function renderA3() {

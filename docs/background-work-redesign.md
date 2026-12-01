@@ -108,10 +108,22 @@ topbar count, no status line, and no dock.
 
 One 30px line sits above the composer: `● pnpm dev · 1.2 m · +2` with a
 chevron. Clicking expands a compact panel above the line; the line stays as the
-header. It is always visible, even when the transcript is scrolled.
+footer/control. It is always visible, even when the transcript is scrolled.
+
+The current iteration makes the line and panel one unit:
+
+- Closed, it is only the top-bordered line. No card, no background.
+- Open, the unit gets the card border/surface, and the panel grows upward from
+  the line. The line remains the collapse control.
+- The panel head is one row: `Shell` or `Subagent`, the session link, and a Copy
+  command icon for shells.
+- The body is the output or task/activity. The actions are one primary, Stop,
+  and Next.
+- `+N` and Next appear only when there is more than one running item.
+- No duplicate header, no tabs, and no separate footer.
 
 - Strong: best balance of discoverability and quietness.
-- Weak: a permanent row above the composer; `+N` still needs a Next action.
+- Weak: a permanent row above the composer.
 - Best for: a session where a shell or agent is expected to keep running.
 
 ### A3 · Topbar peek
@@ -150,8 +162,8 @@ Prototype: [`prototypes/session-chat-lite.html`](prototypes/session-chat-lite.ht
 
 ## Chosen direction
 
-**A · Inline workbench** is the chosen direction. The chat placement is still
-being compared across A1, A2, and A3.
+**A · Inline workbench**, with **A2 · Status line** as the working chat
+placement. The lite prototype now opens on A2.
 
 - Output is visible as soon as the item is expanded. A chunk of output is not a
   second click.
@@ -161,9 +173,9 @@ being compared across A1, A2, and A3.
 - The default is collapsed. No tabs, no duplicate header, no pinned footer.
 - Details stays session metadata and does not list background work.
 
-A2 is the most balanced candidate: one persistent line, a compact expansion,
-and a chat that is otherwise unchanged. A1 is the least disruptive. A3 is the
-quietest. Pick one before production work.
+A2 is the working direction: one persistent line, a compact one-unit
+expansion, and a chat that is otherwise unchanged. A1 and A3 remain in the lite
+prototype as references, not the direction.
 
 B and C remain in the exploration page as references for a later triage pass.
 They are not the chosen direction.
@@ -186,9 +198,10 @@ The prototypes are static and use mock data.
 intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
 grouped cards and peek dialog, and the self-audit.
 
-[`session-chat-lite.html`](prototypes/session-chat-lite.html) compares the
-three lite chat placements: A1 inline card, A2 status line, and A3 topbar peek.
-Each defaults to collapsed and uses the same compact card payload.
+[`session-chat-lite.html`](prototypes/session-chat-lite.html) now opens on the
+refined A2 status line. A1 inline card and A3 topbar peek remain in the same
+page for comparison. Each starts collapsed and uses the same compact card
+payload.
 
 [`session-chat-work.html`](prototypes/session-chat-work.html) is the earlier,
 busier chat pass with a persistent dock, tabs, and a pinned footer. It remains
