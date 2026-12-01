@@ -18,10 +18,24 @@ describe("withReplyFooter", () => {
     expect(text).toContain("normal permissions and safety checks");
     expect(text).toContain("Destructive or irreversible actions");
     expect(text).toContain("Handoff-ID: hnd_test");
-    expect(text).toContain("handoffs_inbox");
     expect(text).toContain("Relay-Code: hnd_test");
+    expect(text).toContain("Reply only if you need");
+    expect(text).toContain("do not send a relay reply");
     expect(text).toContain("<oktoso-relay-reply id=\"hnd_test\">");
     expect(text).toContain("Relay-Reply: <id>");
+    expect(text).not.toContain("handoff_reply");
+    expect(text).not.toContain("handoffs_inbox");
+  });
+
+  it("omits the reply block when the sender expects no answer", () => {
+    const text = withReplyFooter("Status: nothing outstanding.", handoff, {
+      expectsReply: false,
+    });
+    expect(text).toContain("No reply is expected for this message");
+    expect(text).toContain("Do not send a relay reply");
+    expect(text).not.toContain("<oktoso-relay-reply");
+    expect(text).not.toContain("Relay-Reply:");
+    expect(text).not.toContain("Reply only if you need");
   });
 
   it("uses a short relay code in the reply block and keeps the full ID", () => {

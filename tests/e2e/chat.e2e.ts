@@ -4089,7 +4089,7 @@ describe("handoff", () => {
       expect(delivered).toContain("The owner approved this message");
       expect(delivered).toContain("Handoff-ID:");
       expect(delivered).toContain("Relay-Code:");
-      expect(delivered).toContain("call handoffs_inbox");
+      expect(delivered).toContain("Reply only if you need");
 
       const replied = await page!.request.post(
         `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,

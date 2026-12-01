@@ -53,6 +53,11 @@ export const zHandoff = z.object({
   sourceProject: z.string().optional(),
   /** The source owner opted this thread into automatic replies. */
   autoApproveReplies: z.boolean().optional(),
+  /**
+   * Whether the target should answer. Absent means yes; a status or
+   * acknowledgement sets false so the thread can end.
+   */
+  expectsReply: z.boolean().optional(),
   /** Computed for a sent turn: whether its latest reply is pending/sent. */
   replyState: z.enum(["pending", "sent", "failed"]).optional(),
   /** Set only when the hub sent this row without owner approval. */
@@ -83,6 +88,8 @@ export const zHandoffCreate = z.object({
   createdByRef: z.string().min(1).optional(),
   /** The owner opts this thread into automatic replies. */
   autoApproveReplies: z.boolean().optional(),
+  /** Set false for a status update that needs no answer. */
+  expectsReply: z.boolean().optional(),
 });
 
 export const zHandoffUpdate = z
@@ -108,6 +115,8 @@ export const zHandoffReply = z.object({
   evidence: z.string().trim().max(500).optional(),
   createdBy: z.enum(["agent", "owner"]).optional(),
   createdByRef: z.string().min(1).optional(),
+  /** Set false when the answer closes the exchange. */
+  expectsReply: z.boolean().optional(),
 });
 
 /** One automatic send, kept for sliding-window budget evaluation. */

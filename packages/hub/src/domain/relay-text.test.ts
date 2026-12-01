@@ -86,6 +86,19 @@ describe("extractRelayProposal", () => {
     });
   });
 
+  it("marks a relay as needing no answer", () => {
+    const text = [
+      `<oktoso-relay to="${target.ref}" reply="none">`,
+      "Status: the fixture migration is staged.",
+      "</oktoso-relay>",
+    ].join("\n");
+    expect(extractRelayProposal(text)).toEqual({
+      targetRef: target.ref,
+      message: "Status: the fixture migration is staged.",
+      expectsReply: false,
+    });
+  });
+
   it("supports the compact Relay-To fallback", () => {
     expect(
       extractRelayProposal(`Drafted.\n\nRelay-To: ${target.ref}\nAsk: Verify this.\n`),

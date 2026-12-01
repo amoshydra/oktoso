@@ -291,8 +291,21 @@ while the current one plays, and the prepared-id chunk path remains the
 fallback when no spoken version is used. If no completed assistant reply is
 visible, the phone status reads `No assistant reply in view.`
 
-## Next slices
+## Parked follow-ups
 
-1. VR playback once the hardware audio path is confirmed.
-2. Upstream streaming TTS as an alternative to per-segment requests.
-3. Pronunciation stages for names, file paths, and house style.
+Pick one up from here; do not start a parallel plan.
+
+- [ ] **G2 read-aloud hardware run.** The simulator and phone preview cover the
+  menu and retry, but input feel and phone-audio latency still need the glasses.
+  Add read-aloud rows to [`g2-hardware-validation.md`](g2-hardware-validation.md)
+  for `Read from here`, `Stop reading`, `Retry formatting`, the phone menu
+  mirror, and first-audio latency, then record the results in that table.
+- [ ] **First-audio telemetry.** Record `Listen` to the first audible sample on
+  the web player and on G2, split into formatter wait, first synthesis, and
+  playback start. Confirm the 350 ms loading cue covers the gap in both the
+  batch and streamed paths.
+- [ ] **Pronunciation stages.** Names, file paths, and house style, applied
+  after formatting so the spoken rewrite stays separate from the displayed
+  reply.
+- [ ] **Upstream streaming TTS** as an alternative to per-segment requests.
+- [ ] **VR playback** once the hardware audio path is confirmed.

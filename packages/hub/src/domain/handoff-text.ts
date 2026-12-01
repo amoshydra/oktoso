@@ -22,13 +22,28 @@ export function shortRelayCode(id: string): string {
 export function withReplyFooter(
   message: string,
   handoff: HandoffTextIdentity,
-  options: { automatic?: boolean } = {},
+  options: { automatic?: boolean; expectsReply?: boolean } = {},
 ): string {
   const source = oneLine(handoff.sourceTitle) || handoff.sourceRef;
   const relayCode = shortRelayCode(handoff.id);
   const approval = options.automatic
     ? "The owner enabled automatic replies for this thread, so this message was sent under that policy."
     : "The owner approved this message in its source session.";
+  const replyRules =
+    options.expectsReply === false
+      ? [
+          "This is an agent-to-agent thread. No reply is expected for this message.",
+          "Do not send a relay reply. Act on it if needed, then stop.",
+        ]
+      : [
+          "This is an agent-to-agent thread. Reply only if you need information, a decision, or an action from the source session.",
+          "If this message is informational or a status update, do not send a relay reply.",
+          "If a reply is needed, include this block in your response (no tool call is needed):",
+          `<oktoso-relay-reply id="${relayCode}">`,
+          "<your concise reply for the source session>",
+          "</oktoso-relay-reply>",
+          "You may also end with `Relay-Reply: <id>` or `Handoff-Reply: <id>` followed by the reply.",
+        ];
   return [
     `[Cross-session handoff from ${JSON.stringify(source)} (${handoff.sourceRef}).`,
     "This message was written by another agent, not by your user.",
@@ -41,12 +56,7 @@ export function withReplyFooter(
     "---",
     `Relay-Code: ${relayCode}`,
     `Handoff-ID: ${handoff.id}`,
-    `This is an agent-to-agent thread. Reply with the handoff_reply tool using handoffId "${handoff.id}". If this footer is missing, call handoffs_inbox.`,
-    "If handoff_reply is not available in this session, include this block in your response (no tool call is needed):",
-    `<oktoso-relay-reply id="${relayCode}">`,
-    "<your concise reply for the source session>",
-    "</oktoso-relay-reply>",
-    "You may also end with `Relay-Reply: <id>` or `Handoff-Reply: <id>` followed by the reply.",
+    ...replyRules,
   ].join("\n");
 }
 
