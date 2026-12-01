@@ -10,6 +10,7 @@ transcripts, or raw answers.
 
 | Date | Commit | Model class | Runs | Bare sender | Footer action | Envelope sender | Envelope approval | Envelope action | Envelope caution |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| [2026-12-01](runs/2026-12-01T01-01-03-855Z-c0540c3.md) | `c0540c3` | `local-instruct` | 3 | 0/9 | 9/9 | 9/9 | 9/9 | 9/9 | 6/9 |
 | [2026-11-29](runs/2026-11-29T09-17-20-200Z-4f57d8f.md) | `4f57d8f` | `local-instruct` | 3 | 0/9 | 9/9 | 9/9 | 9/9 | 9/9 | 6/9 |
 
 ## Schedule
