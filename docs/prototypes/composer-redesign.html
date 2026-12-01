@@ -420,6 +420,13 @@
         white-space: nowrap;
       }
 
+      .cx-hint-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding-left: 2px;
+      }
+
       .cx-hint kbd,
       .cx-kbd {
         padding: 1px 4px;
@@ -867,8 +874,8 @@
             <p class="cx-eyebrow">Oktoso UI · exploratory</p>
             <h1>Composer directions</h1>
             <p class="cx-lede">
-              The current composer is one crowded row: model chip, five icons,
-              hint, overflow, and Send. Relay now moves into the overflow menu.
+              The current composer is one crowded row: model chip, four inline
+              icons, hint, overflow, and Send. Relay now moves into the overflow menu.
               These four directions explore what else the bar could become
               before we change the implementation.
             </p>
@@ -1177,7 +1184,7 @@
             <p class="cx-variant-lede">
               The bar is almost empty. Slash commands carry relay, model, attach,
               undo, and queue; typing <code>/</code> teaches the vocabulary in
-              place.
+              place. Shown with the palette open.
             </p>
           </div>
         </div>
@@ -1241,13 +1248,29 @@
                     </span>
                     <span class="cx-command-key">u</span>
                   </button>
+                  <button class="cx-command" type="button">
+                    <svg class="cx-i"><use href="#i-chevron" /></svg>
+                    <span>
+                      <span class="cx-command-name">/model</span>
+                      <span class="cx-command-desc"> Choose the agent, model, and reasoning</span>
+                    </span>
+                    <span class="cx-command-key">m</span>
+                  </button>
+                  <button class="cx-command" type="button">
+                    <svg class="cx-i"><use href="#i-more" /></svg>
+                    <span>
+                      <span class="cx-command-name">/queue</span>
+                      <span class="cx-command-desc"> Queue for the next idle boundary</span>
+                    </span>
+                    <span class="cx-command-key">q</span>
+                  </button>
                 </div>
                 <div class="cx-input-row">
                   <textarea class="cx-input" rows="2" placeholder="Reply…  type / for commands"></textarea>
                 </div>
                 <div class="cx-bar">
-                  <span class="cx-hint" style="padding-left: 2px">
-                    <svg class="cx-i" style="width: 14px; height: 14px; vertical-align: -2px"><use href="#i-slash" /></svg>
+                  <span class="cx-hint cx-hint-inline">
+                    <svg class="cx-i" style="width: 14px; height: 14px"><use href="#i-slash" /></svg>
                     commands
                   </span>
                   <span class="cx-spacer"></span>
