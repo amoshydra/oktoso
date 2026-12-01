@@ -31,11 +31,20 @@ Do not: <side effects or edits to avoid>
 
 The target cannot see the source transcript. Include the facts it needs.
 
+If the relay is a status update or acknowledgement and needs no answer, add
+reply="none" to the opening tag:
+
+<oktoso-relay to="<session-ref>" reply="none">
+Status: <what changed; no answer is needed>
+</oktoso-relay>
+
 ## Target agent: reply in-band
 
 A delivered relay starts with a peer-relay envelope and a Handoff-ID footer.
-If handoff_reply is available, use it. Otherwise include this block in your
-response; the hub captures it automatically:
+Reply only if you need information, a decision, or an action from the source.
+If the footer says no reply is expected, or the message is informational, do
+not send a relay reply. Otherwise include this block in your response; the hub
+captures it automatically:
 
 <oktoso-relay-reply id="<id>">
 <your concise reply for the source session>

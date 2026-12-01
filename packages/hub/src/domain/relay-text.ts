@@ -52,7 +52,8 @@ export function relayRequestPrompt(
     "1. Do NOT perform the target session's task yourself.",
     '2. The target session cannot see this session\'s transcript. Pull the relevant facts, IDs, paths, or findings from this session so the message is self-contained.',
     "3. The owner must approve the relay before it is sent. Do not claim the owner already approved it.",
-    "4. No tool call is needed. If you want to send this relay, include this block in your response and the hub will create an approval card automatically:",
+    "4. No tool call is needed. If you want to send this relay, include this block in your response and the hub will create an approval card automatically.",
+    "5. If this relay is informational and needs no answer, add reply=\"none\" to the opening tag so the target does not answer it.",
     "",
     `<oktoso-relay to="${target.ref}">`,
     "Ask: <the question or action in 1–3 sentences>",
@@ -72,6 +73,8 @@ export function relayRequestPrompt(
 export interface RelayProposal {
   targetRef: string;
   message: string;
+  /** False when the sender marked the relay as needing no answer. */
+  expectsReply?: boolean;
 }
 
 const PROPOSAL_BLOCK =
@@ -88,7 +91,19 @@ export function extractRelayProposal(text: string): RelayProposal | undefined {
   const block = PROPOSAL_BLOCK.exec(text);
   if (block?.[1]) {
     const message = trimBlock(block[2] ?? "");
-    if (message) return { targetRef: block[1], message };
+    if (message) {
+      const opening = /<oktoso-relay\b[^>]*>/i.exec(text)?.[0] ?? "";
+      const expectsReply = /\breply\s*=\s*["'](?:none|no|false)["']/i.test(
+        opening,
+      )
+        ? false
+        : undefined;
+      return {
+        targetRef: block[1],
+        message,
+        ...(expectsReply === false ? { expectsReply: false } : {}),
+      };
+    }
   }
   // A compact fallback for agents that cannot emit a multi-line XML block.
   const lines = text.replace(/\r\n/g, "\n").split("\n");

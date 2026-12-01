@@ -1,12 +1,13 @@
-# Design Lock — v1.110
+# Design Lock — v1.111
 
 Status: **frozen**.
 
-- Version: `design-v1.110`
-- Parent: `design-v1.109`
-- Date: 2026-12-01
-- Git tag: `design-v1.110`
+- Version: `design-v1.111`
+- Parent: `design-v1.110`
+- Date: 2026-12-02
+- Git tag: `design-v1.111`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.111 scope: the conditional relay footer and no-answer relays.
 - v1.110 scope: the session chat's running-shell indicator from the provider shell list.
 - v1.109 scope: the Overview running-shells panel, shell output previews, and detected ports and URLs.
 - v1.108 scope: short relay codes, visible capture failures, and the source-side reply indicator.
@@ -2273,3 +2274,5 @@ The `design-v1.108` relay-resilience revision keeps the relay surface unchanged 
 The `design-v1.109` provider-shell revision adds one Overview panel and one shell-output path without changing other screens. **Shells** opens the Overview, lists running provider shells across agents, and keeps command-first rows with a running pill, elapsed time, provider, session title, and directory. Output is collapsed behind one quiet action and capped to a labelled tail. A separate **Ports & URLs** block turns detected URLs into 32px chips and leaves bare ports as plain chips rather than guessing a host. The transcript shell row reuses the same output action and fetches a running shell's output through the hub when the message has none. Shells map from OpenCode's `session.shell.*` and location `shell.*` events, and the panel refreshes on those hub events plus a five-second poll while anything runs. The panel was checked at 1440, 1024, 390, and 320px in dark and light with no horizontal document overflow. The chat e2e renders a running fake shell on Overview, asserts its session and URL, opens the session from the panel, and checks the four widths. The full gates pass at 1,211 unit tests and 128 e2e tests.
 
 The `design-v1.110` session-shell revision feeds the open session's provider shell list into the existing background chip and Details **Background** section. The chat asks for only that session's shells and deduplicates them against transcript shell parts, so a command started by a tool without a shell part still shows. The chip keeps its existing quiet grammar and label; Details keeps the command, running pill, and elapsed time. The list refreshes every five seconds while a shell is live and every fifteen seconds otherwise. The chat e2e opens a session whose only running command has no transcript shell part, asserts the background chip, opens Details, and reads the command. The full gates pass at 1,214 unit tests and 129 e2e tests.
+
+The `design-v1.111` relay-footer revision changes what a delivered relay asks of the target. The footer now says to reply only when information, a decision, or an action is needed, and to stay silent for informational messages. A relay sent with `reply="none"` (or `expectsReply: false`) instead carries "No reply is expected" and no reply template. The condition lives in the message, not in a thread lifecycle: manual approval still gates every send, and no turn cap is added. The experiment behind it ran four footer variants on a real agent: today's unconditional footer produced a reply on 5 of 5 status updates, the conditional footer on 0 of 5, the no-reply footer on 0 of 5, and the conditional footer still answered 5 of 5 real questions. A disposable two-session hub then ran the full path: a conditional status produced no answer, a confirmation request produced one in-band block, the captured reply was approved and delivered, and the source stopped; the explicit no-answer relay stayed silent. That run also exposed a race where a local model replied 3ms before the hub recorded sentAt, so capture now tolerates five seconds of clock/ordering skew.

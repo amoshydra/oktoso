@@ -156,9 +156,12 @@ does not require `oktoso-mcp`:
 
 - The composer accepts `/relay <session-ref> <request>` and expands it for the
   source agent.
-- The source agent emits `<oktoso-relay to="…">…</oktoso-relay>`.
-- The target replies with `<oktoso-relay-reply id="…">…</oktoso-relay-reply>`, or
-  a `Relay-Reply:` / `Handoff-Reply:` line.
+- The source agent emits `<oktoso-relay to="…">…</oktoso-relay>`, adding
+  `reply="none"` for a status update that needs no answer.
+- The target replies with `<oktoso-relay-reply id="…">…</oktoso-relay-reply>`,
+  or a `Relay-Reply:` / `Handoff-Reply:` line, only when it needs information,
+  a decision, or an action. A delivered relay's footer states whether a reply
+  is expected.
 - The hub captures those blocks from the provider transcript and routes them
   through the normal owner-approval and bounded auto-reply policy.
 

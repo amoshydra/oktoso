@@ -44,6 +44,7 @@ export interface McpHubApi {
     callerSessionId?: string;
     createdBy?: "agent" | "owner";
     createdByRef?: string;
+    expectsReply?: boolean;
   }): Promise<Handoff>;
   replyHandoff(input: {
     handoffId: string;
@@ -630,10 +631,19 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
             .describe(
               "Optional source session ref; inferred from the calling OpenCode session when possible",
             ),
+          expectsReply: z
+            .boolean()
+            .optional()
+            .describe(
+              "Set false for a status update that needs no answer; the target sees a no-reply footer",
+            ),
         },
         annotations: { readOnlyHint: false },
       },
-      async ({ targetRef, message, reason, evidence, sourceRef }, extra) => {
+      async (
+        { targetRef, message, reason, evidence, sourceRef, expectsReply },
+        extra,
+      ) => {
         const callerRef = await callerSourceRef(api, extra);
         const source = sourceRef ?? callerRef;
         if (!source) {
@@ -653,10 +663,18 @@ export function createOktosoMcpServer(options: OktosoMcpOptions): McpServer {
               createdByRef: callerRef ?? source,
               ...(reason ? { reason } : {}),
               ...(evidence ? { evidence } : {}),
+              ...(expectsReply === false ? { expectsReply: false } : {}),
               ...(caller ? { callerSessionId: caller } : {}),
             }),
           {
-            args: { targetRef, message, reason, evidence, sourceRef: source },
+            args: {
+              targetRef,
+              message,
+              reason,
+              evidence,
+              sourceRef: source,
+              expectsReply,
+            },
             extra,
             target: targetRef,
           },

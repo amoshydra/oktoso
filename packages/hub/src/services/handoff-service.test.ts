@@ -273,7 +273,7 @@ describe("HandoffService", () => {
       target.ref,
       {
         text: expect.stringMatching(
-          /Final instruction\.[\s\S]*Handoff-ID: hnd_test[\s\S]*handoff_reply/,
+          /Final instruction\.[\s\S]*Handoff-ID: hnd_test[\s\S]*Reply only if you need/,
         ),
       },
       "handoff:hnd_test",
@@ -289,7 +289,8 @@ describe("HandoffService", () => {
     expect(sentText).toContain("another agent, not by your user");
     expect(sentText).toContain("The owner approved this message");
     expect(sentText).toContain("normal permissions and safety checks");
-    expect(sentText).toContain("call handoffs_inbox");
+    expect(sentText).toContain("do not send a relay reply");
+    expect(sentText).not.toContain("handoff_reply");
     expect(sent.status).toBe("sent");
     expect(sent.sentMessageID).toBe("msg_1");
     expect(sent.receiptQueuedAt).toBe(1_000);
@@ -317,6 +318,54 @@ describe("HandoffService", () => {
       { handoff: sent },
       { sessionRef: source.ref },
     );
+  });
+
+  it("captures a reply that starts just before sentAt", async () => {
+    const { service, emitMessage } = setup();
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Did the lease release?",
+    });
+    await service.approve(parent.id);
+    const sent = service.get(parent.id);
+    emitMessage(
+      {
+        id: "msg_fast_reply",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: (sent?.sentAt ?? 1_000) - 3,
+        completedAt: (sent?.sentAt ?? 1_000) + 50,
+        parts: [
+          {
+            type: "text",
+            text: `<oktoso-relay-reply id="hnd_test">\nYes.\n</oktoso-relay-reply>`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await waitFor(() => service.list({ threadId: parent.id }).length === 2);
+    expect(
+      service.list({ threadId: parent.id }).find((entry) => entry.replyTo === parent.id)
+        ?.message,
+    ).toBe("Yes.");
+  });
+
+  it("marks a status relay as no-answer and omits the reply block", async () => {
+    const { service, send } = setup();
+    const status = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Status: the fixture migration is staged.",
+      expectsReply: false,
+    });
+    await service.approve(status.id);
+    const text = (send.mock.calls[0] as unknown as [string, { text: string }])[1]
+      .text;
+    expect(text).toContain("No reply is expected for this message");
+    expect(text).not.toContain("<oktoso-relay-reply");
+    expect(service.get(status.id)?.expectsReply).toBe(false);
   });
 
   it("records agent provenance when the transport supplies it", async () => {

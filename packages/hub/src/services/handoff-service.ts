@@ -45,6 +45,8 @@ export interface ProposeHandoffInput {
   replyTo?: string;
   /** The owner opts this thread into automatic replies. */
   autoApproveReplies?: boolean;
+  /** Set false for a status update that needs no answer. */
+  expectsReply?: boolean;
 }
 
 export interface ReplyHandoffInput {
@@ -60,6 +62,8 @@ export interface ReplyHandoffInput {
   createdBy?: "agent" | "owner";
   /** The caller's resolved session ref, when known. */
   createdByRef?: string;
+  /** Set false when the answer closes the exchange. */
+  expectsReply?: boolean;
 }
 
 function matchesSession(
@@ -206,6 +210,7 @@ export class HandoffService {
       threadId: input.threadId ?? id,
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       autoApproveReplies: input.autoApproveReplies === true,
+      ...(input.expectsReply === false ? { expectsReply: false } : {}),
       status: "pending",
       createdAt: this.now(),
       updatedAt: this.now(),
@@ -359,11 +364,11 @@ export class HandoffService {
       );
       return undefined;
     }
-    if (
-      parent.sentAt !== undefined &&
-      message.createdAt > 0 &&
-      message.createdAt < parent.sentAt
-    ) {
+    // A fast local model can finish its turn in the same millisecond the hub
+    // records sentAt, so the provider timestamp may be a few ms earlier.
+    // Allow a small clock/ordering tolerance; the relay id still has to match.
+    const notBefore = (parent.sentAt ?? parent.createdAt) - 5_000;
+    if (message.createdAt > 0 && message.createdAt < notBefore) {
       return undefined;
     }
 
@@ -553,6 +558,9 @@ export class HandoffService {
       message: proposal.message,
       createdBy: "agent",
       createdByRef: sessionRef,
+      ...(proposal.expectsReply === false
+        ? { expectsReply: false }
+        : {}),
     });
   }
 
@@ -817,7 +825,10 @@ export class HandoffService {
         .digest("hex")
         .slice(0, 24)}`,
       description: shortLabel(`Handoff reply from ${handoff.sourceTitle}`, 120),
-      text: withReplyFooter(handoff.message, handoff, { automatic: true }),
+      text: withReplyFooter(handoff.message, handoff, {
+        automatic: true,
+        expectsReply: handoff.expectsReply !== false,
+      }),
       metadata: {
         handoffID: handoff.id,
         threadId: handoff.threadId ?? handoff.id,
@@ -937,6 +948,7 @@ export class HandoffService {
         {
           text: withReplyFooter(sending.message, sending, {
             automatic: options.automatic === true,
+            expectsReply: sending.expectsReply !== false,
           }),
         },
         `handoff:${sending.id}`,
