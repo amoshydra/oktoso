@@ -1,6 +1,7 @@
 export * from "./common";
 export * from "./attention";
 export * from "./sessions";
+export * from "./shells";
 export * from "./drafts";
 export * from "./messages";
 export * from "./artifacts";

@@ -6,6 +6,9 @@ export const zHubEventType = z.enum([
   "session.updated",
   "session.deleted",
   "session.read",
+  "shell.created",
+  "shell.updated",
+  "shell.deleted",
   "message.created",
   "message.updated",
   "message.delta",
@@ -27,6 +30,8 @@ export const zHubEvent = z.object({
   type: zHubEventType,
   sessionRef: z.string().optional(),
   attentionID: z.string().optional(),
+  /** Provider-qualified shell ref (`providerID:nativeID`). */
+  shellRef: z.string().optional(),
   data: z.unknown(),
   at: z.number().int(),
 });

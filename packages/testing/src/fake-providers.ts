@@ -78,6 +78,43 @@ const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
 
 let fakeForkSequence = 0;
 
+interface FakeOpenCodeShell {
+  id: string;
+  status: "running" | "exited" | "timeout" | "killed";
+  command: string;
+  cwd: string;
+  shell: string;
+  file: string;
+  pid?: number;
+  exit?: number;
+  metadata: Record<string, unknown>;
+  time: { started: number; completed?: number };
+}
+
+const DEFAULT_OPENCODE_SHELLS: FakeOpenCodeShell[] = [
+  {
+    id: "sh_fake_dev",
+    status: "running",
+    command: "pnpm dev",
+    cwd: "/home/me/oktoso-api",
+    shell: "/bin/zsh",
+    file: "/tmp/sh_fake_dev.log",
+    pid: 4242,
+    metadata: { sessionID: "ses_index", background: true },
+    time: { started: Date.now() - 72_000 },
+  },
+];
+
+const OPENCODE_SHELLS: FakeOpenCodeShell[] = structuredClone(
+  DEFAULT_OPENCODE_SHELLS,
+);
+
+const OPENCODE_SHELL_OUTPUT: Record<string, string> = {
+  sh_fake_dev:
+    "VITE v7.1.3  ready in 412 ms\n\n  Local:   http://localhost:5173/\n  Network: http://192.0.2.10:5173/\n",
+};
+
+
 const OPENCODE_ARCHIVED_SESSIONS: FakeOpenCodeSession[] = [
   {
     ...OPENCODE_SESSIONS[0]!,
@@ -452,6 +489,11 @@ export function resetFakeProviderState(): void {
   for (const key of Object.keys(OPENCODE_REVERTS)) {
     delete OPENCODE_REVERTS[key];
   }
+  OPENCODE_SHELLS.splice(
+    0,
+    OPENCODE_SHELLS.length,
+    ...structuredClone(DEFAULT_OPENCODE_SHELLS),
+  );
   fakePermission = structuredClone(INITIAL_PERMISSION);
   fakeForm = structuredClone(INITIAL_FORM);
 }
@@ -818,6 +860,62 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   const formDelete = path.match(/^\/api\/session\/([^/]+)\/form\/([^/]+)$/);
   if (formDelete && request.method === "DELETE") {
     fakeForm = undefined;
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+  if (path === "/api/shell" && request.method === "GET") {
+    const directory = url.searchParams.get("location[directory]") ?? undefined;
+    const data = OPENCODE_SHELLS.filter(
+      (shell) =>
+        shell.status === "running" &&
+        (!directory || shell.cwd === directory),
+    );
+    sendJson(response, 200, {
+      location: { directory: directory ?? "/home/me/oktoso-api" },
+      data,
+    });
+    return;
+  }
+  const shellOutputMatch = path.match(/^\/api\/shell\/([^/]+)\/output$/);
+  if (shellOutputMatch && request.method === "GET") {
+    const shell = OPENCODE_SHELLS.find((item) => item.id === shellOutputMatch[1]);
+    if (!shell) {
+      sendJson(response, 404, { _tag: "ShellNotFoundError", id: shellOutputMatch[1], message: "Shell not found" });
+      return;
+    }
+    const text = OPENCODE_SHELL_OUTPUT[shell.id] ?? "";
+    const cursor = Number(url.searchParams.get("cursor") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 65_536);
+    const start = Number.isFinite(cursor) ? Math.max(0, Math.min(cursor, text.length)) : 0;
+    const chunk = text.slice(start, start + (Number.isFinite(limit) ? limit : 65_536));
+    sendJson(response, 200, {
+      location: { directory: shell.cwd },
+      data: {
+        output: chunk,
+        cursor: start + chunk.length,
+        size: text.length,
+        truncated: false,
+      },
+    });
+    return;
+  }
+  const shellMatch = path.match(/^\/api\/shell\/([^/]+)$/);
+  if (shellMatch && request.method === "GET") {
+    const shell = OPENCODE_SHELLS.find((item) => item.id === shellMatch[1]);
+    if (!shell) {
+      sendJson(response, 404, { _tag: "ShellNotFoundError", id: shellMatch[1], message: "Shell not found" });
+      return;
+    }
+    sendJson(response, 200, {
+      location: { directory: shell.cwd },
+      data: shell,
+    });
+    return;
+  }
+  if (shellMatch && request.method === "DELETE") {
+    const index = OPENCODE_SHELLS.findIndex((item) => item.id === shellMatch[1]);
+    if (index >= 0) OPENCODE_SHELLS.splice(index, 1);
     response.writeHead(204);
     response.end();
     return;

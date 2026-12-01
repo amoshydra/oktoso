@@ -71,6 +71,7 @@ function provider(config: ProviderConfig): Provider {
       branchEdit: false,
       move: false,
       restoreFiles: false,
+      shells: false,
       search: false,
       options: false,
       markRead: false,

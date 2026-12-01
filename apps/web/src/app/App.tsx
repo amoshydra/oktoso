@@ -118,6 +118,7 @@ import { automationReasonLabel } from "./automation-copy";
 import { highlightParts } from "./search-highlight";
 import { transcriptPhase } from "./transcript-state";
 import { OverviewUsage } from "./overview-usage";
+import { OverviewShells } from "./overview-shells";
 import { HandoffSettingsPanel } from "./settings-handoffs";
 import { LocalDataSettingsPanel } from "./settings-local-data";
 import {
@@ -1163,6 +1164,12 @@ export function App() {
           <div className={`page ${chatOpen ? "page-chat" : ""}`}>
             {view === "foundation" ? (
               <>
+                <OverviewShells
+                  client={client as HubClient}
+                  events={events}
+                  providers={providers}
+                  onOpenSession={openSession}
+                />
                 <OverviewUsage client={client as HubClient} />
 
                 {error ? (
@@ -4383,7 +4390,7 @@ function SessionDetail(props: {
     const items: BackgroundItem[] = [];
     for (const message of messages) {
       const part = shellPart(message);
-      if (!part || part.status !== "running") continue;
+      if (!part || part.status !== "running" || !part.background) continue;
       items.push({
         key: `shell:${part.id}`,
         kind: "shell",
@@ -4647,7 +4654,13 @@ function SessionDetail(props: {
                       }
                       key={item.key}
                     >
-                      <ShellRow message={item.message} />
+                      <ShellRow
+                        message={item.message}
+                        client={props.client}
+                        providerID={session?.providerID}
+                        sessionRef={session?.ref}
+                        directory={session?.directory}
+                      />
                     </div>
                   ) : item.kind === "handoff" ? (
                     <HandoffMessage

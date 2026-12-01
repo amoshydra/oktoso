@@ -36,6 +36,8 @@ The interface should feel like a workbench, not a marketing dashboard. Dense eno
 ```text
 Oktoso
 ├─ Overview
+│  ├─ Shells
+│  ├─ Ports & URLs
 │  ├─ Usage
 │  ├─ Runtime status
 │  └─ Event stream
@@ -177,8 +179,10 @@ Every screen, session, overlay, and filter change that represents navigation is 
 
 ## 5. Overview
 
-- Overview is the default route and the only hub-wide report. It answers "what has this cost, and is the hub healthy?" in that order.
-- **Usage** comes first: a panel with a `Group by` chip row (Provider, Project, Model, Day) and a table of group, sessions, tokens, cost. Counts, tokens, and cost are right-aligned with tabular figures; an unreported figure is an em dash, never `0` or `$0.00`. The last row is `Reported total`, and a note states how many sessions did not report each figure.
+- Overview is the default route and the only hub-wide report. It answers "what is running, what has this cost, and is the hub healthy?" in that order.
+- **Shells** comes first: a panel listing running provider shells across every agent. Each row shows the command in mono, a running pill, elapsed time, the provider name, the owning session title, and the working directory. A row exposes a bounded output preview on demand. The panel is always present; its empty state is `No running shells.` The list refreshes from `shell.*` hub events and polls every five seconds while anything is running. A provider that does not answer is named in a partial-list note, not by an endpoint or error body.
+- **Ports & URLs** sits under the shell list when at least one shell mentions a link. URLs are clickable chips; a bare port is a quiet chip that is not turned into a guessed URL. Detection is heuristic: a URL or `localhost:PORT` in the command or captured output, or an explicit `port N`. The hub caps the output preview and says when it is showing only the latest bytes.
+- **Usage** follows: a panel with a `Group by` chip row (Provider, Project, Model, Day) and a table of group, sessions, tokens, cost. Counts, tokens, and cost are right-aligned with tabular figures; an unreported figure is an em dash, never `0` or `$0.00`. The last row is `Reported total`, and a note states how many sessions did not report each figure.
 - At 1100px and above the report is a table. Below, each row stacks as label and count, then `4.2M tokens · $12.40`.
 - Day grouping follows each session's last update, never per-message usage; the note says so.
 - The panel head states how many sessions were counted, so a bounded client-side walk never claims to be the whole history.

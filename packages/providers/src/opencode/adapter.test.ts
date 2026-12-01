@@ -1221,3 +1221,227 @@ describe("OpenCodeAdapter session titles", () => {
     expect(session.title).toBe("Untitled session");
   });
 });
+
+describe("OpenCodeAdapter shells", () => {
+  it("lists running shells with a bounded output preview and links", async () => {
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      seen.push(url.pathname);
+      if (url.pathname === "/api/shell") {
+        json(response, 200, {
+          location: { directory: "/home/me/project" },
+          data: [
+            {
+              id: "sh_1",
+              status: "running",
+              command: "pnpm dev",
+              cwd: "/home/me/project",
+              shell: "/bin/zsh",
+              file: "/tmp/sh_1.log",
+              pid: 4321,
+              metadata: { sessionID: "ses_1", background: true },
+              time: { started: 1_000 },
+            },
+          ],
+        });
+        return;
+      }
+      if (url.pathname === "/api/shell/sh_1/output") {
+        const output =
+          "VITE ready\n\n  Local:   http://localhost:5173/\nListening on port 3000\n";
+        json(response, 200, {
+          location: { directory: "/home/me/project" },
+          data: {
+            output,
+            cursor: output.length,
+            size: output.length,
+            truncated: false,
+          },
+        });
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const shells = await adapter.listShells(
+      { directories: ["/home/me/project"] },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(shells).toHaveLength(1);
+    expect(shells[0]).toMatchObject({
+      id: "desktop-opencode:sh_1",
+      nativeID: "sh_1",
+      providerID: "desktop-opencode",
+      sessionRef: "desktop-opencode:ses_1",
+      command: "pnpm dev",
+      directory: "/home/me/project",
+      cwd: "/home/me/project",
+      status: "running",
+      pid: 4321,
+      background: true,
+      startedAt: 1_000,
+    });
+    expect(shells[0]?.output).toContain("http://localhost:5173/");
+    expect(shells[0]?.urls).toContain("http://localhost:5173/");
+    expect(shells[0]?.ports).toEqual([3000, 5173]);
+    expect(seen).toContain("/api/shell");
+  });
+
+  it("pages captured output by absolute cursor", async () => {
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      if (url.pathname === "/api/shell/sh_1/output") {
+        json(response, 200, {
+          location: { directory: "/home/me/project" },
+          data: {
+            output: "cdef",
+            cursor: 6,
+            size: 10,
+            truncated: false,
+          },
+        });
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const page = await adapter.shellOutput(
+      "sh_1",
+      { directory: "/home/me/project", cursor: 2, limit: 4 },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(page).toMatchObject({
+      output: "cdef",
+      cursor: 6,
+      size: 10,
+      truncated: false,
+    });
+  });
+
+  it("maps session shell events and location shells into provider events", async () => {
+    const server = createServer((request, response) => {
+      if (request.url !== "/api/event") {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const shell = {
+        id: "sh_1",
+        command: "pnpm dev",
+        cwd: "/home/me/project",
+        shell: "/bin/zsh",
+        file: "/tmp/sh_1.log",
+        metadata: { sessionID: "ses_1", background: true },
+        time: { started: 1_000 },
+      };
+      response.write(
+        `data: ${JSON.stringify({
+          type: "session.shell.started",
+          properties: { sessionID: "ses_1", shell: { ...shell, status: "running" } },
+        })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({
+          type: "session.shell.ended",
+          properties: {
+            sessionID: "ses_1",
+            shell: {
+              ...shell,
+              status: "exited",
+              exit: 0,
+              time: { started: 1_000, completed: 2_000 },
+            },
+            output: {
+              output: "Local: http://localhost:5173/\n",
+              cursor: 29,
+              size: 29,
+              truncated: false,
+            },
+          },
+        })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({
+          type: "shell.created",
+          location: { directory: "/home/me/project" },
+          properties: {
+            info: {
+              ...shell,
+              id: "sh_2",
+              command: "sleep 5",
+              metadata: { background: true },
+              status: "running",
+            },
+          },
+        })}\n\n`,
+      );
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    type Event = {
+      type: string;
+      shellRef?: string;
+      sessionRef?: string;
+      data?: { shell?: { output?: string; status?: string } };
+    };
+    const events: Event[] = [];
+    const stop = await adapter.subscribe((event) => {
+      if (!event.type.startsWith("shell.")) return;
+      events.push(event as Event);
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (events.length < 3 && Date.now() - started < 3_000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    stop();
+
+    expect(events[0]).toMatchObject({
+      type: "shell.created",
+      shellRef: "desktop-opencode:sh_1",
+      sessionRef: "desktop-opencode:ses_1",
+      data: { shell: { status: "running" } },
+    });
+    expect(events[1]).toMatchObject({
+      type: "shell.updated",
+      shellRef: "desktop-opencode:sh_1",
+      sessionRef: "desktop-opencode:ses_1",
+      data: { shell: { status: "exited" } },
+    });
+    expect(events[1]?.data?.shell?.output).toContain("http://localhost:5173/");
+    expect(events[2]).toMatchObject({
+      type: "shell.created",
+      shellRef: "desktop-opencode:sh_2",
+    });
+    expect(events[2]?.sessionRef).toBeUndefined();
+  });
+});

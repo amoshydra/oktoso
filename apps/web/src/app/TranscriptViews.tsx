@@ -1564,9 +1564,18 @@ export function CompactionRow(props: {
   );
 }
 
-export function ShellRow(props: { message: Message }) {
+export function ShellRow(props: {
+  message: Message;
+  client?: HubClient;
+  providerID?: string;
+  sessionRef?: string;
+  directory?: string;
+}) {
   const part = shellPart(props.message);
   const [open, setOpen] = useState(false);
+  const [fetched, setFetched] = useState<string>();
+  const [fetching, setFetching] = useState(false);
+  const [fetchError, setFetchError] = useState<string>();
   if (!part) return null;
 
   const running = part.status === "running";
@@ -1584,7 +1593,36 @@ export function ShellRow(props: { message: Message }) {
             part.startedAt,
         )
       : undefined;
-  const output = part.output ?? "";
+  const output = fetched ?? part.output ?? "";
+  const canFetch = Boolean(props.client && props.providerID && part.id);
+
+  const loadOutput = async () => {
+    if (!canFetch || fetching) return;
+    setFetching(true);
+    setFetchError(undefined);
+    try {
+      const page = await props.client!.shellOutput(
+        `${props.providerID}:${part.id}`,
+        {
+          ...(props.sessionRef ? { sessionRef: props.sessionRef } : {}),
+          limit: 1_048_576,
+        },
+      );
+      setFetched(page.output);
+    } catch (reason) {
+      setFetchError(
+        reason instanceof Error ? reason.message : "Unable to load output",
+      );
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const toggleOutput = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && !output && canFetch) void loadOutput();
+  };
 
   return (
     <section className="shell-run">
@@ -1602,19 +1640,42 @@ export function ShellRow(props: { message: Message }) {
           {status}
         </span>
         {duration ? <span className="shell-run-time">{duration}</span> : null}
-        {output ? (
+        {output || running ? (
           <button
             className="text-button shell-run-toggle"
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
+            onClick={toggleOutput}
           >
             {open ? "Hide output" : "Show output"}
           </button>
         ) : null}
       </div>
-      {open && output ? (
-        <pre className="shell-run-output">{output}</pre>
+      {open ? (
+        <>
+          {output ? (
+            <pre className="shell-run-output">{output}</pre>
+          ) : fetching ? (
+            <p className="form-note">Loading output…</p>
+          ) : (
+            <p className="form-note">No output yet.</p>
+          )}
+          {fetchError ? (
+            <p className="form-note" role="alert">
+              {fetchError}
+            </p>
+          ) : null}
+          {running && canFetch ? (
+            <button
+              className="text-button shell-run-toggle"
+              type="button"
+              disabled={fetching}
+              onClick={() => void loadOutput()}
+            >
+              {fetching ? "Refreshing…" : "Refresh output"}
+            </button>
+          ) : null}
+        </>
       ) : null}
     </section>
   );

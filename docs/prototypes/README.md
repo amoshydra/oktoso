@@ -15,6 +15,7 @@ Open <http://127.0.0.1:4174>.
 ## What to try
 
 - Switch between Inbox, Sessions, Search, Providers, and Settings.
+- See running shells, their output preview, and detected ports and URLs in Overview.
 - Open a session from the inbox or session list.
 - Approve or deny the OpenCode permission card.
 - Answer the Hermes question.

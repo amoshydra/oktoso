@@ -20,7 +20,10 @@ import type {
   SessionMoveInput,
   SessionPage,
   SessionStatus,
+  Shell,
+  ShellOutput,
 } from "@amoshydra/oktoso-contracts";
+import { shellLinksFromText } from "@amoshydra/oktoso-contracts";
 import type {
   ProviderAdapter,
   ProviderFileRequest,
@@ -29,6 +32,8 @@ import type {
   ProviderResourceOpen,
   ProviderResourceOptions,
   ProviderSendInput,
+  ProviderShellOutputQuery,
+  ProviderShellQuery,
   ProviderSyntheticInput,
 } from "../types";
 import { ProviderError } from "../errors";
@@ -197,6 +202,45 @@ interface OpenCodeWorktree {
   directory?: string;
 }
 
+interface OpenCodeShellRaw {
+  id: string;
+  status?: string;
+  command: string;
+  cwd?: string;
+  shell?: string;
+  file?: string;
+  pid?: number;
+  exit?: number;
+  signal?: string;
+  metadata?: Record<string, unknown>;
+  time?: { started?: number; completed?: number };
+}
+
+interface OpenCodeShellOutputRaw {
+  output: string;
+  cursor: number;
+  size: number;
+  truncated: boolean;
+}
+
+interface OpenCodeShellResponse {
+  data: OpenCodeShellRaw;
+  location?: { directory?: string };
+}
+
+interface OpenCodeShellsResponse {
+  data: OpenCodeShellRaw[];
+  location?: { directory?: string };
+}
+
+interface OpenCodeShellOutputResponse {
+  data: OpenCodeShellOutputRaw;
+  location?: { directory?: string };
+}
+
+const SHELL_OUTPUT_PREVIEW_BYTES = 8 * 1024;
+const SHELL_LOCATION_CONCURRENCY = 6;
+
 const openCodeCapabilities: ProviderCapabilities = {
   list: true,
   read: true,
@@ -219,6 +263,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   branchEdit: false,
   move: true,
   restoreFiles: true,
+  shells: true,
   search: false,
   options: true,
   markRead: true,
@@ -1027,6 +1072,165 @@ export class OpenCodeAdapter implements ProviderAdapter {
     throw new ProviderError("unsupported", `Unsupported attention kind: ${kind}`);
   }
 
+  async listShells(
+    query: ProviderShellQuery,
+    signal: AbortSignal,
+  ): Promise<Shell[]> {
+    const directories = [...new Set(query.directories.filter(Boolean))];
+    const scope: Array<string | undefined> = [undefined, ...directories];
+    const byID = new Map<string, Shell>();
+    let failures = 0;
+    let firstFailure: unknown;
+
+    for (let index = 0; index < scope.length; index += SHELL_LOCATION_CONCURRENCY) {
+      const batch = scope.slice(index, index + SHELL_LOCATION_CONCURRENCY);
+      const results = await Promise.allSettled(
+        batch.map((directory) => this.listShellsAt(directory, signal)),
+      );
+      for (const result of results) {
+        if (result.status === "rejected") {
+          failures += 1;
+          firstFailure ??= result.reason;
+          continue;
+        }
+        for (const shell of result.value) byID.set(shell.id, shell);
+      }
+    }
+
+    // One stale location must not hide shells from the others. Only a total
+    // failure is reported as an unavailable provider.
+    if (failures === scope.length && firstFailure) {
+      throw firstFailure instanceof Error
+        ? firstFailure
+        : new Error(String(firstFailure));
+    }
+    return [...byID.values()];
+  }
+
+  async shellOutput(
+    id: string,
+    query: ProviderShellOutputQuery,
+    signal: AbortSignal,
+  ): Promise<ShellOutput> {
+    const response = await this.request<OpenCodeShellOutputResponse>(
+      `/api/shell/${encodeURIComponent(id)}/output`,
+      {
+        ...(query.directory
+          ? { "location[directory]": query.directory }
+          : {}),
+        cursor: query.cursor,
+        limit: query.limit,
+      },
+      signal,
+    );
+    const links = shellLinksFromText(response.data.output);
+    return {
+      output: response.data.output,
+      cursor: response.data.cursor,
+      size: response.data.size,
+      truncated: response.data.truncated,
+      ...links,
+    };
+  }
+
+  private async listShellsAt(
+    directory: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Shell[]> {
+    const response = await this.request<OpenCodeShellsResponse>(
+      "/api/shell",
+      directory ? { "location[directory]": directory } : {},
+      signal,
+    );
+    const location = directory ?? response.location?.directory;
+    return Promise.all(
+      response.data.map((raw) => this.toListedShell(raw, location, signal)),
+    );
+  }
+
+  private async toListedShell(
+    raw: OpenCodeShellRaw,
+    directory: string | undefined,
+    signal: AbortSignal,
+  ): Promise<Shell> {
+    let output: OpenCodeShellOutputRaw | undefined;
+    let previewCursor = 0;
+    try {
+      const first = await this.shellOutput(
+        raw.id,
+        { directory, cursor: 0, limit: SHELL_OUTPUT_PREVIEW_BYTES },
+        signal,
+      );
+      output = first;
+      if (first.size > SHELL_OUTPUT_PREVIEW_BYTES) {
+        const cursor = Math.max(0, first.size - SHELL_OUTPUT_PREVIEW_BYTES);
+        const tail = await this.shellOutput(
+          raw.id,
+          { directory, cursor, limit: SHELL_OUTPUT_PREVIEW_BYTES },
+          signal,
+        );
+        output = tail;
+        previewCursor = cursor;
+      }
+    } catch {
+      // The shell may exit between list and read. Keep its metadata.
+    }
+    return this.toShell(raw, directory, output && { ...output, cursor: previewCursor });
+  }
+
+  private toShell(
+    raw: OpenCodeShellRaw,
+    directory: string | undefined,
+    output?: {
+      output: string;
+      cursor: number;
+      size: number;
+      truncated: boolean;
+    },
+  ): Shell {
+    const metadata = asRecord(raw.metadata);
+    const sessionID =
+      typeof metadata?.sessionID === "string" ? metadata.sessionID : undefined;
+    const status =
+      raw.status === "running" ||
+      raw.status === "exited" ||
+      raw.status === "timeout" ||
+      raw.status === "killed"
+        ? raw.status
+        : "unknown";
+    const links = shellLinksFromText(
+      [raw.command, output?.output].filter(Boolean).join("\n"),
+    );
+    return {
+      id: `${this.id}:${raw.id}`,
+      nativeID: raw.id,
+      providerID: this.id,
+      ...(sessionID ? { sessionRef: `${this.id}:${sessionID}` } : {}),
+      command: raw.command,
+      ...(directory ? { directory } : {}),
+      ...(raw.cwd ? { cwd: raw.cwd } : {}),
+      ...(raw.shell ? { shell: raw.shell } : {}),
+      status,
+      ...(typeof raw.pid === "number" ? { pid: raw.pid } : {}),
+      ...(typeof raw.exit === "number" ? { exit: raw.exit } : {}),
+      ...(raw.signal ? { signal: raw.signal } : {}),
+      ...(raw.time?.started !== undefined ? { startedAt: raw.time.started } : {}),
+      ...(raw.time?.completed !== undefined
+        ? { completedAt: raw.time.completed }
+        : {}),
+      ...(metadata?.background === true ? { background: true } : {}),
+      ...(output
+        ? {
+            output: output.output,
+            outputCursor: output.cursor,
+            outputSize: output.size,
+            outputTruncated: output.truncated || output.cursor > 0,
+          }
+        : {}),
+      ...links,
+    };
+  }
+
   async readResource(
     url: string,
     signal: AbortSignal,
@@ -1298,7 +1502,12 @@ export class OpenCodeAdapter implements ProviderAdapter {
         await readSse(
           response.body,
           (message) => {
-            let parsed: { type?: unknown; data?: unknown; properties?: unknown };
+            let parsed: {
+              type?: unknown;
+              data?: unknown;
+              properties?: unknown;
+              location?: unknown;
+            };
             try {
               parsed = JSON.parse(message.data) as typeof parsed;
             } catch {
@@ -1309,11 +1518,17 @@ export class OpenCodeAdapter implements ProviderAdapter {
             const payload =
               asRecord(parsed.properties) ?? asRecord(parsed.data);
             if (!payload) return;
+            const at = Date.now();
+
+            if (isShellEvent(parsed.type)) {
+              this.emitShellEvent(onEvent, parsed.type, payload, parsed.location, at);
+              return;
+            }
+
             const sessionID = findSessionID(payload);
             if (!sessionID) return;
 
             const sessionRef = `${this.id}:${sessionID}`;
-            const at = Date.now();
 
             if (
               parsed.type === "message.updated" ||
@@ -1382,6 +1597,125 @@ export class OpenCodeAdapter implements ProviderAdapter {
 
       await delay(2_000, signal);
     }
+  }
+
+  private emitShellEvent(
+    onEvent: Parameters<NonNullable<ProviderAdapter["subscribe"]>>[0],
+    type: string,
+    payload: Record<string, unknown>,
+    location: unknown,
+    at: number,
+  ): void {
+    const raw =
+      asRecord(payload.shell) ??
+      asRecord(payload.info) ??
+      asRecord(payload.shellInfo);
+    const shellID = stringValue(raw?.id) ?? stringValue(payload.id);
+    if (!shellID) return;
+
+    const directory =
+      stringValue(asRecord(location)?.directory) ??
+      stringValue(asRecord(payload.location)?.directory) ??
+      stringValue(raw?.cwd);
+    const sessionID =
+      findSessionID(payload) ?? findSessionID(raw?.metadata);
+    const sessionRef = sessionID ? `${this.id}:${sessionID}` : undefined;
+    const shellRef = `${this.id}:${shellID}`;
+    const output = eventShellOutput(payload.output);
+
+    if (type === "session.shell.started" || type === "shell.created") {
+      if (!raw) return;
+      const shell = this.toShellFromRecord(raw, directory, output);
+      if (!shell) return;
+      onEvent({
+        type: "shell.created",
+        shellRef,
+        ...(sessionRef ? { sessionRef } : {}),
+        data: { shell, eventType: type },
+        at,
+      });
+      return;
+    }
+
+    if (type === "session.shell.ended") {
+      if (!raw) return;
+      const shell = this.toShellFromRecord(raw, directory, output);
+      if (!shell) return;
+      onEvent({
+        type: "shell.updated",
+        shellRef,
+        ...(sessionRef ? { sessionRef } : {}),
+        data: { shell, eventType: type },
+        at,
+      });
+      return;
+    }
+
+    if (type === "shell.exited") {
+      onEvent({
+        type: "shell.updated",
+        shellRef,
+        ...(sessionRef ? { sessionRef } : {}),
+        data: {
+          shellID,
+          eventType: type,
+          ...(stringValue(payload.status)
+            ? { status: stringValue(payload.status) }
+            : {}),
+          ...(typeof payload.exit === "number" ? { exit: payload.exit } : {}),
+        },
+        at,
+      });
+      return;
+    }
+
+    onEvent({
+      type: "shell.deleted",
+      shellRef,
+      ...(sessionRef ? { sessionRef } : {}),
+      data: { shellID, eventType: type },
+      at,
+    });
+  }
+
+  private toShellFromRecord(
+    raw: Record<string, unknown>,
+    directory: string | undefined,
+    output?: {
+      output: string;
+      cursor: number;
+      size: number;
+      truncated: boolean;
+    },
+  ): Shell | undefined {
+    const command = stringValue(raw.command);
+    const id = stringValue(raw.id);
+    if (!command || !id) return undefined;
+    const time = asRecord(raw.time);
+    return this.toShell(
+      {
+        id,
+        command,
+        ...(stringValue(raw.status) ? { status: stringValue(raw.status) } : {}),
+        ...(stringValue(raw.cwd) ? { cwd: stringValue(raw.cwd) } : {}),
+        ...(stringValue(raw.shell) ? { shell: stringValue(raw.shell) } : {}),
+        ...(stringValue(raw.file) ? { file: stringValue(raw.file) } : {}),
+        ...(typeof raw.pid === "number" ? { pid: raw.pid } : {}),
+        ...(typeof raw.exit === "number" ? { exit: raw.exit } : {}),
+        ...(stringValue(raw.signal) ? { signal: stringValue(raw.signal) } : {}),
+        ...(asRecord(raw.metadata) ? { metadata: asRecord(raw.metadata) } : {}),
+        time: {
+          ...(typeof time?.started === "number"
+            ? { started: time.started }
+            : {}),
+          ...(typeof time?.completed === "number"
+            ? { completed: time.completed }
+            : {}),
+        },
+      },
+      directory,
+      output,
+    );
   }
 
   private upsertLiveMessage(
@@ -1831,6 +2165,37 @@ export function openCodeSessionStatus(
 function sessionUnread(raw: OpenCodeSessionRaw): boolean {
   if (raw.time.viewed === undefined) return true;
   return raw.time.idle !== undefined && raw.time.viewed < raw.time.idle;
+}
+
+const SHELL_EVENT_TYPES = new Set([
+  "session.shell.started",
+  "session.shell.ended",
+  "shell.created",
+  "shell.exited",
+  "shell.deleted",
+]);
+
+function isShellEvent(type: string): boolean {
+  return SHELL_EVENT_TYPES.has(type);
+}
+
+function eventShellOutput(value: unknown): {
+  output: string;
+  cursor: number;
+  size: number;
+  truncated: boolean;
+} | undefined {
+  const record = asRecord(value);
+  if (!record || typeof record.output !== "string") return undefined;
+  return {
+    output: record.output,
+    cursor: 0,
+    size:
+      typeof record.size === "number"
+        ? record.size
+        : record.output.length,
+    truncated: record.truncated === true,
+  };
 }
 
 function findSessionID(value: unknown, depth = 0): string | undefined {

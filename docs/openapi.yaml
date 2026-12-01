@@ -15,6 +15,7 @@ tags:
   - name: drafts
   - name: questions
   - name: attention
+  - name: shells
   - name: replies
   - name: settings
   - name: transcription
@@ -321,6 +322,8 @@ components:
           type: boolean
         restoreFiles:
           type: boolean
+        shells:
+          type: boolean
         search:
           type: boolean
         options:
@@ -351,6 +354,7 @@ components:
         - branchEdit
         - move
         - restoreFiles
+        - shells
         - search
         - options
         - markRead
@@ -433,6 +437,8 @@ components:
               type: boolean
             restoreFiles:
               type: boolean
+            shells:
+              type: boolean
             search:
               type: boolean
             options:
@@ -463,6 +469,7 @@ components:
             - branchEdit
             - move
             - restoreFiles
+            - shells
             - search
             - options
             - markRead
@@ -5498,6 +5505,9 @@ components:
             - session.updated
             - session.deleted
             - session.read
+            - shell.created
+            - shell.updated
+            - shell.deleted
             - message.created
             - message.updated
             - message.delta
@@ -5515,6 +5525,8 @@ components:
         sessionRef:
           type: string
         attentionID:
+          type: string
+        shellRef:
           type: string
         data: {}
         at:
@@ -5688,6 +5700,215 @@ components:
         - current
         - nodes
         - truncated
+    Shell:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+        nativeID:
+          type: string
+          minLength: 1
+        providerID:
+          type: string
+          minLength: 1
+        sessionRef:
+          type: string
+        sessionTitle:
+          type: string
+        project:
+          type: string
+        command:
+          type: string
+        directory:
+          type: string
+        cwd:
+          type: string
+        shell:
+          type: string
+        status:
+          type: string
+          enum:
+            - running
+            - exited
+            - timeout
+            - killed
+            - unknown
+        pid:
+          type: integer
+        exit:
+          type: number
+        signal:
+          type: string
+        startedAt:
+          type: integer
+        completedAt:
+          type: integer
+        background:
+          type: boolean
+        output:
+          type: string
+        outputCursor:
+          type: integer
+          minimum: 0
+        outputSize:
+          type: integer
+          minimum: 0
+        outputTruncated:
+          type: boolean
+        urls:
+          type: array
+          items:
+            type: string
+        ports:
+          type: array
+          items:
+            type: integer
+      required:
+        - id
+        - nativeID
+        - providerID
+        - command
+        - status
+    ShellPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                minLength: 1
+              nativeID:
+                type: string
+                minLength: 1
+              providerID:
+                type: string
+                minLength: 1
+              sessionRef:
+                type: string
+              sessionTitle:
+                type: string
+              project:
+                type: string
+              command:
+                type: string
+              directory:
+                type: string
+              cwd:
+                type: string
+              shell:
+                type: string
+              status:
+                type: string
+                enum:
+                  - running
+                  - exited
+                  - timeout
+                  - killed
+                  - unknown
+              pid:
+                type: integer
+              exit:
+                type: number
+              signal:
+                type: string
+              startedAt:
+                type: integer
+              completedAt:
+                type: integer
+              background:
+                type: boolean
+              output:
+                type: string
+              outputCursor:
+                type: integer
+                minimum: 0
+              outputSize:
+                type: integer
+                minimum: 0
+              outputTruncated:
+                type: boolean
+              urls:
+                type: array
+                items:
+                  type: string
+              ports:
+                type: array
+                items:
+                  type: integer
+            required:
+              - id
+              - nativeID
+              - providerID
+              - command
+              - status
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              providerID:
+                type: string
+              message:
+                type: string
+            required:
+              - providerID
+              - message
+      required:
+        - data
+    ShellOutput:
+      type: object
+      properties:
+        output:
+          type: string
+        cursor:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 0
+        truncated:
+          type: boolean
+        urls:
+          type: array
+          items:
+            type: string
+        ports:
+          type: array
+          items:
+            type: integer
+      required:
+        - output
+        - cursor
+        - size
+        - truncated
+    ShellListQuery:
+      type: object
+      properties:
+        provider:
+          type: string
+        status:
+          type: string
+          enum:
+            - running
+            - all
+    ShellOutputQuery:
+      type: object
+      properties:
+        cursor:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 1048576
+        sessionRef:
+          type: string
     LocalDataView:
       type: object
       properties:
@@ -9501,6 +9722,96 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AttentionPage"
+  /api/v1/shells:
+    get:
+      tags:
+        - shells
+      summary: List provider shell commands
+      description: Lists running shell commands across configured providers. Each shell carries a bounded output preview and any local URLs or ports found in it.
+      parameters:
+        - schema:
+            type: string
+          required: false
+          name: provider
+          in: query
+        - schema:
+            type: string
+            enum:
+              - running
+              - all
+          required: false
+          name: status
+          in: query
+      responses:
+        "200":
+          description: Shell commands
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShellPage"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/shells/{id}/output:
+    get:
+      tags:
+        - shells
+      summary: Read shell output
+      description: Pages the captured output of one shell by absolute byte cursor. Pass sessionRef when the shell is no longer running so the hub can resolve its provider location.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+        - schema:
+            type:
+              - integer
+              - "null"
+            minimum: 0
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1048576
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+          required: false
+          name: sessionRef
+          in: query
+      responses:
+        "200":
+          description: Shell output
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShellOutput"
+        "400":
+          description: Invalid shell ref or query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Shell not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/attention/{attentionID}/actions/{action}:
     post:
       tags:

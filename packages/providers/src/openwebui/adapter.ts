@@ -122,6 +122,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   branchEdit: true,
   move: false,
   restoreFiles: false,
+  shells: false,
   search: false,
   options: true,
   markRead: false,

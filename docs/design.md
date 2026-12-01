@@ -110,6 +110,7 @@ interface ProviderCapabilities {
   undo: boolean
   redo: boolean
   restoreFiles: boolean
+  shells: boolean
   search: boolean
   rename: boolean
 }
@@ -195,6 +196,9 @@ interface HubEvent {
     | "session.created"
     | "session.updated"
     | "session.deleted"
+    | "shell.created"
+    | "shell.updated"
+    | "shell.deleted"
     | "message.created"
     | "message.updated"
     | "message.delta"
@@ -205,6 +209,7 @@ interface HubEvent {
     | "error"
   sessionRef?: string
   attentionID?: string
+  shellRef?: string
   data: unknown
   at: number
 }
@@ -232,10 +237,14 @@ interface ProviderAdapter {
 
   listAttention?(): Promise<Attention[]>
   actOnAttention?(id: string, action: string, payload?: unknown): Promise<void>
+  listShells?(query: { directories: string[] }): Promise<Shell[]>
+  shellOutput?(id: string, query: { directory?: string; cursor?: number; limit?: number }): Promise<ShellOutput>
 
   subscribe?(handler: (event: ProviderEvent) => void): Promise<() => void>
 }
 ```
+
+`Shell` is provider-neutral: a hub-qualified `id`, the provider's `nativeID`, the owning `sessionRef` when the provider knows it, command, status, timings, and a bounded output preview with detected `urls` and `ports`. `shellOutput` pages the captured output by absolute byte cursor. Providers that list shells must set `capabilities.shells`.
 
 Adapters translate provider errors into a small error set:
 
@@ -451,6 +460,8 @@ PUT    /api/v1/sessions/:ref/draft
 DELETE /api/v1/sessions/:ref/draft
 GET    /api/v1/attention
 POST   /api/v1/attention/:id/actions/:action
+GET    /api/v1/shells?provider=&status=
+GET    /api/v1/shells/:id/output?cursor=&limit=&sessionRef=
 GET    /api/v1/attachments?provider=&url=
 GET    /api/v1/sessions/:ref/files?path=
 GET    /api/v1/sessions/:ref/files/roots

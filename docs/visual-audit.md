@@ -3216,3 +3216,47 @@ pass at 1,177 unit tests and 125 e2e tests, including the G2 suite.
   multi-line command, and reading the expanded prompt from the source
   transcript. No horizontal overflow at the reviewed widths; the picker and
   rows keep the 44px mobile target.
+
+## Provider shells on Overview (2026-12-01)
+
+**Files.** `apps/web/src/app/overview-shells.tsx`,
+`apps/web/src/app/App.tsx`, `apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/styles.css`, `packages/contracts/src/shells.ts`,
+`packages/providers/src/opencode/adapter.ts`,
+`packages/hub/src/services/shell-service.ts`,
+`packages/hub/src/http/routes/shells.ts`, `docs/ui-ia.md`,
+`docs/design.md`, `docs/code-structure.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** Overview now opens with a **Shells** panel. It lists every
+running provider shell across agents, not only the open session's transcript.
+Each row is command-first: 16px terminal icon, the command in mono at 11px, a
+running pill, elapsed time, then provider and session metadata at 11px. The
+session title is the only link in the metadata line. Output stays collapsed
+behind one `Show output` action and expands into the existing 14rem mono block.
+A detected URL or bare port becomes a 32px chip under the list; URL chips open
+in a new tab, and a bare port stays plain rather than inventing a host.
+
+**Design rationale.** The Overview answer order is now "what is running, what
+did it cost, is the hub healthy?". A shell is live work, so it belongs ahead of
+a report that can be seconds old. The panel is always present to give the
+feature one predictable home, but it is quiet when empty. The row reuses the
+transcript shell row's icon, mono command, status pill, and output block so
+learning one surface teaches the other. Links are a separate, small block
+because a command can mention several endpoints and the list should not become
+a link column. Output previews are capped and labelled as the latest bytes, so
+the panel never implies it has the whole file.
+
+**Measured.** Panel spacing uses the 16/12/8/4px scale, 12px panel radius, 8px
+output radius, and 999px link chips. Command and metadata are 11px; the running
+pill and output note are 10px; output is 10px at 1.5 line height. Link chips
+keep a 32px target and wrap. At 320, 390, 1024, and 1440px the overview has no
+horizontal document overflow. The shell route maps OpenCode's location-scoped
+`GET /api/shell` list plus `GET /api/shell/{id}/output`; session shell events
+come from `session.shell.started` and `session.shell.ended`, while location
+events map from `shell.created`, `shell.exited`, and `shell.deleted`.
+
+**Verification.** Unit coverage checks the adapter's per-directory shell list,
+output paging, event mapping, hub enrichment, and shell event fan-out. The chat
+e2e renders a running fake shell on Overview, asserts its session title and
+`localhost:5173` link, opens the session from the panel, and checks the four
+review widths for overflow.

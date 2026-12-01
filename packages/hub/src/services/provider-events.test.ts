@@ -250,3 +250,82 @@ async function waitFor(check: () => boolean, timeoutMs = 2_000): Promise<void> {
     await wait(20);
   }
 }
+
+describe("ProviderEventService shell events", () => {
+  it("publishes hub shell events with the shell ref and optional session", async () => {
+    const store = new MemoryStateStore();
+    const bus = new EventBus(store, logger);
+    await bus.init();
+
+    let emit: ((event: ProviderEvent) => void) | undefined;
+    const adapter = {
+      id: "fake",
+      subscribe: async (onEvent: (event: ProviderEvent) => void) => {
+        emit = onEvent;
+        return () => undefined;
+      },
+    } as unknown as ProviderAdapter;
+    const registry = {
+      adapters: () => [adapter],
+      get: (id: string) => ({ id, enabled: true, status: "online" }),
+    } as unknown as ProviderRegistry;
+    const sessions = {
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+
+    const service = new ProviderEventService(
+      registry,
+      bus,
+      sessions,
+      logger,
+      undefined,
+      10,
+      15,
+    );
+    await service.start();
+
+    emit!({
+      type: "shell.created",
+      shellRef: "fake:sh_1",
+      sessionRef: "fake:ses_1",
+      data: { shell: { id: "fake:sh_1", status: "running" } },
+      at: 1,
+    });
+    emit!({
+      type: "shell.updated",
+      shellRef: "fake:sh_1",
+      data: { shellID: "sh_1", status: "exited" },
+      at: 2,
+    });
+    emit!({
+      type: "shell.deleted",
+      shellRef: "fake:sh_1",
+      data: { shellID: "sh_1" },
+      at: 3,
+    });
+    await wait(30);
+
+    const events = bus
+      .replay(0)
+      .events.filter((event) => event.type.startsWith("shell."));
+    expect(events).toHaveLength(3);
+    expect(events[0]).toMatchObject({
+      type: "shell.created",
+      sessionRef: "fake:ses_1",
+      shellRef: "fake:sh_1",
+      data: { shell: { status: "running" } },
+    });
+    expect(events[1]).toMatchObject({
+      type: "shell.updated",
+      shellRef: "fake:sh_1",
+      data: { status: "exited" },
+    });
+    expect(events[1]?.sessionRef).toBeUndefined();
+    expect(events[2]).toMatchObject({
+      type: "shell.deleted",
+      shellRef: "fake:sh_1",
+    });
+
+    service.stop();
+  });
+});

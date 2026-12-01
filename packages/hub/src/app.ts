@@ -56,6 +56,7 @@ import { registerMetricsRoutes } from "./http/routes/metrics";
 import { registerTranscriptionRoutes } from "./http/routes/transcribe";
 import { registerSpeechRoutes } from "./http/routes/speech";
 import { registerAttentionRoutes } from "./http/routes/attention";
+import { registerShellRoutes } from "./http/routes/shells";
 import { registerEventRoutes } from "./http/routes/events";
 import { registerDiagnosticsRoute } from "./http/routes/diagnostics";
 import { registerNotificationRoutes } from "./http/routes/notifications";
@@ -68,6 +69,7 @@ import { registerMcpRoutes } from "./mcp/http";
 import { createServiceMcpApi } from "./mcp/api";
 import type { McpTokenService } from "./mcp/tokens";
 import { SessionActions } from "./services/session-actions";
+import { ShellService } from "./services/shell-service";
 
 export interface AppDependencies {
   config: HubConfig;
@@ -77,6 +79,7 @@ export interface AppDependencies {
   providerAdmin?: ProviderAdminService;
   sessions: SessionService;
   attention: AttentionService;
+  shells?: ShellService;
   drafts: DraftService;
   attachments: AttachmentStore;
   settings: AssistantSettingsService;
@@ -194,6 +197,9 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   registerTranscriptionRoutes(app, deps.transcription);
   registerSpeechRoutes(app, deps.speech);
   registerAttentionRoutes(app, deps.attention);
+  const shells =
+    deps.shells ?? new ShellService(deps.registry, deps.sessions, deps.logger);
+  registerShellRoutes(app, shells);
   if (deps.notifications) {
     registerNotificationRoutes(app, deps.notifications);
   }

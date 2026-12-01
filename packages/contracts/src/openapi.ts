@@ -75,6 +75,11 @@ import {
   zSearchResult,
   zSearchPage,
   zSessionLineage,
+  zShell,
+  zShellListQuery,
+  zShellOutput,
+  zShellOutputQuery,
+  zShellPage,
   zLocalDataView,
   zLocalRetentionInput,
   zSendInput,
@@ -346,6 +351,17 @@ const SearchPageSchema = registry.register("SearchPage", zSearchPage);
 const SessionLineageSchema = registry.register(
   "SessionLineage",
   zSessionLineage,
+);
+const ShellSchema = registry.register("Shell", zShell);
+const ShellPageSchema = registry.register("ShellPage", zShellPage);
+const ShellOutputSchema = registry.register("ShellOutput", zShellOutput);
+const ShellListQuerySchema = registry.register(
+  "ShellListQuery",
+  zShellListQuery,
+);
+const ShellOutputQuerySchema = registry.register(
+  "ShellOutputQuery",
+  zShellOutputQuery,
 );
 const LocalDataViewSchema = registry.register("LocalDataView", zLocalDataView);
 const LocalRetentionInputSchema = registry.register(
@@ -1625,6 +1641,39 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "get",
+  path: "/api/v1/shells",
+  tags: ["shells"],
+  summary: "List provider shell commands",
+  description:
+    "Lists running shell commands across configured providers. Each shell carries a bounded output preview and any local URLs or ports found in it.",
+  request: { query: ShellListQuerySchema },
+  responses: {
+    200: { description: "Shell commands", content: json(ShellPageSchema) },
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/shells/{id}/output",
+  tags: ["shells"],
+  summary: "Read shell output",
+  description:
+    "Pages the captured output of one shell by absolute byte cursor. Pass sessionRef when the shell is no longer running so the hub can resolve its provider location.",
+  request: {
+    params: z.object({ id: z.string() }),
+    query: ShellOutputQuerySchema,
+  },
+  responses: {
+    200: { description: "Shell output", content: json(ShellOutputSchema) },
+    400: errorResponse("Invalid shell ref or query"),
+    404: errorResponse("Shell not found"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
   method: "post",
   path: "/api/v1/attention/{attentionID}/actions/{action}",
   tags: ["attention"],
@@ -2083,6 +2132,7 @@ export function buildOpenApiDocument() {
       { name: "drafts" },
       { name: "questions" },
       { name: "attention" },
+      { name: "shells" },
       { name: "replies" },
       { name: "settings" },
       { name: "transcription" },

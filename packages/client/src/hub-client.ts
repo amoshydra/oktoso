@@ -71,6 +71,10 @@ import type {
   SessionListQuery,
   SessionPage,
   SessionSelectionInput,
+  ShellListQuery,
+  ShellOutput,
+  ShellOutputQuery,
+  ShellPage,
   SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
@@ -251,6 +255,28 @@ export class HubClient {
     return this.request<ProviderHealth>(
       `/api/v1/providers/${encodeURIComponent(id)}/check`,
       { method: "POST" },
+    );
+  }
+
+  async shells(query: ShellListQuery = {}): Promise<ShellPage> {
+    const params = new URLSearchParams();
+    if (query.provider) params.set("provider", query.provider);
+    if (query.status) params.set("status", query.status);
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return this.request<ShellPage>(`/api/v1/shells${suffix}`);
+  }
+
+  async shellOutput(
+    ref: string,
+    query: ShellOutputQuery = {},
+  ): Promise<ShellOutput> {
+    const params = new URLSearchParams();
+    if (query.cursor !== undefined) params.set("cursor", String(query.cursor));
+    if (query.limit !== undefined) params.set("limit", String(query.limit));
+    if (query.sessionRef) params.set("sessionRef", query.sessionRef);
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return this.request<ShellOutput>(
+      `/api/v1/shells/${encodeURIComponent(ref)}/output${suffix}`,
     );
   }
 

@@ -18,6 +18,8 @@ import type {
   SessionMoveInput,
   SessionPage,
   SessionSelectionInput,
+  Shell,
+  ShellOutput,
 } from "@amoshydra/oktoso-contracts";
 
 export type ProviderEvent =
@@ -39,7 +41,28 @@ export type ProviderEvent =
       attentionID: string;
       data: unknown;
       at: number;
+    }
+  | {
+      type: "shell.created" | "shell.updated" | "shell.deleted";
+      /** Hub-qualified shell ref (`providerID:nativeID`). */
+      shellRef: string;
+      /** Present when the shell belongs to a session. */
+      sessionRef?: string;
+      data: unknown;
+      at: number;
     };
+
+/** Locations whose running shells a provider should list. */
+export interface ProviderShellQuery {
+  directories: string[];
+}
+
+/** One page of a shell's retained output. */
+export interface ProviderShellOutputQuery {
+  directory?: string;
+  cursor?: number;
+  limit?: number;
+}
 
 export interface ProviderResource {
   body: Uint8Array<ArrayBuffer>;
@@ -208,6 +231,17 @@ export interface ProviderAdapter {
     payload: unknown,
     signal: AbortSignal,
   ): Promise<void>;
+  /** Running provider shell commands for the given project locations. */
+  listShells?(
+    query: ProviderShellQuery,
+    signal: AbortSignal,
+  ): Promise<Shell[]>;
+  /** One page of a shell's retained output. */
+  shellOutput?(
+    id: string,
+    query: ProviderShellOutputQuery,
+    signal: AbortSignal,
+  ): Promise<ShellOutput>;
   getOptions?(signal: AbortSignal): Promise<ProviderOptions>;
   setSessionOptions?(
     ref: string,
@@ -278,6 +312,7 @@ export const emptyCapabilities: ProviderCapabilities = {
   branchEdit: false,
   move: false,
   restoreFiles: false,
+  shells: false,
   search: false,
   options: false,
   markRead: false,

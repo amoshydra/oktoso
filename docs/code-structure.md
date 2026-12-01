@@ -389,6 +389,8 @@ interface ProviderAdapter {
   interrupt?(ref: string, signal: AbortSignal): Promise<void>;
   listAttention?(signal: AbortSignal): Promise<Attention[]>;
   actOnAttention?(id: string, action: AttentionAction, signal: AbortSignal): Promise<void>;
+  listShells?(query: ProviderShellQuery, signal: AbortSignal): Promise<Shell[]>;
+  shellOutput?(id: string, query: ProviderShellOutputQuery, signal: AbortSignal): Promise<ShellOutput>;
   getOptions?(signal: AbortSignal): Promise<ProviderOptions>;
   markRead?(ref: string, signal: AbortSignal): Promise<void>;
   subscribe?(onEvent: (event: ProviderEvent) => void, signal: AbortSignal): Promise<() => void>;
@@ -677,6 +679,8 @@ Keep the existing `/api/v1` contract and add:
 | `POST` | `/api/v1/sessions/{ref}/selection` | Change the session model, model variant, or agent |
 | `GET` | `/api/v1/attachments?provider=&url=` | Authenticated binary proxy for provider-hosted images and files |
 | `GET` | `/api/v1/sessions/:ref/files?path=` | Authenticated read of a file inside the session directory, jailed and provider-resolved |
+| `GET` | `/api/v1/shells?provider=&status=` | Running provider shells across session directories, with output previews and links |
+| `GET` | `/api/v1/shells/{id}/output?cursor=&limit=&sessionRef=` | Page one shell's captured output by absolute byte cursor |
 | `GET` | `/api/v1/diagnostics` | Authenticated operational state |
 
 Contract changes:
@@ -685,6 +689,7 @@ Contract changes:
 - Add `SessionSelectionInput` and `POST /api/v1/sessions/{ref}/selection` so the client can change the session model, model variant, or agent without a provider-specific payload.
 - Add `AuthKind`, `PairingCode`, `PairingSession`, `PairingExchange`, and `SessionRefresh` schemas.
 - Add `options` and `markRead` to provider capabilities.
+- Add `Shell`, `ShellPage`, and `ShellOutput` contracts plus `shell.created`, `shell.updated`, and `shell.deleted` events. OpenCode maps `session.shell.*` and location `shell.*` events into them; shells are queried per session directory because the provider's list endpoint is location-scoped.
 - Add an optional `fields` array and `openInProviderUrl` to attention items.
 - Add `resync` and `session.read` to the event union.
 - Add `requestId` and `retryable` to error objects.

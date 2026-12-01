@@ -62,7 +62,11 @@ export class EventBus {
   publish(
     type: HubEvent["type"],
     data: unknown,
-    options: { sessionRef?: string; attentionID?: string } = {},
+    options: {
+      sessionRef?: string;
+      attentionID?: string;
+      shellRef?: string;
+    } = {},
   ): Promise<HubEvent> {
     let result!: HubEvent;
     const run = this.queue.then(async () => {
@@ -74,6 +78,7 @@ export class EventBus {
         at: this.now(),
         ...(options.sessionRef ? { sessionRef: options.sessionRef } : {}),
         ...(options.attentionID ? { attentionID: options.attentionID } : {}),
+        ...(options.shellRef ? { shellRef: options.shellRef } : {}),
       };
 
       await this.store.update((state) => {

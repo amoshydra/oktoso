@@ -51,6 +51,7 @@ const provider: Provider = {
     branchEdit: false,
     move: true,
     restoreFiles: false,
+    shells: true,
     search: false,
     options: true,
     markRead: true,

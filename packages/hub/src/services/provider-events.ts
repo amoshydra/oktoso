@@ -101,6 +101,15 @@ export class ProviderEventService {
     this.scheduleInvalidate();
 
     if (
+      event.type === "shell.created" ||
+      event.type === "shell.updated" ||
+      event.type === "shell.deleted"
+    ) {
+      this.publishShell(event);
+      return;
+    }
+
+    if (
       event.type === "message.created" ||
       event.type === "message.updated" ||
       event.type === "message.delta"
@@ -110,6 +119,29 @@ export class ProviderEventService {
     }
 
     this.publishSessionUpdated(event);
+  }
+
+  private publishShell(
+    event: Extract<
+      ProviderEvent,
+      { type: "shell.created" | "shell.updated" | "shell.deleted" }
+    >,
+  ): void {
+    const data =
+      event.data && typeof event.data === "object"
+        ? event.data
+        : { value: event.data };
+    void this.eventBus
+      .publish(event.type, data, {
+        ...(event.sessionRef ? { sessionRef: event.sessionRef } : {}),
+        shellRef: event.shellRef,
+      })
+      .catch((error) => {
+        this.logger.warn("Failed to publish shell update", {
+          shellRef: event.shellRef,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
   }
 
   private scheduleInvalidate(): void {
@@ -160,12 +192,14 @@ export class ProviderEventService {
   }
 
   private publishSessionUpdated(event: ProviderEvent): void {
-    const providerID = event.sessionRef.slice(0, event.sessionRef.indexOf(":"));
-    const pending = this.timers.get(event.sessionRef);
+    const sessionRef = event.sessionRef;
+    if (!sessionRef) return;
+    const providerID = sessionRef.slice(0, sessionRef.indexOf(":"));
+    const pending = this.timers.get(sessionRef);
     if (pending) clearTimeout(pending);
 
     const timer = setTimeout(() => {
-      this.timers.delete(event.sessionRef);
+      this.timers.delete(sessionRef);
       void this.eventBus
         .publish(
           "session.updated",
@@ -176,18 +210,18 @@ export class ProviderEventService {
                 ? (event.data as { eventType?: unknown }).eventType
                 : event.type,
           },
-          { sessionRef: event.sessionRef },
+          { sessionRef },
         )
         .catch((error) => {
           this.logger.warn("Failed to publish provider update", {
             providerID,
-            sessionRef: event.sessionRef,
+            sessionRef,
             error: error instanceof Error ? error.message : String(error),
           });
         });
     }, this.coalesceMs);
 
-    this.timers.set(event.sessionRef, timer);
+    this.timers.set(sessionRef, timer);
   }
 }
 

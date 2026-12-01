@@ -102,6 +102,8 @@ export const zProviderCapabilities = z.object({
   move: z.boolean(),
   /** Apply the undone turn's file changes on request. */
   restoreFiles: z.boolean(),
+  /** List and read provider-owned shell commands and their output. */
+  shells: z.boolean(),
   search: z.boolean(),
   options: z.boolean(),
   markRead: z.boolean(),

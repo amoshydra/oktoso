@@ -3282,3 +3282,40 @@ describe("automation routes", () => {
     });
   });
 });
+
+describe("shell routes", () => {
+  it("lists running shells with links and pages their output", async () => {
+    const { app } = await createTestApp();
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const response = await app.request("/api/v1/shells", { headers });
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as {
+      data: Array<{
+        id: string;
+        command: string;
+        sessionRef?: string;
+        sessionTitle?: string;
+        urls?: string[];
+        ports?: number[];
+      }>;
+    };
+    const shell = page.data.find((entry) => entry.command === "pnpm dev");
+    expect(shell).toMatchObject({
+      id: "desktop-opencode:sh_fake_dev",
+      sessionRef: "desktop-opencode:ses_index",
+      sessionTitle: "Refactor session index",
+      urls: ["http://localhost:5173/", "http://192.0.2.10:5173/"],
+      ports: [5173],
+    });
+
+    const output = await app.request(
+      `/api/v1/shells/${encodeURIComponent("desktop-opencode:sh_fake_dev")}/output?sessionRef=${encodeURIComponent("desktop-opencode:ses_index")}&limit=200`,
+      { headers },
+    );
+    expect(output.status).toBe(200);
+    const body = (await output.json()) as { output: string; size: number };
+    expect(body.output).toContain("http://localhost:5173/");
+    expect(body.size).toBeGreaterThan(0);
+  });
+});

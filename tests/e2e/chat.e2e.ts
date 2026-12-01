@@ -293,6 +293,41 @@ async function useServiceWorkerPage(): Promise<void> {
     .waitFor({ timeout: 15_000 });
 }
 
+describe("overview shells", () => {
+  it("lists running shells and their links across agents", async () => {
+    const panel = page!.locator(".overview-shells");
+    await panel.waitFor({ timeout: 15_000 });
+    await panel
+      .locator(".shell-item-command", { hasText: "pnpm dev" })
+      .waitFor({ timeout: 15_000 });
+    await expect(
+      panel.locator(".shell-item-session").textContent(),
+    ).resolves.toContain("Refactor session index");
+
+    const link = panel.locator(".shell-link", { hasText: "localhost:5173" });
+    await link.waitFor({ timeout: 15_000 });
+    await expect(link.getAttribute("href")).resolves.toBe(
+      "http://localhost:5173/",
+    );
+
+    for (const width of [1440, 1024, 390, 320]) {
+      await page!.setViewportSize({ width, height: 900 });
+      await page!.waitForTimeout(120);
+      const overflow = await page!.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${width}px document overflow`).toBeLessThanOrEqual(0);
+    }
+    await page!.setViewportSize({ width: 1280, height: 900 });
+
+    await panel.locator(".shell-item-session").click();
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+    await expect(page!.locator(".topbar-title").textContent()).resolves.toContain(
+      "Refactor session index",
+    );
+  });
+});
+
 describe("chat sending", () => {
   it("renders the user message before the send request completes", async () => {
     await openSession("Fix auth race in gateway");

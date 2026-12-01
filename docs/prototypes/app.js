@@ -645,9 +645,54 @@ function renderOverview() {
   const missingCost = total.sessions - total.costSeen;
 
   return `
-    ${topbar('Overview', 'Usage and hub runtime')}
+    ${topbar('Overview', 'Running shells, usage, and hub runtime')}
     <div class="content">
       <div class="page wide">
+        <section class="shells-panel">
+          <div class="shells-head">
+            <div>
+              <h2>Shells</h2>
+              <p>2 running across 2 providers.</p>
+            </div>
+            <button class="btn small" type="button">Refresh</button>
+          </div>
+          <ul class="shell-list">
+            <li class="shell-item">
+              <div class="shell-item-head">
+                ${icon('terminal', 16)}
+                <code class="shell-item-command">pnpm dev</code>
+                <span class="status-chip running"><i></i>running</span>
+                <span class="shell-item-time">1.2 m</span>
+              </div>
+              <div class="shell-item-meta">
+                <span>Desktop OpenCode</span>
+                <button class="link-button" type="button">Refactor session index</button>
+                <span class="mono">/home/me/oktoso-api</span>
+              </div>
+              <button class="link-button shell-item-toggle" type="button">Show output</button>
+            </li>
+            <li class="shell-item">
+              <div class="shell-item-head">
+                ${icon('terminal', 16)}
+                <code class="shell-item-command">watch -n 5 pnpm test</code>
+                <span class="status-chip running"><i></i>running</span>
+                <span class="shell-item-time">42 s</span>
+              </div>
+              <div class="shell-item-meta">
+                <span>Desktop OpenCode</span>
+                <button class="link-button" type="button">Fix auth race in gateway</button>
+                <span class="mono">/home/me/oktoso</span>
+              </div>
+            </li>
+          </ul>
+          <div class="shell-links">
+            <div class="usage-note">Ports &amp; URLs</div>
+            <div class="shell-link-list">
+              <a class="shell-link" href="http://localhost:5173/" target="_blank" rel="noreferrer">localhost:5173</a>
+              <span class="shell-link shell-link-plain">port 3000</span>
+            </div>
+          </div>
+        </section>
         <section class="usage-panel">
           <div class="usage-head">
             <div>
