@@ -5654,15 +5654,6 @@ function SessionDetail(props: {
                     </button>
                   ) : null}
                   <div className="composer-inline-tools">
-                    <button
-                      className="composer-voice composer-icon composer-desktop-tool"
-                      type="button"
-                      aria-label="Relay to a session"
-                      title="Relay to a session"
-                      onClick={() => void openRelayPicker()}
-                    >
-                      <Icon name="fork" size={20} />
-                    </button>
                     {suggestEnabled ? (
                       <button
                         className="composer-voice composer-icon composer-desktop-tool"
@@ -5774,7 +5765,13 @@ function SessionDetail(props: {
                             role="group"
                             aria-label="Composer tools"
                           >
-                            <button type="button" onClick={() => void openRelayPicker()}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setToolsOpen(false);
+                                void openRelayPicker();
+                              }}
+                            >
                               <Icon name="fork" size={16} />
                               <span>Relay to a session</span>
                             </button>

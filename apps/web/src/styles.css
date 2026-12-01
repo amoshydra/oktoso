@@ -3185,8 +3185,10 @@
   background: currentColor;
 }
 
+/* Relay lives in the overflow menu at every width; the menu is not a
+   narrow-screen-only affordance. */
 .composer-tools {
-  display: none;
+  display: inline-flex;
 }
 
 .composer-tools-toggle {

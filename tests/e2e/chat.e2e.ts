@@ -1654,9 +1654,9 @@ describe("composer layout", () => {
           };
         });
         expect(metrics.overflow).toBe(0);
-        // Relay, Suggest, and Undo are inline above 1100px; the cluster
-        // collapses into `⋯` below it.
-        expect(metrics.visibleIcons).toBe(width > 1100 ? 4 : 0);
+        // Suggest, Attach, and Dictate are inline above 1100px; the cluster
+        // collapses into `⋯` below it. Relay always lives in `⋯`.
+        expect(metrics.visibleIcons).toBe(width > 1100 ? 3 : 0);
         // Send stays a full text target while the running actions are out.
         expect(metrics.send?.width).toBeGreaterThanOrEqual(88);
         expect(metrics.send?.height).toBe(44);
@@ -4023,6 +4023,9 @@ describe("transcript loading", () => {
 describe("handoff", () => {
   it("opens the relay picker and expands /relay into a peer prompt", async () => {
     await openSession("Fix auth race in gateway");
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
     await page!
       .getByRole("button", { name: "Relay to a session" })
       .click();
