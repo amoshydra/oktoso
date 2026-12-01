@@ -1,0 +1,1531 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Composer directions</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .cx-page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px 96px;
+      }
+
+      .cx-head {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        border-bottom: 1px solid var(--border-subtle);
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        backdrop-filter: blur(12px);
+      }
+
+      .cx-head-inner {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .cx-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .cx-head h1 {
+        margin: 4px 0 0;
+        max-width: 720px;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.3;
+      }
+
+      .cx-lede {
+        max-width: 760px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .cx-controls {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .cx-seg {
+        display: inline-flex;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .cx-seg button {
+        min-height: 32px;
+        padding: 0 12px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .cx-seg button[aria-pressed="true"] {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .cx-seg button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+
+      .cx-notes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin-top: var(--space-6);
+      }
+
+      .cx-note {
+        padding: 16px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .cx-note h2 {
+        margin: 0 0 8px;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .cx-note p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .cx-note a {
+        color: var(--accent);
+      }
+
+      .cx-section {
+        margin-top: 56px;
+      }
+
+      .cx-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .cx-variant-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .cx-letter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-xs);
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        font-weight: 600;
+      }
+
+      .cx-variant-lede {
+        max-width: 640px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .cx-variant-action {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .cx-frame-wrap {
+        display: grid;
+        gap: 16px;
+      }
+
+      .cx-frame {
+        container-type: inline-size;
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        transition: max-width 160ms ease;
+      }
+
+      .cx-page[data-width="phone"] .cx-frame {
+        max-width: 390px;
+      }
+
+      .cx-chat {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-md);
+      }
+
+      .cx-chat-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--sidebar);
+      }
+
+      .cx-chat-title {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 500;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .cx-chat-meta {
+        margin-left: auto;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cx-dot {
+        width: 7px;
+        height: 7px;
+        flex: none;
+        border-radius: 999px;
+        background: var(--success);
+      }
+
+      .cx-transcript {
+        display: grid;
+        gap: 16px;
+        min-height: 188px;
+        padding: 16px;
+        background: var(--bg);
+      }
+
+      .cx-msg {
+        max-width: 86%;
+        color: var(--text);
+        font-size: var(--text-base);
+        line-height: 1.6;
+      }
+
+      .cx-msg-user {
+        justify-self: end;
+        padding: 8px 12px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--surface-2);
+      }
+
+      .cx-msg-meta {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .cx-msg p {
+        margin: 0;
+      }
+
+      .cx-msg code {
+        font-family: var(--font-mono);
+        font-size: 0.92em;
+      }
+
+      /* ---- composer shell ---- */
+
+      .cx-composer {
+        position: relative;
+        padding: 12px;
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface);
+      }
+
+      .cx-input-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        min-height: 52px;
+        padding: 8px 8px 8px 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .cx-input-row:focus-within {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+      }
+
+      .cx-input {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        max-height: 180px;
+        resize: none;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: var(--text-base);
+        line-height: 1.55;
+      }
+
+      .cx-input::placeholder {
+        color: var(--faint);
+      }
+
+      .cx-bar {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        min-width: 0;
+      }
+
+      .cx-spacer {
+        flex: 1;
+      }
+
+      .cx-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        max-width: 220px;
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .cx-chip:hover {
+        border-color: var(--border-strong);
+      }
+
+      .cx-chip-label {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .cx-chip-model {
+        color: var(--muted);
+      }
+
+      .cx-tool,
+      .cx-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .cx-tool:hover,
+      .cx-icon:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .cx-tool.labeled {
+        gap: 6px;
+        padding: 0 8px;
+      }
+
+      .cx-tool .cx-i,
+      .cx-icon .cx-i {
+        flex: none;
+      }
+
+      .cx-i {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .cx-hint {
+        padding: 0 4px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .cx-hint kbd,
+      .cx-kbd {
+        padding: 1px 4px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .cx-send {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-width: 72px;
+        height: 32px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: var(--accent);
+        color: var(--on-accent);
+        font: inherit;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .cx-send:hover {
+        background: var(--accent-strong);
+      }
+
+      .cx-send:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .cx-send.square {
+        min-width: 32px;
+        padding: 0;
+      }
+
+      /* ---- menu ---- */
+
+      .cx-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 6px);
+        z-index: 10;
+        display: grid;
+        gap: 2px;
+        width: 220px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        box-shadow: var(--shadow-md);
+      }
+
+      .cx-menu[hidden] {
+        display: none;
+      }
+
+      .cx-menu button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: var(--text-sm);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .cx-menu button:hover,
+      .cx-menu button.active {
+        background: var(--surface-2);
+      }
+
+      .cx-menu .cx-menu-note {
+        padding: 4px 10px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        line-height: 1.4;
+      }
+
+      .cx-menu .cx-menu-key {
+        margin-left: auto;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      /* ---- slash palette ---- */
+
+      .cx-slash {
+        margin-bottom: 8px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .cx-slash-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .cx-command {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 40px;
+        padding: 6px 10px;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: var(--text-sm);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .cx-command:hover,
+      .cx-command.active {
+        background: var(--surface-2);
+      }
+
+      .cx-command.active {
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .cx-command-name {
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .cx-command-desc {
+        margin-left: 6px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .cx-command-key {
+        margin-left: auto;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      /* ---- variant D ---- */
+
+      .cx-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 6px 6px 6px 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        background: var(--surface-2);
+      }
+
+      .cx-pill-text {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-base);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .cx-pill .cx-icon {
+        width: 36px;
+        min-width: 36px;
+        height: 36px;
+        border-radius: 999px;
+      }
+
+      .cx-pill .cx-send {
+        width: 36px;
+        min-width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 999px;
+      }
+
+      .cx-expanded {
+        display: none;
+      }
+
+      .cx-composer.is-expanded .cx-rest {
+        display: none;
+      }
+
+      .cx-composer.is-expanded .cx-expanded {
+        display: block;
+      }
+
+      /* ---- annotations ---- */
+
+      .cx-pros {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+        max-width: 760px;
+        margin: 16px auto 0;
+      }
+
+      .cx-pros div {
+        padding: 12px 14px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .cx-pros h3 {
+        margin: 0 0 6px;
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+
+      .cx-pros ul {
+        margin: 0;
+        padding-left: 16px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .cx-pros li + li {
+        margin-top: 4px;
+      }
+
+      .cx-table-wrap {
+        margin-top: 24px;
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+      }
+
+      .cx-table {
+        width: 100%;
+        min-width: 720px;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
+      }
+
+      .cx-table th,
+      .cx-table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+        text-align: left;
+        vertical-align: top;
+        line-height: 1.5;
+      }
+
+      .cx-table thead th {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        background: var(--surface);
+      }
+
+      .cx-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .cx-table td:first-child {
+        color: var(--text);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .cx-callout {
+        margin-top: 24px;
+        padding: 16px;
+        border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+      }
+
+      .cx-callout h2 {
+        margin: 0 0 6px;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .cx-callout p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .cx-foot {
+        margin-top: 56px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-subtle);
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      @container (max-width: 520px) {
+        .cx-transcript {
+          min-height: 156px;
+          padding: 12px;
+        }
+
+        .cx-msg {
+          max-width: 100%;
+        }
+
+        .cx-inline-tool,
+        .cx-hint {
+          display: none;
+        }
+
+        .cx-chip {
+          max-width: 132px;
+        }
+
+        .cx-chip-model {
+          display: none;
+        }
+
+        .cx-send {
+          min-width: 88px;
+          height: 44px;
+        }
+
+        .cx-send.square,
+        .cx-tool,
+        .cx-icon {
+          min-width: 44px;
+          height: 44px;
+        }
+
+        .cx-pill {
+          min-height: 52px;
+        }
+
+        .cx-pill .cx-icon,
+        .cx-pill .cx-send {
+          width: 44px;
+          min-width: 44px;
+          height: 44px;
+        }
+
+        .cx-bar {
+          gap: 4px;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .cx-head-inner {
+          flex-direction: column;
+          padding: 16px;
+        }
+
+        .cx-page {
+          padding: 0 16px 72px;
+        }
+
+        .cx-section {
+          margin-top: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0; overflow: hidden">
+      <symbol id="i-paperclip" viewBox="0 0 24 24">
+        <path d="M20 11.5l-7.6 7.6a4.2 4.2 0 0 1-6-6l7.7-7.7a2.8 2.8 0 0 1 4 4l-7.7 7.7a1.4 1.4 0 0 1-2-2l7-7" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24">
+        <path d="M9 18h6M10 21h4" />
+        <path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z" />
+      </symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14L4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1.4" />
+        <circle cx="12" cy="12" r="1.4" />
+        <circle cx="19" cy="12" r="1.4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24">
+        <path d="M12 19V5M5 12l7-7 7 7" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="M6 9l6 6 6-6" />
+      </symbol>
+      <symbol id="i-slash" viewBox="0 0 24 24">
+        <path d="M15 4L9 20" />
+      </symbol>
+      <symbol id="i-fork" viewBox="0 0 24 24">
+        <circle cx="6" cy="5" r="2" />
+        <circle cx="18" cy="5" r="2" />
+        <circle cx="12" cy="19" r="2" />
+        <path d="M6 7v3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7" />
+        <path d="M12 13v4" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </symbol>
+    </svg>
+
+    <div class="cx-page" data-width="desktop">
+      <header class="cx-head">
+        <div class="cx-head-inner">
+          <div>
+            <p class="cx-eyebrow">Oktoso UI · exploratory</p>
+            <h1>Composer directions</h1>
+            <p class="cx-lede">
+              The current composer is one crowded row: model chip, five icons,
+              hint, overflow, and Send. Relay now moves into the overflow menu.
+              These four directions explore what else the bar could become
+              before we change the implementation.
+            </p>
+          </div>
+          <div class="cx-controls">
+            <div class="cx-seg" role="group" aria-label="Preview width">
+              <button type="button" data-width="desktop" aria-pressed="true">
+                Desktop
+              </button>
+              <button type="button" data-width="phone" aria-pressed="false">
+                Phone
+              </button>
+            </div>
+            <button class="btn small" type="button" id="theme-toggle">Light</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="cx-notes" aria-label="Research notes">
+        <div class="cx-note">
+          <h2>Calm default, capable on demand</h2>
+          <p>
+            Shipped AI composers keep the default bar send-ready and hide depth
+            behind one tools entry. Power controls are progressive, not a panel.
+            <a href="https://www.aiuxplayground.com/guides/how-to-design-ai-chat-composer"
+              >AI UX Playground</a
+            >
+          </p>
+        </div>
+        <div class="cx-note">
+          <h2>Three levels of composer</h2>
+          <p>
+            Minimal (text + send), guided (templates, modes), and rich (files,
+            slash commands, advanced controls). Match the level to the job
+            instead of shipping every control at once.
+            <a href="https://uxpatterns.dev/patterns/ai-intelligence/prompt-input"
+              >UX Patterns</a
+            >
+          </p>
+        </div>
+        <div class="cx-note">
+          <h2>Structure before decoration</h2>
+          <p>
+            A one-row and a two-row composer are different products, not a style
+            choice. Match row count and per-row placement; do not just rearrange
+            icons and call it a redesign.
+            <a
+              href="https://github.com/GetStream/agent-skills/blob/main/skills/stream-android/design-matching.md"
+              >GetStream design matching</a
+            >
+          </p>
+        </div>
+        <div class="cx-note">
+          <h2>Dock it, keep the draft</h2>
+          <p>
+            The composer is docked and keyboard-aware. Focus stays in the field
+            after send, and a failed request never clears the prompt.
+            <a href="https://www.setproduct.com/blog/ai-chat-interface-ui-design"
+              >Setproduct</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <!-- A -->
+      <section class="cx-section" id="variant-a">
+        <div class="cx-section-head">
+          <div>
+            <h2 class="cx-variant-label">
+              <span class="cx-letter">A</span> Quiet row
+            </h2>
+            <p class="cx-variant-lede">
+              The smallest change: remove Relay from the bar and keep the
+              current one-row grammar. The bar still carries four icons, the
+              context chip, the overflow, and Send.
+            </p>
+          </div>
+        </div>
+        <div class="cx-frame-wrap">
+          <div class="cx-frame">
+            <div class="cx-chat">
+              <div class="cx-chat-head">
+                <span class="cx-dot" aria-hidden="true"></span>
+                <span class="cx-chat-title">Fix auth race in gateway</span>
+                <span class="cx-chat-meta">OpenCode</span>
+              </div>
+              <div class="cx-transcript">
+                <div class="cx-msg cx-msg-user">
+                  <span class="cx-msg-meta">You</span>
+                  <p>The gateway drops the auth cookie on refresh. Check the session store?</p>
+                </div>
+                <div class="cx-msg">
+                  <span class="cx-msg-meta">Agent</span>
+                  <p>
+                    The store writes before the response commits, so a refresh
+                    can race it. I moved the write after commit and added a
+                    regression test.
+                  </p>
+                </div>
+              </div>
+              <form class="cx-composer" onsubmit="return false">
+                <div class="cx-input-row">
+                  <textarea class="cx-input" rows="2" placeholder="Reply…"></textarea>
+                </div>
+                <div class="cx-bar">
+                  <button class="cx-chip" type="button">
+                    <span class="cx-chip-label"
+                      >OpenCode <span class="cx-chip-model">· GPT-5.2</span></span
+                    >
+                    <svg class="cx-i" style="width: 12px; height: 12px"><use href="#i-chevron" /></svg>
+                  </button>
+                  <button class="cx-icon cx-inline-tool" type="button" aria-label="Suggest">
+                    <svg class="cx-i"><use href="#i-bulb" /></svg>
+                  </button>
+                  <button class="cx-icon cx-inline-tool" type="button" aria-label="Attach">
+                    <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                  </button>
+                  <button class="cx-icon cx-inline-tool" type="button" aria-label="Dictate">
+                    <svg class="cx-i"><use href="#i-mic" /></svg>
+                  </button>
+                  <button class="cx-icon cx-inline-tool" type="button" aria-label="Undo last turn">
+                    <svg class="cx-i"><use href="#i-undo" /></svg>
+                  </button>
+                  <span class="cx-spacer"></span>
+                  <span class="cx-hint">Draft saved</span>
+                  <button
+                    class="cx-icon"
+                    type="button"
+                    aria-label="More composer actions"
+                    data-menu-toggle
+                  >
+                    <svg class="cx-i"><use href="#i-more" /></svg>
+                  </button>
+                  <button class="cx-send" type="button">Send</button>
+                  <div class="cx-menu" hidden>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-fork" /></svg> Relay to a session
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-bulb" /></svg> Suggest a reply
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg> Attach a file
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-mic" /></svg> Dictate
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-undo" /></svg> Undo last turn
+                    </button>
+                    <span class="cx-menu-note">Relay is no longer an inline icon.</span>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="cx-pros">
+          <div>
+            <h3>Works</h3>
+            <ul>
+              <li>Cheapest change; no new layout or responsive rules.</li>
+              <li>One row keeps the composer short on every screen.</li>
+              <li>Relay stops competing with Send for attention.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Cost</h3>
+            <ul>
+              <li>Four unlabeled icons still crowd the text field.</li>
+              <li>Suggest, Undo, and Dictate have the same weight as Send.</li>
+              <li>Nothing teaches <code>/relay</code> or other commands.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- B -->
+      <section class="cx-section" id="variant-b">
+        <div class="cx-section-head">
+          <div>
+            <h2 class="cx-variant-label">
+              <span class="cx-letter">B</span> Two-tier toolbar
+            </h2>
+            <p class="cx-variant-lede">
+              The input owns the full width; a real toolbar sits below it.
+              Labeled tools are allowed to breathe, and the model chip stays the
+              only selector.
+            </p>
+          </div>
+        </div>
+        <div class="cx-frame-wrap">
+          <div class="cx-frame">
+            <div class="cx-chat">
+              <div class="cx-chat-head">
+                <span class="cx-dot" aria-hidden="true"></span>
+                <span class="cx-chat-title">Fix auth race in gateway</span>
+                <span class="cx-chat-meta">OpenCode</span>
+              </div>
+              <div class="cx-transcript">
+                <div class="cx-msg cx-msg-user">
+                  <span class="cx-msg-meta">You</span>
+                  <p>The gateway drops the auth cookie on refresh. Check the session store?</p>
+                </div>
+                <div class="cx-msg">
+                  <span class="cx-msg-meta">Agent</span>
+                  <p>
+                    The store writes before the response commits, so a refresh
+                    can race it. I moved the write after commit and added a
+                    regression test.
+                  </p>
+                </div>
+              </div>
+              <form class="cx-composer" onsubmit="return false">
+                <div class="cx-input-row">
+                  <textarea
+                    class="cx-input"
+                    rows="2"
+                    placeholder="Reply…  Use / for commands"
+                  ></textarea>
+                </div>
+                <div class="cx-bar">
+                  <button class="cx-chip" type="button">
+                    <span class="cx-chip-label"
+                      >OpenCode <span class="cx-chip-model">· GPT-5.2</span></span
+                    >
+                    <svg class="cx-i" style="width: 12px; height: 12px"><use href="#i-chevron" /></svg>
+                  </button>
+                  <button class="cx-tool labeled cx-inline-tool" type="button">
+                    <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                    <span>Attach</span>
+                  </button>
+                  <button class="cx-tool labeled cx-inline-tool" type="button">
+                    <svg class="cx-i"><use href="#i-bulb" /></svg>
+                    <span>Suggest</span>
+                  </button>
+                  <button class="cx-tool labeled cx-inline-tool" type="button">
+                    <svg class="cx-i"><use href="#i-mic" /></svg>
+                    <span>Dictate</span>
+                  </button>
+                  <span class="cx-spacer"></span>
+                  <span class="cx-hint"><kbd>⌘</kbd> <kbd>↵</kbd> to send</span>
+                  <button
+                    class="cx-icon"
+                    type="button"
+                    aria-label="More composer actions"
+                    data-menu-toggle
+                  >
+                    <svg class="cx-i"><use href="#i-more" /></svg>
+                  </button>
+                  <button class="cx-send" type="button">Send</button>
+                  <div class="cx-menu" hidden>
+                    <button type="button" class="active">
+                      <svg class="cx-i"><use href="#i-fork" /></svg> Relay to a session
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-undo" /></svg> Undo last turn
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-bulb" /></svg> Suggest a reply
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg> Attach a file
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-mic" /></svg> Dictate
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-undo" /></svg> Queue for next turn
+                    </button>
+                    <span class="cx-menu-note">Occasional tools live here at every width.</span>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="cx-pros">
+          <div>
+            <h3>Works</h3>
+            <ul>
+              <li>The text field is the widest thing in the composer.</li>
+              <li>Labels make Attach, Suggest, and Dictate discoverable.</li>
+              <li>Scales to more tools without another icon-only row.</li>
+              <li>Relay stays one click away with the other occasional actions.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Cost</h3>
+            <ul>
+              <li>Adds roughly one control row of height on desktop.</li>
+              <li>Labels need full-text treatment in the overflow below 760px.</li>
+              <li>Still needs a command hint if <code>/relay</code> should be learned.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- C -->
+      <section class="cx-section" id="variant-c">
+        <div class="cx-section-head">
+          <div>
+            <h2 class="cx-variant-label">
+              <span class="cx-letter">C</span> Command-first
+            </h2>
+            <p class="cx-variant-lede">
+              The bar is almost empty. Slash commands carry relay, model, attach,
+              undo, and queue; typing <code>/</code> teaches the vocabulary in
+              place.
+            </p>
+          </div>
+        </div>
+        <div class="cx-frame-wrap">
+          <div class="cx-frame">
+            <div class="cx-chat">
+              <div class="cx-chat-head">
+                <span class="cx-dot" aria-hidden="true"></span>
+                <span class="cx-chat-title">Fix auth race in gateway</span>
+                <span class="cx-chat-meta">OpenCode</span>
+              </div>
+              <div class="cx-transcript">
+                <div class="cx-msg cx-msg-user">
+                  <span class="cx-msg-meta">You</span>
+                  <p>The gateway drops the auth cookie on refresh. Check the session store?</p>
+                </div>
+                <div class="cx-msg">
+                  <span class="cx-msg-meta">Agent</span>
+                  <p>
+                    The store writes before the response commits, so a refresh
+                    can race it. I moved the write after commit and added a
+                    regression test.
+                  </p>
+                </div>
+              </div>
+              <form class="cx-composer" onsubmit="return false">
+                <div class="cx-slash" role="group" aria-label="Composer commands">
+                  <div class="cx-slash-head">
+                    <span>Commands</span>
+                    <span class="cx-kbd">esc</span>
+                  </div>
+                  <button class="cx-command active" type="button" aria-current="true">
+                    <svg class="cx-i"><use href="#i-fork" /></svg>
+                    <span>
+                      <span class="cx-command-name">/relay</span>
+                      <span class="cx-command-desc"> Relay to a session</span>
+                    </span>
+                    <span class="cx-command-key">r</span>
+                  </button>
+                  <button class="cx-command" type="button">
+                    <svg class="cx-i"><use href="#i-bulb" /></svg>
+                    <span>
+                      <span class="cx-command-name">/suggest</span>
+                      <span class="cx-command-desc"> Suggest a reply</span>
+                    </span>
+                    <span class="cx-command-key">s</span>
+                  </button>
+                  <button class="cx-command" type="button">
+                    <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                    <span>
+                      <span class="cx-command-name">/attach</span>
+                      <span class="cx-command-desc"> Stage a file</span>
+                    </span>
+                    <span class="cx-command-key">a</span>
+                  </button>
+                  <button class="cx-command" type="button">
+                    <svg class="cx-i"><use href="#i-undo" /></svg>
+                    <span>
+                      <span class="cx-command-name">/undo</span>
+                      <span class="cx-command-desc"> Return the last turn to the draft</span>
+                    </span>
+                    <span class="cx-command-key">u</span>
+                  </button>
+                </div>
+                <div class="cx-input-row">
+                  <textarea class="cx-input" rows="2" placeholder="Reply…  type / for commands"></textarea>
+                </div>
+                <div class="cx-bar">
+                  <span class="cx-hint" style="padding-left: 2px">
+                    <svg class="cx-i" style="width: 14px; height: 14px; vertical-align: -2px"><use href="#i-slash" /></svg>
+                    commands
+                  </span>
+                  <span class="cx-spacer"></span>
+                  <span class="cx-hint"><kbd>⌘</kbd> <kbd>↵</kbd></span>
+                  <button class="cx-send" type="button">Send</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="cx-pros">
+          <div>
+            <h3>Works</h3>
+            <ul>
+              <li>Quietest default bar; the draft is the only focus.</li>
+              <li>Makes <code>/relay</code> discoverable instead of hidden.</li>
+              <li>One vocabulary for relay, attach, undo, and queue.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Cost</h3>
+            <ul>
+              <li>Punishes pointer-first and new users who never type <code>/</code>.</li>
+              <li>Every command needs a label, shortcut, and empty result.</li>
+              <li>Adds a second navigation model next to the <code>⋯</code> menu.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- D -->
+      <section class="cx-section" id="variant-d">
+        <div class="cx-section-head">
+          <div>
+            <h2 class="cx-variant-label">
+              <span class="cx-letter">D</span> Expand on focus
+            </h2>
+            <p class="cx-variant-lede">
+              At rest the composer is a single pill. Focusing it expands into the
+              full toolbar. Calmest at rest, but the composer moves when it
+              matters.
+            </p>
+          </div>
+          <div class="cx-variant-action">
+            <button class="btn small" type="button" data-expand-toggle aria-pressed="false">
+              Show focused state
+            </button>
+          </div>
+        </div>
+        <div class="cx-frame-wrap">
+          <div class="cx-frame">
+            <div class="cx-chat">
+              <div class="cx-chat-head">
+                <span class="cx-dot" aria-hidden="true"></span>
+                <span class="cx-chat-title">Fix auth race in gateway</span>
+                <span class="cx-chat-meta">OpenCode</span>
+              </div>
+              <div class="cx-transcript">
+                <div class="cx-msg cx-msg-user">
+                  <span class="cx-msg-meta">You</span>
+                  <p>The gateway drops the auth cookie on refresh. Check the session store?</p>
+                </div>
+                <div class="cx-msg">
+                  <span class="cx-msg-meta">Agent</span>
+                  <p>
+                    The store writes before the response commits, so a refresh
+                    can race it. I moved the write after commit and added a
+                    regression test.
+                  </p>
+                </div>
+              </div>
+              <form class="cx-composer" data-expandable onsubmit="return false">
+                <div class="cx-rest">
+                  <div class="cx-pill">
+                    <button class="cx-icon" type="button" aria-label="Add context">
+                      <svg class="cx-i"><use href="#i-plus" /></svg>
+                    </button>
+                    <span class="cx-pill-text">Reply…</span>
+                    <button class="cx-icon" type="button" aria-label="Dictate">
+                      <svg class="cx-i"><use href="#i-mic" /></svg>
+                    </button>
+                    <button class="cx-send" type="button" aria-label="Send" disabled>
+                      <svg class="cx-i"><use href="#i-arrow-up" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="cx-expanded">
+                  <div class="cx-input-row">
+                    <textarea class="cx-input" rows="2" placeholder="Reply…"></textarea>
+                  </div>
+                  <div class="cx-bar">
+                    <button class="cx-chip" type="button">
+                      <span class="cx-chip-label"
+                        >OpenCode <span class="cx-chip-model">· GPT-5.2</span></span
+                      >
+                      <svg class="cx-i" style="width: 12px; height: 12px"><use href="#i-chevron" /></svg>
+                    </button>
+                    <button class="cx-icon cx-inline-tool" type="button" aria-label="Attach">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                    </button>
+                    <button class="cx-icon cx-inline-tool" type="button" aria-label="Dictate">
+                      <svg class="cx-i"><use href="#i-mic" /></svg>
+                    </button>
+                    <span class="cx-spacer"></span>
+                    <button
+                      class="cx-icon"
+                      type="button"
+                      aria-label="More composer actions"
+                      data-menu-toggle
+                    >
+                      <svg class="cx-i"><use href="#i-more" /></svg>
+                    </button>
+                    <button class="cx-send" type="button">Send</button>
+                    <div class="cx-menu" hidden>
+                      <button type="button" class="active">
+                        <svg class="cx-i"><use href="#i-fork" /></svg> Relay to a session
+                      </button>
+                      <button type="button">
+                        <svg class="cx-i"><use href="#i-bulb" /></svg> Suggest a reply
+                      </button>
+                      <button type="button">
+                        <svg class="cx-i"><use href="#i-paperclip" /></svg> Attach a file
+                      </button>
+                      <button type="button">
+                        <svg class="cx-i"><use href="#i-mic" /></svg> Dictate
+                      </button>
+                      <button type="button">
+                        <svg class="cx-i"><use href="#i-undo" /></svg> Undo last turn
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="cx-pros">
+          <div>
+            <h3>Works</h3>
+            <ul>
+              <li>Least visual weight when the reader is just reading.</li>
+              <li>One clear action at rest: start a reply.</li>
+              <li>Full toolbar appears exactly when the draft needs it.</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Cost</h3>
+            <ul>
+              <li>The composer jumps in height and position on focus.</li>
+              <li>Model and agent are hidden until the user commits to typing.</li>
+              <li>Harder to discover tools without focusing first.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="cx-section" aria-labelledby="compare-heading">
+        <div class="cx-section-head">
+          <div>
+            <h2 class="cx-variant-label" id="compare-heading">Compare</h2>
+            <p class="cx-variant-lede">
+              Same chat, same mock data. The change is structural: how much room
+              the draft gets and where occasional tools live.
+            </p>
+          </div>
+        </div>
+        <div class="cx-table-wrap">
+          <table class="cx-table">
+            <thead>
+              <tr>
+                <th scope="col">Direction</th>
+                <th scope="col">Draft room</th>
+                <th scope="col">Tool discovery</th>
+                <th scope="col">Relay</th>
+                <th scope="col">Mobile</th>
+                <th scope="col">Change size</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A · Quiet row</td>
+                <td>Same as today</td>
+                <td>Icon-only, familiar</td>
+                <td>In <code>⋯</code> only</td>
+                <td>No change</td>
+                <td>Smallest</td>
+              </tr>
+              <tr>
+                <td>B · Two-tier</td>
+                <td>Full width, best</td>
+                <td>Labels on desktop</td>
+                <td>In <code>⋯</code>, one click</td>
+                <td>Icons collapse to <code>⋯</code></td>
+                <td>Medium</td>
+              </tr>
+              <tr>
+                <td>C · Command-first</td>
+                <td>Full width</td>
+                <td>Best for keyboard users</td>
+                <td>First-class command</td>
+                <td>Palette works well</td>
+                <td>Largest</td>
+              </tr>
+              <tr>
+                <td>D · Expand on focus</td>
+                <td>Full width when active</td>
+                <td>Weakest at rest</td>
+                <td>In expanded <code>⋯</code></td>
+                <td>Natural fit</td>
+                <td>Medium</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="cx-callout">
+          <h2>Current lean: B, with C's slash hint</h2>
+          <p>
+            B fixes the actual problem — the draft is crowded by controls — and
+            keeps the existing selectors, Send, and overflow. Adding the
+            <code>Use / for commands</code> hint from C teaches relay without
+            committing to a full command palette yet. D is the strongest mobile
+            gesture, but the focus jump is a real cost on desktop. A is a
+            stopping point, not a direction.
+          </p>
+        </div>
+        <p class="cx-foot">
+          Exploratory page. Mock data only; no provider calls. Tokens and type
+          come from the shared prototype stylesheet. Relay remains available by
+          typing <code>/relay</code> in every direction.
+        </p>
+      </section>
+    </div>
+
+    <script>
+      const themeButton = document.getElementById("theme-toggle");
+      themeButton.addEventListener("click", () => {
+        const light = document.documentElement.dataset.theme !== "light";
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        themeButton.textContent = light ? "Dark" : "Light";
+      });
+
+      const page = document.querySelector(".cx-page");
+      document.querySelectorAll("[data-width]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const width = button.dataset.width;
+          page.dataset.width = width;
+          document.querySelectorAll("[data-width]").forEach((candidate) => {
+            candidate.setAttribute(
+              "aria-pressed",
+              String(candidate.dataset.width === width),
+            );
+          });
+        });
+      });
+
+      document.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-menu-toggle]");
+        document.querySelectorAll(".cx-menu").forEach((menu) => {
+          if (toggle && menu === toggle.parentElement.querySelector(".cx-menu")) {
+            menu.hidden = !menu.hidden;
+          } else if (!menu.contains(event.target)) {
+            menu.hidden = true;
+          }
+        });
+      });
+
+      const expandToggle = document.querySelector("[data-expand-toggle]");
+      const expandable = document.querySelector("[data-expandable]");
+      function setExpanded(expanded) {
+        expandable.classList.toggle("is-expanded", expanded);
+        expandToggle.setAttribute("aria-pressed", String(expanded));
+        expandToggle.textContent = expanded
+          ? "Show resting state"
+          : "Show focused state";
+      }
+      expandToggle.addEventListener("click", () => {
+        setExpanded(!expandable.classList.contains("is-expanded"));
+      });
+    </script>
+  </body>
+</html>

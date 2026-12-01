@@ -35,6 +35,10 @@ Open <http://127.0.0.1:4174>.
   for comparison. Each starts collapsed.
 - [Session chat live work dock](session-chat-work.html) — the earlier, busier
   chat pass with tabs and a pinned footer, kept for comparison.
+- [Composer directions](composer-redesign.html) — compare four inline composer
+  structures: the current row with Relay removed, a two-tier toolbar, a
+  command-first palette, and an expand-on-focus pill. Includes research notes
+  and a tradeoff table.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.
