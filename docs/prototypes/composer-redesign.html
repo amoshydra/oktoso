@@ -98,11 +98,46 @@
         outline-offset: -2px;
       }
 
+      .cx-page button:focus-visible,
+      .cx-page a:focus-visible,
+      .cx-page summary:focus-visible,
+      .cx-page textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .cx-notes-details {
+        margin-top: var(--space-6);
+      }
+
+      .cx-notes-details > summary {
+        padding: 2px 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .cx-notes-details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .cx-notes-details > summary::before {
+        content: "▸ ";
+      }
+
+      .cx-notes-details[open] > summary::before {
+        content: "▾ ";
+      }
+
       .cx-notes {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
         gap: 16px;
-        margin-top: var(--space-6);
+        margin-top: 12px;
       }
 
       .cx-note {
@@ -179,8 +214,15 @@
 
       .cx-variant-action {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
+      }
+
+      .cx-variant-action .btn[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+        color: var(--text);
       }
 
       .cx-frame-wrap {
@@ -594,6 +636,133 @@
         font-size: var(--text-2xs);
       }
 
+      /* ---- busy state ---- */
+
+      .cx-busy {
+        display: none;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .cx-composer.is-busy .cx-busy {
+        display: grid;
+      }
+
+      .cx-attach-row,
+      .cx-suggest-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .cx-attachment {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        min-height: 32px;
+        padding: 2px 4px 2px 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-xs);
+      }
+
+      .cx-attachment > span:not(.cx-attachment-size) {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .cx-attachment-size {
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cx-attachment button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        min-width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--faint);
+        cursor: pointer;
+      }
+
+      .cx-attachment button:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .cx-attachment button .cx-i {
+        width: 14px;
+        height: 14px;
+      }
+
+      .cx-suggest-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .cx-suggest-chip {
+        min-height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        cursor: pointer;
+      }
+
+      .cx-suggest-chip:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .cx-stop {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .cx-stop:hover {
+        background: var(--surface-3);
+      }
+
+      .cx-composer.is-busy .cx-stop {
+        display: inline-flex;
+      }
+
+      .cx-stop-square {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: currentColor;
+      }
+
       /* ---- relay picker ---- */
 
       .cx-hint-button {
@@ -643,13 +812,20 @@
 
       .cx-picker-chips {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 6px;
         padding: 8px 10px;
+        overflow-x: auto;
         border-bottom: 1px solid var(--border-subtle);
+        scrollbar-width: none;
+      }
+
+      .cx-picker-chips::-webkit-scrollbar {
+        display: none;
       }
 
       .cx-provider {
+        flex: none;
         min-height: 28px;
         padding: 0 10px;
         border: 1px solid var(--border-subtle);
@@ -743,16 +919,16 @@
       }
 
       .cx-pill .cx-icon {
-        width: 36px;
-        min-width: 36px;
-        height: 36px;
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
         border-radius: 999px;
       }
 
       .cx-pill .cx-send {
-        width: 36px;
-        min-width: 36px;
-        height: 36px;
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
         padding: 0;
         border-radius: 999px;
       }
@@ -816,7 +992,7 @@
 
       .cx-table {
         width: 100%;
-        min-width: 720px;
+        min-width: 820px;
         border-collapse: collapse;
         font-size: var(--text-sm);
       }
@@ -847,6 +1023,19 @@
         color: var(--text);
         font-weight: 600;
         white-space: nowrap;
+      }
+
+      .cx-table th:first-child,
+      .cx-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--bg);
+        border-right: 1px solid var(--border-subtle);
+      }
+
+      .cx-table thead th:first-child {
+        background: var(--surface);
       }
 
       .cx-callout {
@@ -890,8 +1079,40 @@
         }
 
         .cx-inline-tool,
-        .cx-hint {
+        .cx-hint:not(.cx-hint-button) {
           display: none;
+        }
+
+        .cx-chip {
+          min-height: 44px;
+        }
+
+        .cx-hint-button {
+          display: inline-flex;
+          align-items: center;
+          min-height: 44px;
+          padding: 0 8px;
+        }
+
+        .cx-stop {
+          width: 44px;
+          min-width: 44px;
+          min-height: 44px;
+          padding: 0;
+        }
+
+        .cx-stop-label {
+          display: none;
+        }
+
+        .cx-suggest-chip {
+          min-height: 44px;
+        }
+
+        .cx-attachment button {
+          width: 44px;
+          min-width: 44px;
+          height: 44px;
         }
 
         .cx-chip {
@@ -1018,7 +1239,8 @@
               These four directions explore what else the bar could become
               before we change the implementation. This page is interactive:
               type <code>/relay</code> in any composer, open B's <code>⋯</code>,
-              or focus D.
+              focus D, or switch a variant to Busy to see attachments,
+              suggestions, Steer, and Stop.
             </p>
           </div>
           <div class="cx-controls">
@@ -1035,7 +1257,9 @@
         </div>
       </header>
 
-      <section class="cx-notes" aria-label="Research notes">
+      <details class="cx-notes-details" open>
+        <summary>Research notes</summary>
+        <section class="cx-notes" aria-label="Research notes">
         <div class="cx-note">
           <h2>Calm default, capable on demand</h2>
           <p>
@@ -1079,7 +1303,8 @@
             >
           </p>
         </div>
-      </section>
+        </section>
+      </details>
 
       <!-- A -->
       <section class="cx-section" id="variant-a">
@@ -1093,6 +1318,11 @@
               current one-row grammar. The bar still carries four icons, the
               context chip, the overflow, and Send.
             </p>
+          </div>
+          <div class="cx-variant-action">
+            <button class="btn small" type="button" data-busy-toggle aria-pressed="false">
+              Busy
+            </button>
           </div>
         </div>
         <div class="cx-frame-wrap">
@@ -1118,6 +1348,23 @@
                 </div>
               </div>
               <form class="cx-composer" onsubmit="return false">
+                <div class="cx-busy">
+                  <div class="cx-attach-row">
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>plots/chart.png</span>
+                      <span class="cx-attachment-size">86 KB</span>
+                      <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                  </div>
+                  <div class="cx-suggest-row">
+                    <span class="cx-suggest-label">Suggested</span>
+                    <button type="button" class="cx-suggest-chip">Check the rotation path</button>
+                    <button type="button" class="cx-suggest-chip">Add the overlap test</button>
+                  </div>
+                </div>
                 <div class="cx-input-row">
                   <textarea class="cx-input" rows="2" placeholder="Reply…"></textarea>
                 </div>
@@ -1140,8 +1387,8 @@
                   <button class="cx-icon cx-inline-tool" type="button" aria-label="Undo last turn">
                     <svg class="cx-i"><use href="#i-undo" /></svg>
                   </button>
-                  <span class="cx-spacer"></span>
                   <span class="cx-hint">Draft saved</span>
+                  <span class="cx-spacer"></span>
                   <button
                     class="cx-icon"
                     type="button"
@@ -1150,6 +1397,7 @@
                   >
                     <svg class="cx-i"><use href="#i-more" /></svg>
                   </button>
+                  <button class="cx-stop" type="button" aria-label="Stop"><span class="cx-stop-square" aria-hidden="true"></span><span class="cx-stop-label">Stop</span></button>
                   <button class="cx-send" type="button">Send</button>
                   <div class="cx-menu" hidden>
                     <button type="button" data-relay-open>
@@ -1207,6 +1455,11 @@
               only selector.
             </p>
           </div>
+          <div class="cx-variant-action">
+            <button class="btn small" type="button" data-busy-toggle aria-pressed="false">
+              Busy
+            </button>
+          </div>
         </div>
         <div class="cx-frame-wrap">
           <div class="cx-frame">
@@ -1231,6 +1484,23 @@
                 </div>
               </div>
               <form class="cx-composer" onsubmit="return false">
+                <div class="cx-busy">
+                  <div class="cx-attach-row">
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>plots/chart.png</span>
+                      <span class="cx-attachment-size">86 KB</span>
+                      <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                  </div>
+                  <div class="cx-suggest-row">
+                    <span class="cx-suggest-label">Suggested</span>
+                    <button type="button" class="cx-suggest-chip">Check the rotation path</button>
+                    <button type="button" class="cx-suggest-chip">Add the overlap test</button>
+                  </div>
+                </div>
                 <div class="cx-input-row">
                   <textarea
                     class="cx-input"
@@ -1257,8 +1527,8 @@
                     <svg class="cx-i"><use href="#i-mic" /></svg>
                     <span>Dictate</span>
                   </button>
+                  <span class="cx-hint">Draft saved</span>
                   <span class="cx-spacer"></span>
-                  <span class="cx-hint"><kbd>⌘</kbd> <kbd>↵</kbd> to send</span>
                   <button
                     class="cx-icon"
                     type="button"
@@ -1267,6 +1537,7 @@
                   >
                     <svg class="cx-i"><use href="#i-more" /></svg>
                   </button>
+                  <button class="cx-stop" type="button" aria-label="Stop"><span class="cx-stop-square" aria-hidden="true"></span><span class="cx-stop-label">Stop</span></button>
                   <button class="cx-send" type="button">Send</button>
                   <div class="cx-menu" hidden>
                     <button type="button" class="active" data-relay-open>
@@ -1325,8 +1596,21 @@
             <p class="cx-variant-lede">
               The bar is almost empty. Slash commands carry relay, model, attach,
               undo, and queue; typing <code>/</code> teaches the vocabulary in
-              place. Shown with the palette open.
+              place. Open the palette with Show commands, or type <code>/</code>.
             </p>
+          </div>
+          <div class="cx-variant-action">
+            <button class="btn small" type="button" data-busy-toggle aria-pressed="false">
+              Busy
+            </button>
+            <button
+              class="btn small"
+              type="button"
+              data-palette-toggle
+              aria-pressed="false"
+            >
+              Show commands
+            </button>
           </div>
         </div>
         <div class="cx-frame-wrap">
@@ -1357,6 +1641,7 @@
                   role="group"
                   aria-label="Composer commands"
                   data-command-palette
+                  hidden
                 >
                   <div class="cx-slash-head">
                     <span>Commands</span>
@@ -1411,6 +1696,23 @@
                     <span class="cx-command-key">q</span>
                   </button>
                 </div>
+                <div class="cx-busy">
+                  <div class="cx-attach-row">
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>plots/chart.png</span>
+                      <span class="cx-attachment-size">86 KB</span>
+                      <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                  </div>
+                  <div class="cx-suggest-row">
+                    <span class="cx-suggest-label">Suggested</span>
+                    <button type="button" class="cx-suggest-chip">Check the rotation path</button>
+                    <button type="button" class="cx-suggest-chip">Add the overlap test</button>
+                  </div>
+                </div>
                 <div class="cx-input-row">
                   <textarea class="cx-input" rows="2" placeholder="Reply…  type / for commands"></textarea>
                 </div>
@@ -1419,8 +1721,9 @@
                     <svg class="cx-i" style="width: 14px; height: 14px"><use href="#i-slash" /></svg>
                     commands
                   </button>
+                  <span class="cx-hint">Draft saved</span>
                   <span class="cx-spacer"></span>
-                  <span class="cx-hint"><kbd>⌘</kbd> <kbd>↵</kbd></span>
+                  <button class="cx-stop" type="button" aria-label="Stop"><span class="cx-stop-square" aria-hidden="true"></span><span class="cx-stop-label">Stop</span></button>
                   <button class="cx-send" type="button">Send</button>
                 </div>
               </form>
@@ -1461,6 +1764,9 @@
             </p>
           </div>
           <div class="cx-variant-action">
+            <button class="btn small" type="button" data-busy-toggle aria-pressed="false">
+              Busy
+            </button>
             <button class="btn small" type="button" data-expand-toggle aria-pressed="false">
               Show focused state
             </button>
@@ -1504,6 +1810,23 @@
                   </div>
                 </div>
                 <div class="cx-expanded">
+                  <div class="cx-busy">
+                    <div class="cx-attach-row">
+                      <span class="cx-attachment">
+                        <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                        <span>plots/chart.png</span>
+                        <span class="cx-attachment-size">86 KB</span>
+                        <button type="button" aria-label="Remove plots/chart.png">
+                          <svg class="cx-i"><use href="#i-x" /></svg>
+                        </button>
+                      </span>
+                    </div>
+                    <div class="cx-suggest-row">
+                      <span class="cx-suggest-label">Suggested</span>
+                      <button type="button" class="cx-suggest-chip">Check the rotation path</button>
+                      <button type="button" class="cx-suggest-chip">Add the overlap test</button>
+                    </div>
+                  </div>
                   <div class="cx-input-row">
                     <textarea class="cx-input" rows="2" placeholder="Reply…"></textarea>
                   </div>
@@ -1520,6 +1843,7 @@
                     <button class="cx-icon cx-inline-tool" type="button" aria-label="Dictate">
                       <svg class="cx-i"><use href="#i-mic" /></svg>
                     </button>
+                    <span class="cx-hint">Draft saved</span>
                     <span class="cx-spacer"></span>
                     <button
                       class="cx-icon"
@@ -1529,6 +1853,7 @@
                     >
                       <svg class="cx-i"><use href="#i-more" /></svg>
                     </button>
+                    <button class="cx-stop" type="button" aria-label="Stop"><span class="cx-stop-square" aria-hidden="true"></span><span class="cx-stop-label">Stop</span></button>
                     <button class="cx-send" type="button">Send</button>
                     <div class="cx-menu" hidden>
                       <button type="button" class="active" data-relay-open>
@@ -1591,6 +1916,7 @@
                 <th scope="col">Draft room</th>
                 <th scope="col">Tool discovery</th>
                 <th scope="col">Relay</th>
+                <th scope="col">Busy</th>
                 <th scope="col">Mobile</th>
                 <th scope="col">Change size</th>
               </tr>
@@ -1601,6 +1927,7 @@
                 <td>Same as today</td>
                 <td>Icon-only, familiar</td>
                 <td>In <code>⋯</code> only</td>
+                <td>Eight controls, one row</td>
                 <td>No change</td>
                 <td>Smallest</td>
               </tr>
@@ -1609,6 +1936,7 @@
                 <td>Full width, best</td>
                 <td>Labels on desktop</td>
                 <td>In <code>⋯</code>, one click</td>
+                <td>Two tiers hold; labels stay readable</td>
                 <td>Icons collapse to <code>⋯</code></td>
                 <td>Medium</td>
               </tr>
@@ -1617,6 +1945,7 @@
                 <td>Full width</td>
                 <td>Best for keyboard users</td>
                 <td>First-class command</td>
+                <td>Palette plus busy rows; tallest</td>
                 <td>Palette works well</td>
                 <td>Largest</td>
               </tr>
@@ -1625,6 +1954,7 @@
                 <td>Full width when active</td>
                 <td>Weakest at rest</td>
                 <td>In expanded <code>⋯</code></td>
+                <td>Expands; model hidden at rest</td>
                 <td>Natural fit</td>
                 <td>Medium</td>
               </tr>
@@ -1635,7 +1965,9 @@
           <h2>Current lean: B, with C's slash hint</h2>
           <p>
             B fixes the actual problem — the draft is crowded by controls — and
-            keeps the existing selectors, Send, and overflow. Adding the
+            keeps the existing selectors, Send, and overflow. It also holds up
+            under Busy: attachments, suggestions, Stop, and Steer stack without
+            turning the control row into a crowd. Adding the
             <code>Use / for commands</code> hint from C teaches relay without
             committing to a full command palette yet. D is the strongest mobile
             gesture, but the focus jump is a real cost on desktop. A is a
@@ -1696,6 +2028,107 @@
         setExpanded(!expandable.classList.contains("is-expanded"));
       });
 
+      // ---- busy state ----
+
+      function setBusy(section, busy) {
+        const composer = section?.querySelector(".cx-composer");
+        if (!composer) return;
+        composer.classList.toggle("is-busy", busy);
+        const toggle = section.querySelector("[data-busy-toggle]");
+        if (toggle) toggle.setAttribute("aria-pressed", String(busy));
+        composer.querySelectorAll(".cx-send").forEach((send) => {
+          if (send.closest(".cx-rest")) return;
+          if (!send.dataset.label) {
+            send.dataset.label = send.textContent.trim();
+          }
+          send.textContent = busy ? "Steer" : send.dataset.label;
+        });
+        if (busy && composer.hasAttribute("data-expandable")) {
+          setExpanded(true);
+        }
+      }
+
+      document.querySelectorAll("[data-busy-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const section = button.closest(".cx-section");
+          const busy = !section
+            ?.querySelector(".cx-composer")
+            ?.classList.contains("is-busy");
+          setBusy(section, busy);
+        });
+      });
+
+      document.querySelectorAll(".cx-stop").forEach((stop) => {
+        stop.addEventListener("click", () =>
+          setBusy(stop.closest(".cx-section"), false),
+        );
+      });
+
+      document.querySelectorAll(".cx-attachment button").forEach((button) => {
+        button.addEventListener("click", () => {
+          button.closest(".cx-attachment")?.remove();
+        });
+      });
+
+      document.querySelectorAll(".cx-suggest-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const input = chip
+            .closest(".cx-composer")
+            ?.querySelector(".cx-input");
+          if (!input) return;
+          input.value = chip.textContent.trim();
+          resizeInput(input);
+          syncSend(input);
+          focusEnd(input);
+        });
+      });
+
+      document.querySelectorAll(".cx-send").forEach((send) => {
+        send.addEventListener("click", () => {
+          if (send.disabled || send.closest(".cx-rest")) return;
+          const composer = send.closest(".cx-composer");
+          const input = composer?.querySelector(".cx-input");
+          if (!input) return;
+          const state = relayState.get(input);
+          if (state && !state.picker.hidden) {
+            state.picker.hidden = true;
+            input.focus();
+            return;
+          }
+          if (!input.value.trim()) return;
+          const transcript = composer
+            .closest(".cx-chat")
+            ?.querySelector(".cx-transcript");
+          if (transcript) {
+            const message = document.createElement("div");
+            message.className = "cx-msg cx-msg-user";
+            const meta = document.createElement("span");
+            meta.className = "cx-msg-meta";
+            meta.textContent = "You";
+            const body = document.createElement("p");
+            body.textContent = input.value.trim();
+            message.append(meta, body);
+            transcript.append(message);
+            transcript.scrollTop = transcript.scrollHeight;
+          }
+          input.value = "";
+          resizeInput(input);
+          syncSend(input);
+          input.focus();
+        });
+      });
+
+      document.querySelector(".cx-pill")?.addEventListener("click", (event) => {
+        if (event.target.closest(".cx-send")) return;
+        setExpanded(true);
+        document.querySelector("[data-expandable] .cx-input")?.focus();
+      });
+
+      const notesDetails = document.querySelector(".cx-notes-details");
+      if (notesDetails && window.matchMedia("(max-width: 760px)").matches) {
+        notesDetails.open = false;
+      }
+
       // ---- interactive relay picker ----
 
       const relaySessions = [
@@ -1755,6 +2188,12 @@
           .trim();
       }
 
+      function focusEnd(input) {
+        input.focus();
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      }
+
       function resizeInput(input) {
         input.style.height = "auto";
         input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
@@ -1806,7 +2245,7 @@
           input.value = `/relay ${relayBody(input)}`.trimEnd() + (relayBody(input) ? "" : " ");
           resizeInput(input);
           renderRelay(input);
-          input.focus();
+          focusEnd(input);
         });
         chips.append(all);
         relayProviders.forEach((provider) => {
@@ -1825,7 +2264,7 @@
             state.active = 0;
             resizeInput(input);
             renderRelay(input);
-            input.focus();
+            focusEnd(input);
           });
           chips.append(chip);
         });
@@ -1872,7 +2311,10 @@
         const palette = input
           .closest(".cx-composer")
           ?.querySelector("[data-command-palette]");
-        if (palette) palette.hidden = true;
+        if (palette) {
+          palette.hidden = true;
+          syncPaletteToggle(input, false);
+        }
         renderRelay(input);
       }
 
@@ -1889,7 +2331,16 @@
         closeRelay(input);
         resizeInput(input);
         syncSend(input);
-        input.focus();
+        focusEnd(input);
+      }
+
+      function syncPaletteToggle(input, open) {
+        const toggle = input
+          .closest(".cx-section")
+          ?.querySelector("[data-palette-toggle]");
+        if (!toggle) return;
+        toggle.setAttribute("aria-pressed", String(open));
+        toggle.textContent = open ? "Hide commands" : "Show commands";
       }
 
       function syncCommandPalette(input) {
@@ -1898,6 +2349,7 @@
         if (!palette) return;
         const match = /^\s*\/([a-z]*)$/.exec(input.value);
         palette.hidden = !match;
+        syncPaletteToggle(input, Boolean(match));
         if (!match) return;
         const query = match[1].toLowerCase();
         const buttons = [...palette.querySelectorAll("[data-command]")];
@@ -2029,6 +2481,21 @@
         });
       });
 
+      document.querySelector("[data-palette-toggle]")?.addEventListener("click", (event) => {
+        const section = event.currentTarget.closest(".cx-section");
+        const input = section?.querySelector(".cx-input");
+        const palette = section?.querySelector("[data-command-palette]");
+        if (!input || !palette) return;
+        if (palette.hidden) {
+          if (!input.value.trim()) input.value = "/";
+          syncCommandPalette(input);
+          input.focus();
+        } else {
+          palette.hidden = true;
+          syncPaletteToggle(input, false);
+        }
+      });
+
       document.querySelectorAll("[data-command-open]").forEach((button) => {
         button.addEventListener("click", () => {
           const composer = button.closest(".cx-composer");
@@ -2036,7 +2503,7 @@
           if (!input) return;
           input.value = "/";
           syncCommandPalette(input);
-          input.focus();
+          focusEnd(input);
         });
       });
 

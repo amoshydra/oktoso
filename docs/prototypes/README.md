@@ -39,7 +39,9 @@ Open <http://127.0.0.1:4174>.
   structures: the current row with Relay removed, a two-tier toolbar, a
   command-first palette, and an expand-on-focus pill. Includes research notes
   and a tradeoff table. Type `/relay` in any composer to open the interactive
-  peer picker; arrow keys, Enter, Escape, and the provider chips work.
+  peer picker; arrow keys, Enter, Escape, and the provider chips work. Switch a
+  variant to Busy to see attachments, suggestions, Steer, and Stop, or open C's
+  command palette with Show commands.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.
