@@ -891,6 +891,13 @@
         color: var(--text);
       }
 
+      .cx-error-row {
+        margin: 0 0 8px;
+        color: var(--danger);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
       .cx-picker {
         position: absolute;
         right: 12px;
@@ -2287,7 +2294,11 @@
         <p class="cx-foot">
           Exploratory page. Mock data only; no provider calls. Tokens and type
           come from the shared prototype stylesheet. Relay remains available by
-          typing <code>/relay</code> in every direction.
+          typing <code>/relay</code> in every direction. Interaction edge cases
+          covered here: IME composition, exact-ref close, body typing, partial
+          and case-insensitive provider prefixes, empty results, Tab/Escape,
+          attachment-only sends, incomplete relay validation, and suggestion
+          append.
         </p>
       </section>
     </div>
@@ -2356,6 +2367,8 @@
         if (busy && composer.hasAttribute("data-expandable")) {
           setExpanded(true);
         }
+        const input = composer.querySelector(".cx-input");
+        if (input) syncSend(input);
       }
 
       document.querySelectorAll("[data-busy-toggle]").forEach((button) => {
@@ -2376,7 +2389,10 @@
 
       document.querySelectorAll(".cx-attachment button").forEach((button) => {
         button.addEventListener("click", () => {
+          const composer = button.closest(".cx-composer");
           button.closest(".cx-attachment")?.remove();
+          const input = composer?.querySelector(".cx-input");
+          if (input) syncSend(input);
         });
       });
 
@@ -2386,7 +2402,11 @@
             .closest(".cx-composer")
             ?.querySelector(".cx-input");
           if (!input) return;
-          input.value = chip.textContent.trim();
+          const suggestion = chip.textContent.trim();
+          const existing = input.value.trim();
+          input.value = existing
+            ? `${existing} ${suggestion}`
+            : suggestion;
           resizeInput(input);
           syncSend(input);
           focusEnd(input);
@@ -2405,11 +2425,34 @@
             input.focus();
             return;
           }
-          if (!input.value.trim()) return;
+          const attachments = [
+            ...composer.querySelectorAll(".cx-attachment"),
+          ];
+          if (!input.value.trim() && attachments.length === 0) return;
+          const isRelay = /^\s*\/relay\b/i.test(input.value);
+          const isCompleteRelay =
+            /^\s*\/relay\s+\S+\s+[\s\S]+$/i.test(input.value);
+          if (isRelay && !isCompleteRelay) {
+            setComposerError(
+              input,
+              "Use /relay <session> <message>.",
+            );
+            input.focus();
+            return;
+          }
           const transcript = composer
             .closest(".cx-chat")
             ?.querySelector(".cx-transcript");
-          if (transcript) appendUserMessage(transcript, input.value.trim());
+          const text = input.value.trim();
+          const names = attachments.map(
+            (attachment) =>
+              attachment.querySelector("span")?.textContent?.trim() ?? "",
+          );
+          const message = text
+            ? text
+            : `Sent ${names.length} attachment${names.length === 1 ? "" : "s"}: ${names.join(", ")}`;
+          if (transcript) appendUserMessage(transcript, message);
+          attachments.forEach((attachment) => attachment.remove());
           input.value = "";
           resizeInput(input);
           syncSend(input);
@@ -2473,7 +2516,9 @@
         }
         const needle = text.toLowerCase();
         return relaySessions.filter((session) => {
-          if (!session.provider.startsWith(provider)) return false;
+          if (!session.provider.toLowerCase().startsWith(provider.toLowerCase())) {
+            return false;
+          }
           if (!needle) return true;
           return `${session.title} ${session.project} ${session.ref}`
             .toLowerCase()
@@ -2514,11 +2559,34 @@
       function syncSend(input) {
         const composer = input.closest(".cx-composer");
         if (!composer) return;
-        const enabled = input.value.trim().length > 0;
+        const hasAttachment =
+          composer.classList.contains("is-busy") &&
+          Boolean(composer.querySelector(".cx-attachment"));
+        const enabled = input.value.trim().length > 0 || hasAttachment;
         composer.querySelectorAll(".cx-send").forEach((send) => {
           if (send.closest(".cx-rest")) return;
           send.disabled = !enabled;
         });
+      }
+
+      function clearComposerError(input) {
+        input
+          .closest(".cx-composer")
+          ?.querySelector(".cx-error-row")
+          ?.remove();
+      }
+
+      function setComposerError(input, message) {
+        const composer = input.closest(".cx-composer");
+        if (!composer) return;
+        let error = composer.querySelector(".cx-error-row");
+        if (!error) {
+          error = document.createElement("p");
+          error.className = "cx-error-row";
+          error.setAttribute("role", "alert");
+          composer.prepend(error);
+        }
+        error.textContent = message;
       }
 
       function createPicker(composer) {
@@ -2684,9 +2752,17 @@
         input.addEventListener("input", () => {
           resizeInput(input);
           syncSend(input);
-          const relay = /^\s*\/relay\b(?:\s+([^\s]*))?/.exec(input.value);
-          if (relay) {
-            openRelay(input, relay[1] ?? "");
+          clearComposerError(input);
+          const relay = /^\s*\/relay\b(?:\s+([^\s]*))?([\s\S]*)$/i.exec(
+            input.value,
+          );
+          const query = relay?.[1] ?? "";
+          const body = relay?.[2] ?? "";
+          const exact = relaySessions.some(
+            (session) => session.ref.toLowerCase() === query.toLowerCase(),
+          );
+          if (relay && !exact && !body.trim()) {
+            openRelay(input, query);
             return;
           }
           closeRelay(input);
@@ -2694,6 +2770,7 @@
         });
 
         input.addEventListener("keydown", (event) => {
+          if (event.isComposing) return;
           const state = relayState.get(input);
           const pickerOpen = Boolean(state && !state.picker.hidden);
           if (pickerOpen) {
@@ -2717,6 +2794,9 @@
               event.preventDefault();
               closeRelay(input);
               return;
+            }
+            if (event.key === "Tab") {
+              closeRelay(input);
             }
           }
 
