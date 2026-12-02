@@ -117,12 +117,18 @@ The current iteration makes the line and panel one unit:
   the line. The line remains the collapse control.
 - The panel head is one row: `Shell` or `Subagent`, the session link, and a Copy
   command icon for shells.
-- `Serving` lists every URL the provider reported, plus any port that is not
-  already represented by a URL. No URL is assumed to be primary. Each link is
-  its own chip. On narrow screens the link row scrolls horizontally instead of
-  truncating host names.
+- `Serving` shows up to two URLs as quiet text links, plus any port that is not
+  already represented by a URL. No URL is assumed to be primary.
+- A link label is `host + path`, not a bordered chip. Long labels ellipsize at
+  200px desktop / 240px mobile; the full URL is in the title, the accessible
+  name, and the link dialog.
+- More than two URLs replace the plain label with `Serving · N links`. Clicking
+  it opens a scrollable dialog with every URL. A shell with 100 URLs shows two
+  previews and `Serving · 100 links`, not a wall of chips.
+- The link row scrolls horizontally on narrow screens, so host names are never
+  shrunk beyond recognition.
 - A shell with no URL uses `Copy command` as its primary action. A shell with
-  URLs uses the link chips as the actions and keeps Copy in the panel head.
+  URLs keeps Copy in the panel head.
 - The body scrolls inside a cap (180px desktop, 150px mobile) and fades at the
   bottom while more remains. The head and actions stay pinned. Long subagent
   tasks and activity lists are not truncated; the user can scroll them, or open
@@ -195,7 +201,8 @@ They are not the chosen direction.
 - Do not show PID, output file path, provider base URL, or raw refs in the
   primary view.
 - Do not assume the first URL is the one the user wants; show every reported
-  URL.
+  URL through a preview plus a full link list.
+- Do not turn a long URL or a 100-link result into a wall of pills.
 - Do not clamp long subagent tasks or activity without a way to read the rest.
 - Do not put a one-tap Stop on a subagent without confirmation.
 - Do not turn the background chip into another primary action.
@@ -210,10 +217,11 @@ intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
 grouped cards and peek dialog, and the self-audit.
 
 [`session-chat-lite.html`](prototypes/session-chat-lite.html) now opens on the
-refined A2 status line. The mock shell reports two URLs, and the mock subagent
-has a long task plus seven activity entries, so the link row and scroll body can
-be reviewed directly. A1 inline card and A3 topbar peek remain in the same page
-for comparison. Each starts collapsed and uses the same compact card payload.
+refined A2 status line. The mock dev shell reports two URLs; a scan shell reports
+100 URLs, including one long path and query, so the preview, count trigger, and
+link dialog can be reviewed directly. The mock subagent has a long task plus nine
+activity entries, so the scroll body can be reviewed. A1 inline card and A3
+topbar peek remain in the same page for comparison. Each starts collapsed.
 
 [`session-chat-work.html`](prototypes/session-chat-work.html) is the earlier,
 busier chat pass with a persistent dock, tabs, and a pinned footer. It remains

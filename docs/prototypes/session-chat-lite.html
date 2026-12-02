@@ -446,7 +446,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: 4px 12px;
       }
 
       .live-links-label {
@@ -458,32 +458,136 @@
         text-transform: uppercase;
       }
 
+      .live-links-open {
+        display: inline-flex;
+        min-height: 24px;
+        align-items: center;
+        gap: 2px;
+        padding: 0 2px;
+        border: 0;
+        background: none;
+        color: var(--faint);
+        font: inherit;
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .live-links-open:hover {
+        color: var(--text);
+      }
+
       .live-link {
         display: inline-flex;
-        min-height: 32px;
+        min-height: 24px;
         flex: 0 0 auto;
         align-items: center;
-        gap: 4px;
-        max-width: 100%;
-        padding: 2px 8px;
+        gap: 3px;
+        max-width: 200px;
+        padding: 0;
         overflow: hidden;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-pill);
-        background: var(--surface-2);
-        color: var(--text);
+        border: 0;
+        background: none;
+        color: var(--accent);
         font-family: var(--font-mono);
-        font-size: var(--text-2xs);
+        font-size: var(--text-xs);
         text-decoration: none;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .live-link:hover {
-        border-color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .live-link .ext {
+        color: var(--faint);
       }
 
       .live-port {
         color: var(--muted);
+      }
+
+      .links-dialog {
+        width: min(560px, calc(100vw - 32px));
+        max-height: min(720px, 80dvh);
+        padding: 0;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .links-dialog::backdrop {
+        background: rgb(0 0 0 / 52%);
+        backdrop-filter: blur(2px);
+      }
+
+      .links-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .links-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      .links-head .count {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .links-head .live-card-close {
+        margin-left: auto;
+      }
+
+      .links-body {
+        display: grid;
+        max-height: calc(80dvh - 56px);
+        grid-template-columns: minmax(0, 1fr);
+        padding: 4px 16px 12px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+
+      .links-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 14px;
+        align-items: start;
+        gap: 8px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .links-row:last-child {
+        border-bottom: 0;
+      }
+
+      .links-row:hover {
+        color: var(--accent);
+      }
+
+      .links-row svg {
+        margin-top: 2px;
+        color: var(--faint);
+      }
+
+      .links-row span {
+        overflow-wrap: anywhere;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.45;
       }
 
       .live-output {
@@ -866,6 +970,7 @@
 
         .live-link {
           min-height: 44px;
+          max-width: 240px;
         }
 
         .live-links {
@@ -879,12 +984,27 @@
           display: none;
         }
 
-        .live-links-label {
+        .live-links-label,
+        .live-links-open {
           position: sticky;
           left: 0;
           z-index: 1;
+          min-height: 44px;
           padding-right: 4px;
           background: var(--surface);
+        }
+
+        .links-dialog {
+          width: calc(100vw - 24px);
+          max-height: 75dvh;
+        }
+
+        .links-body {
+          max-height: calc(75dvh - 56px);
+        }
+
+        .links-row {
+          min-height: 44px;
         }
 
         .peek {
@@ -1000,6 +1120,17 @@
       </section>
     </main>
 
+    <dialog class="links-dialog" id="links-dialog" aria-labelledby="links-title">
+      <div class="links-head">
+        <h2 id="links-title">Links</h2>
+        <span class="count" id="links-count"></span>
+        <button class="live-card-close" type="button" data-close-links aria-label="Close links">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="links-body" id="links-body"></div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -1035,6 +1166,12 @@
           return url;
         }
       }
+
+      const manyUrls = Array.from({ length: 100 }, (_, index) => {
+        const base = `http://localhost:5173/api/items/${index}`;
+        if (index !== 0) return base;
+        return `${base}/details?include=history,permissions,metadata&view=full`;
+      });
 
       const items = [
         {
@@ -1080,6 +1217,17 @@
             { at: "12:18:55", text: "Queued the regression checklist" },
           ],
         },
+        {
+          id: "sh_scan",
+          kind: "shell",
+          title: "Sweep local endpoints",
+          state: "running",
+          elapsed: "5.0 m",
+          session: "Model inventory",
+          urls: manyUrls,
+          output:
+            "GET /api/items/0 → 200\nGET /api/items/1 → 200\nGET /api/items/2 → 200\n…\n100 endpoints responded; open the link list for the full set.",
+        },
       ];
 
       const byID = new Map(items.map((item) => [item.id, item]));
@@ -1096,6 +1244,17 @@
       a2Slot.addEventListener("scroll", updateScrollHint, true);
       window.addEventListener("resize", () => requestAnimationFrame(updateScrollHint));
 
+      function compactUrl(url) {
+        try {
+          const parsed = new URL(url);
+          const path = parsed.pathname === "/" ? "" : parsed.pathname;
+          const query = parsed.search ? "?…" : "";
+          return `${parsed.host}${path}${query}`;
+        } catch {
+          return url;
+        }
+      }
+
       function linksHTML(item) {
         const urls = item.urls ?? [];
         const covered = new Set();
@@ -1109,16 +1268,21 @@
         }
         const portOnly = (item.ports ?? []).filter((port) => !covered.has(port));
         if (urls.length === 0 && portOnly.length === 0) return "";
-        const links = urls
+        const preview = urls.slice(0, 2);
+        const more = urls.length > preview.length;
+        const label = more
+          ? `<button class="live-links-label live-links-open" type="button" data-links="${item.id}" aria-label="Show all ${urls.length} links">Serving · ${urls.length} links ${icon("chevron", 10)}</button>`
+          : `<span class="live-links-label">Serving</span>`;
+        const links = preview
           .map(
             (url) =>
-              `<a class="live-link" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}">${icon("link", 12)} ${esc(hostOf(url))}</a>`,
+              `<a class="live-link" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}" aria-label="${esc(url)}">${esc(compactUrl(url))}<span class="ext" aria-hidden="true">${icon("external", 10)}</span></a>`,
           )
           .join("");
         const ports = portOnly
           .map((port) => `<span class="live-link live-port" title="Port ${port}">port ${port}</span>`)
           .join("");
-        return `<div class="live-links"><span class="live-links-label">Serving</span>${links}${ports}</div>`;
+        return `<div class="live-links">${label}${links}${ports}</div>`;
       }
 
       function nextAction(item) {
@@ -1263,6 +1427,15 @@
           setVariant(tab.dataset.variant);
           return;
         }
+        const links = event.target.closest("[data-links]");
+        if (links) {
+          openLinksDialog(links.dataset.links);
+          return;
+        }
+        if (event.target.closest("[data-close-links]")) {
+          linksDialog.close();
+          return;
+        }
         const openButton = event.target.closest("[data-open]");
         if (openButton) {
           setOpen(true);
@@ -1342,11 +1515,33 @@
       });
 
       document.addEventListener("keydown", (event) => {
+        if (linksDialog.open) return;
         if (event.key === "Escape" && open) {
           setOpen(false);
           if (variant === "a3") a3Toggle.focus();
           if (variant === "a2") document.querySelector("[data-toggle-a2]")?.focus();
         }
+      });
+
+      const linksDialog = document.getElementById("links-dialog");
+
+      function openLinksDialog(id) {
+        const item = byID.get(id);
+        if (!item) return;
+        const urls = item.urls ?? [];
+        document.getElementById("links-title").textContent = "Links";
+        document.getElementById("links-count").textContent = String(urls.length);
+        document.getElementById("links-body").innerHTML = urls
+          .map(
+            (url) =>
+              `<a class="links-row" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}"><span>${esc(url.replace(/^https?:\/\//, ""))}</span>${icon("external", 12)}</a>`,
+          )
+          .join("");
+        linksDialog.showModal();
+      }
+
+      linksDialog.addEventListener("click", (event) => {
+        if (event.target === linksDialog) linksDialog.close();
       });
 
       function toast(message) {
