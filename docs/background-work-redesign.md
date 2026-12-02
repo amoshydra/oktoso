@@ -117,8 +117,16 @@ The current iteration makes the line and panel one unit:
   the line. The line remains the collapse control.
 - The panel head is one row: `Shell` or `Subagent`, the session link, and a Copy
   command icon for shells.
-- The body is the output or task/activity. The actions are one primary, Stop,
-  and Next.
+- `Serving` lists every URL the provider reported, plus any port that is not
+  already represented by a URL. No URL is assumed to be primary. Each link is
+  its own chip. On narrow screens the link row scrolls horizontally instead of
+  truncating host names.
+- A shell with no URL uses `Copy command` as its primary action. A shell with
+  URLs uses the link chips as the actions and keeps Copy in the panel head.
+- The body scrolls inside a cap (180px desktop, 150px mobile) and fades at the
+  bottom while more remains. The head and actions stay pinned. Long subagent
+  tasks and activity lists are not truncated; the user can scroll them, or open
+  the full chat.
 - `+N` and Next appear only when there is more than one running item.
 - No duplicate header, no tabs, and no separate footer.
 
@@ -186,6 +194,9 @@ They are not the chosen direction.
 - Do not hide output behind a second click after selection.
 - Do not show PID, output file path, provider base URL, or raw refs in the
   primary view.
+- Do not assume the first URL is the one the user wants; show every reported
+  URL.
+- Do not clamp long subagent tasks or activity without a way to read the rest.
 - Do not put a one-tap Stop on a subagent without confirmation.
 - Do not turn the background chip into another primary action.
 - Do not add a third navigation surface for "work".
@@ -199,9 +210,10 @@ intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
 grouped cards and peek dialog, and the self-audit.
 
 [`session-chat-lite.html`](prototypes/session-chat-lite.html) now opens on the
-refined A2 status line. A1 inline card and A3 topbar peek remain in the same
-page for comparison. Each starts collapsed and uses the same compact card
-payload.
+refined A2 status line. The mock shell reports two URLs, and the mock subagent
+has a long task plus seven activity entries, so the link row and scroll body can
+be reviewed directly. A1 inline card and A3 topbar peek remain in the same page
+for comparison. Each starts collapsed and uses the same compact card payload.
 
 [`session-chat-work.html`](prototypes/session-chat-work.html) is the earlier,
 busier chat pass with a persistent dock, tabs, and a pinned footer. It remains

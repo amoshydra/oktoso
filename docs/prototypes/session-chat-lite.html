@@ -442,6 +442,50 @@
         text-underline-offset: 2px;
       }
 
+      .live-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .live-links-label {
+        flex: 0 0 auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .live-link {
+        display: inline-flex;
+        min-height: 32px;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+        padding: 2px 8px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        text-decoration: none;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .live-link:hover {
+        border-color: var(--accent);
+      }
+
+      .live-port {
+        color: var(--muted);
+      }
+
       .live-output {
         max-height: 126px;
         margin: 0;
@@ -556,6 +600,25 @@
         min-width: 0;
         align-items: center;
         gap: 6px;
+      }
+
+      .status-panel-body {
+        display: grid;
+        min-height: 0;
+        max-height: 180px;
+        grid-auto-rows: max-content;
+        gap: var(--space-2);
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+
+      .status-panel-body .live-output {
+        max-height: none;
+      }
+
+      .status-panel-body.is-scrollable {
+        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
       }
 
       .status-kind {
@@ -797,6 +860,33 @@
           height: 44px;
         }
 
+        .status-panel-body {
+          max-height: 150px;
+        }
+
+        .live-link {
+          min-height: 44px;
+        }
+
+        .live-links {
+          flex-wrap: nowrap;
+          padding-bottom: 2px;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+
+        .live-links::-webkit-scrollbar {
+          display: none;
+        }
+
+        .live-links-label {
+          position: sticky;
+          left: 0;
+          z-index: 1;
+          padding-right: 4px;
+          background: var(--surface);
+        }
+
         .peek {
           top: 60px;
           right: var(--space-3);
@@ -954,7 +1044,7 @@
           state: "running",
           elapsed: "1.2 m",
           session: "Refactor session index",
-          urls: ["http://localhost:5173/"],
+          urls: ["http://localhost:5173/", "http://192.0.2.10:5173/"],
           output:
             "VITE v7.1.3  ready in 412 ms\n\n  Local:   http://localhost:5173/\n  Network: http://192.0.2.10:5173/\n\n12:21:04 [vite] hmr update /src/app.tsx\n12:21:19 [vite] hmr update /src/app.tsx",
         },
@@ -977,10 +1067,17 @@
           state: "running",
           elapsed: "3.1 m",
           session: "Fix auth race in gateway",
-          task: "Review the token rotation change and report regressions.",
+          task: "Review the token rotation change and report regressions. Check the refresh path under concurrent requests, the relay test coverage, and whether the retry path still rotates the token twice. Include the exact failing test names and a minimal reproduction.",
           activity: [
-            { at: "12:22:04", text: "Read auth.ts" },
-            { at: "12:21:40", text: "Searched for rotateToken" },
+            { at: "12:22:04", text: "Read auth.ts and the refresh path" },
+            { at: "12:21:40", text: "Searched for rotateToken across packages/hub/src" },
+            { at: "12:21:12", text: "Opened packages/hub/src/auth/service.ts" },
+            { at: "12:20:55", text: "Ran auth.test.ts and captured the double-refresh failure" },
+            { at: "12:20:30", text: "Compared the refresh path with the relay reply expectations" },
+            { at: "12:20:05", text: "Checked retry.test.ts and the relay envelope" },
+            { at: "12:19:40", text: "Wrote a short regression checklist to the child chat" },
+            { at: "12:19:12", text: "Summarized the failing path for the child chat, including the double-rotation window and the missing relay guard" },
+            { at: "12:18:55", text: "Queued the regression checklist" },
           ],
         },
       ];
@@ -996,6 +1093,33 @@
       const a3Toggle = document.getElementById("a3-toggle");
       const a3Popover = document.getElementById("a3-popover");
       const transcript = document.getElementById("transcript");
+      a2Slot.addEventListener("scroll", updateScrollHint, true);
+      window.addEventListener("resize", () => requestAnimationFrame(updateScrollHint));
+
+      function linksHTML(item) {
+        const urls = item.urls ?? [];
+        const covered = new Set();
+        for (const url of urls) {
+          try {
+            const port = new URL(url).port;
+            if (port) covered.add(Number(port));
+          } catch {
+            // Keep the link; it just has no covered port.
+          }
+        }
+        const portOnly = (item.ports ?? []).filter((port) => !covered.has(port));
+        if (urls.length === 0 && portOnly.length === 0) return "";
+        const links = urls
+          .map(
+            (url) =>
+              `<a class="live-link" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}">${icon("link", 12)} ${esc(hostOf(url))}</a>`,
+          )
+          .join("");
+        const ports = portOnly
+          .map((port) => `<span class="live-link live-port" title="Port ${port}">port ${port}</span>`)
+          .join("");
+        return `<div class="live-links"><span class="live-links-label">Serving</span>${links}${ports}</div>`;
+      }
 
       function nextAction(item) {
         if (items.length <= 1) return "";
@@ -1013,18 +1137,19 @@
             </div>`
           : "";
         const meta = `<div class="live-card-meta"><button type="button" data-session="${item.id}">${esc(item.session)}</button>${item.kind === "subagent" ? `<span>·</span><button type="button" data-chat="${item.id}">${icon("arrow", 12)} Open chat</button>` : ""}</div>`;
+        const links = linksHTML(item);
         const body =
           item.kind === "shell"
             ? `<pre class="live-output">${esc(item.output)}</pre>`
             : `<p class="live-task">${esc(item.task)}</p><ul class="live-activity">${item.activity.map((entry) => `<li><time>${esc(entry.at)}</time><span>${esc(entry.text)}</span></li>`).join("")}</ul>`;
         const primary =
-          item.kind === "shell" && item.urls.length
-            ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 13)} Open ${esc(hostOf(item.urls[0]))}</a>`
-            : item.kind === "shell"
+          item.kind === "subagent"
+            ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
+            : item.urls.length === 0
               ? `<button class="btn primary small" type="button" data-copy="${item.id}">${icon("copy", 13)} Copy command</button>`
-              : `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`;
+              : "";
         const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
-        return `${header}${meta}${body}${actions}`;
+        return `${header}${meta}${links}${body}${actions}`;
       }
 
       function chipHTML() {
@@ -1041,19 +1166,33 @@
       }
 
       function panelContent(item) {
-        const head = `<div class="status-panel-head"><span class="status-kind">${item.kind === "shell" ? "Shell" : "Subagent"}</span><button class="status-session" type="button" data-session="${item.id}">${esc(item.session)}</button>${item.kind === "shell" ? `<button class="status-copy" type="button" data-copy="${item.id}" aria-label="Copy command" title="Copy command">${icon("copy", 14)}</button>` : ""}</div>`;
+        const copy =
+          item.kind === "shell" && item.urls.length > 0
+            ? `<button class="status-copy" type="button" data-copy="${item.id}" aria-label="Copy command" title="Copy command">${icon("copy", 14)}</button>`
+            : "";
+        const head = `<div class="status-panel-head"><span class="status-kind">${item.kind === "shell" ? "Shell" : "Subagent"}</span><button class="status-session" type="button" data-session="${item.id}">${esc(item.session)}</button>${copy}</div>`;
+        const links = linksHTML(item);
         const body =
           item.kind === "shell"
             ? `<pre class="live-output">${esc(item.output)}</pre>`
             : `<p class="live-task">${esc(item.task)}</p><ul class="live-activity">${item.activity.map((entry) => `<li><time>${esc(entry.at)}</time><span>${esc(entry.text)}</span></li>`).join("")}</ul>`;
         const primary =
-          item.kind === "shell" && item.urls.length
-            ? `<a class="btn primary small" href="${esc(item.urls[0])}" target="_blank" rel="noreferrer">${icon("link", 13)} Open ${esc(hostOf(item.urls[0]))}</a>`
-            : item.kind === "subagent"
-              ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
+          item.kind === "subagent"
+            ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
+            : item.urls.length === 0
+              ? `<button class="btn primary small" type="button" data-copy="${item.id}">${icon("copy", 13)} Copy command</button>`
               : "";
         const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
-        return `${head}${body}${actions}`;
+        return `${head}<div class="status-panel-body">${links}${body}</div>${actions}`;
+      }
+
+      function updateScrollHint() {
+        const body = a2Slot.querySelector(".status-panel-body");
+        if (!body) return;
+        const scrollable = body.scrollHeight > body.clientHeight + 1;
+        const atBottom =
+          body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
+        body.classList.toggle("is-scrollable", scrollable && !atBottom);
       }
 
       function renderA2() {
@@ -1063,6 +1202,7 @@
           ? `<div class="status-panel" id="a2-live">${panelContent(item)}</div>`
           : "";
         a2Slot.innerHTML = `<div class="a2-inner"><div class="status-unit${open ? " open" : ""}">${panel}${line}</div></div>`;
+        requestAnimationFrame(updateScrollHint);
       }
 
       function renderA3() {
