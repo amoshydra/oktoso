@@ -636,10 +636,118 @@
         font-size: var(--text-2xs);
       }
 
+      /* ---- queued summary ---- */
+
+      .cx-queued {
+        display: grid;
+        gap: 4px;
+      }
+
+      .cx-queued-summary {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 30px;
+        padding: 0 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .cx-queued-summary:hover {
+        border-color: var(--border-strong);
+      }
+
+      .cx-queued-label {
+        flex: none;
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .cx-queued-count {
+        flex: none;
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cx-queued-preview {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .cx-queued-chevron {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-left: auto;
+        color: var(--faint);
+        transition: transform 120ms ease;
+      }
+
+      .cx-queued-summary[aria-expanded="true"] .cx-queued-chevron {
+        transform: rotate(180deg);
+      }
+
+      .cx-queued-list {
+        display: grid;
+        gap: 6px;
+        padding: 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        background: var(--surface);
+      }
+
+      .cx-queued-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      .cx-queued-text {
+        flex: 1;
+        min-width: 0;
+        color: var(--text);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .cx-queued-actions {
+        display: flex;
+        flex: none;
+        gap: 4px;
+      }
+
+      .cx-queued-actions button {
+        min-height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-2xs);
+        cursor: pointer;
+      }
+
+      .cx-queued-actions button:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
       /* ---- busy state ---- */
 
       .cx-busy {
         display: none;
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
         gap: 8px;
         margin-bottom: 8px;
       }
@@ -654,6 +762,8 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 6px;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .cx-attachment {
@@ -716,7 +826,10 @@
       }
 
       .cx-suggest-chip {
+        max-width: 100%;
         min-height: 28px;
+        white-space: normal;
+        text-align: left;
         padding: 0 10px;
         border: 1px solid var(--border-subtle);
         border-radius: 999px;
@@ -1115,6 +1228,55 @@
           height: 44px;
         }
 
+        .cx-attach-row,
+        .cx-suggest-row {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          padding-bottom: 2px;
+          scrollbar-width: none;
+        }
+
+        .cx-attach-row {
+          mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+          -webkit-mask-image: linear-gradient(
+            to right,
+            #000 calc(100% - 18px),
+            transparent
+          );
+        }
+
+        .cx-attach-row::-webkit-scrollbar,
+        .cx-suggest-row::-webkit-scrollbar {
+          display: none;
+        }
+
+        .cx-attachment {
+          flex: none;
+          max-width: 270px;
+        }
+
+        .cx-suggest-label {
+          flex-basis: 100%;
+        }
+
+        .cx-suggest-chip {
+          flex: none;
+        }
+
+        .cx-queued-summary {
+          min-height: 44px;
+        }
+
+        .cx-queued-item {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .cx-queued-actions button {
+          min-height: 44px;
+          padding: 0 10px;
+        }
+
         .cx-chip {
           max-width: 132px;
         }
@@ -1165,6 +1327,13 @@
         }
       }
 
+      @container (max-width: 360px) {
+        .cx-suggest-row {
+          flex-wrap: wrap;
+          overflow-x: visible;
+        }
+      }
+
       @media (max-width: 760px) {
         .cx-head-inner {
           flex-direction: column;
@@ -1197,6 +1366,11 @@
       <symbol id="i-undo" viewBox="0 0 24 24">
         <path d="M9 14L4 9l5-5" />
         <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24">
+        <path d="M12 3l9 5-9 5-9-5 9-5z" />
+        <path d="M3 12l9 5 9-5" />
+        <path d="M3 16l9 5 9-5" />
       </symbol>
       <symbol id="i-more" viewBox="0 0 24 24">
         <circle cx="5" cy="12" r="1.4" />
@@ -1349,12 +1523,45 @@
               </div>
               <form class="cx-composer" onsubmit="return false">
                 <div class="cx-busy">
+                  <div class="cx-queued">
+                    <button type="button" class="cx-queued-summary" aria-expanded="false" data-queued-toggle>
+                      <span class="cx-queued-label">Queued</span>
+                      <span class="cx-queued-count">1</span>
+                      <span class="cx-queued-preview">Check the rotation path before the overlap test…</span>
+                      <svg class="cx-i cx-queued-chevron"><use href="#i-chevron" /></svg>
+                    </button>
+                    <div class="cx-queued-list" hidden>
+                      <div class="cx-queued-item">
+                        <span class="cx-queued-text">Check the rotation path before the overlap test.</span>
+                        <span class="cx-queued-actions">
+                          <button type="button" data-queue-send>Send now</button>
+                          <button type="button" data-queue-remove>Remove</button>
+                        </span>
+                      </div>
+                    </div>
+                    </div>
                   <div class="cx-attach-row">
                     <span class="cx-attachment">
                       <svg class="cx-i"><use href="#i-paperclip" /></svg>
                       <span>plots/chart.png</span>
                       <span class="cx-attachment-size">86 KB</span>
                       <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>notes/session-race-overlap.md</span>
+                      <span class="cx-attachment-size">12 KB</span>
+                      <button type="button" aria-label="Remove notes/session-race-overlap.md">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>trace/refresh-overlap.jsonl</span>
+                      <span class="cx-attachment-size">1.4 MB</span>
+                      <button type="button" aria-label="Remove trace/refresh-overlap.jsonl">
                         <svg class="cx-i"><use href="#i-x" /></svg>
                       </button>
                     </span>
@@ -1485,12 +1692,45 @@
               </div>
               <form class="cx-composer" onsubmit="return false">
                 <div class="cx-busy">
+                  <div class="cx-queued">
+                    <button type="button" class="cx-queued-summary" aria-expanded="false" data-queued-toggle>
+                      <span class="cx-queued-label">Queued</span>
+                      <span class="cx-queued-count">1</span>
+                      <span class="cx-queued-preview">Check the rotation path before the overlap test…</span>
+                      <svg class="cx-i cx-queued-chevron"><use href="#i-chevron" /></svg>
+                    </button>
+                    <div class="cx-queued-list" hidden>
+                      <div class="cx-queued-item">
+                        <span class="cx-queued-text">Check the rotation path before the overlap test.</span>
+                        <span class="cx-queued-actions">
+                          <button type="button" data-queue-send>Send now</button>
+                          <button type="button" data-queue-remove>Remove</button>
+                        </span>
+                      </div>
+                    </div>
+                    </div>
                   <div class="cx-attach-row">
                     <span class="cx-attachment">
                       <svg class="cx-i"><use href="#i-paperclip" /></svg>
                       <span>plots/chart.png</span>
                       <span class="cx-attachment-size">86 KB</span>
                       <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>notes/session-race-overlap.md</span>
+                      <span class="cx-attachment-size">12 KB</span>
+                      <button type="button" aria-label="Remove notes/session-race-overlap.md">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>trace/refresh-overlap.jsonl</span>
+                      <span class="cx-attachment-size">1.4 MB</span>
+                      <button type="button" aria-label="Remove trace/refresh-overlap.jsonl">
                         <svg class="cx-i"><use href="#i-x" /></svg>
                       </button>
                     </span>
@@ -1556,7 +1796,7 @@
                       <svg class="cx-i"><use href="#i-mic" /></svg> Dictate
                     </button>
                     <button type="button">
-                      <svg class="cx-i"><use href="#i-undo" /></svg> Queue for next turn
+                      <svg class="cx-i"><use href="#i-layers" /></svg> Queue for next turn
                     </button>
                     <span class="cx-menu-note">Occasional tools live here at every width.</span>
                   </div>
@@ -1688,7 +1928,7 @@
                     <span class="cx-command-key">m</span>
                   </button>
                   <button class="cx-command" data-command="queue" type="button">
-                    <svg class="cx-i"><use href="#i-more" /></svg>
+                    <svg class="cx-i"><use href="#i-layers" /></svg>
                     <span>
                       <span class="cx-command-name">/queue</span>
                       <span class="cx-command-desc"> Queue for the next idle boundary</span>
@@ -1697,12 +1937,45 @@
                   </button>
                 </div>
                 <div class="cx-busy">
+                  <div class="cx-queued">
+                    <button type="button" class="cx-queued-summary" aria-expanded="false" data-queued-toggle>
+                      <span class="cx-queued-label">Queued</span>
+                      <span class="cx-queued-count">1</span>
+                      <span class="cx-queued-preview">Check the rotation path before the overlap test…</span>
+                      <svg class="cx-i cx-queued-chevron"><use href="#i-chevron" /></svg>
+                    </button>
+                    <div class="cx-queued-list" hidden>
+                      <div class="cx-queued-item">
+                        <span class="cx-queued-text">Check the rotation path before the overlap test.</span>
+                        <span class="cx-queued-actions">
+                          <button type="button" data-queue-send>Send now</button>
+                          <button type="button" data-queue-remove>Remove</button>
+                        </span>
+                      </div>
+                    </div>
+                    </div>
                   <div class="cx-attach-row">
                     <span class="cx-attachment">
                       <svg class="cx-i"><use href="#i-paperclip" /></svg>
                       <span>plots/chart.png</span>
                       <span class="cx-attachment-size">86 KB</span>
                       <button type="button" aria-label="Remove plots/chart.png">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>notes/session-race-overlap.md</span>
+                      <span class="cx-attachment-size">12 KB</span>
+                      <button type="button" aria-label="Remove notes/session-race-overlap.md">
+                        <svg class="cx-i"><use href="#i-x" /></svg>
+                      </button>
+                    </span>
+                    <span class="cx-attachment">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                      <span>trace/refresh-overlap.jsonl</span>
+                      <span class="cx-attachment-size">1.4 MB</span>
+                      <button type="button" aria-label="Remove trace/refresh-overlap.jsonl">
                         <svg class="cx-i"><use href="#i-x" /></svg>
                       </button>
                     </span>
@@ -1811,12 +2084,45 @@
                 </div>
                 <div class="cx-expanded">
                   <div class="cx-busy">
+                    <div class="cx-queued">
+                      <button type="button" class="cx-queued-summary" aria-expanded="false" data-queued-toggle>
+                        <span class="cx-queued-label">Queued</span>
+                        <span class="cx-queued-count">1</span>
+                        <span class="cx-queued-preview">Check the rotation path before the overlap test…</span>
+                        <svg class="cx-i cx-queued-chevron"><use href="#i-chevron" /></svg>
+                      </button>
+                      <div class="cx-queued-list" hidden>
+                        <div class="cx-queued-item">
+                          <span class="cx-queued-text">Check the rotation path before the overlap test.</span>
+                          <span class="cx-queued-actions">
+                            <button type="button" data-queue-send>Send now</button>
+                            <button type="button" data-queue-remove>Remove</button>
+                          </span>
+                        </div>
+                      </div>
+                      </div>
                     <div class="cx-attach-row">
                       <span class="cx-attachment">
                         <svg class="cx-i"><use href="#i-paperclip" /></svg>
                         <span>plots/chart.png</span>
                         <span class="cx-attachment-size">86 KB</span>
                         <button type="button" aria-label="Remove plots/chart.png">
+                          <svg class="cx-i"><use href="#i-x" /></svg>
+                        </button>
+                      </span>
+                      <span class="cx-attachment">
+                        <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                        <span>notes/session-race-overlap.md</span>
+                        <span class="cx-attachment-size">12 KB</span>
+                        <button type="button" aria-label="Remove notes/session-race-overlap.md">
+                          <svg class="cx-i"><use href="#i-x" /></svg>
+                        </button>
+                      </span>
+                      <span class="cx-attachment">
+                        <svg class="cx-i"><use href="#i-paperclip" /></svg>
+                        <span>trace/refresh-overlap.jsonl</span>
+                        <span class="cx-attachment-size">1.4 MB</span>
+                        <button type="button" aria-label="Remove trace/refresh-overlap.jsonl">
                           <svg class="cx-i"><use href="#i-x" /></svg>
                         </button>
                       </span>
@@ -1904,7 +2210,8 @@
             <h2 class="cx-variant-label" id="compare-heading">Compare</h2>
             <p class="cx-variant-lede">
               Same chat, same mock data. The change is structural: how much room
-              the draft gets and where occasional tools live.
+              the draft gets and where occasional tools live. In Busy, the
+              stacked rows — not the toolbar — dominate height.
             </p>
           </div>
         </div>
@@ -1967,11 +2274,14 @@
             B fixes the actual problem — the draft is crowded by controls — and
             keeps the existing selectors, Send, and overflow. It also holds up
             under Busy: attachments, suggestions, Stop, and Steer stack without
-            turning the control row into a crowd. Adding the
-            <code>Use / for commands</code> hint from C teaches relay without
-            committing to a full command palette yet. D is the strongest mobile
-            gesture, but the focus jump is a real cost on desktop. A is a
-            stopping point, not a direction.
+            turning the control row into a crowd. At 390px, queue plus three
+            attachments plus suggestions still make the composer 329px tall in
+            every direction. The bar is not the bottleneck there; the fix is to
+            keep attachments in one scroll row and let the queue summary stay
+            collapsed. Adding the <code>Use / for commands</code> hint from C
+            teaches relay without committing to a full command palette yet. D
+            is the strongest mobile gesture, but the focus jump is a real cost
+            on desktop. A is a stopping point, not a direction.
           </p>
         </div>
         <p class="cx-foot">
@@ -2099,18 +2409,7 @@
           const transcript = composer
             .closest(".cx-chat")
             ?.querySelector(".cx-transcript");
-          if (transcript) {
-            const message = document.createElement("div");
-            message.className = "cx-msg cx-msg-user";
-            const meta = document.createElement("span");
-            meta.className = "cx-msg-meta";
-            meta.textContent = "You";
-            const body = document.createElement("p");
-            body.textContent = input.value.trim();
-            message.append(meta, body);
-            transcript.append(message);
-            transcript.scrollTop = transcript.scrollHeight;
-          }
+          if (transcript) appendUserMessage(transcript, input.value.trim());
           input.value = "";
           resizeInput(input);
           syncSend(input);
@@ -2186,6 +2485,19 @@
         return input.value
           .replace(/^\s*\/relay\b\s*\S*\s*/, "")
           .trim();
+      }
+
+      function appendUserMessage(transcript, text) {
+        const message = document.createElement("div");
+        message.className = "cx-msg cx-msg-user";
+        const meta = document.createElement("span");
+        meta.className = "cx-msg-meta";
+        meta.textContent = "You";
+        const body = document.createElement("p");
+        body.textContent = text;
+        message.append(meta, body);
+        transcript.append(message);
+        transcript.scrollTop = transcript.scrollHeight;
       }
 
       function focusEnd(input) {
@@ -2478,6 +2790,37 @@
           resizeInput(input);
           syncSend(input);
           input.focus();
+        });
+      });
+
+      document.querySelectorAll("[data-queued-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const list = button.parentElement?.querySelector(".cx-queued-list");
+          if (!list) return;
+          const open = list.hidden;
+          list.hidden = !open;
+          button.setAttribute("aria-expanded", String(open));
+        });
+      });
+
+      document.querySelectorAll("[data-queue-remove]").forEach((button) => {
+        button.addEventListener("click", () => {
+          button.closest(".cx-queued")?.remove();
+        });
+      });
+
+      document.querySelectorAll("[data-queue-send]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const queued = button.closest(".cx-queued");
+          const composer = queued?.closest(".cx-composer");
+          const transcript = composer
+            ?.closest(".cx-chat")
+            ?.querySelector(".cx-transcript");
+          const text = queued
+            ?.querySelector(".cx-queued-text")
+            ?.textContent?.trim();
+          if (transcript && text) appendUserMessage(transcript, text);
+          queued?.remove();
         });
       });
 
