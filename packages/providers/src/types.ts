@@ -64,6 +64,11 @@ export interface ProviderShellOutputQuery {
   limit?: number;
 }
 
+/** A shell mutation scoped to its provider location. */
+export interface ProviderShellStopQuery {
+  directory?: string;
+}
+
 export interface ProviderResource {
   body: Uint8Array<ArrayBuffer>;
   contentType?: string;
@@ -242,6 +247,12 @@ export interface ProviderAdapter {
     query: ProviderShellOutputQuery,
     signal: AbortSignal,
   ): Promise<ShellOutput>;
+  /** Terminate and remove a shell command. */
+  removeShell?(
+    id: string,
+    query: ProviderShellStopQuery,
+    signal: AbortSignal,
+  ): Promise<void>;
   getOptions?(signal: AbortSignal): Promise<ProviderOptions>;
   setSessionOptions?(
     ref: string,

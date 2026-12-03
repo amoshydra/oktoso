@@ -75,6 +75,7 @@ import type {
   ShellOutput,
   ShellOutputQuery,
   ShellPage,
+  ShellStopQuery,
   SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
@@ -265,6 +266,19 @@ export class HubClient {
     if (query.status) params.set("status", query.status);
     const suffix = params.size > 0 ? `?${params.toString()}` : "";
     return this.request<ShellPage>(`/api/v1/shells${suffix}`);
+  }
+
+  async stopShell(
+    ref: string,
+    query: ShellStopQuery = {},
+  ): Promise<void> {
+    const params = new URLSearchParams();
+    if (query.sessionRef) params.set("sessionRef", query.sessionRef);
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    await this.request<void>(
+      `/api/v1/shells/${encodeURIComponent(ref)}${suffix}`,
+      { method: "DELETE" },
+    );
   }
 
   async shellOutput(

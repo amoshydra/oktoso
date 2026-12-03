@@ -80,6 +80,7 @@ import {
   zShellOutput,
   zShellOutputQuery,
   zShellPage,
+  zShellStopQuery,
   zLocalDataView,
   zLocalRetentionInput,
   zSendInput,
@@ -362,6 +363,10 @@ const ShellListQuerySchema = registry.register(
 const ShellOutputQuerySchema = registry.register(
   "ShellOutputQuery",
   zShellOutputQuery,
+);
+const ShellStopQuerySchema = registry.register(
+  "ShellStopQuery",
+  zShellStopQuery,
 );
 const LocalDataViewSchema = registry.register("LocalDataView", zLocalDataView);
 const LocalRetentionInputSchema = registry.register(
@@ -1669,6 +1674,26 @@ registry.registerPath({
     200: { description: "Shell output", content: json(ShellOutputSchema) },
     400: errorResponse("Invalid shell ref or query"),
     404: errorResponse("Shell not found"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/shells/{id}",
+  tags: ["shells"],
+  summary: "Stop a shell command",
+  description:
+    "Terminates one provider shell command and removes its retained output. Pass sessionRef when the shell is no longer listed so the hub can resolve its provider location.",
+  request: {
+    params: z.object({ id: z.string() }),
+    query: ShellStopQuerySchema,
+  },
+  responses: {
+    204: { description: "Shell stopped" },
+    400: errorResponse("Invalid shell ref or query"),
+    404: errorResponse("Shell not found"),
+    501: errorResponse("Provider cannot stop shells"),
     502: errorResponse("Provider failure"),
   },
 });

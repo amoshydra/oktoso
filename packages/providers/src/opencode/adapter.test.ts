@@ -1445,3 +1445,46 @@ describe("OpenCodeAdapter shells", () => {
     expect(events[2]?.sessionRef).toBeUndefined();
   });
 });
+
+describe("OpenCodeAdapter shell stop", () => {
+  it("terminates a shell in its provider location", async () => {
+    const calls: Array<{ method: string; path: string; location: string | null }> = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      calls.push({
+        method: request.method ?? "GET",
+        path: url.pathname,
+        location: url.searchParams.get("location[directory]"),
+      });
+      if (url.pathname === "/api/shell/sh_1" && request.method === "DELETE") {
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    await adapter.removeShell(
+      "sh_1",
+      { directory: "/home/me/project" },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(calls).toEqual([
+      {
+        method: "DELETE",
+        path: "/api/shell/sh_1",
+        location: "/home/me/project",
+      },
+    ]);
+  });
+});

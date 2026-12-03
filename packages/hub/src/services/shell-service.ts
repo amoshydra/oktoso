@@ -8,7 +8,7 @@ import type {
   ShellWarning,
 } from "@amoshydra/oktoso-contracts";
 import type { ProviderAdapter } from "@amoshydra/oktoso-providers";
-import { badRequest, notFound } from "../domain/errors";
+import { badRequest, notFound, notImplemented } from "../domain/errors";
 import type { Logger } from "../lib/logger";
 import type { ProviderRegistry } from "./provider-registry";
 import type { SessionService } from "./session-service";
@@ -155,6 +155,25 @@ export class ShellService {
         ...(query.cursor !== undefined ? { cursor: query.cursor } : {}),
         ...(query.limit !== undefined ? { limit: query.limit } : {}),
       },
+      operationSignal(this.registry, providerID, this.listTimeoutMs),
+    );
+  }
+
+  async stop(ref: string, sessionRef?: string): Promise<void> {
+    const separator = ref.indexOf(":");
+    if (separator <= 0 || separator === ref.length - 1) {
+      throw badRequest("Shell ref must be providerID:nativeID");
+    }
+    const providerID = ref.slice(0, separator);
+    const nativeID = ref.slice(separator + 1);
+    const adapter = this.registry.adapter(providerID);
+    if (!adapter || !adapter.removeShell) {
+      throw notImplemented("This provider cannot stop shell commands");
+    }
+    const directory = await this.directoryFor(sessionRef);
+    await adapter.removeShell(
+      nativeID,
+      { ...(directory ? { directory } : {}) },
       operationSignal(this.registry, providerID, this.listTimeoutMs),
     );
   }

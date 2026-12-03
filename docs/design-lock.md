@@ -1,12 +1,13 @@
-# Design Lock — v1.111
+# Design Lock — v1.112
 
 Status: **frozen**.
 
-- Version: `design-v1.111`
-- Parent: `design-v1.110`
-- Date: 2026-12-02
-- Git tag: `design-v1.111`
+- Version: `design-v1.112`
+- Parent: `design-v1.111`
+- Date: 2026-12-03
+- Git tag: `design-v1.112`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.112 scope: the session live-work status line, its expandable panel, links and output dialogs, and shell stop.
 - v1.111 scope: the conditional relay footer and no-answer relays.
 - v1.110 scope: the session chat's running-shell indicator from the provider shell list.
 - v1.109 scope: the Overview running-shells panel, shell output previews, and detected ports and URLs.
@@ -2130,6 +2131,38 @@ player. The v1.97 record stays as history.
   or colour token. The player is a new shell row; the playback panel is a new
   device-local Settings panel.
 
+## Session live work (v1.112)
+
+The session chat replaces the transcript background row and the Details
+**Background** section with one quiet live-work status line above the composer.
+It lists only the open session's running shells and subagents, one at a time.
+
+- **Status line.** 32px desktop and 44px mobile, inside the 672px composer
+  measure. A 6px success dot, the selected command or subagent title, elapsed
+  time, `+N` when more is running, and a chevron. It stays below the expanded
+  panel, toggles the panel, and never scrolls with the transcript or moves the
+  composer. It is absent when nothing is running and closes when the last item
+  stops.
+- **Panel.** `Shell` or `Subagent` head, `Serving` links, the full command in
+  mono with Copy, an output preview or task text, and Full output / Open chat
+  / Stop / Next. The body is capped at 170px desktop and 150px mobile and
+  scrolls with an 18px bottom fade. Long commands and task text wrap; the
+  panel switches to the first item as work arrives unless the user chose Next.
+- **Links.** Two text links preview inline. `Serving · N links` opens a
+  scrollable dialog with every URL at full length, so a shell with many or very
+  long URLs never implies a primary link. Bare ports stay quiet text. Each
+  shell has the same Copy command action, including success and failure live
+  regions.
+- **Output and stop.** Full output pages the retained output through the hub
+  (up to 2 MB) in a dialog with Copy output. Stop terminates a shell through
+  the provider; a subagent Stop confirms before interrupting the child session.
+- **Scope.** The session chat shows only its own work. Overview keeps the
+  cross-agent **Shells** panel and its Open session links. The transcript shell
+  row remains the record of a background command. The old chip, transcript
+  background row, and Details section are removed.
+- **Unchanged.** No type, spacing, radius, or color token is added. The
+  composer bar, activity tiles, and topbar keep their approved geometry.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2276,3 +2309,5 @@ The `design-v1.109` provider-shell revision adds one Overview panel and one shel
 The `design-v1.110` session-shell revision feeds the open session's provider shell list into the existing background chip and Details **Background** section. The chat asks for only that session's shells and deduplicates them against transcript shell parts, so a command started by a tool without a shell part still shows. The chip keeps its existing quiet grammar and label; Details keeps the command, running pill, and elapsed time. The list refreshes every five seconds while a shell is live and every fifteen seconds otherwise. The chat e2e opens a session whose only running command has no transcript shell part, asserts the background chip, opens Details, and reads the command. The full gates pass at 1,214 unit tests and 129 e2e tests.
 
 The `design-v1.111` relay-footer revision changes what a delivered relay asks of the target. The footer now says to reply only when information, a decision, or an action is needed, and to stay silent for informational messages. A relay sent with `reply="none"` (or `expectsReply: false`) instead carries "No reply is expected" and no reply template. The condition lives in the message, not in a thread lifecycle: manual approval still gates every send, and no turn cap is added. The experiment behind it ran four footer variants on a real agent: today's unconditional footer produced a reply on 5 of 5 status updates, the conditional footer on 0 of 5, the no-reply footer on 0 of 5, and the conditional footer still answered 5 of 5 real questions. A disposable two-session hub then ran the full path: a conditional status produced no answer, a confirmation request produced one in-band block, the captured reply was approved and delivered, and the source stopped; the explicit no-answer relay stayed silent. That run also exposed a race where a local model replied 3ms before the hub recorded sentAt, so capture now tolerates five seconds of clock/ordering skew.
+
+The `design-v1.112` live-work revision was reviewed at 1440, 1024, 390, and 320px in dark and light: the status line stays inside the composer measure, the panel body caps at 170px desktop and 150px mobile with the bottom fade, the 100-link dialog lists every URL without horizontal document overflow, and the long command wraps at 320px. The chat e2e covers the provider-only shell, full output, a transcript-backed shell stop, a subagent panel, and the 100-link dialog; the adapter and service tests cover the stop route and session directory. The full gates pass at 1,220 unit tests and 132 e2e tests.

@@ -3295,3 +3295,49 @@ transcript shell part, waits for the background chip, opens Details, and reads
 the command. Unit coverage checks session-scoped directory selection and
 session-ref filtering. The full gates pass at 1,214 unit tests and 129 e2e
 tests.
+
+## Session live work (2026-12-03)
+
+**Files.** `apps/web/src/app/LiveWorkStatus.tsx`,
+`apps/web/src/app/App.tsx`, `apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/styles.css`, `apps/web/src/app/Icon.tsx`,
+`packages/hub/src/services/shell-service.ts`,
+`packages/hub/src/http/routes/shells.ts`, `packages/contracts/src/shells.ts`,
+`packages/contracts/src/openapi.ts`, `packages/providers/src/types.ts`,
+`packages/providers/src/opencode/adapter.ts`, `packages/client/src/hub-client.ts`,
+`packages/testing/src/fake-providers.ts`, `docs/ui-ia.md`,
+`docs/interaction-contract.md`, `docs/design-lock.md`,
+`tests/e2e/chat.e2e.ts`.
+
+**What changed.** The session chat's background row and Details **Background**
+section are replaced by one status line above the composer. It expands into a
+single compact panel for the selected running shell or subagent, with links,
+the full command and Copy, an output or task body, Full output, Open chat, Stop,
+and Next. Shell Stop now maps through a `DELETE /api/v1/shells/:id` route and
+an optional `removeShell` provider method; subagent Stop uses the existing
+session interrupt.
+
+**Design rationale.** Background work is a property of the session, not a
+transcript artifact. A persistent line keeps it visible without occupying the
+reading column, and a single expandable unit avoids a dock or a second modal
+layer. Long work text scrolls inside the panel instead of disappearing behind
+an ellipsis, and multiple URLs stay equal: the inline row previews two links
+while the dialog owns the complete list. The line doubles as the panel toggle,
+so the surface needs no second close control.
+
+**Measured.** The line is 32px desktop and 44px on mobile. The scroll body is
+170px desktop and 150px mobile, with an 18px mask fade only while more remains
+below. The panel and dialogs stay inside the composer and viewport at 1440,
+1024, 390, and 320px; the 100-link dialog reports no horizontal document
+overflow, and the last long URL row wraps within its own width. The command and
+task labels use `--muted`, matching the Details section labels rather than the
+faint timestamp role. No type, spacing, radius, or color token was added. The
+2px accent focus ring is applied to the line, Copy, links, and dialog close
+controls.
+
+**Verification.** The chat e2e opens a provider-only shell, reads its command
+and Copy action, pages the full output, stops a transcript-backed shell, switches
+to a running subagent's Open chat, and opens a 100-link dialog at all four
+widths. Unit
+coverage checks the OpenCode stop request and its session directory. The full
+gates pass at 1,220 unit tests and 132 e2e tests.

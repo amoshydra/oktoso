@@ -272,8 +272,8 @@ import {
   ShellRow,
   TranscriptMessage,
   TranscriptSkeleton,
-  type BackgroundItem,
 } from "./TranscriptViews";
+import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
 
 /** A 2px indeterminate line on the topbar: cached content stays in place. */
 function TopbarProgress() {
@@ -4438,75 +4438,102 @@ function SessionDetail(props: {
     return () => clearInterval(timer);
   }, [hasLiveShells, refreshShells]);
 
-  const backgroundItems = useMemo<BackgroundItem[]>(() => {
-    const items: BackgroundItem[] = [];
-    const transcriptShellIDs = new Set<string>();
-    for (const message of messages) {
-      const part = shellPart(message);
-      if (!part) continue;
-      transcriptShellIDs.add(part.id);
-      if (part.status !== "running" || !part.background) continue;
-      items.push({
-        key: `shell:${part.id}`,
-        kind: "shell",
-        label: "Background shell",
-        detail: part.command,
-        status: "running",
-        meta:
-          part.startedAt !== undefined
-            ? `${formatDuration(Date.now() - part.startedAt)} elapsed`
-            : "running",
-      });
-    }
+  const [liveWorkOpen, setLiveWorkOpen] = useState(false);
+  const [stoppedShellIDs, setStoppedShellIDs] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [stoppedSubagentRefs, setStoppedSubagentRefs] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  useEffect(() => {
+    setStoppedShellIDs(new Set());
+    setStoppedSubagentRefs(new Set());
+  }, [props.sessionRef]);
+
+  const liveWorkItems = useMemo<LiveWorkItem[]>(() => {
+    const items: LiveWorkItem[] = [];
+    const seenShells = new Set<string>();
+
     for (const shell of liveShells) {
       if (shell.status !== "running") continue;
-      if (transcriptShellIDs.has(shell.nativeID)) continue;
+      if (stoppedShellIDs.has(shell.nativeID)) continue;
+      seenShells.add(shell.nativeID);
       items.push({
-        key: `shell:${shell.id}`,
         kind: "shell",
-        label: "Background shell",
-        detail: shell.command,
-        status: "running",
-        meta:
-          shell.startedAt !== undefined
-            ? `${formatDuration(Date.now() - shell.startedAt)} elapsed`
-            : "running",
+        key: `shell:${shell.id}`,
+        shell,
       });
     }
+
+    for (const message of messages) {
+      const part = shellPart(message);
+      if (
+        !part ||
+        part.status !== "running" ||
+        seenShells.has(part.id) ||
+        stoppedShellIDs.has(part.id)
+      ) {
+        continue;
+      }
+      if (!session?.providerID || !part.id) continue;
+      seenShells.add(part.id);
+      items.push({
+        kind: "shell",
+        key: `shell:${part.id}`,
+        shell: {
+          id: `${session.providerID}:${part.id}`,
+          nativeID: part.id,
+          providerID: session.providerID,
+          sessionRef: props.sessionRef,
+          command: part.command,
+          status: "running",
+          background: part.background,
+          ...(part.startedAt !== undefined
+            ? { startedAt: part.startedAt }
+            : {}),
+          ...(part.completedAt !== undefined
+            ? { completedAt: part.completedAt }
+            : {}),
+          ...(part.output ? { output: part.output } : {}),
+        },
+      });
+    }
+
     for (const message of messages) {
       for (const part of message.parts) {
         if (part.type !== "tool" || toolKind(part.name) !== "subagent") continue;
         const ref = subagentRef(part, session?.providerID);
         if (!ref || childStatus[ref] !== "running") continue;
-        const detail = [
-          inputText(part.input, ["agent"]),
-          inputText(part.input, ["description"]),
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        if (stoppedSubagentRefs.has(ref)) continue;
+        const agent = inputText(part.input, ["agent"]);
+        const description = inputText(part.input, ["description"]);
+        const prompt = inputText(part.input, ["prompt"]);
         items.push({
-          key: `subagent:${part.id}`,
           kind: "subagent",
-          label: "Subagent",
-          detail: detail || "child session",
-          status: "running",
-          meta: "running",
-          childRef: ref,
+          key: `subagent:${part.id}`,
+          ref,
+          ...(agent ? { agent } : {}),
+          title: description || agent || "Subagent",
+          ...(prompt || description
+            ? { detail: prompt ?? description }
+            : {}),
+          ...(part.startedAt !== undefined
+            ? { startedAt: part.startedAt }
+            : {}),
         });
       }
     }
+
     return items;
-  }, [messages, session?.providerID, childStatus, liveShells]);
-  const backgroundSubagents = backgroundItems.filter(
-    (item) => item.kind === "subagent",
-  ).length;
-  const backgroundShells = backgroundItems.length - backgroundSubagents;
-  const backgroundLabel =
-    backgroundSubagents > 0 && backgroundShells === 0
-      ? `${backgroundSubagents} subagent${backgroundSubagents === 1 ? "" : "s"} running`
-      : backgroundShells > 0 && backgroundSubagents === 0
-        ? `${backgroundShells} shell${backgroundShells === 1 ? "" : "s"} running`
-        : `${backgroundItems.length} running`;
+  }, [
+    messages,
+    session?.providerID,
+    childStatus,
+    liveShells,
+    stoppedShellIDs,
+    stoppedSubagentRefs,
+  ]);
 
   useEffect(() => {
     if (loading) return;
@@ -4520,7 +4547,8 @@ function SessionDetail(props: {
     });
     return () => cancelAnimationFrame(frame);
   }, [
-    backgroundItems.length,
+    liveWorkItems.length,
+    liveWorkOpen,
     handoffAbortNotice,
     handoffs.length,
     loading,
@@ -4844,22 +4872,6 @@ function SessionDetail(props: {
                 </div>
               ) : null}
 
-              {backgroundItems.length > 0 ? (
-                <div className="chat-background-row">
-                  <button
-                    className="chat-background-chip"
-                    type="button"
-                    aria-label={`${backgroundLabel}. Open details.`}
-                    onClick={() => props.onDetailsOpenChange(true)}
-                  >
-                    <span className="chat-background-dot" aria-hidden="true" />
-                    <span className="chat-background-label">
-                      {backgroundLabel}
-                    </span>
-                  </button>
-                </div>
-              ) : null}
-
               {openHandoffs.length > 0 || handoffError ? (
                 <div className="chat-inline-handoff">
                   {handoffError ? (
@@ -5053,6 +5065,29 @@ function SessionDetail(props: {
               </div>
             ) : null}
             <div className="chat-composer-wrap">
+              <LiveWorkStatus
+                client={props.client}
+                sessionRef={props.sessionRef}
+                items={liveWorkItems}
+                onOpenSession={props.onOpenSession}
+                onRefreshShells={() => void refreshShells()}
+                onRefreshChildren={() => void refreshChildren()}
+                onShellStopped={(nativeID) =>
+                  setStoppedShellIDs((current) => {
+                    const next = new Set(current);
+                    next.add(nativeID);
+                    return next;
+                  })
+                }
+                onSubagentStopped={(ref) =>
+                  setStoppedSubagentRefs((current) => {
+                    const next = new Set(current);
+                    next.add(ref);
+                    return next;
+                  })
+                }
+                onOpenChange={setLiveWorkOpen}
+              />
               <span className="sr-only" role="status" aria-live="polite">
                 {handoffNotice}
               </span>
@@ -5952,7 +5987,6 @@ function SessionDetail(props: {
             provider={sessionProvider}
             markingRead={markingRead}
             interrupting={interrupting}
-            background={backgroundItems}
             onClose={() => props.onDetailsOpenChange(false)}
             onMarkRead={() => void markRead()}
             onInterrupt={() => void interrupt()}

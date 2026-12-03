@@ -1234,9 +1234,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
               cache: { read: 0, write: 0 },
             },
             time: {
-              created: 1_792_970_000_000,
-              updated: 1_792_970_000_000,
-              busy: 1_792_970_000_000,
+              created: Date.now() - 60_000,
+              updated: Date.now() - 1_000,
+              busy: Date.now() - 1_000,
             },
             title: "Check the refresh fix",
             location: { directory: "/home/me/oktoso" },

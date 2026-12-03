@@ -5911,6 +5911,11 @@ components:
           maximum: 1048576
         sessionRef:
           type: string
+    ShellStopQuery:
+      type: object
+      properties:
+        sessionRef:
+          type: string
     LocalDataView:
       type: object
       properties:
@@ -9809,6 +9814,50 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Shell not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/shells/{id}:
+    delete:
+      tags:
+        - shells
+      summary: Stop a shell command
+      description: Terminates one provider shell command and removes its retained output. Pass sessionRef when the shell is no longer listed so the hub can resolve its provider location.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+          required: false
+          name: sessionRef
+          in: query
+      responses:
+        "204":
+          description: Shell stopped
+        "400":
+          description: Invalid shell ref or query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Shell not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Provider cannot stop shells
           content:
             application/json:
               schema:

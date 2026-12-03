@@ -34,6 +34,7 @@ import type {
   ProviderSendInput,
   ProviderShellOutputQuery,
   ProviderShellQuery,
+  ProviderShellStopQuery,
   ProviderSyntheticInput,
 } from "../types";
 import { ProviderError } from "../errors";
@@ -1105,6 +1106,19 @@ export class OpenCodeAdapter implements ProviderAdapter {
         : new Error(String(firstFailure));
     }
     return [...byID.values()];
+  }
+
+  async removeShell(
+    id: string,
+    query: ProviderShellStopQuery,
+    signal: AbortSignal,
+  ): Promise<void> {
+    await this.request(
+      `/api/shell/${encodeURIComponent(id)}`,
+      query.directory ? { "location[directory]": query.directory } : {},
+      signal,
+      "DELETE",
+    );
   }
 
   async shellOutput(

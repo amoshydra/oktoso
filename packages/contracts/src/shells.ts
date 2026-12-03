@@ -79,6 +79,11 @@ export const zShellOutputQuery = z.object({
   sessionRef: z.string().optional(),
 });
 
+export const zShellStopQuery = z.object({
+  /** Resolves the provider location when the shell is no longer listed. */
+  sessionRef: z.string().optional(),
+});
+
 export type ShellStatus = z.infer<typeof zShellStatus>;
 export type Shell = z.infer<typeof zShell>;
 export type ShellWarning = z.infer<typeof zShellWarning>;
@@ -86,6 +91,7 @@ export type ShellPage = z.infer<typeof zShellPage>;
 export type ShellOutput = z.infer<typeof zShellOutput>;
 export type ShellListQuery = z.infer<typeof zShellListQuery>;
 export type ShellOutputQuery = z.infer<typeof zShellOutputQuery>;
+export type ShellStopQuery = z.infer<typeof zShellStopQuery>;
 
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`\\]+/gi;
 const LOCAL_PATTERN =

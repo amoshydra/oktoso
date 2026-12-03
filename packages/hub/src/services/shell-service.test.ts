@@ -46,11 +46,13 @@ function setup() {
       truncated: false,
     }),
   );
+  const removeShell = vi.fn(async () => undefined);
   const adapter = {
     id: "opencode",
     capabilities: { shells: true },
     listShells,
     shellOutput,
+    removeShell,
   } as unknown as ProviderAdapter;
   const registry = {
     adapters: () => [adapter],
@@ -73,7 +75,7 @@ function setup() {
   const service = new ShellService(registry, sessions, logger, {
     listTimeoutMs: 100,
   });
-  return { service, adapter, registry, sessions, listShells, shellOutput };
+  return { service, adapter, registry, sessions, listShells, shellOutput, removeShell };
 }
 
 describe("ShellService", () => {
@@ -134,6 +136,18 @@ describe("ShellService", () => {
       expect.anything(),
     );
     expect(page.data.map((entry) => entry.id)).toEqual(["opencode:sh_1"]);
+  });
+
+  it("stops a shell in its session directory", async () => {
+    const { service, removeShell } = setup();
+
+    await service.stop("opencode:sh_1", "opencode:ses_1");
+
+    expect(removeShell).toHaveBeenCalledWith(
+      "sh_1",
+      { directory: "/home/me/project" },
+      expect.anything(),
+    );
   });
 
   it("resolves a session directory when reading output", async () => {

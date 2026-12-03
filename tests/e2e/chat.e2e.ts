@@ -329,17 +329,148 @@ describe("overview shells", () => {
   });
 });
 
-describe("session shell indicator", () => {
+describe("session live work", () => {
   it("shows a provider shell that has no transcript shell part", async () => {
     await openSession("Fix auth race in gateway");
-    const chip = page!.locator(".chat-background-chip");
-    await chip.waitFor({ timeout: 15_000 });
-    await expect(chip.textContent()).resolves.toMatch(/running/);
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await expect(line.textContent()).resolves.toContain("sleep 900");
 
-    await chip.click();
-    const item = page!.locator(".background-item", { hasText: "sleep 900" });
-    await item.waitFor({ timeout: 10_000 });
-    await expect(item.textContent()).resolves.toContain("sleep 900");
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    await expect(
+      panel.locator(".live-work-command-text").textContent(),
+    ).resolves.toBe("sleep 900");
+    await expect(
+      panel.locator(".live-work-command-copy").textContent(),
+    ).resolves.toContain("Copy");
+
+    await panel.getByRole("button", { name: /Next/ }).click();
+    await expect(panel.locator(".live-work-kind").textContent()).resolves.toBe(
+      "Subagent",
+    );
+    await expect(
+      panel.getByRole("button", { name: "Open chat" }).isVisible(),
+    ).resolves.toBe(true);
+  });
+
+  it("shows the full command and full output for a live shell", async () => {
+    await openSession("Refactor session index");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await expect(line.textContent()).resolves.toContain("pnpm dev");
+
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    await expect(
+      panel.locator(".live-work-command-text").textContent(),
+    ).resolves.toBe("pnpm dev");
+    await expect(
+      panel.locator(".live-work-command-copy").textContent(),
+    ).resolves.toContain("Copy");
+    await expect(panel.locator(".live-work-output").textContent()).resolves.toContain(
+      "VITE",
+    );
+
+    await panel.getByRole("button", { name: "Full output" }).click();
+    const dialog = page!.getByRole("dialog", { name: "Full output" });
+    await dialog.waitFor({ timeout: 10_000 });
+    await expect(
+      dialog.locator(".live-work-output-full").textContent(),
+    ).resolves.toContain("http://localhost:5173/");
+    await dialog.getByRole("button", { name: "Close output" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+  });
+
+  it("keeps a shell with many long links usable", async () => {
+    const sessionRef = "desktop-opencode:ses_rust";
+    const urls = Array.from(
+      { length: 100 },
+      (_, index) =>
+        `http://localhost:${8000 + index}/a/very/long/path/that/must/wrap/without/clipping/at/narrow/widths`,
+    );
+    await page!.route(/\/api\/v1\/shells(?:\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [
+            {
+              id: "desktop-opencode:sh_many_links",
+              nativeID: "sh_many_links",
+              providerID: "desktop-opencode",
+              sessionRef,
+              command:
+                "node server.js --host 0.0.0.0 --port 8080 --config ./config/very-long-development-config-name.json",
+              status: "running",
+              startedAt: Date.now() - 240_000,
+              urls,
+              ports: urls.map((url) => Number(new URL(url).port)),
+            },
+          ],
+        }),
+      });
+    });
+
+    await openSession("Port hub to Rust");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    const more = panel.getByRole("button", {
+      name: "Show all 100 links",
+    });
+    await more.waitFor({ timeout: 10_000 });
+    await more.click();
+
+    const dialog = page!.getByRole("dialog", { name: "Links" });
+    await dialog.waitFor({ timeout: 10_000 });
+    await expect(
+      dialog.locator(".live-work-link-row").count(),
+    ).resolves.toBe(100);
+    await expect(
+      dialog.locator(".live-work-link-row").last().textContent(),
+    ).resolves.toContain("8099");
+
+    for (const width of [1440, 1024, 390, 320]) {
+      await page!.setViewportSize({ width, height: 900 });
+      await page!.waitForTimeout(120);
+      const overflow = await page!.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `${width}px document overflow`).toBeLessThanOrEqual(0);
+      const rowOverflow = await dialog
+        .locator(".live-work-link-row")
+        .last()
+        .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(rowOverflow, `${width}px long link overflow`).toBeLessThanOrEqual(
+        0,
+      );
+    }
+
+    await dialog.getByRole("button", { name: "Close links" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    await page!.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  it("stops a live shell from the panel", async () => {
+    await openSession("Refactor session index");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await expect(line.textContent()).resolves.toContain("pnpm dev");
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    await panel.getByRole("button", { name: "Stop" }).click();
+
+    // The transcript still has a running shell part for this command, so the
+    // provider list and the fallback must both drop the stopped shell.
+    await expect.poll(() => line.count(), { timeout: 15_000 }).toBe(0);
   });
 });
 
@@ -705,6 +836,7 @@ describe("chat sending", () => {
 
   it("floats the jump and keeps the composer fixed while the transcript fades", async () => {
     await openSession("Refactor session index");
+    await page!.locator(".live-work-line").waitFor({ timeout: 15_000 });
     const composerTop = await page!
       .locator(".chat-composer-wrap")
       .evaluate((element) => Math.round(element.getBoundingClientRect().top));
@@ -717,7 +849,7 @@ describe("chat sending", () => {
     const middle = await page!.evaluate(() => {
       const panel = document.querySelector(".chat-panel")!;
       const jump = document.querySelector(".chat-jump-float")!;
-      const row = document.querySelector(".chat-background-row");
+      const row = document.querySelector(".live-work-line");
       const style = getComputedStyle(panel);
       return {
         classes: panel.className,
@@ -749,8 +881,8 @@ describe("chat sending", () => {
     expect(middle.fadeBottom).toBe("24px");
     expect(middle.masked).toBe(true);
     expect(middle.composerTop).toBe(composerTop);
-    expect(middle.rowInPanel).toBe(true);
-    expect(middle.rowText).toContain("1 shell running");
+    expect(middle.rowInPanel).toBe(false);
+    expect(middle.rowText).toContain("pnpm dev");
 
     await page!.locator(".chat-jump-float").click();
     // Simulate streaming content growing during the smooth scroll. The jump

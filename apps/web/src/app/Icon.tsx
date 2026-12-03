@@ -36,6 +36,7 @@ export type IconName =
   | "undo"
   | "copy"
   | "check"
+  | "stop"
   | "play"
   | "pause"
   | "headphones";
@@ -202,6 +203,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M9 14 4 9l5-5" />
       <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     </>
+  ),
+  stop: (
+    <rect x="6" y="6" width="12" height="12" rx="2" />
   ),
   copy: (
     <>

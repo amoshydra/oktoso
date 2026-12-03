@@ -174,13 +174,22 @@ Activity is derived from the transcript, not a new endpoint.
   not a tile.
 - A subagent's liveness comes from its child session's current status. The
   launch tool's `metadata.status` is a launch-time snapshot and must not drive
-  the tile or the Background list.
-- The Details panel lists live background shells and subagents for the open
-  session. Tracking work across sessions is a separate slice.
-- Live background work appears as a row at the end of the transcript, after
-  all messages and attention cards. It names live work (`1 subagent running`,
-  `1 shell running`, or `N running`) and opens Details. It scrolls with the
-  transcript and never moves the composer.
+  the tile or the live status line.
+- Live work in the session chat is scoped to that session and appears as a
+  persistent status line above the composer: a status dot, the selected
+  command or subagent title, elapsed time, a `+N` count, and a chevron. It is
+  absent when nothing runs and never moves the composer.
+- Opening the line expands a compact panel inside the composer measure. It
+  shows the full command with Copy, up to two serving links plus a
+  `Serving · N links` dialog for the rest, a bounded output or task body, and
+  Full output / Open chat / Stop / Next. The line stays below the panel.
+- The shell body is capped at 170px desktop and 150px mobile and scrolls with
+  a bottom fade. Long commands, task text, and URLs wrap; the links dialog
+  lists every URL at full length so no link is assumed primary.
+- The old transcript background row and the Details Background section are
+  removed. Overview keeps the cross-agent Shells panel with Open session
+  links; session chat lists only its own work, and Open chat opens a running
+  subagent's child rather than listing peer sessions.
 - Jump to latest is a floating pill at the transcript's bottom-right. It fades
   in only when the reader is away from the true bottom and never occupies
   layout. It has no background band or divider. It hides at the true bottom,

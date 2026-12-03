@@ -74,16 +74,6 @@ import {
 } from "./app-helpers";
 import { activityTimeLabel } from "./assistant-meta";
 
-export interface BackgroundItem {
-  key: string;
-  kind: "shell" | "subagent";
-  label: string;
-  detail: string;
-  status: "running";
-  meta: string;
-  childRef?: string;
-}
-
 export type TranscriptItem =
   | { kind: "message"; message: Message }
   | {
@@ -1871,7 +1861,6 @@ export function SessionDetails(props: {
   provider: Provider | undefined;
   markingRead: boolean;
   interrupting: boolean;
-  background: BackgroundItem[];
   onClose: () => void;
   onMarkRead: () => void;
   onInterrupt: () => void;
@@ -2489,35 +2478,6 @@ export function SessionDetails(props: {
             mono={false}
           />
         </section>
-
-        {props.background.length > 0 ? (
-          <section className="chat-details-section">
-            <div className="chat-details-label">Background</div>
-            {props.background.map((item) => (
-              <div className="background-item" key={item.key}>
-                <span className="background-item-head">
-                  <Icon
-                    name={item.kind === "subagent" ? "bot" : "terminal"}
-                    size={14}
-                  />
-                  <span>{item.label}</span>
-                  <span className="tool-status running">running</span>
-                </span>
-                <strong>{item.detail}</strong>
-                <span className="background-item-meta">{item.meta}</span>
-                {item.childRef ? (
-                  <button
-                    className="text-button"
-                    type="button"
-                    onClick={() => props.onOpenSession(item.childRef!)}
-                  >
-                    Open session
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </section>
-        ) : null}
 
         {session.cost !== undefined || tokens ? (
           <section className="chat-details-section">
