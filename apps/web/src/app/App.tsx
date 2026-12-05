@@ -5654,22 +5654,6 @@ function SessionDetail(props: {
                     </button>
                   ) : null}
                   <div className="composer-inline-tools">
-                    {suggestEnabled ? (
-                      <button
-                        className="composer-voice composer-icon composer-desktop-tool"
-                        type="button"
-                        aria-label="Suggest"
-                        title="Suggest a reply"
-                        disabled={
-                          suggestState === "loading" ||
-                          dictationBusy ||
-                          sending
-                        }
-                        onClick={runSuggest}
-                      >
-                        <Icon name="bulb" size={20} />
-                      </button>
-                    ) : null}
                     {attachSupported ? (
                       <button
                         className="composer-voice composer-icon composer-desktop-tool"
@@ -5680,49 +5664,6 @@ function SessionDetail(props: {
                         onClick={() => attachmentInputRef.current?.click()}
                       >
                         <Icon name="paperclip" size={20} />
-                      </button>
-                    ) : null}
-                    {dictationSupported ? (
-                      <button
-                        className={`composer-voice composer-icon composer-desktop-tool ${dictation.phase === "recording" ? "recording" : ""}`}
-                        type="button"
-                        disabled={
-                          dictation.phase === "starting" ||
-                          dictation.phase === "transcribing"
-                        }
-                        aria-pressed={dictation.phase === "recording"}
-                        aria-label={
-                          dictation.phase === "recording"
-                            ? "Stop dictation"
-                            : dictation.phase === "transcribing"
-                              ? "Transcribing"
-                              : "Start dictation"
-                        }
-                        title={
-                          dictation.phase === "recording"
-                            ? "Stop dictation"
-                            : "Dictate"
-                        }
-                        onClick={toggleDictation}
-                      >
-                        <Icon name="mic" size={20} />
-                      </button>
-                    ) : null}
-                    {undoAvailable ? (
-                      <button
-                        className="composer-voice composer-icon composer-desktop-tool"
-                        type="button"
-                        aria-label="Undo last turn"
-                        title={
-                          undoDisabledReason ??
-                          (history?.staged
-                            ? "Undo one more turn and return its prompt"
-                            : "Undo the last turn and return its prompt")
-                        }
-                        disabled={running || sending || historyBusy === "undo"}
-                        onClick={() => void undoLastTurn()}
-                      >
-                        <Icon name="undo" size={20} />
                       </button>
                     ) : null}
                   </div>
@@ -5765,16 +5706,6 @@ function SessionDetail(props: {
                             role="group"
                             aria-label="Composer tools"
                           >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setToolsOpen(false);
-                                void openRelayPicker();
-                              }}
-                            >
-                              <Icon name="fork" size={16} />
-                              <span>Relay to a session</span>
-                            </button>
                             {suggestEnabled ? (
                               <button
                                 type="button"
@@ -5837,9 +5768,20 @@ function SessionDetail(props: {
                                 <span>Queue</span>
                               </button>
                             ) : null}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setToolsOpen(false);
+                                void openRelayPicker();
+                              }}
+                            >
+                              <Icon name="fork" size={16} />
+                              <span>Relay to a session</span>
+                            </button>
                             {attachSupported ? (
                               <button
                                 type="button"
+                                className="composer-tools-mobile"
                                 disabled={uploadingAttachments > 0}
                                 onClick={() => {
                                   setToolsOpen(false);

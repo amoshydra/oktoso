@@ -3375,3 +3375,32 @@ was added.
 320px, asserts the title and button geometry and scrollable body, appends to a
 stubbed output stream, and waits for the tail to show the new line. The full
 gates pass at 1,220 unit tests and 133 e2e tests.
+
+## Composer tool density (2026-12-05)
+
+**Files.** `apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
+`docs/ui-ia.md`, `docs/design-lock.md`, `tests/e2e/chat.e2e.ts`,
+`docs/prototypes/composer-redesign.html`.
+
+**What changed.** The composer keeps only Attach inline. Suggest, Dictate,
+Undo, Relay, and Queue move into the `⋯` menu at every width. Relay is an
+ordinary menu row: no first position, no special icon treatment, and no
+`/relay` hint in the bar. At 1100px and below Attach joins the menu, so the
+mobile bar is the context chip, `⋯`, Stop, and Send.
+
+**Design rationale.** The bar should not encode feature importance as
+placement. Relay is a low-frequency action, and keeping it as the only hidden
+tool made it look special. The rule is frequency, not feature: Attach is the
+one tool frequent enough to keep beside the draft; everything else shares one
+overflow surface. A command palette can still expose every action later, but
+it must cover all of them rather than promote Relay alone.
+
+**Measured.** No type, spacing, radius, or color token changed. Above 1100px
+the inline tool count drops from three to one. The menu row order is Suggest,
+Undo, Queue, Relay, Dictate, with Attach shown only where the inline action is
+hidden. The mobile bar keeps its 44px `⋯` and Stop targets and the 88×44 Send.
+
+**Verification.** The chat e2e checks the single inline Attach, opens `⋯` for
+Suggest and Undo, and keeps the relay picker reachable from the same menu.
+Desktop and mobile layouts were reviewed at 1440, 1024, 390, and 320px in dark
+and light with no horizontal overflow.

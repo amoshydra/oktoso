@@ -1206,6 +1206,9 @@ describe("chat undo and redo", () => {
       hasText: undoneText,
     });
 
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
     await banner.waitFor({ state: "visible", timeout: 15_000 });
@@ -1405,6 +1408,9 @@ describe("chat undo and redo", () => {
     ).trim();
     expect(undoneText.length).toBeGreaterThan(0);
 
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
     await page!.getByRole("button", { name: "Undo last turn" }).click();
     const banner = page!.locator(".composer-history");
     await banner.waitFor({ state: "visible", timeout: 15_000 });
@@ -1480,16 +1486,25 @@ describe("composer layout", () => {
 
     const chip = page!.getByRole("button", { name: /Model and agent/ });
     await chip.waitFor({ state: "visible", timeout: 15_000 });
-    // The three fields live in the sheet; the chip is the only inline control.
+    // The three fields live in the sheet; Attach is the only inline tool.
     expect(
       await page!.locator(".composer-options").isVisible(),
     ).toBe(false);
-    for (const name of ["Suggest", "Attach", "Undo last turn"]) {
-      await page!.getByRole("button", { name, exact: true }).waitFor({
-        state: "visible",
-        timeout: 15_000,
-      });
+    await page!
+      .getByRole("button", { name: "Attach", exact: true })
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
+    for (const name of ["Suggest", "Undo last turn"]) {
+      await page!
+        .locator(".composer-tools-menu")
+        .getByRole("button", { name })
+        .waitFor({ state: "visible", timeout: 15_000 });
     }
+    await page!
+      .getByRole("button", { name: "More composer actions" })
+      .click();
 
     await chip.click();
     const sheet = page!.getByRole("dialog", { name: "Model & agent" });
@@ -1654,9 +1669,9 @@ describe("composer layout", () => {
           };
         });
         expect(metrics.overflow).toBe(0);
-        // Suggest, Attach, and Dictate are inline above 1100px; the cluster
-        // collapses into `⋯` below it. Relay always lives in `⋯`.
-        expect(metrics.visibleIcons).toBe(width > 1100 ? 3 : 0);
+        // Attach is the only inline tool above 1100px; it moves into `⋯`
+        // with the other occasional actions below it.
+        expect(metrics.visibleIcons).toBe(width > 1100 ? 1 : 0);
         // Send stays a full text target while the running actions are out.
         expect(metrics.send?.width).toBeGreaterThanOrEqual(88);
         expect(metrics.send?.height).toBe(44);

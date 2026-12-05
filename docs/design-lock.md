@@ -1,12 +1,13 @@
-# Design Lock — v1.113
+# Design Lock — v1.114
 
 Status: **frozen**.
 
-- Version: `design-v1.113`
-- Parent: `design-v1.112`
+- Version: `design-v1.114`
+- Parent: `design-v1.113`
 - Date: 2026-12-05
-- Git tag: `design-v1.113`
+- Git tag: `design-v1.114`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.114 scope: one inline Attach; Suggest, Dictate, Undo, Relay, and Queue live in `⋯`, with Relay as an ordinary row.
 - v1.113 scope: the full-output dialog's pinned header/footer, scrolling body, and live tail.
 - v1.112 scope: the session live-work status line, its expandable panel, links and output dialogs, and shell stop.
 - v1.111 scope: the conditional relay footer and no-answer relays.
@@ -2336,3 +2337,5 @@ The `design-v1.111` relay-footer revision changes what a delivered relay asks of
 The `design-v1.112` live-work revision was reviewed at 1440, 1024, 390, and 320px in dark and light: the status line stays inside the composer measure, the panel body caps at 170px desktop and 150px mobile with the bottom fade, the 100-link dialog lists every URL without horizontal document overflow, and the long command wraps at 320px. The chat e2e covers the provider-only shell, full output, a transcript-backed shell stop, a subagent panel, and the 100-link dialog; the adapter and service tests cover the stop route and session directory. The full gates pass at 1,220 unit tests and 132 e2e tests.
 
 The `design-v1.113` full-output revision was reviewed at 390 and 320px with a 120-line output: the title stays on one line, the Copy output footer is fully inside the dialog, the body scrolls, and a line appended after open appears through the three-second tail. The chat e2e asserts the dialog and button geometry, the scrollable body, and the appended line. The full gates pass at 1,220 unit tests and 133 e2e tests.
+
+The `design-v1.114` composer-density revision keeps only the most frequent tool inline. **Attach** remains beside the context chip; **Suggest**, **Dictate**, **Undo**, **Relay**, and **Queue** are ordinary rows in the `⋯` menu. Relay gets no special icon, first position, or slash hint: `/relay` still works as a power path, but the UI does not advertise one action above the others. At 1100px and below Attach joins the same menu, so the mobile bar is chip, `⋯`, Stop, and Send. The menu order is Suggest, Undo, Queue, Relay, Dictate, with Attach shown only where the inline action is hidden. No type, spacing, radius, or color token changes.
