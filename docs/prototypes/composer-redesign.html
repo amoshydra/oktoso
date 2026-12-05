@@ -554,6 +554,10 @@
         background: var(--surface-2);
       }
 
+      .cx-menu .cx-menu-mobile {
+        display: none;
+      }
+
       .cx-menu .cx-menu-note {
         padding: 4px 10px;
         color: var(--faint);
@@ -1298,6 +1302,10 @@
           max-height: 260px;
         }
 
+        .cx-menu .cx-menu-mobile {
+          display: flex;
+        }
+
         .cx-picker-row {
           min-height: 48px;
         }
@@ -1664,9 +1672,9 @@
               <span class="cx-letter">B</span> Two-tier toolbar
             </h2>
             <p class="cx-variant-lede">
-              The input owns the full width; a real toolbar sits below it.
-              Labeled tools are allowed to breathe, and the model chip stays the
-              only selector.
+              The input owns the full width; one labeled Attach sits below it.
+              Every other action, Relay included, lives in the overflow menu.
+              The model chip stays the only selector.
             </p>
           </div>
           <div class="cx-variant-action">
@@ -1752,7 +1760,7 @@
                   <textarea
                     class="cx-input"
                     rows="2"
-                    placeholder="Reply…  Use / for commands"
+                    placeholder="Reply…"
                   ></textarea>
                 </div>
                 <div class="cx-bar">
@@ -1765,14 +1773,6 @@
                   <button class="cx-tool labeled cx-inline-tool" type="button">
                     <svg class="cx-i"><use href="#i-paperclip" /></svg>
                     <span>Attach</span>
-                  </button>
-                  <button class="cx-tool labeled cx-inline-tool" type="button">
-                    <svg class="cx-i"><use href="#i-bulb" /></svg>
-                    <span>Suggest</span>
-                  </button>
-                  <button class="cx-tool labeled cx-inline-tool" type="button">
-                    <svg class="cx-i"><use href="#i-mic" /></svg>
-                    <span>Dictate</span>
                   </button>
                   <span class="cx-hint">Draft saved</span>
                   <span class="cx-spacer"></span>
@@ -1787,25 +1787,25 @@
                   <button class="cx-stop" type="button" aria-label="Stop"><span class="cx-stop-square" aria-hidden="true"></span><span class="cx-stop-label">Stop</span></button>
                   <button class="cx-send" type="button">Send</button>
                   <div class="cx-menu" hidden>
-                    <button type="button" class="active" data-relay-open>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-bulb" /></svg> Suggest a reply
+                    </button>
+                    <button type="button">
+                      <svg class="cx-i"><use href="#i-layers" /></svg> Queue for next turn
+                    </button>
+                    <button type="button" data-relay-open>
                       <svg class="cx-i"><use href="#i-fork" /></svg> Relay to a session
                     </button>
                     <button type="button">
                       <svg class="cx-i"><use href="#i-undo" /></svg> Undo last turn
                     </button>
                     <button type="button">
-                      <svg class="cx-i"><use href="#i-bulb" /></svg> Suggest a reply
-                    </button>
-                    <button type="button">
-                      <svg class="cx-i"><use href="#i-paperclip" /></svg> Attach a file
-                    </button>
-                    <button type="button">
                       <svg class="cx-i"><use href="#i-mic" /></svg> Dictate
                     </button>
-                    <button type="button">
-                      <svg class="cx-i"><use href="#i-layers" /></svg> Queue for next turn
+                    <button type="button" class="cx-menu-mobile">
+                      <svg class="cx-i"><use href="#i-paperclip" /></svg> Attach a file
                     </button>
-                    <span class="cx-menu-note">Occasional tools live here at every width.</span>
+                    <span class="cx-menu-note">Occasional actions live here.</span>
                   </div>
                 </div>
               </form>
@@ -1817,17 +1817,17 @@
             <h3>Works</h3>
             <ul>
               <li>The text field is the widest thing in the composer.</li>
-              <li>Labels make Attach, Suggest, and Dictate discoverable.</li>
+              <li>Attach is the only visible tool, so the bar stays calm.</li>
+              <li>Relay is one menu row like Suggest, Queue, and Undo.</li>
               <li>Scales to more tools without another icon-only row.</li>
-              <li>Relay stays one click away with the other occasional actions.</li>
             </ul>
           </div>
           <div>
             <h3>Cost</h3>
             <ul>
               <li>Adds roughly one control row of height on desktop.</li>
-              <li>Labels need full-text treatment in the overflow below 760px.</li>
-              <li>Still needs a command hint if <code>/relay</code> should be learned.</li>
+              <li>Only one tool is visible; a second frequent tool needs a decision.</li>
+              <li>No slash hint, so Relay is only discoverable through the menu.</li>
             </ul>
           </div>
         </div>
@@ -2248,10 +2248,10 @@
               <tr>
                 <td>B · Two-tier</td>
                 <td>Full width, best</td>
-                <td>Labels on desktop</td>
-                <td>In <code>⋯</code>, one click</td>
-                <td>Two tiers hold; labels stay readable</td>
-                <td>Icons collapse to <code>⋯</code></td>
+                <td>Attach visible; rest in <code>⋯</code></td>
+                <td>In <code>⋯</code>, same as the rest</td>
+                <td>Two tiers hold; one tool visible</td>
+                <td>Attach moves into <code>⋯</code></td>
                 <td>Medium</td>
               </tr>
               <tr>
@@ -2276,19 +2276,20 @@
           </table>
         </div>
         <div class="cx-callout">
-          <h2>Current lean: B, with C's slash hint</h2>
+          <h2>Current lean: B, one inline Attach</h2>
           <p>
             B fixes the actual problem — the draft is crowded by controls — and
-            keeps the existing selectors, Send, and overflow. It also holds up
-            under Busy: attachments, suggestions, Stop, and Steer stack without
-            turning the control row into a crowd. At 390px, queue plus three
-            attachments plus suggestions still make the composer 329px tall in
-            every direction. The bar is not the bottleneck there; the fix is to
-            keep attachments in one scroll row and let the queue summary stay
-            collapsed. Adding the <code>Use / for commands</code> hint from C
-            teaches relay without committing to a full command palette yet. D
-            is the strongest mobile gesture, but the focus jump is a real cost
-            on desktop. A is a stopping point, not a direction.
+            keeps the existing selectors, Send, and overflow. <strong>Attach is
+            the only visible tool.</strong> Relay, Suggest, Queue, Undo, and
+            Dictate are ordinary rows in <code>⋯</code>; Relay gets no special
+            icon, position, or hint. It also holds up under Busy: attachments,
+            suggestions, Stop, and Steer stack without turning the control row
+            into a crowd. At 390px, queue plus three attachments plus
+            suggestions still make the composer 329px tall in every direction.
+            The bar is not the bottleneck there; the fix is to keep attachments
+            in one scroll row and let the queue summary stay collapsed. D is the
+            strongest mobile gesture, but the focus jump is a real cost on
+            desktop. A is a stopping point, not a direction.
           </p>
         </div>
         <p class="cx-foot">
