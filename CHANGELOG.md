@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.2](https://github.com/amoshydra/oktoso/compare/v0.3.1...v0.3.2) (2026-12-05)
+
+
+### Features
+
+* **chat:** add live work status line and shell stop ([94db166](https://github.com/amoshydra/oktoso/commit/94db1665de973cd54c9a443d319d8cb645e9cdc3))
+* **composer:** keep only Attach inline ([9d72c7a](https://github.com/amoshydra/oktoso/commit/9d72c7a87d5ef18257e9a2637802b69e5c00ecfc))
+* **composer:** move relay into the overflow menu ([96894c9](https://github.com/amoshydra/oktoso/commit/96894c9ca2d032d2a94b7244f710559362d4da86))
+
+
+### Bug Fixes
+
+* **chat:** keep full output dialog usable and live ([6f5ada5](https://github.com/amoshydra/oktoso/commit/6f5ada5a8a7dadb66fde191a9067c28fb4f472dc))
+
 ## [0.3.1](https://github.com/amoshydra/oktoso/compare/v0.3.0...v0.3.1) (2026-12-01)
 
 
