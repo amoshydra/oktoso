@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.3.1](https://github.com/amoshydra/oktoso/compare/v0.3.0...v0.3.1) (2026-12-01)
+
+
+### Features
+
+* **assistant:** create sessions from the overview ([3267877](https://github.com/amoshydra/oktoso/commit/3267877110faaafb142294f94458ebc8019dc5c2))
+* **g2:** mirror the glasses menu in the phone preview ([f4e07b9](https://github.com/amoshydra/oktoso/commit/f4e07b9237a9a7c4a338c4e63245ca4ab41ae265))
+* **g2:** read aloud from the visible position ([c358e95](https://github.com/amoshydra/oktoso/commit/c358e95366ca6cb914fd61220d3d82641dca74c3))
+* **g2:** retry formatting from the reading menu ([353ec91](https://github.com/amoshydra/oktoso/commit/353ec9185c51a2432a1e86f5277a8d19f4029679))
+* **g2:** stream formatter segments into phone playback ([c86701f](https://github.com/amoshydra/oktoso/commit/c86701f3417165208973e29f2e4253edd8e8c616))
+* **handoff-audit:** keep a versioned context report ([031f7b1](https://github.com/amoshydra/oktoso/commit/031f7b1010d5e92db711457e061127d94fd2a3f6))
+* **handoffs:** capture in-band Handoff-Reply blocks without MCP ([ffbfdf5](https://github.com/amoshydra/oktoso/commit/ffbfdf5a3bfb7d8613a86fd35e3c2a65050ff0c3))
+* **handoffs:** identify agent senders in delivered messages ([4f57d8f](https://github.com/amoshydra/oktoso/commit/4f57d8f2c16ef103ae29e3eae60b6594668ccc87))
+* **relay:** add composer relay and in-band relay protocol ([7a89c87](https://github.com/amoshydra/oktoso/commit/7a89c8787cec734228265e1c5edc58f3e89d0889))
+* **relay:** add short codes and visible capture failures ([a16c4fa](https://github.com/amoshydra/oktoso/commit/a16c4fa8081c82bb2c321bf981601e5a948d9158))
+* **relay:** autocomplete the relay session argument ([59699cb](https://github.com/amoshydra/oktoso/commit/59699cb26b5fc26559ae82b08dd2b573c2e3696d))
+* **relay:** make reply expectations part of the message ([8343eb7](https://github.com/amoshydra/oktoso/commit/8343eb738f62d45d097eb796534482f27b0c2722))
+* **reply:** keep the likely question on the first page ([f8f2bd1](https://github.com/amoshydra/oktoso/commit/f8f2bd16bed6e58c3f0a95dcf4fd91ccb5b28151))
+* **shells:** show running provider shells in session chat ([c0540c3](https://github.com/amoshydra/oktoso/commit/c0540c3d18d76b092a26041f5d8c39f0ded018cd))
+* **shells:** track provider shells on the overview ([7560aa6](https://github.com/amoshydra/oktoso/commit/7560aa6e6a025a660ade13668a9fb21ae92531b9))
+* **speech:** add an audible buffering pulse ([ff0149f](https://github.com/amoshydra/oktoso/commit/ff0149f4d92e589016c5314e33e18c0ec3af65c8))
+* **speech:** add summary modes and spoken-text preview ([ea09d34](https://github.com/amoshydra/oktoso/commit/ea09d3467f3cc8cc9a56aead7fba337b55fe9b9f))
+* **speech:** cache prepared text and synthesized chunks ([28c4b69](https://github.com/amoshydra/oktoso/commit/28c4b6923ab8d017e88e44e30536a7f321103632))
+* **speech:** cache read-aloud and summarize the full reply ([c1103c3](https://github.com/amoshydra/oktoso/commit/c1103c308229684a163896ec75029503b4acee3f))
+* **speech:** cap the first audio chunk at 350 characters ([70a7a73](https://github.com/amoshydra/oktoso/commit/70a7a73ca81927a764aa2fc75b0ad777295f8701))
+* **speech:** cover initial loading with the cue and preview ([1849af9](https://github.com/amoshydra/oktoso/commit/1849af907e569d434d52bd722fc186131b8e976f))
+* **speech:** discover voices and preview them in settings ([94bd8f8](https://github.com/amoshydra/oktoso/commit/94bd8f8d6b655233bc82926a27f7b6702b8d73be))
+* **speech:** keep read-aloud playing across the app ([a99d254](https://github.com/amoshydra/oktoso/commit/a99d25420cab6ef38db351ef1fc429767ad4c529))
+* **speech:** preserve detail in the spoken version ([1d673d6](https://github.com/amoshydra/oktoso/commit/1d673d62374a1f305389db82fa6150a1256ffaa1))
+* **speech:** read assistant replies aloud through the hub ([47abdaf](https://github.com/amoshydra/oktoso/commit/47abdafd854f1c7b93199f77bcbd986c8f5ed89a))
+* **speech:** retry formatting after a fallback ([36f86fb](https://github.com/amoshydra/oktoso/commit/36f86fb0390a43aa254551ba29a24315d5816560))
+* **speech:** start on the first clause and collapse the player preview ([118ccc2](https://github.com/amoshydra/oktoso/commit/118ccc2486075937032e772931ae7da73512504e))
+* **speech:** stream formatter segments into TTS ([c548b48](https://github.com/amoshydra/oktoso/commit/c548b482e4c52c91f4d3bfdf09be0a90eac6aab8))
+* **speech:** stream segmented TTS progressively ([c37dd00](https://github.com/amoshydra/oktoso/commit/c37dd00798af523e4d244ad8d62ff61472325260))
+
+
+### Bug Fixes
+
+* **relay:** recover in-band replies from transcripts ([19900d0](https://github.com/amoshydra/oktoso/commit/19900d00fec9417a56f78c6a53c6170a30820b24))
+* **relay:** show the reply indicator on every sent turn ([faef913](https://github.com/amoshydra/oktoso/commit/faef913e5911e927d23948ff12156d1a4bac5e25))
+* **shells:** allow paired device profiles to read shells ([859a885](https://github.com/amoshydra/oktoso/commit/859a885944c2c84f0e0fb38a6ac79a1a31bb2a9d))
+* **speech:** keep streamed chunks short enough to prefetch ([996d0c6](https://github.com/amoshydra/oktoso/commit/996d0c6fafc738909d7412ff02d5411376e91324))
+* **speech:** prompt the formatter at 7,500 characters ([999bbe4](https://github.com/amoshydra/oktoso/commit/999bbe48f9af709ac68f07fb7e88f086286769e6))
+* **speech:** raise the loading cue to speech level ([5a0f2ea](https://github.com/amoshydra/oktoso/commit/5a0f2ea610a1645c94f18c3b92bde6b3947c86f2))
+* **speech:** state the 7,800-character formatter limit as a hard cap ([1ee9abc](https://github.com/amoshydra/oktoso/commit/1ee9abc93507d327b4740e178990fcfd387fdc95))
+* **speech:** stop playback when signing out ([3c8eac2](https://github.com/amoshydra/oktoso/commit/3c8eac29b55f99141d5d09f0d5638004d9076585))
+* **speech:** target 7,000 characters before the 8,000 hard cap ([834365a](https://github.com/amoshydra/oktoso/commit/834365a65d6969615e8b554de1e263aebca7bd95))
+
+
+### Performance Improvements
+
+* **speech:** cap the flushed first segment at a clause boundary ([c44d480](https://github.com/amoshydra/oktoso/commit/c44d4802d5ac206e6e65031890e29454bae4e206))
+* **speech:** tune the streamed first segment to a clause boundary ([8913768](https://github.com/amoshydra/oktoso/commit/89137686bde3e954040c7f9735b8feaa8995b452))
+
 ## [0.3.0](https://github.com/amoshydra/oktoso/compare/v0.2.8...v0.3.0) (2026-11-29)
 
 
