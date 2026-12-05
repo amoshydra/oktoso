@@ -384,6 +384,96 @@ describe("session live work", () => {
     await dialog.waitFor({ state: "hidden", timeout: 5_000 });
   });
 
+  it("fits the full-output dialog and tails new output", async () => {
+    await openSession("Refactor session index");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+
+    const base = `${Array.from(
+      { length: 120 },
+      (_, index) => `demo line ${String(index + 1).padStart(3, "0")}`,
+    ).join("\n")}\n`;
+    let appended = "";
+    await page!.route(
+      /\/api\/v1\/shells\/[^/]+\/output(?:\?.*)?$/,
+      async (route) => {
+        const text = base + appended;
+        const url = new URL(route.request().url());
+        const cursor = Number(url.searchParams.get("cursor") ?? 0);
+        const limit = Number(url.searchParams.get("limit") ?? 65_536);
+        const output = text.slice(cursor, cursor + limit);
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            output,
+            cursor: cursor + output.length,
+            size: text.length,
+            truncated: false,
+          }),
+        });
+      },
+    );
+
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await panel.getByRole("button", { name: "Full output" }).click();
+    const dialog = page!.getByRole("dialog", { name: "Full output" });
+    await dialog.waitFor({ timeout: 10_000 });
+
+    for (const width of [390, 320]) {
+      await page!.setViewportSize({ width, height: 844 });
+      await page!.waitForTimeout(100);
+      await expect(
+        dialog
+          .locator("h2")
+          .evaluate((element) => element.getBoundingClientRect().height),
+      ).resolves.toBeLessThan(30);
+
+      const geometry = await dialog.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const button = element
+          .querySelector(".live-work-dialog-foot .btn")!
+          .getBoundingClientRect();
+        const body = element.querySelector(
+          ".live-work-output-dialog-body",
+        ) as HTMLElement;
+        return {
+          dialogRight: rect.right,
+          dialogBottom: rect.bottom,
+          buttonRight: button.right,
+          buttonBottom: button.bottom,
+          overflow:
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+          bodyScrollable: body.scrollHeight > body.clientHeight,
+        };
+      });
+      expect(geometry.buttonRight).toBeLessThanOrEqual(
+        geometry.dialogRight + 0.5,
+      );
+      expect(geometry.buttonBottom).toBeLessThanOrEqual(
+        geometry.dialogBottom + 0.5,
+      );
+      expect(geometry.overflow).toBeLessThanOrEqual(0);
+      expect(geometry.bodyScrollable).toBe(true);
+    }
+
+    appended = "live tail after open\n";
+    await expect
+      .poll(
+        async () =>
+          (await dialog.locator(".live-work-output-full").textContent()) ?? "",
+        { timeout: 15_000 },
+      )
+      .toContain("live tail after open");
+
+    await dialog.getByRole("button", { name: "Close output" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    await page!.setViewportSize({ width: 1280, height: 720 });
+  });
+
   it("keeps a shell with many long links usable", async () => {
     const sessionRef = "desktop-opencode:ses_rust";
     const urls = Array.from(

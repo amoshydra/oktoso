@@ -1,12 +1,13 @@
-# Design Lock — v1.112
+# Design Lock — v1.113
 
 Status: **frozen**.
 
-- Version: `design-v1.112`
-- Parent: `design-v1.111`
-- Date: 2026-12-03
-- Git tag: `design-v1.112`
+- Version: `design-v1.113`
+- Parent: `design-v1.112`
+- Date: 2026-12-05
+- Git tag: `design-v1.113`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.113 scope: the full-output dialog's pinned header/footer, scrolling body, and live tail.
 - v1.112 scope: the session live-work status line, its expandable panel, links and output dialogs, and shell stop.
 - v1.111 scope: the conditional relay footer and no-answer relays.
 - v1.110 scope: the session chat's running-shell indicator from the provider shell list.
@@ -2163,6 +2164,28 @@ It lists only the open session's running shells and subagents, one at a time.
 - **Unchanged.** No type, spacing, radius, or color token is added. The
   composer bar, activity tiles, and topbar keep their approved geometry.
 
+## Live output dialog (v1.113)
+
+A long shell output could push the full-output dialog past its max height, so
+the overflowing footer clipped the Copy output button and wrapped the title.
+The dialog is now a flex column: the header and footer are fixed, while only
+the output body scrolls. The title stays on one line and the command is the
+only element that truncates.
+
+- **Live tail.** The inline panel keeps its five-second shell-list refresh.
+  While the full-output dialog is open and the shell runs, the dialog also
+  reads forward from its output cursor every three seconds and appends the new
+  bytes. It opens at the latest line, follows the bottom while the reader is
+  there, and stops following when they scroll up. Returning to the bottom
+  resumes following. If the provider trims or resets its retained output, the
+  dialog reloads from byte zero and updates the retained-length note.
+- **No token change.** The dialog keeps the 560px desktop measure, the
+  viewport-minus-24px mobile measure, the 80dvh/75dvh caps, the 16px header
+  padding, and the existing 11px mono output role. Closed dialogs are
+  explicitly hidden so the new flex display never leaks into the page.
+- **Stop and links unchanged.** The links dialog uses the same fixed-header,
+  scrolling-body structure. The stop dialog keeps its fixed body and footer.
+
 ## Change policy
 
 Allowed without a new design version:
@@ -2311,3 +2334,5 @@ The `design-v1.110` session-shell revision feeds the open session's provider she
 The `design-v1.111` relay-footer revision changes what a delivered relay asks of the target. The footer now says to reply only when information, a decision, or an action is needed, and to stay silent for informational messages. A relay sent with `reply="none"` (or `expectsReply: false`) instead carries "No reply is expected" and no reply template. The condition lives in the message, not in a thread lifecycle: manual approval still gates every send, and no turn cap is added. The experiment behind it ran four footer variants on a real agent: today's unconditional footer produced a reply on 5 of 5 status updates, the conditional footer on 0 of 5, the no-reply footer on 0 of 5, and the conditional footer still answered 5 of 5 real questions. A disposable two-session hub then ran the full path: a conditional status produced no answer, a confirmation request produced one in-band block, the captured reply was approved and delivered, and the source stopped; the explicit no-answer relay stayed silent. That run also exposed a race where a local model replied 3ms before the hub recorded sentAt, so capture now tolerates five seconds of clock/ordering skew.
 
 The `design-v1.112` live-work revision was reviewed at 1440, 1024, 390, and 320px in dark and light: the status line stays inside the composer measure, the panel body caps at 170px desktop and 150px mobile with the bottom fade, the 100-link dialog lists every URL without horizontal document overflow, and the long command wraps at 320px. The chat e2e covers the provider-only shell, full output, a transcript-backed shell stop, a subagent panel, and the 100-link dialog; the adapter and service tests cover the stop route and session directory. The full gates pass at 1,220 unit tests and 132 e2e tests.
+
+The `design-v1.113` full-output revision was reviewed at 390 and 320px with a 120-line output: the title stays on one line, the Copy output footer is fully inside the dialog, the body scrolls, and a line appended after open appears through the three-second tail. The chat e2e asserts the dialog and button geometry, the scrollable body, and the appended line. The full gates pass at 1,220 unit tests and 133 e2e tests.

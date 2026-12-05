@@ -105,6 +105,11 @@ export function LiveWorkStatus(props: {
   const stopDialog = useRef<HTMLDialogElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const outputRequest = useRef(0);
+  const outputCursor = useRef(0);
+  const outputTruncated = useRef(false);
+  const outputBodyRef = useRef<HTMLDivElement | null>(null);
+  const outputAtBottom = useRef(false);
+  const outputPolling = useRef(false);
 
   const updateScrollHint = useCallback(() => {
     const body = bodyRef.current;
@@ -273,6 +278,8 @@ export function LiveWorkStatus(props: {
           if (cursor <= previous && cursor < size) break;
         } while (cursor < size && pages < OUTPUT_MAX_PAGES);
         if (request !== outputRequest.current) return;
+        outputCursor.current = cursor;
+        outputTruncated.current = truncated;
         setOutputText(chunks.join(""));
         setOutputState("ready");
         if (cursor < size) {
@@ -294,6 +301,10 @@ export function LiveWorkStatus(props: {
   );
 
   const openOutput = (shell: Shell) => {
+    outputCursor.current = 0;
+    outputTruncated.current = false;
+    outputAtBottom.current = true;
+    if (outputBodyRef.current) outputBodyRef.current.scrollTop = 0;
     setOutputShell(shell);
     setOutputCopyState("idle");
     void loadFullOutput(shell);
@@ -321,6 +332,87 @@ export function LiveWorkStatus(props: {
       setStoppingShell(undefined);
     }
   };
+
+  const refreshOutputTail = useCallback(
+    async (shell: Shell) => {
+      if (outputPolling.current) return;
+      const request = outputRequest.current;
+      const start = outputCursor.current;
+      outputPolling.current = true;
+      try {
+        const page = await props.client.shellOutput(shell.id, {
+          sessionRef: props.sessionRef,
+          cursor: start,
+          limit: OUTPUT_PAGE_BYTES,
+        });
+        if (request !== outputRequest.current) return;
+        if (page.size < start) {
+          // The provider trimmed or reset its retained output; start over.
+          await loadFullOutput(shell);
+          return;
+        }
+        if (page.output) {
+          setOutputText((current) => current + page.output);
+        }
+        outputCursor.current = page.cursor;
+        outputTruncated.current = outputTruncated.current || page.truncated;
+        if (page.cursor < page.size) {
+          setOutputNote(
+            `Showing the first ${formatBytes(page.cursor)} of ${formatBytes(page.size)}.`,
+          );
+        } else if (outputTruncated.current) {
+          setOutputNote("The provider retained only part of this output.");
+        } else {
+          setOutputNote(undefined);
+        }
+      } catch {
+        // Keep the text already shown; the next tick can retry.
+      } finally {
+        outputPolling.current = false;
+      }
+    },
+    [props.client, props.sessionRef, loadFullOutput],
+  );
+
+  const outputShellRunning = outputShell
+    ? props.items.some(
+        (item) =>
+          item.kind === "shell" &&
+          item.shell.id === outputShell.id &&
+          item.shell.status === "running",
+      )
+    : false;
+
+  useEffect(() => {
+    if (!outputShell || outputState !== "ready") return;
+    const shell = outputShell;
+    let cancelled = false;
+    const tick = () => {
+      if (!cancelled) void refreshOutputTail(shell);
+    };
+    if (!outputShellRunning) {
+      tick();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setInterval(tick, 3_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [
+    outputShell,
+    outputState,
+    outputShellRunning,
+    refreshOutputTail,
+  ]);
+
+  useEffect(() => {
+    const body = outputBodyRef.current;
+    if (!body || !outputAtBottom.current) return;
+    body.scrollTop = body.scrollHeight;
+  }, [outputText]);
 
   const confirmSubagentStop = async () => {
     if (!stopItem) return;
@@ -642,7 +734,16 @@ export function LiveWorkStatus(props: {
             <Icon name="x" size={15} />
           </button>
         </div>
-        <div className="live-work-dialog-body live-work-output-dialog-body">
+        <div
+          className="live-work-dialog-body live-work-output-dialog-body"
+          ref={outputBodyRef}
+          onScroll={() => {
+            const body = outputBodyRef.current;
+            if (!body) return;
+            outputAtBottom.current =
+              body.scrollHeight - body.scrollTop - body.clientHeight < 24;
+          }}
+        >
           {outputState === "loading" ? (
             <p className="live-work-empty">Loading output…</p>
           ) : outputState === "error" ? (

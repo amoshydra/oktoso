@@ -8762,9 +8762,15 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   outline-offset: 1px;
 }
 
+.live-work-dialog:not([open]) {
+  display: none;
+}
+
 .live-work-dialog {
+  display: flex;
   width: min(560px, calc(100vw - 32px));
   max-height: min(720px, 80dvh);
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -8781,6 +8787,7 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 
 .live-work-dialog-head {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
@@ -8788,13 +8795,16 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 }
 
 .live-work-dialog-head h2 {
+  flex: 0 0 auto;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .live-work-dialog-count {
   min-width: 0;
+  flex: 1 1 0;
   overflow: hidden;
   color: var(--faint);
   font-size: var(--text-xs);
@@ -8824,7 +8834,8 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 
 .live-work-dialog-body {
   display: grid;
-  max-height: calc(80dvh - 56px);
+  min-height: 0;
+  flex: 1 1 auto;
   padding: 4px var(--space-4) var(--space-3);
   overflow: auto;
   scrollbar-width: thin;
@@ -8866,10 +8877,9 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 }
 
 .live-work-output-full {
-  max-height: calc(80dvh - 118px);
+  max-height: none;
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  overflow: auto;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -8887,6 +8897,7 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 
 .live-work-dialog-foot {
   display: flex;
+  flex: 0 0 auto;
   justify-content: flex-end;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4) var(--space-3);
@@ -8952,10 +8963,6 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
     max-height: 75dvh;
   }
 
-  .live-work-dialog-body {
-    max-height: calc(75dvh - 56px);
-  }
-
   .live-work-dialog-close {
     width: 44px;
     height: 44px;
@@ -8969,7 +8976,4 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
     min-height: 44px;
   }
 
-  .live-work-output-full {
-    max-height: calc(75dvh - 118px);
-  }
 }

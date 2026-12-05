@@ -3341,3 +3341,37 @@ to a running subagent's Open chat, and opens a 100-link dialog at all four
 widths. Unit
 coverage checks the OpenCode stop request and its session directory. The full
 gates pass at 1,220 unit tests and 132 e2e tests.
+
+## Live output dialog (2026-12-05)
+
+**Files.** `apps/web/src/app/LiveWorkStatus.tsx`,
+`apps/web/src/styles.css`, `docs/ui-ia.md`,
+`docs/interaction-contract.md`, `docs/design-lock.md`,
+`tests/e2e/chat.e2e.ts`.
+
+**What changed.** The full-output dialog is now a flex column with a fixed
+header and footer and a scrolling body. Previously a long output made the
+dialog content exceed its max height, so the footer's Copy output button was
+clipped and the title wrapped. The title now stays on one line, the command is
+the only truncated header item, and the footer remains inside the dialog.
+While the dialog is open, it tails new output every three seconds from its
+cursor, starts at the latest line, and follows the bottom until the reader
+scrolls up. The links dialog inherits the same body-scroll structure.
+
+**Design rationale.** A full-output view is a live terminal tail, not a static
+export. The header and actions should stay reachable while the body grows, and
+the reader should not be pulled away from older lines after scrolling up. The
+five-second inline preview remains cheap; the three-second dialog tail runs
+only while the dialog is open.
+
+**Measured.** Checked at 390 and 320px with a 120-line output: the title is one
+20px line, the Copy output button stays within the dialog's right and bottom
+edges, the output body scrolls, the document reports no horizontal overflow,
+and a line appended after open appears without reopening. Closed dialogs stay
+hidden under the new flex display. No type, spacing, radius, or color token
+was added.
+
+**Verification.** The chat e2e opens a running shell's full output at 390 and
+320px, asserts the title and button geometry and scrollable body, appends to a
+stubbed output stream, and waits for the tail to show the new line. The full
+gates pass at 1,220 unit tests and 133 e2e tests.

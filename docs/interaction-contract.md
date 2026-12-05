@@ -186,6 +186,10 @@ Activity is derived from the transcript, not a new endpoint.
 - The shell body is capped at 170px desktop and 150px mobile and scrolls with
   a bottom fade. Long commands, task text, and URLs wrap; the links dialog
   lists every URL at full length so no link is assumed primary.
+- The full-output dialog pins its header and Copy output footer and scrolls
+  only the body. While the shell runs it tails new output every three seconds,
+  starts at the latest line, and follows the bottom until the reader scrolls
+  up. It resumes following when the reader returns to the bottom.
 - The old transcript background row and the Details Background section are
   removed. Overview keeps the cross-agent Shells panel with Open session
   links; session chat lists only its own work, and Open chat opens a running
