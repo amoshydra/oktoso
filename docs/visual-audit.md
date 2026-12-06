@@ -3477,8 +3477,8 @@ status text for each, and confirms Send shows the unknown-target error.
 
 **What changed.** The composer picker is now caret-aware: it opens while the
 caret is inside the first `/relay` target token, closes when the caret moves
-into the body, and reopens with the current target active when the caret moves
-back into the ref. `@` at a word boundary, or `⋯` → **Reference a session**,
+into the body, and reopens the full list with the current target active when the caret
+moves back into the ref. `@` at a word boundary, or `⋯` → **Reference a session**,
 opens the same picker in reference mode and inserts a session ref into the
 sentence without changing the destination. Selecting a session replaces only
 the token, keeps the prefix and body, and is one native undo step. Pasting a

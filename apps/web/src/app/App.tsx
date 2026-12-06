@@ -3389,9 +3389,31 @@ function SessionDetail(props: {
     props.sessionRef,
   ]);
 
-  useEffect(() => {
+  const openPicker = (context: PickerContext) => {
+    // A complete target is a starting point, not a filter: show the other
+    // sessions too so the target can be changed, with the current one active.
+    const exact = pickerSessions.find(
+      (candidate) => candidate.ref === context.query,
+    );
+    if (exact) {
+      const list = filterSessions(
+        pickerSessions,
+        "",
+        context.mode,
+        props.sessionRef,
+      );
+      setPicker({ ...context, query: "" });
+      setPickerActiveIndex(
+        Math.max(
+          0,
+          list.findIndex((candidate) => candidate.ref === exact.ref),
+        ),
+      );
+      return;
+    }
+    setPicker(context);
     setPickerActiveIndex(0);
-  }, [picker?.mode, picker?.query]);
+  };
 
   const applyInlineEdit = (
     start: number,
@@ -3441,8 +3463,10 @@ function SessionDetail(props: {
       return;
     }
     pickerDismissed.current = undefined;
-    setPicker(pickerContext(value, caret));
-  }, [draft]);
+    const context = pickerContext(value, caret);
+    if (context) openPicker(context);
+    else setPicker(undefined);
+  }, [draft, pickerSessions, props.sessionRef]);
 
   const closePicker = () => {
     const input = composerInputRef.current;
@@ -3463,7 +3487,7 @@ function SessionDetail(props: {
     if (existing) {
       input.focus();
       pickerDismissed.current = undefined;
-      setPicker({
+      openPicker({
         mode: "relay",
         start: existing.start,
         end: existing.end,
@@ -3483,7 +3507,7 @@ function SessionDetail(props: {
     }
     const command = relayCommand(input.value);
     if (command) {
-      setPicker({
+      openPicker({
         mode: "relay",
         start: command.start,
         end: command.end,
@@ -3502,7 +3526,7 @@ function SessionDetail(props: {
     if (existing) {
       input.focus();
       pickerDismissed.current = undefined;
-      setPicker({ mode: "reference", ...existing });
+      openPicker({ mode: "reference", ...existing });
       return;
     }
     const before = value.slice(0, caret);
@@ -3511,7 +3535,7 @@ function SessionDetail(props: {
     const nextCaret = caret + inserted.length;
     applyInlineEdit(caret, caret, inserted, nextCaret);
     const token = referenceToken(input.value, nextCaret);
-    if (token) setPicker({ mode: "reference", ...token });
+    if (token) openPicker({ mode: "reference", ...token });
   };
 
   const choosePickerTarget = (target: Session) => {
@@ -3556,7 +3580,7 @@ function SessionDetail(props: {
     const next = applyInlineEdit(0, current.length, text, text.length);
     const pasted = relayCommand(next);
     if (pasted && !pasted.hasBody) {
-      setPicker({
+      openPicker({
         mode: "relay",
         start: pasted.start,
         end: pasted.end,
