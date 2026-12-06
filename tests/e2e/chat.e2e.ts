@@ -1115,7 +1115,10 @@ describe("chat sending", () => {
   it("shows Open WebUI folders and sends an attachment", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Sessions" }).click();
-    const row = page.getByRole("button", { name: /Fake Open WebUI chat/ });
+    const row = page
+      .locator(".session-list-item")
+      .filter({ hasText: "Fake Open WebUI chat" })
+      .first();
     await row.waitFor({ timeout: 15_000 });
     expect(await row.textContent()).toContain("Research");
     await row.click();
@@ -1879,7 +1882,10 @@ describe("answered questions", () => {
 describe("inbox new session", () => {
   it("opens the inline panel from the mobile inbox", async () => {
     await page!.setViewportSize({ width: 390, height: 844 });
-    await page!.getByRole("button", { name: "Inbox" }).click();
+    await page!
+      .locator(".bottom-nav")
+      .getByRole("button", { name: "Inbox" })
+      .click();
     const toolbar = page!.locator(".inbox-toolbar");
     await toolbar.waitFor({ timeout: 15_000 });
     await toolbar.getByRole("button", { name: "New session" }).click();
@@ -4672,7 +4678,7 @@ describe("route revalidation", () => {
     await firstRow.waitFor({ timeout: 10_000 });
     await page!.waitForTimeout(150);
 
-    await page!.getByRole("button", { name: "Inbox" }).click();
+    await page!.locator(".rail-nav").getByRole("button", { name: "Inbox" }).click();
     await page!.locator(".inbox-tabs").waitFor({ timeout: 15_000 });
 
     let release!: () => void;
@@ -4819,7 +4825,7 @@ describe("drafts", () => {
       await page!
         .getByRole("button", { name: "Sessions" })
         .waitFor({ timeout: 15_000 });
-      await page!.getByRole("button", { name: "Inbox" }).click();
+      await page!.locator(".rail-nav").getByRole("button", { name: "Inbox" }).click();
       const notes = page!.getByLabel("Notes");
       await notes.waitFor({ timeout: 15_000 });
       await notes.fill(text);
@@ -5037,19 +5043,19 @@ describe("sessions unread", () => {
       group
         .locator(".session-list-item", { hasText: "Refactor session index" })
         .innerText(),
-    ).resolves.toContain("1 unread");
+    ).resolves.toContain("Unread");
 
     await scope.getByRole("button", { name: "Subagents", exact: true }).click();
-    expect(
-      await group
-        .locator(".session-list-item:visible .session-list-main strong")
-        .allInnerTexts(),
-    ).toEqual(["Review token rotation"]);
+    // Subagent unread belongs to its root task, so the flat audit list has no
+    // unread group and stays newest first.
+    await expect
+      .poll(() => panel.locator(".session-unread-group").count())
+      .toBe(0);
     expect(
       await panel
         .locator(".session-list-item:visible .session-list-main strong")
         .allInnerTexts(),
-    ).toEqual(["Review token rotation", "Check the refresh fix"]);
+    ).toEqual(["Check the refresh fix", "Review token rotation"]);
 
     await current.unroute(sessionsRoute);
   });
