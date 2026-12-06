@@ -3460,7 +3460,8 @@ used; a valid target keeps the success dot and ordinary text.
 height only while a relay command is present. No type, spacing, radius, or
 color token changed. The current-session check runs before the list lookup so
 the excluded self session still gets a clear message; the lookup is debounced
-350ms for a manually typed ref.
+350ms for a manually typed ref. The picker cap uses `dvh` with a `vh`
+fallback, so the on-screen keyboard shortens the panel.
 
 **Verification.** The chat e2e selects a session by click and by keyboard and
 asserts the result is exactly `/relay <ref> ` with no second `/relay`. It then
