@@ -3436,3 +3436,33 @@ command while the picker is open.
 does not change, deletes the space, waits for the picker to close, and reopens
 it with a space. Desktop and mobile were reviewed at 1440, 1024, 390, and
 320px in dark and light with no horizontal overflow.
+
+## Relay target status (2026-12-07)
+
+**Files.** `apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
+`docs/ui-ia.md`, `docs/design-lock.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** A relay status line below the composer draft resolves the
+target and reports `Relay to <title>`, `Choose a relay session`,
+`Checking relay session…`, or a danger message for an unknown or
+current-session target. A manually typed or pasted ref is checked against the
+loaded peer list and, when absent, looked up through the hub. Send is blocked
+for an unknown or current-session target. Selecting a session now preserves
+the request body instead of appending the command itself.
+
+**Design rationale.** The draft is the only place a manually typed target can
+be wrong, and the picker is not always open. A one-line status beside the
+draft keeps the target visible without adding a card, a modal, or a second
+navigation model. The danger tone is reserved for a target that cannot be
+used; a valid target keeps the success dot and ordinary text.
+
+**Measured.** The line is 11px with a 6px dot and 6px gap; it adds one line of
+height only while a relay command is present. No type, spacing, radius, or
+color token changed. The current-session check runs before the list lookup so
+the excluded self session still gets a clear message; the lookup is debounced
+350ms for a manually typed ref.
+
+**Verification.** The chat e2e selects a session by click and by keyboard and
+asserts the result is exactly `/relay <ref> ` with no second `/relay`. It then
+pastes a current-session ref, a valid peer, and an unknown ref, checks the
+status text for each, and confirms Send shows the unknown-target error.

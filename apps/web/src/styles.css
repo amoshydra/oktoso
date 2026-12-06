@@ -8303,6 +8303,47 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   text-transform: uppercase;
 }
 
+/* --- Relay target status -------------------------------------------------- */
+
+.composer-relay-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.composer-relay-status > span:last-child {
+  min-width: 0;
+}
+
+.composer-relay-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--faint);
+}
+
+.composer-relay-status.pending {
+  color: var(--faint);
+}
+
+.composer-relay-status.valid .composer-relay-status-dot {
+  background: var(--success);
+}
+
+.composer-relay-status.invalid {
+  color: var(--danger);
+}
+
+.composer-relay-status.invalid .composer-relay-status-dot {
+  background: var(--danger);
+}
+
 /* --- Relay composer picker ---------------------------------------------- */
 
 .composer-relay {

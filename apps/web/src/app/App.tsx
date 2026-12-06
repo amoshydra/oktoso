@@ -1960,6 +1960,11 @@ function SessionDetail(props: {
   const [relayError, setRelayError] = useState<string>();
   const [relayCaptureWarning, setRelayCaptureWarning] = useState<string>();
   const [relayActiveIndex, setRelayActiveIndex] = useState(0);
+  const [relayLookup, setRelayLookup] = useState<{
+    query: string;
+    status: "checking" | "valid" | "invalid";
+    title?: string;
+  }>();
   const relayLoaded = useRef(false);
   const relaySuppressed = useRef<string | undefined>(undefined);
   const relayManual = useRef(false);
@@ -3229,6 +3234,74 @@ function SessionDetail(props: {
     [relayQuery, relaySessions],
   );
 
+  const relayTargetStatus = useMemo(() => {
+    if (!relayDraftState) return undefined;
+    const query = relayDraftState.query.trim();
+    if (!query) {
+      return { kind: "incomplete" as const, text: "Choose a relay session." };
+    }
+    if (query.endsWith(":")) {
+      return {
+        kind: "incomplete" as const,
+        text: `Choose a session under ${query.slice(0, -1)}.`,
+      };
+    }
+    if (!query.includes(":")) {
+      return {
+        kind: "incomplete" as const,
+        text: "Use provider:session-id for a relay target.",
+      };
+    }
+    if (query === props.sessionRef) {
+      return {
+        kind: "self" as const,
+        text: "You can't relay to the current session.",
+      };
+    }
+    if (relayError) {
+      return {
+        kind: "unknown" as const,
+        text: "Unable to check the relay target.",
+      };
+    }
+    const listed = relaySessions.find((candidate) => candidate.ref === query);
+    if (listed) {
+      return {
+        kind: "valid" as const,
+        text: relayDraftState.hasBody
+          ? `Relay to ${listed.title}`
+          : `Relay to ${listed.title} · add a message`,
+      };
+    }
+    if (relayLookup?.query === query) {
+      if (relayLookup.status === "checking") {
+        return { kind: "checking" as const, text: "Checking relay session…" };
+      }
+      if (relayLookup.status === "invalid") {
+        return {
+          kind: "unknown" as const,
+          text: "No session matches this relay target.",
+        };
+      }
+      return {
+        kind: "valid" as const,
+        text: relayDraftState.hasBody
+          ? `Relay to ${relayLookup.title ?? query}`
+          : `Relay to ${relayLookup.title ?? query} · add a message`,
+      };
+    }
+    if (!relayLoaded.current) {
+      return { kind: "checking" as const, text: "Checking relay session…" };
+    }
+    return { kind: "unknown" as const, text: "No session matches this relay target." };
+  }, [
+    relayDraftState,
+    relaySessions,
+    relayLookup,
+    relayError,
+    props.sessionRef,
+  ]);
+
   const loadRelaySessions = useCallback(async () => {
     if (relayLoaded.current) return;
     setRelayLoading(true);
@@ -3257,6 +3330,55 @@ function SessionDetail(props: {
     void loadRelaySessions();
     requestAnimationFrame(() => composerInputRef.current?.focus());
   };
+
+  useEffect(() => {
+    if (!relayDraftState) return;
+    void loadRelaySessions();
+  }, [relayDraftState, loadRelaySessions]);
+
+  useEffect(() => {
+    const query = relayDraftState?.query.trim() ?? "";
+    if (!query || query.endsWith(":") || query === props.sessionRef) {
+      setRelayLookup(undefined);
+      return;
+    }
+    if (!query.includes(":") || !relayLoaded.current) return;
+    if (relaySessions.some((candidate) => candidate.ref === query)) {
+      setRelayLookup(undefined);
+      return;
+    }
+    let cancelled = false;
+    setRelayLookup({ query, status: "checking" });
+    const timer = setTimeout(() => {
+      void props.client
+        .session(query)
+        .then((session) => {
+          if (cancelled) return;
+          if (session.ref === props.sessionRef) {
+            setRelayLookup({ query, status: "invalid" });
+            return;
+          }
+          setRelayLookup({
+            query,
+            status: "valid",
+            title: session.title,
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setRelayLookup({ query, status: "invalid" });
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    relayDraftState,
+    relaySessions,
+    props.client,
+    props.sessionRef,
+  ]);
 
   const closeRelayPicker = () => {
     relayManual.current = false;
@@ -3287,10 +3409,14 @@ function SessionDetail(props: {
   }, [relayOpen, relayQuery]);
 
   const chooseRelayTarget = (target: Session) => {
-    const current = draft.trim();
-    const body = /^\/relay\b/i.test(current)
-      ? current.replace(/^\/relay\s+\S*\s*/i, "").trim()
-      : current;
+    // Keep the trailing space: trimming "/relay " to "/relay" made the body
+    // parser treat the command itself as the request, producing
+    // "/relay <ref> /relay".
+    const current = draft;
+    const relayMatch = /^\s*\/relay\b\s*(?:\S*)?\s*([\s\S]*)$/i.exec(
+      current,
+    );
+    const body = relayMatch ? relayMatch[1]!.trim() : current.trim();
     const next = `/relay ${target.ref}${body ? ` ${body}` : " "}`;
     updateDraft(next);
     setRelayOpen(false);
@@ -3320,6 +3446,16 @@ function SessionDetail(props: {
       uploadingAttachments > 0 ||
       (running && !canSteer && !canQueue)
     ) {
+      return;
+    }
+    if (
+      relayTargetStatus &&
+      (relayTargetStatus.kind === "incomplete" ||
+        relayTargetStatus.kind === "checking" ||
+        relayTargetStatus.kind === "unknown" ||
+        relayTargetStatus.kind === "self")
+    ) {
+      setSendError(relayTargetStatus.text);
       return;
     }
     if (/^\s*\/relay\b/i.test(text) && !/^\s*\/relay\s+\S+\s+[\s\S]+$/i.test(text)) {
@@ -5625,6 +5761,31 @@ function SessionDetail(props: {
                       ) : null}
                     </div>
                   </>
+                ) : null}
+                {relayTargetStatus ? (
+                  <p
+                    className={`composer-relay-status ${
+                      relayTargetStatus.kind === "valid"
+                        ? "valid"
+                        : relayTargetStatus.kind === "incomplete" ||
+                            relayTargetStatus.kind === "checking"
+                          ? "pending"
+                          : "invalid"
+                    }`}
+                    role={
+                      relayTargetStatus.kind === "valid" ||
+                      relayTargetStatus.kind === "incomplete" ||
+                      relayTargetStatus.kind === "checking"
+                        ? "status"
+                        : "alert"
+                    }
+                  >
+                    <span
+                      className="composer-relay-status-dot"
+                      aria-hidden="true"
+                    />
+                    <span>{relayTargetStatus.text}</span>
+                  </p>
                 ) : null}
                 <div className={`chat-composer-bar ${running ? "running" : ""}`}>
                   {showSelection ? (
