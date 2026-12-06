@@ -3404,3 +3404,35 @@ hidden. The mobile bar keeps its 44px `⋯` and Stop targets and the 88×44 Send
 Suggest and Undo, and keeps the relay picker reachable from the same menu.
 Desktop and mobile layouts were reviewed at 1440, 1024, 390, and 320px in dark
 and light with no horizontal overflow.
+
+## Relay picker placement (2026-12-06)
+
+**Files.** `apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
+`docs/ui-ia.md`, `docs/design-lock.md`, `tests/e2e/chat.e2e.ts`,
+`docs/prototypes/composer-redesign.html`.
+
+**What changed.** The relay picker is a floating, scrollable panel above the
+composer instead of an inline block inside it. It caps at 60vh on desktop and
+52vh on mobile, keeps its own header, provider chips, and list scroll, and
+leaves the textarea visible and focused. A bare `/relay` no longer opens the
+picker; only `/relay ` or the `⋯` menu does, and deleting the space closes it.
+
+**Design rationale.** Choosing a target is a parameter step, not a new page or
+a block that displaces the draft. The old inline picker pushed the textarea
+below a tall list, so the composer looked nested and the draft moved while the
+user typed. A floating panel is closer to a picker anchored to the field: it
+overlays the transcript, keeps the input in place, and still closes with
+Escape or the X. The command-first C prototype is rejected: a palette that
+still needs a second-level picker for one command is a second navigation
+model, and relay is the only command that gets one.
+
+**Measured.** No type, spacing, radius, or color token changed. The panel cap
+is 60vh desktop and 52vh mobile; the list scrolls inside it, and the composer
+height is unchanged when it opens. Provider chips stay one scrollable row on
+mobile; rows are 44px. The draft remains focused, so Backspace edits the
+command while the picker is open.
+
+**Verification.** The chat e2e opens `/relay `, asserts the composer height
+does not change, deletes the space, waits for the picker to close, and reopens
+it with a space. Desktop and mobile were reviewed at 1440, 1024, 390, and
+320px in dark and light with no horizontal overflow.

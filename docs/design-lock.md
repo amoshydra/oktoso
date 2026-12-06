@@ -1,12 +1,13 @@
-# Design Lock — v1.114
+# Design Lock — v1.115
 
 Status: **frozen**.
 
-- Version: `design-v1.114`
-- Parent: `design-v1.113`
-- Date: 2026-12-05
-- Git tag: `design-v1.114`
+- Version: `design-v1.115`
+- Parent: `design-v1.114`
+- Date: 2026-12-06
+- Git tag: `design-v1.115`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.115 scope: the relay picker floats above the composer and closes when `/relay` loses its argument space.
 - v1.114 scope: one inline Attach; Suggest, Dictate, Undo, Relay, and Queue live in `⋯`, with Relay as an ordinary row.
 - v1.113 scope: the full-output dialog's pinned header/footer, scrolling body, and live tail.
 - v1.112 scope: the session live-work status line, its expandable panel, links and output dialogs, and shell stop.
@@ -2339,3 +2340,5 @@ The `design-v1.112` live-work revision was reviewed at 1440, 1024, 390, and 320p
 The `design-v1.113` full-output revision was reviewed at 390 and 320px with a 120-line output: the title stays on one line, the Copy output footer is fully inside the dialog, the body scrolls, and a line appended after open appears through the three-second tail. The chat e2e asserts the dialog and button geometry, the scrollable body, and the appended line. The full gates pass at 1,220 unit tests and 133 e2e tests.
 
 The `design-v1.114` composer-density revision keeps only the most frequent tool inline. **Attach** remains beside the context chip; **Suggest**, **Dictate**, **Undo**, **Relay**, and **Queue** are ordinary rows in the `⋯` menu. Relay gets no special icon, first position, or slash hint: `/relay` still works as a power path, but the UI does not advertise one action above the others. At 1100px and below Attach joins the same menu, so the mobile bar is chip, `⋯`, Stop, and Send. The menu order is Suggest, Undo, Queue, Relay, Dictate, with Attach shown only where the inline action is hidden. No type, spacing, radius, or color token changes.
+
+The `design-v1.115` relay-picker revision separates the picker from the composer flow. The list is a bounded panel above the composer, with a 60vh desktop / 52vh mobile cap, its own scroll, and a strong border and shadow; opening it no longer pushes the draft down. `composer-relay` was previously an inline block that added height to the composer and made the textarea sit below a nested list. The draft stays editable while the picker is open. A bare `/relay` no longer counts as a relay command: only `/relay ` (or the `⋯` menu) opens the picker, so deleting the space closes it and Backspace does not reopen a command list. C is rejected as a direction because its command palette still needs a second-level picker for Relay; the prototype records that.

@@ -1796,6 +1796,7 @@ describe("composer layout", () => {
     expect(gap).toBeLessThan(16);
     await composer.fill("");
   });
+
 });
 
 describe("answered questions", () => {
@@ -4095,6 +4096,27 @@ describe("handoff", () => {
     await expect
       .poll(() => picker.count(), { timeout: 10_000 })
       .toBe(0);
+  });
+
+  it("closes the relay picker when the argument space is deleted", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    const composer = page!.locator(".chat-composer");
+    const picker = page!.getByRole("dialog", { name: "Relay to a session" });
+
+    const before = await composer.boundingBox();
+    await textarea.fill("/relay ");
+    await picker.waitFor({ state: "visible", timeout: 10_000 });
+    const after = await composer.boundingBox();
+    // The picker floats above the composer; it must not push the draft down.
+    expect(Math.round(after!.height)).toBe(Math.round(before!.height));
+
+    await textarea.press("Backspace");
+    await picker.waitFor({ state: "hidden", timeout: 3_000 });
+    expect(await textarea.inputValue()).toBe("/relay");
+
+    await textarea.press("Space");
+    await picker.waitFor({ state: "visible", timeout: 3_000 });
   });
 
   it("shows a proposed handoff and sends it from the source chat", async () => {

@@ -3466,6 +3466,7 @@
 }
 
 .chat-composer {
+  position: relative;
   width: 100%;
   padding: var(--space-3);
   border: 1px solid var(--border-strong);
@@ -8305,17 +8306,29 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 /* --- Relay composer picker ---------------------------------------------- */
 
 .composer-relay {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) 0;
-  margin-bottom: var(--space-1);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 520px);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
 }
 
 .composer-relay-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 18px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .composer-relay-head > span {
@@ -8344,14 +8357,17 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 
 .composer-relay-list {
   display: grid;
+  flex: 1;
+  min-height: 0;
   gap: 2px;
-  max-height: 220px;
+  padding: var(--space-1);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .composer-relay-row {
   display: flex;
-  min-height: 36px;
+  min-height: 44px;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
@@ -8387,7 +8403,7 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 }
 
 .composer-relay-note {
-  padding: 0 var(--space-3) var(--space-2);
+  padding: var(--space-3);
 }
 
 .composer-relay-note.error {
@@ -8395,6 +8411,11 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 }
 
 @media (max-width: 760px) {
+  .composer-relay {
+    bottom: calc(100% + 6px);
+    max-height: min(52vh, 420px);
+  }
+
   .composer-relay-row {
     min-height: 44px;
   }
@@ -8404,7 +8425,8 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .composer-relay-providers button {

@@ -204,6 +204,21 @@
         font-weight: 600;
       }
 
+      .cx-badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 20px;
+        padding: 0 8px;
+        border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--danger) 8%, transparent);
+        color: var(--danger);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
       .cx-variant-lede {
         max-width: 640px;
         margin: 6px 0 0;
@@ -905,12 +920,12 @@
       .cx-picker {
         position: absolute;
         right: 12px;
-        bottom: calc(100% - 6px);
+        bottom: calc(100% + 8px);
         left: 12px;
         z-index: 20;
         display: flex;
         flex-direction: column;
-        max-height: 300px;
+        max-height: 360px;
         overflow: hidden;
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
@@ -1299,7 +1314,7 @@
         .cx-picker {
           right: 8px;
           left: 8px;
-          max-height: 260px;
+          max-height: 360px;
         }
 
         .cx-menu .cx-menu-mobile {
@@ -1839,11 +1854,15 @@
           <div>
             <h2 class="cx-variant-label">
               <span class="cx-letter">C</span> Command-first
+              <span class="cx-badge">Rejected</span>
             </h2>
             <p class="cx-variant-lede">
               The bar is almost empty. Slash commands carry relay, model, attach,
-              undo, and queue; typing <code>/</code> teaches the vocabulary in
-              place. Open the palette with Show commands, or type <code>/</code>.
+              undo, and queue. Rejected after testing: the palette adds a second
+              navigation model, and <code>/relay</code> still needs a
+              second-level picker. Deleting the command left the relay UI open;
+              that close bug is fixed, but the special case is why C is not the
+              direction.
             </p>
           </div>
           <div class="cx-variant-action">
@@ -2287,7 +2306,10 @@
             into a crowd. At 390px, queue plus three attachments plus
             suggestions still make the composer 329px tall in every direction.
             The bar is not the bottleneck there; the fix is to keep attachments
-            in one scroll row and let the queue summary stay collapsed. D is the
+            in one scroll row and let the queue summary stay collapsed. C is
+            rejected: a command palette that still needs a nested picker for one
+            command is a second navigation model. Its deletion bug is fixed, but
+            the inconsistency is the reason it is not shipped. D is the
             strongest mobile gesture, but the focus jump is a real cost on
             desktop. A is a stopping point, not a direction.
           </p>
@@ -2724,14 +2746,19 @@
         toggle.textContent = open ? "Hide commands" : "Show commands";
       }
 
-      function syncCommandPalette(input) {
+      function syncCommandPalette(input, allowOpen = true) {
         const composer = input.closest(".cx-composer");
         const palette = composer?.querySelector("[data-command-palette]");
         if (!palette) return;
         const match = /^\s*\/([a-z]*)$/.exec(input.value);
-        palette.hidden = !match;
-        syncPaletteToggle(input, Boolean(match));
-        if (!match) return;
+        if (!match) {
+          palette.hidden = true;
+          syncPaletteToggle(input, false);
+          return;
+        }
+        if (!allowOpen && palette.hidden) return;
+        palette.hidden = false;
+        syncPaletteToggle(input, true);
         const query = match[1].toLowerCase();
         const buttons = [...palette.querySelectorAll("[data-command]")];
         let first = true;
@@ -2750,11 +2777,12 @@
         input.setAttribute("aria-haspopup", "dialog");
         input.setAttribute("aria-expanded", "false");
 
-        input.addEventListener("input", () => {
+        input.addEventListener("input", (event) => {
           resizeInput(input);
           syncSend(input);
           clearComposerError(input);
-          const relay = /^\s*\/relay\b(?:\s+([^\s]*))?([\s\S]*)$/i.exec(
+          const deleting = event.inputType?.startsWith("delete") === true;
+          const relay = /^\s*\/relay\s+([^\s]*)?([\s\S]*)$/i.exec(
             input.value,
           );
           const query = relay?.[1] ?? "";
@@ -2767,7 +2795,7 @@
             return;
           }
           closeRelay(input);
-          syncCommandPalette(input);
+          syncCommandPalette(input, !deleting);
         });
 
         input.addEventListener("keydown", (event) => {

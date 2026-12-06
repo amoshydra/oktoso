@@ -1693,7 +1693,10 @@ function promptFailure(reason: unknown): string {
 function relayDraft(
   draft: string,
 ): { query: string; hasBody: boolean } | undefined {
-  const match = /^\s*\/relay\b(?:\s+([^\s]*))?([\s\S]*)$/i.exec(draft);
+  // The picker belongs to the argument step. A bare `/relay` is not a
+  // command yet, so deleting the space closes the picker instead of leaving it
+  // open on an incomplete command.
+  const match = /^\s*\/relay\s+([^\s]*)?([\s\S]*)$/i.exec(draft);
   if (!match) return undefined;
   const afterToken = (match[2] ?? "").trimStart();
   return { query: match[1] ?? "", hasBody: afterToken.length > 0 };
@@ -1959,6 +1962,7 @@ function SessionDetail(props: {
   const [relayActiveIndex, setRelayActiveIndex] = useState(0);
   const relayLoaded = useRef(false);
   const relaySuppressed = useRef<string | undefined>(undefined);
+  const relayManual = useRef(false);
   const [contextOpen, setContextOpen] = useState(false);
   const contextChipRef = useRef<HTMLButtonElement | null>(null);
   const contextSheetRef = useRef<HTMLElement | null>(null);
@@ -3248,18 +3252,28 @@ function SessionDetail(props: {
 
   const openRelayPicker = () => {
     setToolsOpen(false);
+    relayManual.current = true;
     setRelayOpen(true);
     void loadRelaySessions();
+    requestAnimationFrame(() => composerInputRef.current?.focus());
   };
 
   const closeRelayPicker = () => {
+    relayManual.current = false;
     setRelayOpen(false);
     relaySuppressed.current = draft;
+    requestAnimationFrame(() => composerInputRef.current?.focus());
   };
 
   useEffect(() => {
-    if (!relayDraftState) return;
+    if (!relayDraftState) {
+      // A manual open (from `⋯`) survives an unrelated draft; an automatic
+      // open closes as soon as the command is no longer a relay command.
+      if (!relayManual.current) setRelayOpen(false);
+      return;
+    }
     if (relayDraftState.hasBody || relayChoiceComplete) {
+      relayManual.current = false;
       setRelayOpen(false);
       return;
     }
