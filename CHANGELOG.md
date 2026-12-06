@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.3](https://github.com/amoshydra/oktoso/compare/v0.3.2...v0.3.3) (2026-12-06)
+
+
+### Features
+
+* **composer:** add inline relay and session references ([e9bf02d](https://github.com/amoshydra/oktoso/commit/e9bf02d917c2ff67af2b10b0f5aef7e86102e21c))
+* **sessions:** add folder sidebar and session overview rail ([21bcf2b](https://github.com/amoshydra/oktoso/commit/21bcf2b459eceb80454432cd45769d7c51402656))
+
+
+### Bug Fixes
+
+* **composer:** keep the full list when reopening a complete target ([c62be44](https://github.com/amoshydra/oktoso/commit/c62be44e2879ced29ed0af03f6f80ed28abf24ce))
+* **relay:** float the picker and close it on a bare command ([1a9457f](https://github.com/amoshydra/oktoso/commit/1a9457fc370d59b9fe66ae6534e13437d4b0409e))
+* **relay:** keep the body and validate the target ([ccca4d0](https://github.com/amoshydra/oktoso/commit/ccca4d0920a5bdc14cfb65ad6c5cbe179003f372))
+* **relay:** make the picker cap keyboard-aware ([357307c](https://github.com/amoshydra/oktoso/commit/357307cb8648b5c6acf1499e37e4bf13f2561201))
+* **relay:** scan for proposals on turn completion ([f67060b](https://github.com/amoshydra/oktoso/commit/f67060ba35c0e53f26059c58e9510de4de553412))
+
 ## [0.3.2](https://github.com/amoshydra/oktoso/compare/v0.3.1...v0.3.2) (2026-12-05)
 
 
