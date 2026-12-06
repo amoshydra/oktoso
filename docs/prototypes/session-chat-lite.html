@@ -442,6 +442,37 @@
         text-underline-offset: 2px;
       }
 
+      .live-command {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 2px 8px;
+      }
+
+      .live-command-label {
+        flex: 1 0 100%;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .live-command-text {
+        min-width: 0;
+        flex: 1 1 0;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .live-command-copy {
+        flex: 0 0 auto;
+      }
+
       .live-links {
         display: flex;
         flex-wrap: wrap;
@@ -450,6 +481,8 @@
       }
 
       .live-links-label {
+        display: inline-flex;
+        align-items: center;
         flex: 0 0 auto;
         color: var(--faint);
         font-size: var(--text-2xs);
@@ -502,7 +535,15 @@
         text-underline-offset: 2px;
       }
 
+      .live-link-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
       .live-link .ext {
+        flex: 0 0 auto;
         color: var(--faint);
       }
 
@@ -542,8 +583,12 @@
       }
 
       .links-head .count {
+        min-width: 0;
+        overflow: hidden;
         color: var(--faint);
         font-size: var(--text-xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .links-head .live-card-close {
@@ -588,6 +633,26 @@
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         line-height: 1.45;
+      }
+
+      .output-full {
+        max-height: calc(80dvh - 118px);
+        margin: 0;
+        padding: 12px 16px;
+        overflow: auto;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .links-foot {
+        display: flex;
+        justify-content: flex-end;
+        padding: 8px 16px 12px;
+        border-top: 1px solid var(--border-subtle);
       }
 
       .live-output {
@@ -702,14 +767,19 @@
       .status-panel-head {
         display: flex;
         min-width: 0;
+        min-height: 28px;
         align-items: center;
         gap: 6px;
+      }
+
+      .status-panel .live-actions {
+        padding-top: 0;
       }
 
       .status-panel-body {
         display: grid;
         min-height: 0;
-        max-height: 180px;
+        max-height: 170px;
         grid-auto-rows: max-content;
         gap: var(--space-2);
         overflow: auto;
@@ -732,6 +802,11 @@
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
+      }
+
+      .status-agent {
+        color: var(--faint);
+        font-size: var(--text-xs);
       }
 
       .status-session {
@@ -772,7 +847,7 @@
       .status-line {
         display: flex;
         width: 100%;
-        min-height: 30px;
+        min-height: 32px;
         align-items: center;
         gap: var(--space-2);
         padding: 0 12px;
@@ -861,7 +936,8 @@
 
       .toast {
         position: fixed;
-        bottom: 24px;
+        top: 100px;
+        bottom: auto;
         left: 50%;
         z-index: 100;
         max-width: calc(100vw - 32px);
@@ -873,7 +949,7 @@
         font-size: var(--text-sm);
         opacity: 0;
         pointer-events: none;
-        transform: translate(-50%, 8px);
+        transform: translate(-50%, -8px);
         transition: opacity 140ms ease, transform 140ms ease;
       }
 
@@ -929,12 +1005,21 @@
           min-height: 44px;
         }
 
+        .chat-topbar .icon-btn {
+          width: 44px;
+          height: 44px;
+        }
+
         .chat-transcript {
           padding: var(--space-3) var(--space-4) var(--space-2);
         }
 
         .composer-wrap {
           padding: 0 var(--space-3) var(--space-2);
+        }
+
+        .composer .composer-context-chip {
+          max-width: 172px;
         }
 
         .a2-slot {
@@ -962,6 +1047,10 @@
         .status-copy {
           width: 44px;
           height: 44px;
+        }
+
+        .live-command-copy {
+          min-height: 44px;
         }
 
         .status-panel-body {
@@ -1001,6 +1090,14 @@
 
         .links-body {
           max-height: calc(75dvh - 56px);
+        }
+
+        .output-full {
+          max-height: calc(75dvh - 118px);
+        }
+
+        .links-foot .btn {
+          min-height: 44px;
         }
 
         .links-row {
@@ -1131,6 +1228,23 @@
       <div class="links-body" id="links-body"></div>
     </dialog>
 
+    <dialog class="links-dialog" id="output-dialog" aria-labelledby="output-title">
+      <div class="links-head">
+        <h2 id="output-title">Full output</h2>
+        <span class="count" id="output-count"></span>
+        <button class="live-card-close" type="button" data-close-output aria-label="Close output">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <pre class="output-full" id="output-full"></pre>
+      <div class="links-foot">
+        <button class="btn small" type="button" data-copy-output>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy output
+        </button>
+      </div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -1173,15 +1287,55 @@
         return `${base}/details?include=history,permissions,metadata&view=full`;
       });
 
-      const items = [
+      const devFullOutput = [
+        "VITE v7.1.3  ready in 412 ms",
+        "",
+        "  Local:   http://localhost:5173/",
+        "  Network: http://192.0.2.10:5173/",
+        "",
+        ...Array.from(
+          { length: 24 },
+          (_, index) =>
+            `12:22:${String(index).padStart(2, "0")} [vite] hmr update /src/app.tsx`,
+        ),
+      ].join("\n");
+
+      const testFullOutput = [
+        " ✓ auth.test.ts (34 tests)",
+        "",
+        " Test Files  1 passed",
+        "      Tests  34 passed",
+        "   Duration  1.42s",
+        "",
+        "[watching for file changes]",
+        ...Array.from(
+          { length: 18 },
+          (_, index) =>
+            `[12:22:${String(index).padStart(2, "0")}] waiting for changes…`,
+        ),
+      ].join("\n");
+
+      const scanFullOutput = [
+        "Sweep local endpoints",
+        "",
+        ...manyUrls.map(
+          (url, index) =>
+            `GET ${url.replace(/^https?:\/\/[^/]+/, "")} → 200`,
+        ),
+      ].join("\n");
+
+      const currentSession = "Fix auth race in gateway";
+
+      const rawItems = [
         {
           id: "sh_dev",
           kind: "shell",
           title: "pnpm dev",
           state: "running",
           elapsed: "1.2 m",
-          session: "Refactor session index",
+          session: currentSession,
           urls: ["http://localhost:5173/", "http://192.0.2.10:5173/"],
+          fullOutput: devFullOutput,
           output:
             "VITE v7.1.3  ready in 412 ms\n\n  Local:   http://localhost:5173/\n  Network: http://192.0.2.10:5173/\n\n12:21:04 [vite] hmr update /src/app.tsx\n12:21:19 [vite] hmr update /src/app.tsx",
         },
@@ -1193,6 +1347,7 @@
           elapsed: "42 s",
           session: "Fix auth race in gateway",
           urls: [],
+          fullOutput: testFullOutput,
           output:
             " ✓ auth.test.ts (34 tests)\n\n Test Files  1 passed\n      Tests  34 passed\n   Duration  1.42s\n\n[watching for file changes]",
         },
@@ -1223,12 +1378,16 @@
           title: "Sweep local endpoints",
           state: "running",
           elapsed: "5.0 m",
-          session: "Model inventory",
+          session: currentSession,
           urls: manyUrls,
+          fullOutput: scanFullOutput,
           output:
             "GET /api/items/0 → 200\nGET /api/items/1 → 200\nGET /api/items/2 → 200\n…\n100 endpoints responded; open the link list for the full set.",
         },
       ];
+
+      // A session chat only shows the work owned by that session.
+      const items = rawItems.filter((item) => item.session === currentSession);
 
       const byID = new Map(items.map((item) => [item.id, item]));
       const selectedOrder = items.map((item) => item.id);
@@ -1276,7 +1435,7 @@
         const links = preview
           .map(
             (url) =>
-              `<a class="live-link" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}" aria-label="${esc(url)}">${esc(compactUrl(url))}<span class="ext" aria-hidden="true">${icon("external", 10)}</span></a>`,
+              `<a class="live-link" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}" aria-label="${esc(url)}"><span class="live-link-label">${esc(compactUrl(url))}</span><span class="ext" aria-hidden="true">${icon("external", 10)}</span></a>`,
           )
           .join("");
         const ports = portOnly
@@ -1290,6 +1449,11 @@
         return `<button class="btn ghost small next" type="button" data-next>Next · ${selectedOrder.indexOf(item.id) + 1}/${items.length}</button>`;
       }
 
+      function commandHTML(item) {
+        if (item.kind !== "shell") return "";
+        return `<div class="live-command"><span class="live-command-label">Command</span><code class="live-command-text">${esc(item.title)}</code><button class="btn ghost small live-command-copy" type="button" data-copy="${item.id}" aria-label="Copy command" title="Copy command">${icon("copy", 13)} Copy</button></div>`;
+      }
+
       function itemContent(item, withHeader) {
         const header = withHeader
           ? `<div class="live-card-head">
@@ -1300,8 +1464,12 @@
               <button class="live-card-close" type="button" data-close aria-label="Close live work">${icon("close", 15)}</button>
             </div>`
           : "";
-        const meta = `<div class="live-card-meta"><button type="button" data-session="${item.id}">${esc(item.session)}</button>${item.kind === "subagent" ? `<span>·</span><button type="button" data-chat="${item.id}">${icon("arrow", 12)} Open chat</button>` : ""}</div>`;
+        const meta =
+          item.kind === "subagent"
+            ? `<div class="live-card-meta"><span>${esc(item.agent)} agent</span><span>·</span><button type="button" data-chat="${item.id}">${icon("arrow", 12)} Open chat</button></div>`
+            : "";
         const links = linksHTML(item);
+        const command = commandHTML(item);
         const body =
           item.kind === "shell"
             ? `<pre class="live-output">${esc(item.output)}</pre>`
@@ -1309,11 +1477,13 @@
         const primary =
           item.kind === "subagent"
             ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
-            : item.urls.length === 0
-              ? `<button class="btn primary small" type="button" data-copy="${item.id}">${icon("copy", 13)} Copy command</button>`
-              : "";
-        const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
-        return `${header}${meta}${links}${body}${actions}`;
+            : "";
+        const fullOutput =
+          item.kind === "shell"
+            ? `<button class="btn ghost small" type="button" data-output="${item.id}">${icon("terminal", 13)} Full output</button>`
+            : "";
+        const actions = `<div class="live-actions">${primary}${fullOutput}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
+        return `${header}${meta}${links}${command}${body}${actions}`;
       }
 
       function chipHTML() {
@@ -1330,12 +1500,13 @@
       }
 
       function panelContent(item) {
-        const copy =
-          item.kind === "shell" && item.urls.length > 0
-            ? `<button class="status-copy" type="button" data-copy="${item.id}" aria-label="Copy command" title="Copy command">${icon("copy", 14)}</button>`
+        const agent =
+          item.kind === "subagent"
+            ? `<span class="status-agent">${esc(item.agent)} agent</span>`
             : "";
-        const head = `<div class="status-panel-head"><span class="status-kind">${item.kind === "shell" ? "Shell" : "Subagent"}</span><button class="status-session" type="button" data-session="${item.id}">${esc(item.session)}</button>${copy}</div>`;
+        const head = `<div class="status-panel-head"><span class="status-kind">${item.kind === "shell" ? "Shell" : "Subagent"}</span>${agent}</div>`;
         const links = linksHTML(item);
+        const command = commandHTML(item);
         const body =
           item.kind === "shell"
             ? `<pre class="live-output">${esc(item.output)}</pre>`
@@ -1343,11 +1514,13 @@
         const primary =
           item.kind === "subagent"
             ? `<button class="btn primary small" type="button" data-chat="${item.id}">${icon("arrow", 13)} Open chat</button>`
-            : item.urls.length === 0
-              ? `<button class="btn primary small" type="button" data-copy="${item.id}">${icon("copy", 13)} Copy command</button>`
-              : "";
-        const actions = `<div class="live-actions">${primary}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
-        return `${head}<div class="status-panel-body">${links}${body}</div>${actions}`;
+            : "";
+        const fullOutput =
+          item.kind === "shell"
+            ? `<button class="btn ghost small" type="button" data-output="${item.id}">${icon("terminal", 13)} Full output</button>`
+            : "";
+        const actions = `<div class="live-actions">${primary}${fullOutput}<button class="btn danger small" type="button" data-stop="${item.id}">${icon("stop", 13)} Stop</button>${nextAction(item)}</div>`;
+        return `${head}${links}<div class="status-panel-body">${command}${body}</div>${actions}`;
       }
 
       function updateScrollHint() {
@@ -1436,6 +1609,23 @@
           linksDialog.close();
           return;
         }
+        const output = event.target.closest("[data-output]");
+        if (output) {
+          openOutputDialog(output.dataset.output);
+          return;
+        }
+        if (event.target.closest("[data-close-output]")) {
+          outputDialog.close();
+          return;
+        }
+        if (event.target.closest("[data-copy-output]")) {
+          void copyText(
+            outputDialogText,
+            () => toast("Output copied"),
+            () => toast("Copy unavailable"),
+          );
+          return;
+        }
         const openButton = event.target.closest("[data-open]");
         if (openButton) {
           setOpen(true);
@@ -1463,19 +1653,19 @@
         const copy = event.target.closest("[data-copy]");
         if (copy) {
           const item = byID.get(copy.dataset.copy);
-          if (item) toast("Command copied");
+          if (item) {
+            void copyText(
+              item.title,
+              () => toast("Command copied"),
+              () => toast("Copy unavailable"),
+            );
+          }
           return;
         }
         const stop = event.target.closest("[data-stop]");
         if (stop) {
           const item = byID.get(stop.dataset.stop);
           if (item) toast(`Stop requested for ${item.title}`);
-          return;
-        }
-        const session = event.target.closest("[data-session]");
-        if (session) {
-          const item = byID.get(session.dataset.session);
-          if (item) toast(`Would open ${item.session}`);
           return;
         }
         const chat = event.target.closest("[data-chat]");
@@ -1515,7 +1705,7 @@
       });
 
       document.addEventListener("keydown", (event) => {
-        if (linksDialog.open) return;
+        if (linksDialog.open || outputDialog.open) return;
         if (event.key === "Escape" && open) {
           setOpen(false);
           if (variant === "a3") a3Toggle.focus();
@@ -1530,7 +1720,7 @@
         if (!item) return;
         const urls = item.urls ?? [];
         document.getElementById("links-title").textContent = "Links";
-        document.getElementById("links-count").textContent = String(urls.length);
+        document.getElementById("links-count").textContent = `· ${urls.length}`;
         document.getElementById("links-body").innerHTML = urls
           .map(
             (url) =>
@@ -1543,6 +1733,56 @@
       linksDialog.addEventListener("click", (event) => {
         if (event.target === linksDialog) linksDialog.close();
       });
+
+      const outputDialog = document.getElementById("output-dialog");
+      let outputDialogText = "";
+
+      function openOutputDialog(id) {
+        const item = byID.get(id);
+        if (!item || item.kind !== "shell") return;
+        outputDialogText = item.fullOutput ?? item.output ?? "";
+        document.getElementById("output-count").textContent = item.title;
+        document.getElementById("output-full").textContent = outputDialogText;
+        outputDialog.showModal();
+      }
+
+      outputDialog.addEventListener("click", (event) => {
+        if (event.target === outputDialog) outputDialog.close();
+      });
+
+      function legacyCopy(text) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "-1000px";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        let copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } catch {
+          copied = false;
+        } finally {
+          area.remove();
+        }
+        return copied;
+      }
+
+      async function copyText(text, success, failure) {
+        if (navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            success();
+            return;
+          } catch {
+            // Fall through to the HTTP-safe path.
+          }
+        }
+        if (legacyCopy(text)) success();
+        else failure();
+      }
 
       function toast(message) {
         const node = document.getElementById("toast");

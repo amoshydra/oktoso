@@ -106,7 +106,7 @@ topbar count, no status line, and no dock.
 
 ### A2 · Status line
 
-One 30px line sits above the composer: `● pnpm dev · 1.2 m · +2` with a
+One 32px line sits above the composer: `● pnpm dev · 1.2 m · +2` with a
 chevron. Clicking expands a compact panel above the line; the line stays as the
 footer/control. It is always visible, even when the transcript is scrolled.
 
@@ -115,8 +115,20 @@ The current iteration makes the line and panel one unit:
 - Closed, it is only the top-bordered line. No card, no background.
 - Open, the unit gets the card border/surface, and the panel grows upward from
   the line. The line remains the collapse control.
-- The panel head is one row: `Shell` or `Subagent`, the session link, and a Copy
-  command icon for shells.
+- The panel head is one row: `Shell` or `Subagent`, plus the agent name for a
+  subagent. Copy is not in the head.
+- Every shell has a `Command` row with the full command and a visible `Copy`
+  action. Long commands wrap inside the row; the body scrolls rather than
+  clipping the text. The copy action is in the same place whether or not the
+  shell exposes URLs.
+- Every shell has a `Full output` action. The compact panel shows a bounded
+  output preview; `Full output` opens a scrollable dialog with a `Copy output`
+  action. If the provider no longer retains the output, the action should
+  report that instead of showing a partial view as complete.
+- A session chat only shows the work owned by that session. The session is the
+  chat title, so the panel does not link back to it. The cross-session
+  `Open session` link belongs on the Overview, where items come from different
+  sessions.
 - `Serving` shows up to two URLs as quiet text links, plus any port that is not
   already represented by a URL. No URL is assumed to be primary.
 - A link label is `host + path`, not a bordered chip. Long labels ellipsize at
@@ -127,9 +139,7 @@ The current iteration makes the line and panel one unit:
   previews and `Serving · 100 links`, not a wall of chips.
 - The link row scrolls horizontally on narrow screens, so host names are never
   shrunk beyond recognition.
-- A shell with no URL uses `Copy command` as its primary action. A shell with
-  URLs keeps Copy in the panel head.
-- The body scrolls inside a cap (180px desktop, 150px mobile) and fades at the
+- The body scrolls inside a cap (170px desktop, 150px mobile) and fades at the
   bottom while more remains. The head and actions stay pinned. Long subagent
   tasks and activity lists are not truncated; the user can scroll them, or open
   the full chat.
@@ -156,7 +166,7 @@ action, Stop, and Next. Clicking outside closes it.
 | Variant | Permanent chrome | Discoverability | Output room | Multiple items | Mobile |
 | --- | --- | --- | --- | --- | --- |
 | A1 Inline | None until opened | Medium: can scroll away | Inline, 126px preview | Next | Strong |
-| A2 Status | One 30px line | Strong: always visible | Panel above the line | `+N` and Next | Strong |
+| A2 Status | One 32px line | Strong: always visible | Panel above the line | `+N` and Next | Strong |
 | A3 Peek | One topbar pill | Strong: always visible | Popover, 380px | Next | Good; overlaps transcript |
 
 Every variant uses the same compact card payload: command/task, state, elapsed,
@@ -181,7 +191,8 @@ placement. The lite prototype now opens on A2.
 
 - Output is visible as soon as the item is expanded. A chunk of output is not a
   second click.
-- The row body or chevron opens the work; the session name opens the session.
+- The row body or chevron opens the work. In the Overview, the session name
+  opens the session; in a session chat, there is no session link.
 - Each state has one obvious next action. Stop on a subagent requires
   confirmation; Stop on a shell can act directly.
 - The default is collapsed. No tabs, no duplicate header, no pinned footer.
@@ -217,11 +228,14 @@ intent cards, A's inline expansion, B's split inspector and mobile drawer, C's
 grouped cards and peek dialog, and the self-audit.
 
 [`session-chat-lite.html`](prototypes/session-chat-lite.html) now opens on the
-refined A2 status line. The mock dev shell reports two URLs; a scan shell reports
-100 URLs, including one long path and query, so the preview, count trigger, and
-link dialog can be reviewed directly. The mock subagent has a long task plus nine
-activity entries, so the scroll body can be reviewed. A1 inline card and A3
-topbar peek remain in the same page for comparison. Each starts collapsed.
+refined A2 status line. Every mock item is filtered to the current session, so
+the chat cannot show another session's shell. The mock dev shell reports two
+URLs and has a long command/full-output mock; a scan shell reports 100 URLs,
+including one long path and query, so the preview, count trigger, link dialog,
+command row, and full-output dialog can be reviewed directly. The mock subagent
+has a long task plus nine activity entries, so the scroll body can be reviewed.
+A1 inline card and A3 topbar peek remain in the same page for comparison. Each
+starts collapsed.
 
 [`session-chat-work.html`](prototypes/session-chat-work.html) is the earlier,
 busier chat pass with a persistent dock, tabs, and a pinned footer. It remains
