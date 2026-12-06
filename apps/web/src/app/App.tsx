@@ -62,6 +62,15 @@ import { itemsFromChatSteps } from "./activity-model";
 import { AssistantDock } from "./AssistantDock";
 import { BrandMark } from "./BrandMark";
 import { copyTextToClipboard, pastedFiles } from "./clipboard";
+import {
+  filterSessions,
+  inlineSegments,
+  pickerContext,
+  relayCommand,
+  referenceToken,
+  type PickerContext,
+  type RelayTokenState,
+} from "./composer-inline";
 import { downloadAttachment, saveBlob } from "./download";
 import { FilePreview } from "./FilePreview";
 import { trapTabKey } from "./focus";
@@ -1690,42 +1699,6 @@ function promptFailure(reason: unknown): string {
   return reason instanceof Error ? reason.message : "Unable to send the prompt";
 }
 
-function relayDraft(
-  draft: string,
-): { query: string; hasBody: boolean } | undefined {
-  // The picker belongs to the argument step. A bare `/relay` is not a
-  // command yet, so deleting the space closes the picker instead of leaving it
-  // open on an incomplete command.
-  const match = /^\s*\/relay\s+([^\s]*)?([\s\S]*)$/i.exec(draft);
-  if (!match) return undefined;
-  const afterToken = (match[2] ?? "").trimStart();
-  return { query: match[1] ?? "", hasBody: afterToken.length > 0 };
-}
-
-function relaySessionMatches(session: Session, query: string): boolean {
-  const value = query.trim().toLowerCase();
-  if (!value) return true;
-  const colon = value.indexOf(":");
-  if (colon >= 0) {
-    const provider = value.slice(0, colon);
-    const rest = value.slice(colon + 1);
-    if (session.providerID.toLowerCase() !== provider) return false;
-    if (!rest) return true;
-    return [session.title, session.nativeID, session.ref, session.project]
-      .filter((part): part is string => Boolean(part))
-      .some((part) => part.toLowerCase().includes(rest));
-  }
-  return [
-    session.title,
-    session.project,
-    session.providerID,
-    session.ref,
-    session.nativeID,
-  ]
-    .filter((part): part is string => Boolean(part))
-    .some((part) => part.toLowerCase().includes(value));
-}
-
 function SessionDetail(props: {
   client: HubClient;
   sessionRef: string;
@@ -1954,20 +1927,23 @@ function SessionDetail(props: {
   const toolsRef = useRef<HTMLDivElement | null>(null);
   const toolsToggleRef = useRef<HTMLButtonElement | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [relayOpen, setRelayOpen] = useState(false);
-  const [relaySessions, setRelaySessions] = useState<Session[]>([]);
-  const [relayLoading, setRelayLoading] = useState(false);
-  const [relayError, setRelayError] = useState<string>();
+  const [picker, setPicker] = useState<PickerContext>();
+  const [pickerSessions, setPickerSessions] = useState<Session[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState<string>();
   const [relayCaptureWarning, setRelayCaptureWarning] = useState<string>();
-  const [relayActiveIndex, setRelayActiveIndex] = useState(0);
+  const [pickerActiveIndex, setPickerActiveIndex] = useState(0);
   const [relayLookup, setRelayLookup] = useState<{
     query: string;
     status: "checking" | "valid" | "invalid";
     title?: string;
   }>();
-  const relayLoaded = useRef(false);
-  const relaySuppressed = useRef<string | undefined>(undefined);
-  const relayManual = useRef(false);
+  const pickerLoaded = useRef(false);
+  const pickerDismissed = useRef<
+    { draft: string; caret: number } | undefined
+  >(undefined);
+  const inlineEditing = useRef(false);
+  const highlightRef = useRef<HTMLDivElement | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const contextChipRef = useRef<HTMLButtonElement | null>(null);
   const contextSheetRef = useRef<HTMLElement | null>(null);
@@ -3213,30 +3189,35 @@ function SessionDetail(props: {
     void suggestReplies();
   };
 
-  const relayDraftState = useMemo(() => relayDraft(draft), [draft]);
-  const relayQuery = relayDraftState?.query ?? "";
-  const filteredRelaySessions = useMemo(
+  const relayCommandState = useMemo(() => relayCommand(draft), [draft]);
+  const pickerQuery = picker?.query ?? "";
+  const filteredPickerSessions = useMemo(
     () =>
-      relaySessions.filter((candidate) =>
-        relaySessionMatches(candidate, relayQuery),
-      ),
-    [relaySessions, relayQuery],
+      picker
+        ? filterSessions(
+            pickerSessions,
+            pickerQuery,
+            picker.mode,
+            props.sessionRef,
+          )
+        : [],
+    [picker, pickerSessions, pickerQuery, props.sessionRef],
   );
-  const relayProviders = useMemo(
+  const pickerProviders = useMemo(
     () =>
-      [...new Set(relaySessions.map((candidate) => candidate.providerID))].sort(),
-    [relaySessions],
+      [...new Set(pickerSessions.map((candidate) => candidate.providerID))].sort(),
+    [pickerSessions],
   );
-  const relayChoiceComplete = useMemo(
-    () =>
-      Boolean(relayQuery) &&
-      relaySessions.some((candidate) => candidate.ref === relayQuery),
-    [relayQuery, relaySessions],
-  );
+  const pickerActive =
+    filteredPickerSessions.length === 0
+      ? 0
+      : Math.min(pickerActiveIndex, filteredPickerSessions.length - 1);
+  const pickerTitle =
+    picker?.mode === "reference" ? "Reference a session" : "Relay to a session";
 
   const relayTargetStatus = useMemo(() => {
-    if (!relayDraftState) return undefined;
-    const query = relayDraftState.query.trim();
+    if (!relayCommandState) return undefined;
+    const query = relayCommandState.query.trim();
     if (!query) {
       return { kind: "incomplete" as const, text: "Choose a relay session." };
     }
@@ -3258,17 +3239,17 @@ function SessionDetail(props: {
         text: "You can't relay to the current session.",
       };
     }
-    if (relayError) {
+    if (pickerError) {
       return {
         kind: "unknown" as const,
         text: "Unable to check the relay target.",
       };
     }
-    const listed = relaySessions.find((candidate) => candidate.ref === query);
+    const listed = pickerSessions.find((candidate) => candidate.ref === query);
     if (listed) {
       return {
         kind: "valid" as const,
-        text: relayDraftState.hasBody
+        text: relayCommandState.hasBody
           ? `Relay to ${listed.title}`
           : `Relay to ${listed.title} · add a message`,
       };
@@ -3285,65 +3266,93 @@ function SessionDetail(props: {
       }
       return {
         kind: "valid" as const,
-        text: relayDraftState.hasBody
+        text: relayCommandState.hasBody
           ? `Relay to ${relayLookup.title ?? query}`
           : `Relay to ${relayLookup.title ?? query} · add a message`,
       };
     }
-    if (!relayLoaded.current) {
+    if (!pickerLoaded.current) {
       return { kind: "checking" as const, text: "Checking relay session…" };
     }
     return { kind: "unknown" as const, text: "No session matches this relay target." };
   }, [
-    relayDraftState,
-    relaySessions,
+    relayCommandState,
+    pickerSessions,
     relayLookup,
-    relayError,
+    pickerError,
     props.sessionRef,
   ]);
 
-  const loadRelaySessions = useCallback(async () => {
-    if (relayLoaded.current) return;
-    setRelayLoading(true);
-    setRelayError(undefined);
+  const relayTokenState: RelayTokenState | undefined = relayTargetStatus
+    ? relayTargetStatus.kind === "valid"
+      ? "valid"
+      : relayTargetStatus.kind === "unknown" ||
+          relayTargetStatus.kind === "self"
+        ? "invalid"
+        : "pending"
+    : undefined;
+
+  const pickerRefs = useMemo(
+    () => pickerSessions.map((candidate) => candidate.ref),
+    [pickerSessions],
+  );
+  const inlineHighlight = useMemo(
+    () =>
+      inlineSegments(draft, {
+        relay:
+          relayCommandState && relayTokenState
+            ? {
+                start: relayCommandState.start,
+                end: relayCommandState.end,
+                state: relayTokenState,
+              }
+            : undefined,
+        refs: pickerRefs,
+      }),
+    [draft, relayCommandState, relayTokenState, pickerRefs],
+  );
+
+  const loadPickerSessions = useCallback(async () => {
+    if (pickerLoaded.current) return;
+    setPickerLoading(true);
+    setPickerError(undefined);
     try {
       const page = await props.client.sessions({ limit: 50 });
-      setRelaySessions(
-        page.data.filter((candidate) => candidate.ref !== props.sessionRef),
-      );
-      relayLoaded.current = true;
+      setPickerSessions(page.data);
+      pickerLoaded.current = true;
     } catch (reason) {
-      setRelayError(
+      setPickerError(
         reason instanceof Error
           ? reason.message
           : "Unable to load sessions for a relay.",
       );
     } finally {
-      setRelayLoading(false);
+      setPickerLoading(false);
     }
-  }, [props.client, props.sessionRef]);
+  }, [props.client]);
 
-  const openRelayPicker = () => {
-    setToolsOpen(false);
-    relayManual.current = true;
-    setRelayOpen(true);
-    void loadRelaySessions();
-    requestAnimationFrame(() => composerInputRef.current?.focus());
-  };
+  const pickerOpen = Boolean(picker);
 
   useEffect(() => {
-    if (!relayDraftState) return;
-    void loadRelaySessions();
-  }, [relayDraftState, loadRelaySessions]);
+    if (pickerOpen) void loadPickerSessions();
+  }, [pickerOpen, loadPickerSessions]);
+
+  // A loaded draft or a pasted reference should highlight without opening a
+  // picker first.
+  useEffect(() => {
+    if (relayCommandState || draft.includes("@")) {
+      void loadPickerSessions();
+    }
+  }, [draft, relayCommandState, loadPickerSessions]);
 
   useEffect(() => {
-    const query = relayDraftState?.query.trim() ?? "";
+    const query = relayCommandState?.query.trim() ?? "";
     if (!query || query.endsWith(":") || query === props.sessionRef) {
       setRelayLookup(undefined);
       return;
     }
-    if (!query.includes(":") || !relayLoaded.current) return;
-    if (relaySessions.some((candidate) => candidate.ref === query)) {
+    if (!query.includes(":") || !pickerLoaded.current) return;
+    if (pickerSessions.some((candidate) => candidate.ref === query)) {
       setRelayLookup(undefined);
       return;
     }
@@ -3374,59 +3383,189 @@ function SessionDetail(props: {
       clearTimeout(timer);
     };
   }, [
-    relayDraftState,
-    relaySessions,
+    relayCommandState,
+    pickerSessions,
     props.client,
     props.sessionRef,
   ]);
 
-  const closeRelayPicker = () => {
-    relayManual.current = false;
-    setRelayOpen(false);
-    relaySuppressed.current = draft;
+  useEffect(() => {
+    setPickerActiveIndex(0);
+  }, [picker?.mode, picker?.query]);
+
+  const applyInlineEdit = (
+    start: number,
+    end: number,
+    text: string,
+    caret: number,
+  ): string => {
+    const input = composerInputRef.current;
+    if (!input) return "";
+    input.focus();
+    input.setSelectionRange(start, end);
+    inlineEditing.current = true;
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, text);
+    } catch {
+      inserted = false;
+    }
+    if (!inserted) {
+      const next = input.value.slice(0, start) + text + input.value.slice(end);
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )?.set;
+      if (setter) setter.call(input, next);
+      else input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    inlineEditing.current = false;
+    input.setSelectionRange(caret, caret);
+    return input.value;
+  };
+
+  const syncPicker = useCallback(() => {
+    const input = composerInputRef.current;
+    const value = input?.value ?? draft;
+    const caret = input?.selectionStart ?? value.length;
+    if (inlineEditing.current) return;
+    // A dragged or shift selection is text selection, not a caret in a token.
+    if (input && input.selectionStart !== input.selectionEnd) {
+      setPicker(undefined);
+      return;
+    }
+    const dismissed = pickerDismissed.current;
+    if (dismissed && dismissed.draft === value && dismissed.caret === caret) {
+      setPicker(undefined);
+      return;
+    }
+    pickerDismissed.current = undefined;
+    setPicker(pickerContext(value, caret));
+  }, [draft]);
+
+  const closePicker = () => {
+    const input = composerInputRef.current;
+    pickerDismissed.current = {
+      draft: input?.value ?? draft,
+      caret: input?.selectionStart ?? draft.length,
+    };
+    setPicker(undefined);
     requestAnimationFrame(() => composerInputRef.current?.focus());
   };
 
-  useEffect(() => {
-    if (!relayDraftState) {
-      // A manual open (from `⋯`) survives an unrelated draft; an automatic
-      // open closes as soon as the command is no longer a relay command.
-      if (!relayManual.current) setRelayOpen(false);
-      return;
-    }
-    if (relayDraftState.hasBody || relayChoiceComplete) {
-      relayManual.current = false;
-      setRelayOpen(false);
-      return;
-    }
-    if (relaySuppressed.current === draft) return;
-    setRelayOpen(true);
-    void loadRelaySessions();
-  }, [draft, relayDraftState, relayChoiceComplete, loadRelaySessions]);
-
-  useEffect(() => {
-    if (relayOpen) setRelayActiveIndex(0);
-  }, [relayOpen, relayQuery]);
-
-  const chooseRelayTarget = (target: Session) => {
-    // Keep the trailing space: trimming "/relay " to "/relay" made the body
-    // parser treat the command itself as the request, producing
-    // "/relay <ref> /relay".
-    const current = draft;
-    const relayMatch = /^\s*\/relay\b\s*(?:\S*)?\s*([\s\S]*)$/i.exec(
-      current,
-    );
-    const body = relayMatch ? relayMatch[1]!.trim() : current.trim();
-    const next = `/relay ${target.ref}${body ? ` ${body}` : " "}`;
-    updateDraft(next);
-    setRelayOpen(false);
-    setRelayError(undefined);
-    requestAnimationFrame(() => {
-      const input = composerInputRef.current;
-      if (!input) return;
+  const startRelay = () => {
+    setToolsOpen(false);
+    const input = composerInputRef.current;
+    if (!input) return;
+    const value = input.value;
+    const existing = relayCommand(value);
+    if (existing) {
       input.focus();
-      input.setSelectionRange(next.length, next.length);
-    });
+      pickerDismissed.current = undefined;
+      setPicker({
+        mode: "relay",
+        start: existing.start,
+        end: existing.end,
+        query: existing.query,
+      });
+      return;
+    }
+    const bare = /^(\s*)\/relay\b/i.exec(value);
+    if (bare) {
+      const at = bare[0].length;
+      const next = applyInlineEdit(at, at, " ", at + 1);
+      pickerDismissed.current = { draft: next, caret: at + 1 };
+    } else {
+      const leading = /^\s*/.exec(value)![0].length;
+      const next = applyInlineEdit(leading, leading, "/relay ", leading + 7);
+      pickerDismissed.current = { draft: next, caret: leading + 7 };
+    }
+    const command = relayCommand(input.value);
+    if (command) {
+      setPicker({
+        mode: "relay",
+        start: command.start,
+        end: command.end,
+        query: command.query,
+      });
+    }
+  };
+
+  const startReference = () => {
+    setToolsOpen(false);
+    const input = composerInputRef.current;
+    if (!input) return;
+    const value = input.value;
+    const caret = input.selectionStart ?? value.length;
+    const existing = referenceToken(value, caret);
+    if (existing) {
+      input.focus();
+      pickerDismissed.current = undefined;
+      setPicker({ mode: "reference", ...existing });
+      return;
+    }
+    const before = value.slice(0, caret);
+    const needsSpace = before.length > 0 && !/[\s([{"']$/.test(before);
+    const inserted = needsSpace ? " @" : "@";
+    const nextCaret = caret + inserted.length;
+    applyInlineEdit(caret, caret, inserted, nextCaret);
+    const token = referenceToken(input.value, nextCaret);
+    if (token) setPicker({ mode: "reference", ...token });
+  };
+
+  const choosePickerTarget = (target: Session) => {
+    const context = picker;
+    if (!context) return;
+    const body = draft.slice(context.end);
+    const hasBody = body.trim().length > 0;
+    let replacement: string;
+    if (context.mode === "relay") {
+      replacement = hasBody ? target.ref : `${target.ref} `;
+    } else {
+      const next = draft[context.end] ?? "";
+      replacement = next === "" ? `${target.ref} ` : target.ref;
+    }
+    const nextValue =
+      draft.slice(0, context.start) + replacement + draft.slice(context.end);
+    let caret = context.start + replacement.length;
+    while (caret < nextValue.length && /\s/.test(nextValue[caret]!)) caret += 1;
+    applyInlineEdit(context.start, context.end, replacement, caret);
+    setPicker(undefined);
+    setPickerError(undefined);
+    pickerDismissed.current = {
+      draft: composerInputRef.current?.value ?? nextValue,
+      caret,
+    };
+    requestAnimationFrame(() => composerInputRef.current?.focus());
+  };
+
+  const handleComposerPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const text = event.clipboardData.getData("text");
+    if (!/^\s*\/relay\s+/i.test(text)) return;
+    const input = event.currentTarget;
+    const current = input.value;
+    const command = relayCommand(current);
+    const partialRelay =
+      /^\s*\/relay\b/i.test(current) && !(command?.hasBody);
+    // Pasting a full command over an empty or partial relay command replaces
+    // it instead of producing "/relay /relay …". Pasting into a body stays
+    // native so prose can be pasted at the caret.
+    if (current.trim() && !partialRelay) return;
+    event.preventDefault();
+    const next = applyInlineEdit(0, current.length, text, text.length);
+    const pasted = relayCommand(next);
+    if (pasted && !pasted.hasBody) {
+      setPicker({
+        mode: "relay",
+        start: pasted.start,
+        end: pasted.end,
+        query: pasted.query,
+      });
+    } else {
+      pickerDismissed.current = { draft: next, caret: text.length };
+      setPicker(undefined);
+    }
   };
 
   const toggleDictation = () => {
@@ -5529,50 +5668,57 @@ function SessionDetail(props: {
                     ))}
                   </div>
                 ) : null}
-                {relayOpen ? (
+                {picker ? (
                   <div
                     className="composer-relay"
+                    id="composer-inline-picker"
                     role="dialog"
-                    aria-label="Relay to a session"
+                    aria-label={pickerTitle}
                   >
                     <div className="composer-relay-head">
-                      <span>Relay to a session</span>
+                      <span>{pickerTitle}</span>
                       <button
                         type="button"
-                        aria-label="Close relay picker"
-                        onClick={closeRelayPicker}
+                        aria-label="Close session picker"
+                        onClick={closePicker}
                       >
                         <Icon name="x" size={14} />
                       </button>
                     </div>
-                    {relayLoading ? (
+                    {pickerLoading ? (
                       <p className="composer-relay-note">Loading sessions…</p>
                     ) : null}
-                    {relayError ? (
+                    {pickerError ? (
                       <p className="composer-relay-note error" role="alert">
-                        {relayError}
+                        {pickerError}
                       </p>
                     ) : null}
-                    {!relayLoading && !relayError ? (
+                    {!pickerLoading && !pickerError ? (
                       <>
-                        {!relayQuery && relayProviders.length > 0 ? (
+                        {picker.mode === "relay" &&
+                        !pickerQuery &&
+                        pickerProviders.length > 0 ? (
                           <div
                             className="composer-relay-providers"
                             aria-label="Filter by provider"
                           >
-                            {relayProviders.map((provider) => (
+                            {pickerProviders.map((provider) => (
                               <button
                                 key={provider}
                                 type="button"
                                 onClick={() => {
-                                  updateDraft(`/relay ${provider}:`);
-                                  requestAnimationFrame(() => {
-                                    const input = composerInputRef.current;
-                                    input?.focus();
-                                    input?.setSelectionRange(
-                                      input.value.length,
-                                      input.value.length,
-                                    );
+                                  const prefix = `${provider}:`;
+                                  const caret = picker.start + prefix.length;
+                                  applyInlineEdit(
+                                    picker.start,
+                                    picker.end,
+                                    prefix,
+                                    caret,
+                                  );
+                                  setPicker({
+                                    ...picker,
+                                    end: caret,
+                                    query: prefix,
                                   });
                                 }}
                               >
@@ -5584,17 +5730,17 @@ function SessionDetail(props: {
                         <div
                           className="composer-relay-list"
                           role="listbox"
-                          aria-label="Peer sessions"
+                          aria-label="Sessions"
                         >
-                          {filteredRelaySessions.map((candidate, index) => (
+                          {filteredPickerSessions.map((candidate, index) => (
                             <button
                               key={candidate.ref}
                               type="button"
                               role="option"
-                              aria-selected={index === relayActiveIndex}
-                              className={`composer-relay-row${index === relayActiveIndex ? " active" : ""}`}
-                              onMouseEnter={() => setRelayActiveIndex(index)}
-                              onClick={() => chooseRelayTarget(candidate)}
+                              aria-selected={index === pickerActive}
+                              className={`composer-relay-row${index === pickerActive ? " active" : ""}`}
+                              onMouseEnter={() => setPickerActiveIndex(index)}
+                              onClick={() => choosePickerTarget(candidate)}
                             >
                               <span className="composer-relay-title">
                                 {candidate.title}
@@ -5606,11 +5752,13 @@ function SessionDetail(props: {
                               </span>
                             </button>
                           ))}
-                          {filteredRelaySessions.length === 0 ? (
+                          {filteredPickerSessions.length === 0 ? (
                             <p className="composer-relay-note">
-                              {relayQuery
+                              {pickerQuery
                                 ? "No sessions match that provider or search."
-                                : "No other sessions available."}
+                                : picker.mode === "relay"
+                                  ? "No other sessions available."
+                                  : "No sessions available."}
                             </p>
                           ) : null}
                         </div>
@@ -5674,60 +5822,98 @@ function SessionDetail(props: {
                     ) : null}
                   </div>
                 ) : null}
-                <textarea
-                  ref={composerInputRef}
-                  id="chat-composer-input"
-                  name="message"
-                  rows={1}
-                  value={draft}
-                  aria-label={`Reply to ${session.title}`}
-                  aria-describedby="chat-composer-hint"
-                  placeholder="Reply…"
-                  onChange={(event) =>
-                    updateDraft((event.currentTarget as HTMLTextAreaElement).value)
-                  }
-                  onKeyDown={(event) => {
-                    if (relayOpen) {
-                      if (
-                        event.key === "ArrowDown" ||
-                        event.key === "ArrowUp"
-                      ) {
-                        if (filteredRelaySessions.length > 0) {
-                          event.preventDefault();
-                          setRelayActiveIndex((current) => {
+                <div className="composer-field">
+                  <div
+                    className="composer-highlight"
+                    ref={highlightRef}
+                    aria-hidden="true"
+                  >
+                    {inlineHighlight.map((segment, index) =>
+                      segment.kind === "text" ? (
+                        <Fragment key={`${index}-text`}>{segment.text}</Fragment>
+                      ) : (
+                        <span
+                          key={`${index}-${segment.kind}`}
+                          className={`composer-token ${segment.kind}`}
+                        >
+                          {segment.text}
+                        </span>
+                      ),
+                    )}
+                    {"\u200b"}
+                  </div>
+                  <textarea
+                    ref={composerInputRef}
+                    id="chat-composer-input"
+                    name="message"
+                    rows={1}
+                    value={draft}
+                    aria-label={`Reply to ${session.title}`}
+                    aria-describedby="chat-composer-hint"
+                    aria-haspopup="dialog"
+                    aria-expanded={Boolean(picker)}
+                    aria-controls={
+                      picker ? "composer-inline-picker" : undefined
+                    }
+                    placeholder="Reply…"
+                    onChange={(event) => {
+                      updateDraft(event.currentTarget.value);
+                      syncPicker();
+                    }}
+                    onSelect={() => syncPicker()}
+                    onPaste={handleComposerPaste}
+                    onScroll={(event) => {
+                      const highlight = highlightRef.current;
+                      if (!highlight) return;
+                      highlight.scrollTop = event.currentTarget.scrollTop;
+                      highlight.scrollLeft = event.currentTarget.scrollLeft;
+                    }}
+                    onKeyDown={(event) => {
+                      if (picker) {
+                        if (
+                          event.key === "ArrowDown" ||
+                          event.key === "ArrowUp"
+                        ) {
+                          if (filteredPickerSessions.length > 0) {
+                            event.preventDefault();
                             const delta = event.key === "ArrowDown" ? 1 : -1;
-                            return (
-                              (current + delta + filteredRelaySessions.length) %
-                              filteredRelaySessions.length
+                            setPickerActiveIndex(
+                              (pickerActive +
+                                delta +
+                                filteredPickerSessions.length) %
+                                filteredPickerSessions.length,
                             );
-                          });
+                          }
+                          return;
                         }
-                        return;
+                        if (
+                          event.key === "Enter" &&
+                          !event.metaKey &&
+                          !event.ctrlKey &&
+                          filteredPickerSessions[pickerActive]
+                        ) {
+                          event.preventDefault();
+                          choosePickerTarget(
+                            filteredPickerSessions[pickerActive]!,
+                          );
+                          return;
+                        }
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          closePicker();
+                          return;
+                        }
                       }
                       if (
                         event.key === "Enter" &&
-                        !event.metaKey &&
-                        !event.ctrlKey &&
-                        filteredRelaySessions[relayActiveIndex]
+                        (event.metaKey || event.ctrlKey)
                       ) {
                         event.preventDefault();
-                        chooseRelayTarget(
-                          filteredRelaySessions[relayActiveIndex]!,
-                        );
-                        return;
+                        void send();
                       }
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        closeRelayPicker();
-                        return;
-                      }
-                    }
-                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                      event.preventDefault();
-                      void send();
-                    }
-                  }}
-                />
+                    }}
+                  />
+                </div>
                 {dictation.phase === "starting" ||
                 dictation.phase === "recording" ||
                 dictation.phase === "transcribing" ? (
@@ -5943,15 +6129,13 @@ function SessionDetail(props: {
                                 <span>Queue</span>
                               </button>
                             ) : null}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setToolsOpen(false);
-                                void openRelayPicker();
-                              }}
-                            >
+                            <button type="button" onClick={startRelay}>
                               <Icon name="fork" size={16} />
                               <span>Relay to a session</span>
+                            </button>
+                            <button type="button" onClick={startReference}>
+                              <Icon name="message" size={16} />
+                              <span>Reference a session</span>
                             </button>
                             {attachSupported ? (
                               <button

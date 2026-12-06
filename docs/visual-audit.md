@@ -3467,3 +3467,58 @@ fallback, so the on-screen keyboard shortens the panel.
 asserts the result is exactly `/relay <ref> ` with no second `/relay`. It then
 pastes a current-session ref, a valid peer, and an unknown ref, checks the
 status text for each, and confirms Send shows the unknown-target error.
+
+## Inline relay and session references (2026-12-07)
+
+**Files.** `apps/web/src/app/App.tsx`,
+`apps/web/src/app/composer-inline.ts`,
+`apps/web/src/app/composer-inline.test.ts`, `apps/web/src/styles.css`,
+`docs/ui-ia.md`, `docs/design-lock.md`, `tests/e2e/chat.e2e.ts`.
+
+**What changed.** The composer picker is now caret-aware: it opens while the
+caret is inside the first `/relay` target token, closes when the caret moves
+into the body, and reopens with the current target active when the caret moves
+back into the ref. `@` at a word boundary, or `⋯` → **Reference a session**,
+opens the same picker in reference mode and inserts a session ref into the
+sentence without changing the destination. Selecting a session replaces only
+the token, keeps the prefix and body, and is one native undo step. Pasting a
+full `/relay …` command over an empty or partial command replaces it instead
+of producing `/relay /relay …`. A highlight layer paints the active target
+and known refs in the draft.
+
+**Design rationale.** The relay picker used to hide as soon as any body text
+existed, so a mistyped target could only be fixed by retyping the command.
+Caret context is the honest trigger: the picker belongs to the target, not to
+the whole message. The `@` reference path solves the actual navigation loop —
+leave the chat, find the session, open Details, copy the ref, come back — without
+giving a pasted ref the power to change where the message goes. Reference mode
+therefore has no status line and no Send gate. The two modes share the panel,
+the search, and the insertion so there is one list to learn.
+
+**Layer order.** The prototype drew the mirror above a transparent textarea.
+That preserved wrapping but made dragged selection invisible, because the
+selection background sits under the mirror and the mirror text is transparent.
+The implementation puts the mirror *behind* the textarea and gives it
+transparent text, painting only token backgrounds and underlines. The textarea
+keeps the real glyphs, caret, and selection; highlighting still follows
+wrapping, scroll, resize, and the 16px mobile input size. Fenced and inline
+code are excluded from reference highlighting so logs and examples are not
+turned into live targets.
+
+**Measured.** The layer reuses the textarea's 8px padding, 14px/1.5 type, and
+`pre-wrap` wrapping; it switches to 16px below 760px with the input. Tokens use
+a 3px radius, a 13% success or danger tint, and a 1px underline; pending uses
+the muted tint and a faint rule. A known reference uses a 1px dotted accent
+underline. No type, spacing, radius, color, or shadow token was added. The
+status line remains the text carrier for target validity, so meaning never
+depends on the tint alone. The picker keeps its 60vh/52vh cap and 44px mobile
+rows.
+
+**Verification.** `composer-inline.test.ts` covers command parsing, caret
+context, email rejection, provider filtering, longest-ref matching, code-fence
+skipping, and overlap between the relay token and a known ref. The chat e2e
+selects a reference and checks the sentence survives, undoes the insertion,
+reopens the relay picker from a caret inside the target, replaces a partial
+command by paste, and asserts the highlighted token text. Desktop and mobile
+were reviewed at 1440, 390, and 320px in dark and light; the wrapped ref case
+was checked with a two-line token, and no horizontal overflow appeared.
