@@ -1,12 +1,14 @@
-# Design Lock — v1.115
+# Design Lock — v1.117
 
 Status: **frozen**.
 
-- Version: `design-v1.115`
-- Parent: `design-v1.114`
-- Date: 2026-12-06
-- Git tag: `design-v1.115`
+- Version: `design-v1.117`
+- Parent: `design-v1.116`
+- Date: 2026-12-07
+- Git tag: `design-v1.117`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.117 scope: the caret-aware inline relay picker, the `@` session reference mode, the draft highlight layer, and one-step native undo for token insertion.
+- v1.116 scope: the relay target status and the selection fix that keeps the request body intact.
 - v1.115 scope: the relay picker floats above the composer and closes when `/relay` loses its argument space.
 - v1.114 scope: one inline Attach; Suggest, Dictate, Undo, Relay, and Queue live in `⋯`, with Relay as an ordinary row.
 - v1.113 scope: the full-output dialog's pinned header/footer, scrolling body, and live tail.
@@ -2342,3 +2344,7 @@ The `design-v1.113` full-output revision was reviewed at 390 and 320px with a 12
 The `design-v1.114` composer-density revision keeps only the most frequent tool inline. **Attach** remains beside the context chip; **Suggest**, **Dictate**, **Undo**, **Relay**, and **Queue** are ordinary rows in the `⋯` menu. Relay gets no special icon, first position, or slash hint: `/relay` still works as a power path, but the UI does not advertise one action above the others. At 1100px and below Attach joins the same menu, so the mobile bar is chip, `⋯`, Stop, and Send. The menu order is Suggest, Undo, Queue, Relay, Dictate, with Attach shown only where the inline action is hidden. No type, spacing, radius, or color token changes.
 
 The `design-v1.115` relay-picker revision separates the picker from the composer flow. The list is a bounded panel above the composer, with a 60vh desktop / 52vh mobile cap, its own scroll, and a strong border and shadow; opening it no longer pushes the draft down. `composer-relay` was previously an inline block that added height to the composer and made the textarea sit below a nested list. The draft stays editable while the picker is open. A bare `/relay` no longer counts as a relay command: only `/relay ` (or the `⋯` menu) opens the picker, so deleting the space closes it and Backspace does not reopen a command list. C is rejected as a direction because its command palette still needs a second-level picker for Relay; the prototype records that.
+
+The `design-v1.116` relay-target revision adds a quiet 11px status line below the draft. It resolves the first relay token against the loaded peer list and, for a manually typed or pasted ref outside that list, looks the ref up through the hub. `Relay to <title>` uses the success dot; `Choose a relay session` and `Checking relay session…` stay faint; an unknown ref or the current session uses the danger tone and blocks Send. The status is informational, not a card: one 6px dot and one line of text. The picker cap uses `dvh` with a `vh` fallback, so an open on-screen keyboard shortens the panel instead of letting it run past the visible viewport. Selecting a session preserves the body after the first token; the old parser trimmed the command to `/relay` first and then appended the command itself as the body, producing `/relay <ref> /relay`. No type, spacing, radius, or color token changed.
+
+The `design-v1.117` inline-composer revision makes the picker caret-aware and gives it a second mode. The relay picker is open only while the caret is inside the first target token, so typing the body closes it and moving the caret back into the target reopens the full list with the current target active. A complete target is a starting point, not a filter: the other sessions stay visible so the target can be changed. `@` at the start of a word opens the same picker as **Reference a session**; choosing inserts `<provider>:<session-id>` at the caret, keeps the sentence around it, includes the current session, and does not gate Send because the destination has not changed. The `⋯` menu exposes both actions and inserts the missing `/relay ` or `@` first. Selection replaces only the token, is one `execCommand("insertText")` edit so native undo restores `/relay <query>` or `@query`, and pasting a full command over an empty or partial command replaces it instead of duplicating the prefix. The draft highlight is a mirror layer behind the textarea that paints token backgrounds and underlines only; the textarea keeps the real glyphs, caret, and selection. That rejects the prototype's transparent-textarea-over-mirror order, which made selected text invisible, while keeping refs colored across wrapping and code-aware: fenced and inline code are never highlighted. No type, spacing, radius, or color token changed; the picker, status, and 44px mobile targets are unchanged.

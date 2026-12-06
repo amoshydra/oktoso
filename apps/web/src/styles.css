@@ -4345,7 +4345,60 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), var(--shadow-md);
 }
 
+.composer-field {
+  position: relative;
+}
+
+/*
+ * The textarea keeps the real text, caret, and selection. This layer paints
+ * only token backgrounds and underlines underneath it, so selection stays
+ * readable and no glyph is duplicated.
+ */
+.composer-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  padding: var(--space-2);
+  color: transparent;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  user-select: none;
+}
+
+.composer-token {
+  border-radius: 3px;
+}
+
+.composer-token.relay-pending {
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  box-shadow: inset 0 -1px 0 var(--faint);
+}
+
+.composer-token.relay-valid {
+  background: color-mix(in srgb, var(--success) 13%, transparent);
+  box-shadow: inset 0 -1px 0 var(--success);
+}
+
+.composer-token.relay-invalid {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.composer-token.reference {
+  text-decoration: underline dotted var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 .chat-composer textarea {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   min-height: 56px;
@@ -4358,6 +4411,8 @@
   color: var(--text);
   font-size: var(--text-base);
   line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .chat-composer textarea::placeholder {
@@ -7841,6 +7896,7 @@ button.lineage-group-header:active {
   .token-input,
   .search-input,
   .chat-composer textarea,
+  .composer-highlight,
   .message-edit textarea,
   .form-field input,
   .form-field select,
@@ -9168,6 +9224,47 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   text-transform: uppercase;
 }
 
+/* --- Relay target status -------------------------------------------------- */
+
+.composer-relay-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.composer-relay-status > span:last-child {
+  min-width: 0;
+}
+
+.composer-relay-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--faint);
+}
+
+.composer-relay-status.pending {
+  color: var(--faint);
+}
+
+.composer-relay-status.valid .composer-relay-status-dot {
+  background: var(--success);
+}
+
+.composer-relay-status.invalid {
+  color: var(--danger);
+}
+
+.composer-relay-status.invalid .composer-relay-status-dot {
+  background: var(--danger);
+}
+
 /* --- Relay composer picker ---------------------------------------------- */
 
 .composer-relay {
@@ -9185,6 +9282,7 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
+  max-height: min(60dvh, 520px);
 }
 
 .composer-relay-head {
@@ -9279,6 +9377,7 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   .composer-relay {
     bottom: calc(100% + 6px);
     max-height: min(52vh, 420px);
+    max-height: min(52dvh, 420px);
   }
 
   .composer-relay-row {

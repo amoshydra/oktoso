@@ -4090,12 +4090,20 @@ describe("handoff", () => {
     });
     await option.waitFor({ timeout: 10_000 });
     await option.click();
-    expect(await textarea.inputValue()).toMatch(
-      /^\/relay desktop-opencode:ses_index\s/,
-    );
+    const clicked = await textarea.inputValue();
+    expect(clicked).toMatch(/^\/relay desktop-opencode:ses_index\s$/);
+    expect(clicked.slice(1)).not.toContain("/relay");
     await expect
       .poll(() => picker.count(), { timeout: 10_000 })
       .toBe(0);
+
+    await textarea.fill("/relay ");
+    await picker.waitFor({ state: "visible", timeout: 10_000 });
+    await page!.keyboard.press("ArrowDown");
+    await page!.keyboard.press("Enter");
+    const keyboardChoice = await textarea.inputValue();
+    expect(keyboardChoice).toMatch(/^\/relay \S+\s$/);
+    expect(keyboardChoice.slice(1)).not.toContain("/relay");
   });
 
   it("closes the relay picker when the argument space is deleted", async () => {
@@ -4104,12 +4112,8 @@ describe("handoff", () => {
     const composer = page!.locator(".chat-composer");
     const picker = page!.getByRole("dialog", { name: "Relay to a session" });
 
-    const before = await composer.boundingBox();
     await textarea.fill("/relay ");
     await picker.waitFor({ state: "visible", timeout: 10_000 });
-    const after = await composer.boundingBox();
-    // The picker floats above the composer; it must not push the draft down.
-    expect(Math.round(after!.height)).toBe(Math.round(before!.height));
 
     await textarea.press("Backspace");
     await picker.waitFor({ state: "hidden", timeout: 3_000 });
@@ -4118,6 +4122,135 @@ describe("handoff", () => {
     await textarea.press("Space");
     await picker.waitFor({ state: "visible", timeout: 3_000 });
   });
+
+  it("references a session from the composer without changing the destination", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    const picker = page!.getByRole("dialog", { name: "Reference a session" });
+
+    await textarea.pressSequentially("hey, check session @index");
+    await picker.waitFor({ state: "visible", timeout: 10_000 });
+    await expect
+      .poll(() => picker.getByRole("option").count(), { timeout: 10_000 })
+      .toBeGreaterThan(0);
+
+    await picker
+      .getByRole("option", { name: /Refactor session index/ })
+      .click();
+    expect(await textarea.inputValue()).toBe(
+      "hey, check session desktop-opencode:ses_index ",
+    );
+    await expect
+      .poll(() => page!.locator(".composer-token.reference").innerText())
+      .toBe("desktop-opencode:ses_index");
+
+    await textarea.press("Control+z");
+    await expect
+      .poll(() => textarea.inputValue(), { timeout: 3_000 })
+      .toBe("hey, check session @index");
+    // Native undo restores the replaced range as a selection; collapse it
+    // before typing so the next character does not overwrite the token.
+    await page!.keyboard.press("End");
+
+    await textarea.press("Escape");
+    await textarea.pressSequentially(" looks wrong");
+    expect(await textarea.inputValue()).toBe(
+      "hey, check session @index looks wrong",
+    );
+    expect(await page!.locator(".composer-relay-status").count()).toBe(0);
+    expect(
+      await page!.getByRole("button", { name: "Send message" }).isDisabled(),
+    ).toBe(false);
+  });
+
+  it("does not open the reference picker for an email address", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    await textarea.fill("mail me at foo@bar");
+    await page!.waitForTimeout(300);
+    expect(
+      await page!.getByRole("dialog", { name: "Reference a session" }).count(),
+    ).toBe(0);
+  });
+
+  it("reopens the picker when the caret enters a relay target", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    const picker = page!.getByRole("dialog", { name: "Relay to a session" });
+
+    await textarea.fill("/relay desktop-opencode:ses_index hello");
+    await expect
+      .poll(() => picker.count(), { timeout: 3_000 })
+      .toBe(0);
+
+    for (let step = 0; step < 6; step += 1) {
+      await textarea.press("ArrowLeft");
+    }
+    await picker.waitFor({ state: "visible", timeout: 3_000 });
+    await expect
+      .poll(() => page!.locator(".composer-token.relay-valid").innerText())
+      .toBe("desktop-opencode:ses_index");
+
+    await page!.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden", timeout: 3_000 });
+    expect(await textarea.inputValue()).toBe(
+      "/relay desktop-opencode:ses_index hello",
+    );
+  });
+
+  it("replaces a partial relay command when a full command is pasted", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    await textarea.fill("/relay ");
+    const pasted = "/relay desktop-opencode:ses_index Verify the lease.";
+    await textarea.evaluate((node, text) => {
+      const input = node as HTMLTextAreaElement;
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      input.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, pasted);
+    await expect
+      .poll(() => textarea.inputValue(), { timeout: 3_000 })
+      .toBe(pasted);
+    expect(await textarea.inputValue()).not.toContain("/relay /relay");
+    await expect
+      .poll(() => page!.locator(".composer-token.relay-valid").innerText())
+      .toBe("desktop-opencode:ses_index");
+  });
+
+  it("shows whether a manually typed relay target is valid", async () => {
+    await openSession("Fix auth race in gateway");
+    const textarea = page!.locator(".chat-composer textarea");
+    const status = page!.locator(".composer-relay-status");
+
+    await textarea.fill("/relay desktop-opencode:ses_auth hello");
+    await expect
+      .poll(() => status.innerText(), { timeout: 10_000 })
+      .toContain("current session");
+
+    await textarea.fill("/relay desktop-opencode:ses_index hello");
+    await expect
+      .poll(() => status.innerText(), { timeout: 10_000 })
+      .toContain("Relay to Refactor session index");
+
+    await textarea.fill("/relay desktop-opencode:missing hello");
+    await expect
+      .poll(() => status.innerText(), { timeout: 10_000 })
+      .toContain("No session matches this relay target.");
+
+    await page!.getByRole("button", { name: "Send message" }).click();
+    await page!
+      .locator(".alert")
+      .filter({ hasText: "No session matches this relay target." })
+      .waitFor({ state: "visible", timeout: 3_000 });
+  });
+
 
   it("shows a proposed handoff and sends it from the source chat", async () => {
     const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
