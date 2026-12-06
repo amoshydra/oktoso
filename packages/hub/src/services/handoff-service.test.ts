@@ -126,7 +126,19 @@ function setup(
     now: clock,
     idFactory,
   });
-  return { service, store, send, publish, queueSynthetic, emitMessage, messages };
+  const emitEvent = (event: HubEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  return {
+    service,
+    store,
+    send,
+    publish,
+    queueSynthetic,
+    emitMessage,
+    emitEvent,
+    messages,
+  };
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {
@@ -1165,6 +1177,100 @@ describe("HandoffService automatic replies", () => {
       service.list({ sourceRef: target.ref }).find((entry) => entry.id === reply!.id)
         ?.replyState,
     ).toBe("pending");
+  });
+
+  it("captures an outbound relay proposal on a turn-complete event", async () => {
+    const { service, messages, emitEvent } = setup();
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_relay_draft",
+          sessionRef: source.ref,
+          role: "assistant",
+          createdAt: 2_000,
+          completedAt: 2_100,
+          parts: [
+            {
+              type: "text",
+              text: `<oktoso-relay to="${target.ref}">\nAsk: Implement the report.\nEvidence: none.\n</oktoso-relay>`,
+            },
+          ],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+    emitEvent({
+      seq: 3,
+      type: "session.updated",
+      sessionRef: source.ref,
+      data: { eventType: "session.execution.succeeded" },
+      at: 2_100,
+    });
+    await waitFor(() => service.list({ sourceRef: source.ref }).length === 1);
+    expect(service.list({ sourceRef: source.ref })[0]).toMatchObject({
+      status: "pending",
+      targetRef: target.ref,
+      message: "Ask: Implement the report.\nEvidence: none.",
+    });
+  });
+
+  it("still recovers an inbound reply on a non-complete update", async () => {
+    let counter = 0;
+    const { service, messages, emitEvent } = setup(
+      undefined,
+      undefined,
+      () => `hnd_${(counter += 1)}`,
+    );
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Did it finish?",
+    });
+    await service.approve(parent.id);
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_delta_reply",
+          sessionRef: target.ref,
+          role: "assistant",
+          createdAt: 2_000,
+          completedAt: 2_100,
+          parts: [
+            {
+              type: "text",
+              text: `<oktoso-relay-reply id="${parent.id}">\nYes.\n</oktoso-relay-reply>`,
+            },
+          ],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+    emitEvent({
+      seq: 3,
+      type: "session.updated",
+      sessionRef: target.ref,
+      data: { eventType: "message.part.delta" },
+      at: 2_100,
+    });
+    await waitFor(() => service.list({ threadId: parent.id }).length === 2);
+    expect(
+      service.list({ threadId: parent.id }).find((entry) => entry.replyTo === parent.id)
+        ?.message,
+    ).toBe("Yes.");
+  });
+
+  it("ignores non-complete session updates", async () => {
+    const { service, messages, emitEvent } = setup();
+    emitEvent({
+      seq: 3,
+      type: "session.updated",
+      sessionRef: source.ref,
+      data: { eventType: "session.tool.input.started" },
+      at: 2_000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(messages).not.toHaveBeenCalled();
+    expect(service.list({ sourceRef: source.ref })).toHaveLength(0);
   });
 
   it("publishes a visible failure for an unmatchable reply block", async () => {

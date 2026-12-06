@@ -17,6 +17,17 @@ import type { SessionService } from "./session-service";
 
 const MAX_PENDING_PER_SOURCE = 3;
 
+/**
+ * Session events that mean a turn finished. Older providers emit
+ * `session.idle`; OpenCode 2.4.x emits `session.execution.*`.
+ */
+const TURN_COMPLETE_EVENTS = new Set([
+  "session.idle",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.cancelled",
+]);
+
 export interface HandoffServiceOptions {
   store: StateStore;
   sessions: SessionService;
@@ -173,7 +184,13 @@ export class HandoffService {
         return;
       }
       if (event.type === "session.updated" && event.sessionRef) {
-        this.scheduleInBandRecovery(event.sessionRef);
+        const eventType = (
+          event.data as { eventType?: unknown } | undefined
+        )?.eventType;
+        const complete =
+          typeof eventType !== "string" || TURN_COMPLETE_EVENTS.has(eventType);
+        if (!complete && !this.hasUnansweredInbound(event.sessionRef)) return;
+        this.scheduleSessionScan(event.sessionRef);
       }
     });
   }
@@ -425,24 +442,27 @@ export class HandoffService {
       .catch(() => undefined);
   }
 
-  /**
-   * Providers do not all emit session.idle, and some only emit streaming
-   * message updates. Debounce a transcript re-read whenever a session with an
-   * unanswered inbound relay changes.
-   */
-  private scheduleInBandRecovery(sessionRef: string): void {
-    if (this.recoveryTimers.has(sessionRef)) return;
-    const unanswered = this.list({
-      targetRef: sessionRef,
-      status: "sent",
-    }).some(
+  /** True when this session has a sent relay that has not been answered. */
+  private hasUnansweredInbound(sessionRef: string): boolean {
+    return this.list({ targetRef: sessionRef, status: "sent" }).some(
       (parent) =>
         !this.list({ threadId: parent.threadId ?? parent.id }).some(
           (entry) =>
             entry.replyTo === parent.id && entry.status !== "cancelled",
         ),
     );
-    if (!unanswered) return;
+  }
+
+  /**
+   * Providers do not all emit message events; some only stream text and emit
+   * a session-level completion. Debounce a transcript re-read on every
+   * turn-complete event, for every session, so both replies to inbound relays
+   * and outbound relay proposals are captured. A session with an unanswered
+   * inbound relay still scans on any update, for providers that never emit a
+   * completion event.
+   */
+  private scheduleSessionScan(sessionRef: string): void {
+    if (this.recoveryTimers.has(sessionRef)) return;
     const timer = setTimeout(() => {
       this.recoveryTimers.delete(sessionRef);
       void this.captureInBandReplyOnIdle(sessionRef).catch(() => undefined);
@@ -476,8 +496,9 @@ export class HandoffService {
   }
 
   /**
-   * Fallback for providers that stream deltas and emit session.idle without
-   * full message parts in message.updated.
+   * Transcript fallback for providers that only stream text. Reads the recent
+   * assistant turns and captures both a reply to an inbound relay and an
+   * outbound relay proposal.
    */
   async captureInBandReplyOnIdle(
     sessionRef: string,
