@@ -11,6 +11,7 @@ import type { ConnectionStatus } from "@amoshydra/oktoso-client";
 import type { IconName } from "./Icon";
 import { groupModelOptions } from "./model-options";
 import { DEFAULT_ROUTE, type Route } from "./router";
+import { isSessionUnread } from "./session-unread";
 
 export const TOKEN_KEY = "oktoso-token";
 export const THEME_KEY = "oktoso-theme";
@@ -193,7 +194,7 @@ export function searchResultLabel(
       ? session.title
       : "Untitled session";
   const cues = [
-    session.unread ? "unread" : undefined,
+    isSessionUnread(session) ? "unread" : undefined,
     session.attention
       ? `${ATTENTION_LABELS[session.attention.type]} needs attention`
       : undefined,
@@ -201,6 +202,7 @@ export function searchResultLabel(
   return [
     title,
     session.parentRef ? "subagent" : undefined,
+    session.forkRef ? "fork" : undefined,
     parentTitle ? `of ${parentTitle}` : undefined,
     providerLabel(session.providerID),
     session.project ?? session.directory,

@@ -1400,9 +1400,15 @@ export class SessionService {
   }
 
   private applyReadMarker(session: Session): Session {
-    const marker = this.store?.getState().readMarkers[session.ref];
-    if (!marker || session.updatedAt > marker.updatedAt) return session;
-    return session.unread ? { ...session, unread: false } : session;
+    // A subagent is implementation detail for its parent. It must never carry
+    // the user-facing unread state, even if the provider reports one.
+    const normalized =
+      session.parentRef && session.unread
+        ? { ...session, unread: false }
+        : session;
+    const marker = this.store?.getState().readMarkers[normalized.ref];
+    if (!marker || normalized.updatedAt > marker.updatedAt) return normalized;
+    return normalized.unread ? { ...normalized, unread: false } : normalized;
   }
 
   private assertProviderAvailable(providerID: string): void {

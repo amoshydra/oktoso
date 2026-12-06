@@ -108,6 +108,7 @@ import {
 import { hasSavedScroll, useScrollRestoration } from "./scroll";
 import { NotificationSettingsPanel } from "./settings-notifications";
 import { PlaybackSettingsPanel } from "./settings-playback";
+import { ExperimentalSettingsPanel } from "./settings-experimental";
 import { SoundSettingsPanel } from "./settings-sound";
 import {
   installSoundUnlock,
@@ -247,7 +248,6 @@ import {
 } from "./speech";
 import { AssistantSettingsPanel } from "./settings-assistant";
 import {
-  approvalAttention,
   AttentionCard,
   attentionDetailText,
   InboxView,
@@ -519,7 +519,7 @@ export function App() {
   const openSession = useCallback(
     (
       ref: string,
-      options?: NavigateOptions & { message?: string },
+      options?: NavigateOptions & { message?: string; attention?: string },
     ) => {
       navigate(
         {
@@ -527,6 +527,7 @@ export function App() {
           ref,
           details: false,
           ...(options?.message ? { message: options.message } : {}),
+          ...(options?.attention ? { attention: options.attention } : {}),
         },
         options,
       );
@@ -1310,6 +1311,12 @@ export function App() {
                   onCloseNew={() => backTo({ name: "sessions" })}
                   onCreated={(ref) => openSession(ref, { replace: true })}
                   onOpen={openSession}
+                  onOpenAttention={(ref, attention) =>
+                    openSession(ref, { attention })
+                  }
+                  onOpenInbox={() =>
+                    navigate({ name: "inbox", filter: "all" })
+                  }
                 />
               )
             ) : view === "search" ? (
@@ -1419,6 +1426,7 @@ export function App() {
                 <NotificationSettingsPanel client={client as HubClient} />
                 <SoundSettingsPanel />
                 <PlaybackSettingsPanel />
+                <ExperimentalSettingsPanel />
                 <AutomationSettingsPanel
                   client={client as HubClient}
                   onOpenSession={(ref) =>

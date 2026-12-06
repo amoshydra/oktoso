@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import type { Session } from "@amoshydra/oktoso-contracts";
+import {
+  groupSessionTreesByFolder,
+  groupSessionsByFolder,
+  rowTitle,
+  sessionFolderContext,
+} from "./session-context";
+import { buildSessionTree } from "./session-tree";
+
+function session(overrides: Partial<Session> = {}): Session {
+  return {
+    ref: "desktop-opencode:ses_one",
+    providerID: "desktop-opencode",
+    nativeID: "ses_one",
+    title: "Untitled session",
+    project: "agent-hub",
+    directory: "/home/me/project",
+    status: "idle",
+    unread: false,
+    updatedAt: 1,
+    createdAt: 1,
+    ...overrides,
+  };
+}
+
+describe("sessionFolderContext", () => {
+  it("lifts a repo prefix and keeps the worktree as the second segment", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Beacon - Relay UI",
+        project: "relay-ui",
+      }),
+    );
+
+    expect(context).toMatchObject({
+      rawTitle: "Beacon - Relay UI",
+      title: "Relay UI",
+      repo: "Beacon",
+      folder: "relay-ui",
+      segments: ["Beacon", "relay-ui"],
+      path: "Beacon / relay-ui",
+      projectPath: "relay-ui",
+    });
+  });
+
+  it("does not duplicate a repo that normalizes to the project name", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Agent Hub - Sidebar UI polishing",
+        project: "agent-hub",
+      }),
+    );
+
+    expect(context.repo).toBeUndefined();
+    expect(context.title).toBe("Sidebar UI polishing");
+    expect(context.path).toBe("agent-hub");
+  });
+
+  it("splits only the first dash and preserves the rest of the task", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "TREK - china trip - server setup",
+        project: "atlas",
+      }),
+    );
+
+    expect(context.repo).toBe("TREK");
+    expect(context.title).toBe("china trip - server setup");
+    expect(context.path).toBe("TREK / atlas");
+  });
+
+  it("leaves a title without a prefix alone", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Location tracker",
+        project: "mapper",
+      }),
+    );
+
+    expect(context.repo).toBeUndefined();
+    expect(context.title).toBe("Location tracker");
+    expect(context.path).toBe("mapper");
+    expect(context.rawTitle).toBe("Location tracker");
+  });
+
+  it("keeps an Open WebUI folder path as breadcrumb segments", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Compare retrieval strategies",
+        providerID: "human-openwebui",
+        project: "Research / retrieval",
+        directory: undefined,
+      }),
+    );
+
+    expect(context.folder).toBe("retrieval");
+    expect(context.segments).toEqual(["Research", "retrieval"]);
+    expect(context.path).toBe("Research / retrieval");
+  });
+
+  it("falls back to the directory leaf when the project is missing", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Untitled session",
+        project: undefined,
+        directory: "/home/me/repos/example/",
+      }),
+    );
+
+    expect(context.folder).toBe("example");
+    expect(context.path).toBe("example");
+  });
+});
+
+describe("groupSessionsByFolder", () => {
+  it("groups by workspace path and orders groups and rows newest-first", () => {
+    const rows = [
+      session({
+        ref: "a:1",
+        title: "Alpha - one",
+        project: "one",
+        updatedAt: 10,
+      }),
+      session({
+        ref: "a:2",
+        title: "Alpha - two",
+        project: "one",
+        updatedAt: 30,
+      }),
+      session({
+        ref: "a:3",
+        title: "Beta - three",
+        project: "two",
+        updatedAt: 20,
+      }),
+    ];
+
+    const groups = groupSessionsByFolder(rows);
+
+    expect(groups.map((group) => group.path)).toEqual(["one", "two"]);
+    expect(groups[0]?.sessions.map((row) => row.ref)).toEqual(["a:2", "a:1"]);
+    expect(groups[0]?.latestAt).toBe(30);
+  });
+});
+
+describe("groupSessionTreesByFolder", () => {
+  it("ignores a title prefix when grouping by the real workspace", () => {
+    const parent = session({
+      title: "TREK - china trip - privacy (fork #1)",
+      project: "atlas",
+      directory: "/home/me/atlas",
+    });
+
+    const tree = buildSessionTree([parent]);
+    const groups = groupSessionTreesByFolder(tree.nodes);
+
+    expect(groups[0]?.path).toBe("atlas");
+  });
+
+  it("keeps subagents inside their parent tree instead of folder rows", () => {
+    const parent = session({
+      ref: "a:parent",
+      title: "Alpha - parent",
+      project: "one",
+      updatedAt: 10,
+    });
+    const child = session({
+      ref: "a:child",
+      title: "Child task",
+      project: "one",
+      parentRef: "a:parent",
+      updatedAt: 20,
+    });
+
+    const tree = buildSessionTree([parent, child]);
+    const groups = groupSessionTreesByFolder(tree.nodes);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.path).toBe("one");
+    expect(groups[0]?.nodes).toHaveLength(1);
+    expect(groups[0]?.nodes[0]?.session.ref).toBe("a:parent");
+    expect(groups[0]?.nodes[0]?.children[0]?.session.ref).toBe("a:child");
+    expect(groups[0]?.latestAt).toBe(20);
+  });
+});
+
+
+describe("rowTitle", () => {
+  const value = session({ title: "TREK - china trip - privacy (fork #1)" });
+
+  it("keeps the stored title for C and the shipped row", () => {
+    expect(rowTitle(value)).toBe("TREK - china trip - privacy (fork #1)");
+    expect(rowTitle(value, "c")).toBe("TREK - china trip - privacy (fork #1)");
+  });
+
+  it("lifts the prefix only for the A and B experiments", () => {
+    expect(rowTitle(value, "a")).toBe("china trip - privacy (fork #1)");
+    expect(rowTitle(value, "b")).toBe("china trip - privacy (fork #1)");
+  });
+});

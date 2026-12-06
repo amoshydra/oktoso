@@ -10,6 +10,7 @@ import { automationReasonLabel } from "./automation-copy";
 import { useRouteDataKey } from "./history";
 import { type AnsweredQuestionPart } from "./question-answer";
 import { readRouteCache, writeRouteCache } from "./route-cache";
+import { approvalAttention } from "./attention-preview";
 import { useRevalidationIndicator } from "./revalidation";
 import { draftSlotStatusText, useDraftSlot } from "./use-draft-slot";
 import {
@@ -335,22 +336,6 @@ export function InboxView(props: {
   );
 }
 
-export function approvalAttention(approval: AutomationApproval): Attention {
-  return {
-    id: approval.id,
-    sessionRef: approval.sessionRef,
-    type: "approval",
-    priority: "blocking",
-    title: approval.title,
-    summary: approval.summary,
-    createdAt: approval.createdAt,
-    actions: [
-      { id: "approve_once", label: "Approve", style: "primary" },
-      { id: "deny", label: "Deny", style: "danger" },
-    ],
-    payload: { watcherID: approval.watcherID, reason: approval.reason },
-  };
-}
 
 export function attentionDetailText(item: Attention): string | undefined {
   if (item.type !== "question") return undefined;

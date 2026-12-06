@@ -1,0 +1,2282 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Folder-aware session rows</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      .fs-page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 28px 24px 80px;
+      }
+
+      .fs-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      .fs-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .fs-head h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.3;
+      }
+
+      .fs-lede {
+        max-width: 700px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .fs-controls {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .fs-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--muted);
+        font-size: var(--text-sm);
+        cursor: pointer;
+      }
+
+      .fs-switch:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .fs-switch input {
+        width: 14px;
+        height: 14px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      .fs-live-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid color-mix(in srgb, var(--success) 34%, var(--border));
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--success) 8%, var(--surface));
+        color: var(--success);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .fs-live-status::before {
+        width: 6px;
+        height: 6px;
+        flex: none;
+        border-radius: var(--radius-pill);
+        background: var(--success);
+        box-shadow: 0 0 0 3px
+          color-mix(in srgb, var(--success) 14%, transparent);
+        content: "";
+      }
+
+      .fs-refresh {
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--text);
+        font-size: var(--text-sm);
+      }
+
+      .fs-refresh:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+      }
+
+      .fs-refresh:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .fs-intro-note {
+        margin: 16px 0 28px;
+        padding: 10px 12px;
+        border-left: 2px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.55;
+      }
+
+      .fs-intro-note code {
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .fs-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 300px);
+        align-items: start;
+        justify-content: center;
+        gap: 28px 24px;
+      }
+
+      .fs-card {
+        width: 300px;
+        min-width: 0;
+      }
+
+      .fs-card-head {
+        min-height: 78px;
+      }
+
+      .fs-card h2 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .fs-card-note {
+        margin: 4px 0 12px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      /* Sidebar shell */
+      .fs-panel {
+        display: flex;
+        width: 100%;
+        max-width: 100%;
+        height: 680px;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .fs-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 16px 16px 8px;
+      }
+
+      .fs-panel-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .fs-panel-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .fs-filters {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 0 12px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .fs-search {
+        width: 100%;
+        min-height: 32px;
+        padding: 4px 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-sm);
+        outline: 0;
+      }
+
+      .fs-search:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+      }
+
+      .fs-search::placeholder {
+        color: var(--faint);
+      }
+
+      .fs-selects {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .fs-select {
+        min-width: 0;
+        min-height: 30px;
+        padding: 2px 4px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .fs-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 8px 8px 12px;
+        scrollbar-color: var(--border-strong) transparent;
+        scrollbar-width: thin;
+      }
+
+      .fs-list::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .fs-list::-webkit-scrollbar-thumb {
+        border: 2px solid var(--sidebar);
+        border-radius: 99px;
+        background: var(--border-strong);
+      }
+
+      .fs-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 16px 12px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .fs-footer button {
+        min-height: 32px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .fs-footer span {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Shared row grammar */
+      .fs-day {
+        padding: 8px 8px 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .fs-day:not(:first-child) {
+        margin-top: 8px;
+      }
+
+      .fs-row {
+        position: relative;
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+      }
+
+      .fs-row + .fs-row,
+      .fs-row + .fs-cluster,
+      .fs-cluster + .fs-row,
+      .fs-cluster + .fs-cluster {
+        margin-top: 2px;
+      }
+
+      .fs-row:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .fs-row[aria-current="page"] {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .fs-row:focus-visible,
+      .fs-folderhead:focus-visible,
+      .fs-clusterhead:focus-visible,
+      .fs-switch:focus-within,
+      .fs-footer button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .fs-row.is-child {
+        width: calc(100% - 10px);
+        margin-left: 10px;
+      }
+
+      .fs-row.is-child::before {
+        position: absolute;
+        top: 6px;
+        bottom: 6px;
+        left: -6px;
+        width: 1px;
+        background: var(--border-subtle);
+        content: "";
+      }
+
+      .fs-dot {
+        width: 7px;
+        height: 7px;
+        flex: none;
+        margin-top: 5px;
+        border-radius: var(--radius-pill);
+        background: var(--faint);
+      }
+
+      .fs-dot.running {
+        background: var(--success);
+        box-shadow: 0 0 0 3px
+          color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .fs-dot.error {
+        background: var(--danger);
+      }
+
+      .fs-title {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        font-size: var(--text-base);
+        font-weight: 500;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .fs-row.unread .fs-title,
+      .fs-row.unread .fs-titleline .fs-title {
+        font-weight: 600;
+      }
+
+      .fs-titleline {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .fs-titleline .fs-title {
+        flex: 1 1 auto;
+      }
+
+      .fs-side {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+
+      .fs-time {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .fs-row.unread .fs-time {
+        color: var(--accent);
+      }
+
+      .fs-unread-dot {
+        width: 5px;
+        height: 5px;
+        flex: none;
+        border-radius: var(--radius-pill);
+        background: var(--accent);
+      }
+
+      .fs-provider {
+        flex: none;
+      }
+
+      .fs-sep {
+        flex: none;
+        color: var(--faint);
+      }
+
+      .fs-tag {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        min-height: 16px;
+        padding: 0 5px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        line-height: 1;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .fs-tag.is-subagent {
+        border-style: dashed;
+      }
+
+      .fs-childnote {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .fs-folder-icon {
+        width: 12px;
+        height: 12px;
+        flex: none;
+        color: var(--faint);
+      }
+
+      .fs-chev {
+        width: 10px;
+        height: 10px;
+        flex: none;
+        color: var(--faint);
+        transition: transform 120ms ease;
+      }
+
+      [aria-expanded="false"] .fs-chev {
+        transform: rotate(-90deg);
+      }
+
+      /* Current */
+      .fs-base {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        grid-template-areas:
+          "dot main side"
+          ". facts side";
+        align-items: start;
+        column-gap: 12px;
+        row-gap: 2px;
+      }
+
+      .fs-base .fs-dot {
+        grid-area: dot;
+      }
+
+      .fs-base .fs-main {
+        grid-area: main;
+        min-width: 0;
+      }
+
+      .fs-base .fs-tagline {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        margin-top: 2px;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .fs-base .fs-facts {
+        grid-area: facts;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .fs-base .fs-context {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fs-base .fs-side {
+        grid-area: side;
+        align-self: start;
+      }
+
+      .fs-base .fs-sep {
+        margin: 0 5px;
+      }
+
+      /* A · prefix lift */
+      .fs-a {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        grid-template-areas: "dot main side";
+        align-items: start;
+        column-gap: 10px;
+      }
+
+      .fs-a .fs-dot {
+        grid-area: dot;
+      }
+
+      .fs-a .fs-main {
+        grid-area: main;
+        min-width: 0;
+      }
+
+      .fs-a .fs-facts {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        margin-top: 2px;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .fs-a .fs-pathwrap {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .fs-a .fs-repo {
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .fs-a .fs-folder {
+        color: var(--muted);
+      }
+
+      .fs-a .fs-slash {
+        margin: 0 4px;
+        color: var(--faint);
+      }
+
+      .fs-a .fs-provider {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .fs-a .fs-side {
+        grid-area: side;
+        align-self: start;
+      }
+
+      /* B · path first */
+      .fs-b {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        grid-template-areas:
+          "dot path time"
+          "dot title title";
+        align-items: start;
+        column-gap: 10px;
+        row-gap: 2px;
+      }
+
+      .fs-b .fs-dot {
+        grid-area: dot;
+        margin-top: 4px;
+      }
+
+      .fs-b .fs-pathline {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        grid-area: path;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .fs-b .fs-pathwrap {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .fs-b .fs-pathline .fs-provider {
+        color: var(--faint);
+        font-weight: 600;
+      }
+
+      .fs-b .fs-slash {
+        margin: 0 6px;
+      }
+
+      .fs-b .fs-pathline .fs-sep {
+        margin: 0 1px;
+      }
+
+      .fs-b .fs-titleline .fs-provider {
+        flex: none;
+        margin-left: auto;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .fs-b .fs-side {
+        grid-area: time;
+        margin-top: 2px;
+      }
+
+      .fs-b .fs-titleline {
+        grid-area: title;
+      }
+
+      /* C · folder groups */
+      .fs-groupbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 0 6px;
+        padding: 0 8px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+
+      .fs-groupbar span:last-child {
+        color: var(--muted);
+      }
+
+      .fs-folder + .fs-folder {
+        margin-top: 6px;
+      }
+
+      .fs-folderhead,
+      .fs-clusterhead {
+        display: grid;
+        align-items: center;
+        width: 100%;
+        padding: 4px 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .fs-folderhead {
+        grid-template-columns: 10px minmax(0, 1fr) auto auto;
+        gap: 6px;
+        min-height: 32px;
+      }
+
+      .fs-clusterhead {
+        grid-template-columns: 10px minmax(0, 1fr) auto;
+        gap: 6px;
+        min-height: 28px;
+      }
+
+      .fs-folderhead:hover,
+      .fs-clusterhead:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .fs-folderhead .fs-path,
+      .fs-clusterhead .fs-path {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .fs-clusterhead .fs-pathwrap {
+        display: flex;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .fs-clusterhead .fs-pathwrap .fs-path {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fs-clusterhead .fs-pathwrap .fs-provider {
+        color: var(--faint);
+        font-weight: 600;
+      }
+
+      .fs-clusterhead .fs-pathwrap .fs-sep {
+        margin: 0 3px;
+      }
+
+      .fs-folderhead .fs-count,
+      .fs-clusterhead .fs-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .fs-folderbody,
+      .fs-clusterbody {
+        margin: 2px 0 4px 9px;
+        padding-left: 7px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .fs-crow,
+      .fs-drow {
+        display: grid;
+        grid-template-columns: 7px minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 8px;
+        padding: 6px 8px;
+      }
+
+      .fs-crow {
+        min-height: 40px;
+      }
+
+      .fs-drow {
+        min-height: 34px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+      }
+
+      .fs-crow .fs-main,
+      .fs-drow .fs-main {
+        min-width: 0;
+      }
+
+      .fs-crow .fs-facts {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        margin-top: 1px;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        white-space: nowrap;
+      }
+
+      .fs-crow .fs-side,
+      .fs-drow .fs-side {
+        align-self: start;
+        margin-top: 3px;
+      }
+
+      .fs-crow.is-child,
+      .fs-drow.is-child {
+        width: calc(100% - 10px);
+        margin-left: 10px;
+      }
+
+      .fs-crow.is-child::before,
+      .fs-drow.is-child::before {
+        position: absolute;
+        top: 5px;
+        bottom: 5px;
+        left: -6px;
+        width: 1px;
+        background: var(--border-subtle);
+        content: "";
+      }
+
+      /* Notes */
+      .fs-notes {
+        margin-top: 48px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .fs-notes h2 {
+        margin: 0 0 8px;
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      .fs-notes p {
+        max-width: 760px;
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.6;
+      }
+
+      .fs-notes code {
+        overflow-wrap: anywhere;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .fs-callout {
+        display: flex;
+        gap: 12px;
+        margin: 16px 0 24px;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--accent);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .fs-callout strong {
+        flex: none;
+        color: var(--text);
+        font-size: var(--text-sm);
+      }
+
+      .fs-callout p {
+        margin: 0;
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .fs-tradeoffs {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+
+      .fs-tradeoff {
+        padding: 12px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .fs-tradeoff h3 {
+        margin: 0 0 6px;
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .fs-tradeoff p {
+        margin: 0 0 6px;
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .fs-tradeoff p:last-child {
+        margin-bottom: 0;
+      }
+
+      .fs-tradeoff b {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .fs-impl {
+        margin-top: 24px;
+      }
+
+      .fs-impl > summary {
+        padding: 2px 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .fs-impl > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .fs-impl > summary::before {
+        content: "▸ ";
+      }
+
+      .fs-impl[open] > summary::before {
+        content: "▾ ";
+      }
+
+      .fs-note-list {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.6;
+      }
+
+      .fs-note-list li {
+        margin: 6px 0;
+      }
+
+      .fs-footnote {
+        margin: 28px 0 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        line-height: 1.5;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .fs-chev {
+          transition: none;
+        }
+      }
+
+      @media (max-width: 1000px) {
+        .fs-grid {
+          grid-template-columns: repeat(2, 300px);
+        }
+      }
+
+      @media (max-width: 900px) {
+        .fs-tradeoffs {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 760px) {
+        .fs-page {
+          padding: 20px 16px 64px;
+        }
+
+        .fs-head {
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .fs-callout {
+          flex-direction: column;
+          gap: 4px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .fs-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .fs-card {
+          width: 100%;
+        }
+      }
+
+      @media (max-width: 620px) {
+        .fs-tradeoffs {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 380px) {
+        .fs-page {
+          padding-right: 10px;
+          padding-left: 10px;
+        }
+
+        .fs-panel {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="fs-page">
+      <header class="fs-head">
+        <div>
+          <p class="fs-eyebrow">Oktoso · Sessions sidebar</p>
+          <h1>Folder context without the folder prefix</h1>
+          <p class="fs-lede">
+            Titles repeat the repo name because the row only shows the worktree
+            leaf. These directions lift the folder into the row, so the title
+            can carry the task again.
+          </p>
+        </div>
+        <div class="fs-controls">
+          <span class="fs-live-status" id="live-status" hidden>Live</span>
+          <button class="fs-refresh" id="live-refresh" type="button" hidden>
+            Refresh
+          </button>
+          <label class="fs-switch">
+            <input id="lift-prefixes" type="checkbox" checked />
+            <span>Lift matching title prefixes</span>
+          </label>
+          <button
+            class="theme-btn"
+            id="theme-toggle"
+            type="button"
+            aria-label="Switch to light theme"
+          >
+            ☾
+          </button>
+        </div>
+      </header>
+
+      <p class="fs-intro-note">
+        The baseline always shows the stored title. In A–D, the switch above
+        lifts a leading <code>Folder - </code> only when it matches this
+        session&rsquo;s repo or folder. The stored title never changes; turn it
+        off to compare the original titles.
+      </p>
+
+      <p class="fs-intro-note" id="live-message" role="status" hidden></p>
+
+      <section class="fs-grid" aria-label="Sidebar directions">
+        <article class="fs-card">
+          <div class="fs-card-head">
+            <h2>Current · Prefix in the title</h2>
+            <p class="fs-card-note">
+              The repo name is typed into every title; the meta line only
+              carries the worktree leaf. Long titles truncate before the task
+              is legible.
+            </p>
+          </div>
+          <div class="fs-panel" data-variant="current">
+            <div class="fs-panel-head">
+              <span class="fs-panel-label">Sessions</span>
+              <span class="fs-panel-count" data-count="sessions">13</span>
+            </div>
+            <div class="fs-filters">
+              <input
+                class="fs-search"
+                type="search"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+              />
+              <div class="fs-selects">
+                <select class="fs-select" aria-label="Filter by provider">
+                  <option>All providers</option>
+                  <option>OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+                <select class="fs-select" aria-label="Filter by status">
+                  <option>Any status</option>
+                  <option>Running</option>
+                  <option>Idle</option>
+                  <option>Error</option>
+                </select>
+              </div>
+            </div>
+            <div class="fs-list" id="list-current"></div>
+            <div class="fs-footer">
+              <button type="button">All sessions</button>
+              <span data-count="total">13 total</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="fs-card">
+          <div class="fs-card-head">
+            <h2>A · Prefix lift</h2>
+            <p class="fs-card-note">
+              Same day groups and row rhythm. The matching prefix becomes a
+              folder breadcrumb on the meta line. Fork tags move inline,
+              reclaiming the third line.
+            </p>
+          </div>
+          <div class="fs-panel" data-variant="a">
+            <div class="fs-panel-head">
+              <span class="fs-panel-label">Sessions</span>
+              <span class="fs-panel-count" data-count="sessions">13</span>
+            </div>
+            <div class="fs-filters">
+              <input
+                class="fs-search"
+                type="search"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+              />
+              <div class="fs-selects">
+                <select class="fs-select" aria-label="Filter by provider">
+                  <option>All providers</option>
+                  <option>OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+                <select class="fs-select" aria-label="Filter by status">
+                  <option>Any status</option>
+                  <option>Running</option>
+                  <option>Idle</option>
+                  <option>Error</option>
+                </select>
+              </div>
+            </div>
+            <div class="fs-list" id="list-a"></div>
+            <div class="fs-footer">
+              <button type="button">All sessions</button>
+              <span data-count="total">13 total</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="fs-card">
+          <div class="fs-card-head">
+            <h2>B · Path-first rows</h2>
+            <p class="fs-card-note">
+              The folder path is the first thing you scan; the task sits under
+              it. Provider joins the path line. Folder-first, at the cost of
+              title emphasis.
+            </p>
+          </div>
+          <div class="fs-panel" data-variant="b">
+            <div class="fs-panel-head">
+              <span class="fs-panel-label">Sessions</span>
+              <span class="fs-panel-count" data-count="sessions">13</span>
+            </div>
+            <div class="fs-filters">
+              <input
+                class="fs-search"
+                type="search"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+              />
+              <div class="fs-selects">
+                <select class="fs-select" aria-label="Filter by provider">
+                  <option>All providers</option>
+                  <option>OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+                <select class="fs-select" aria-label="Filter by status">
+                  <option>Any status</option>
+                  <option>Running</option>
+                  <option>Idle</option>
+                  <option>Error</option>
+                </select>
+              </div>
+            </div>
+            <div class="fs-list" id="list-b"></div>
+            <div class="fs-footer">
+              <button type="button">All sessions</button>
+              <span data-count="total">13 total</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="fs-card">
+          <div class="fs-card-head">
+            <h2>C · Folder groups</h2>
+            <p class="fs-card-note">
+              A deliberate mode: collapsible folder sections with counts and
+              last activity. Best when many sessions share a folder; 100
+              folders becomes a scrolling directory.
+            </p>
+          </div>
+          <div class="fs-panel" data-variant="c">
+            <div class="fs-panel-head">
+              <span class="fs-panel-label">Sessions</span>
+              <span class="fs-panel-count" data-count="sessions">13</span>
+            </div>
+            <div class="fs-filters">
+              <input
+                class="fs-search"
+                type="search"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+              />
+              <div class="fs-selects">
+                <select class="fs-select" aria-label="Filter by provider">
+                  <option>All providers</option>
+                  <option>OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+                <select class="fs-select" aria-label="Filter by status">
+                  <option>Any status</option>
+                  <option>Running</option>
+                  <option>Idle</option>
+                  <option>Error</option>
+                </select>
+              </div>
+            </div>
+            <div class="fs-list" id="list-c"></div>
+            <div class="fs-footer">
+              <button type="button">All sessions</button>
+              <span data-count="folders">7 folders</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="fs-card">
+          <div class="fs-card-head">
+            <h2>D · Adaptive clusters</h2>
+            <p class="fs-card-note">
+              Keep the timeline. Runs of two or more sessions from the same
+              folder collapse under a quiet folder header; singletons keep the
+              inline path. Structure only where it earns its space.
+            </p>
+          </div>
+          <div class="fs-panel" data-variant="d">
+            <div class="fs-panel-head">
+              <span class="fs-panel-label">Sessions</span>
+              <span class="fs-panel-count" data-count="sessions">13</span>
+            </div>
+            <div class="fs-filters">
+              <input
+                class="fs-search"
+                type="search"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+              />
+              <div class="fs-selects">
+                <select class="fs-select" aria-label="Filter by provider">
+                  <option>All providers</option>
+                  <option>OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+                <select class="fs-select" aria-label="Filter by status">
+                  <option>Any status</option>
+                  <option>Running</option>
+                  <option>Idle</option>
+                  <option>Error</option>
+                </select>
+              </div>
+            </div>
+            <div class="fs-list" id="list-d"></div>
+            <div class="fs-footer">
+              <button type="button">All sessions</button>
+              <span data-count="total">13 total</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="fs-notes">
+        <h2>What changes, and what it costs</h2>
+        <p>
+          The current row spends its widest line on the folder name, typed by
+          hand. Every direction below keeps the same status, unread, attention,
+          and time grammar; they only move ownership of the folder label.
+        </p>
+
+        <div class="fs-callout">
+          <strong>Recommendation</strong>
+          <p>
+            Ship <b>A</b> now: it removes the duplication without changing the
+            list model. Add <b>C</b> behind a Group by control when a folder has
+            many sessions. <b>B</b> is the strongest folder-first scan but makes
+            the folder louder than the task. <b>D</b> is the best timeline
+            compromise, at the cost of two row grammars.
+          </p>
+        </div>
+
+        <div class="fs-tradeoffs">
+          <article class="fs-tradeoff">
+            <h3>A · Prefix lift</h3>
+            <p><b>Best for</b> the default sidebar and the smallest diff.</p>
+            <p><b>Cost</b> folder context is still a second-class line.</p>
+          </article>
+          <article class="fs-tradeoff">
+            <h3>B · Path-first rows</h3>
+            <p><b>Best for</b> scanning by workspace before task.</p>
+            <p><b>Cost</b> uppercase paths can read like a system dashboard.</p>
+          </article>
+          <article class="fs-tradeoff">
+            <h3>C · Folder groups</h3>
+            <p><b>Best for</b> many sessions in few folders.</p>
+            <p><b>Cost</b> many folders turn the list into a directory.</p>
+          </article>
+          <article class="fs-tradeoff">
+            <h3>D · Adaptive clusters</h3>
+            <p><b>Best for</b> keeping the timeline while cutting repetition.</p>
+            <p><b>Cost</b> clusters only cover adjacent runs, not a global regroup.</p>
+          </article>
+        </div>
+
+        <details class="fs-impl">
+          <summary>Implementation notes</summary>
+          <ul class="fs-note-list">
+            <li>
+              OpenCode already knows the project canonical root and the session
+              worktree. Use the canonical root&rsquo;s basename for the repo half
+              and the worktree label for the second half. Open WebUI already
+              exposes a folder path through <code>project</code>.
+            </li>
+            <li>
+              If a provider exposes only the leaf, fall back to it and skip the
+              prefix lift. Do not take the repo name from the title or guess it
+              from arbitrary parent folders.
+            </li>
+            <li>
+              Lift only a leading segment that matches this session&rsquo;s
+              known repo or folder, followed by <code> - </code>,
+              <code>–</code>, or <code>—</code>. A mismatch leaves the title
+              untouched.
+            </li>
+            <li>
+              The full stored title stays in the row&rsquo;s accessible name and
+              <code>title</code> attribute. Renaming is a separate,
+              provider-owned action.
+            </li>
+            <li>
+              Grouping is a view preference, not a data change. Keep the
+              selected mode and collapsed folders local to the client.
+            </li>
+            <li>
+              This live preview infers the repo half from the leading title
+              prefix so it works with today&rsquo;s sessions. That is a preview
+              fallback; production should take the repo from provider project
+              metadata and use the prefix only when metadata is missing.
+            </li>
+          </ul>
+        </details>
+
+        <p class="fs-footnote" id="footnote">
+          Synthetic sessions. Search, provider, and status controls are visual
+          only in this comparison; row selection, folder disclosure, the prefix
+          switch, and the theme switch are live.
+        </p>
+      </section>
+    </main>
+
+    <script>
+      const DAYS = ["Today", "Yesterday", "Earlier"];
+      const NOW = Date.UTC(2026, 11, 6, 12, 0, 0);
+
+      let sessions = [
+        {
+          id: "s1",
+          rawTitle: "Beacon - Relay UI",
+          title: "Relay UI",
+          repo: "Beacon",
+          folder: "relay-ui",
+          provider: "opencode",
+          status: "running",
+          unread: true,
+          time: "42s",
+          ts: 0.7,
+          day: "Today",
+          kind: "root",
+          childNote: "1 fork · 1 subagent",
+        },
+        {
+          id: "s2",
+          rawTitle: "Beacon - Keyboard navigation",
+          title: "Keyboard navigation",
+          repo: "Beacon",
+          folder: "relay-ui",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "1m",
+          ts: 1,
+          day: "Today",
+          kind: "fork",
+          depth: 1,
+          parentId: "s1",
+        },
+        {
+          id: "s3",
+          rawTitle: "Beacon - Permission card copy",
+          title: "Permission card copy",
+          repo: "Beacon",
+          folder: "relay-ui",
+          provider: "opencode",
+          status: "idle",
+          unread: true,
+          time: "2m",
+          ts: 2,
+          day: "Today",
+          kind: "subagent",
+          depth: 1,
+          parentId: "s1",
+        },
+        {
+          id: "s4",
+          rawTitle: "Northstar - Session index",
+          title: "Session index",
+          repo: "Northstar",
+          folder: "session-index",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "4m",
+          ts: 4,
+          day: "Today",
+          kind: "root",
+          childNote: "1 fork · 1 subagent",
+        },
+        {
+          id: "s5",
+          rawTitle: "Northstar - Investigate dropped frames",
+          title: "Investigate dropped frames",
+          repo: "Northstar",
+          folder: "session-index",
+          provider: "opencode",
+          status: "idle",
+          unread: true,
+          time: "5m",
+          ts: 5,
+          day: "Today",
+          kind: "fork",
+          depth: 1,
+          parentId: "s4",
+        },
+        {
+          id: "s6",
+          rawTitle: "Northstar - Permission prompt copy",
+          title: "Permission prompt copy",
+          repo: "Northstar",
+          folder: "session-index",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "6m",
+          ts: 6,
+          day: "Today",
+          kind: "subagent",
+          depth: 1,
+          parentId: "s4",
+        },
+        {
+          id: "s7",
+          rawTitle: "Cinder - Q3 planning notes",
+          title: "Q3 planning notes",
+          repo: "Cinder",
+          folder: "notes",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "1h",
+          ts: 60,
+          day: "Today",
+          kind: "root",
+        },
+        {
+          id: "s8",
+          rawTitle: "Research - Compare retrieval strategies",
+          title: "Compare retrieval strategies",
+          repo: "Research",
+          folder: "retrieval",
+          folderPath: ["Research", "retrieval"],
+          provider: "openwebui",
+          status: "idle",
+          unread: false,
+          time: "2h",
+          ts: 120,
+          day: "Today",
+          kind: "root",
+        },
+        {
+          id: "s9",
+          rawTitle: "Northstar - Release checklist",
+          title: "Release checklist",
+          repo: "Northstar",
+          folder: "release",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "14h",
+          ts: 840,
+          day: "Yesterday",
+          kind: "fork",
+        },
+        {
+          id: "s10",
+          rawTitle: "Northstar - Trace retry loop",
+          title: "Trace retry loop",
+          repo: "Northstar",
+          folder: "release",
+          provider: "opencode",
+          status: "error",
+          unread: true,
+          time: "15h",
+          ts: 900,
+          day: "Yesterday",
+          kind: "subagent",
+          depth: 1,
+          parentId: "s9",
+        },
+        {
+          id: "s11",
+          rawTitle: "Cinder - Meeting notes",
+          title: "Meeting notes",
+          repo: "Cinder",
+          folder: "notes",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "16h",
+          ts: 960,
+          day: "Yesterday",
+          kind: "root",
+        },
+        {
+          id: "s12",
+          rawTitle: "Drift - Font token audit",
+          title: "Font token audit",
+          repo: "Drift",
+          folder: "design-system",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "22h",
+          ts: 1320,
+          day: "Yesterday",
+          kind: "root",
+        },
+        {
+          id: "s13",
+          rawTitle: "Harbor - Import cleanup",
+          title: "Import cleanup",
+          repo: "Harbor",
+          folder: "etl",
+          provider: "opencode",
+          status: "idle",
+          unread: false,
+          time: "1d",
+          ts: 1440,
+          day: "Yesterday",
+          kind: "root",
+        },
+      ];
+
+      const state = {
+        active: "s1",
+        lift: true,
+        open: { c: new Set(), d: new Set() },
+        openReady: { c: false, d: false },
+      };
+
+      const providerLabel = (session) =>
+        session.providerName ??
+        (session.provider === "openwebui" ? "Open WebUI" : "OpenCode");
+
+      const iconFolder = `
+        <svg class="fs-folder-icon" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M1.5 3.25h3l1 1.5h5v4.75h-9z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+        </svg>`;
+
+      const iconChevron = `
+        <svg class="fs-chev" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>`;
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (character) => {
+          return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          }[character];
+        });
+      }
+
+      function pathSegments(session) {
+        return session.folderPath ?? [session.repo, session.folder];
+      }
+
+      function folderLabel(session) {
+        return pathSegments(session).join(" / ");
+      }
+
+      function leafLabel(session) {
+        return pathSegments(session).at(-1);
+      }
+
+      function baselineContext(session) {
+        return session.provider === "openwebui"
+          ? folderLabel(session)
+          : leafLabel(session);
+      }
+
+      function groupKey(session) {
+        return `${session.provider}:${pathSegments(session).join("/")}`;
+      }
+
+      function normalizeSegment(value) {
+        return String(value)
+          .toLowerCase()
+          .replace(/[\s_-]+/g, "");
+      }
+
+      function displayedTitle(session) {
+        if (!state.lift) return session.rawTitle;
+        const match = session.rawTitle.match(/^(.+?)\s*[-–—]\s*(.+)$/);
+        if (!match) return session.rawTitle;
+        const prefix = match[1].trim();
+        const matches = pathSegments(session).some(
+          (segment) =>
+            segment && normalizeSegment(segment) === normalizeSegment(prefix),
+        );
+        return matches ? match[2].trim() : session.rawTitle;
+      }
+
+      function isoFor(session) {
+        if (typeof session.updatedAt === "number") {
+          return new Date(session.updatedAt).toISOString();
+        }
+        return new Date(NOW - session.ts * 60_000).toISOString();
+      }
+
+      function relativeTime(at) {
+        const diff = Math.max(0, Date.now() - at);
+        if (diff < 60_000) return `${Math.max(1, Math.round(diff / 1_000))}s`;
+        if (diff < 3_600_000) return `${Math.round(diff / 60_000)}m`;
+        if (diff < 86_400_000) return `${Math.round(diff / 3_600_000)}h`;
+        return `${Math.round(diff / 86_400_000)}d`;
+      }
+
+      function dayLabel(at) {
+        const startOfDay = (date) =>
+          new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate(),
+          ).getTime();
+        const days = Math.round(
+          (startOfDay(new Date()) - startOfDay(new Date(at))) / 86_400_000,
+        );
+        if (days <= 0) return "Today";
+        if (days === 1) return "Yesterday";
+        return "Earlier";
+      }
+
+      function providerName(providerID) {
+        const id = String(providerID ?? "").toLowerCase();
+        if (id.includes("openwebui")) return "Open WebUI";
+        if (id.includes("opencode")) return "OpenCode";
+        return String(providerID ?? "Provider");
+      }
+
+      function ariaLabel(session, visibleTitle = displayedTitle(session)) {
+        const parent = session.parentId
+          ? sessions.find((candidate) => candidate.id === session.parentId)
+          : undefined;
+        const kind =
+          session.kind === "fork"
+            ? parent
+              ? `fork of ${parent.title}`
+              : "fork"
+            : session.kind === "subagent"
+              ? parent
+                ? `subagent of ${parent.title}`
+                : "subagent"
+              : "";
+        const original =
+          session.rawTitle !== visibleTitle
+            ? `original title ${session.rawTitle}`
+            : "";
+        return [
+          visibleTitle,
+          folderLabel(session),
+          providerLabel(session),
+          session.status,
+          kind,
+          session.unread ? "unread" : "",
+          `updated ${session.time} ago`,
+          original,
+        ]
+          .filter(Boolean)
+          .join(", ");
+      }
+
+      function currentAttr(session) {
+        return state.active === session.id ? ' aria-current="page"' : "";
+      }
+
+      function rowClass(session, variantClass) {
+        return [
+          "fs-row",
+          variantClass,
+          session.unread ? "unread" : "",
+          session.depth ? "is-child" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+      }
+
+      function tagHtml(session) {
+        if (session.kind === "fork") {
+          return '<span class="fs-tag">Fork</span>';
+        }
+        if (session.kind === "subagent") {
+          return '<span class="fs-tag is-subagent">Subagent</span>';
+        }
+        return "";
+      }
+
+      function childNoteHtml(session) {
+        return session.childNote
+          ? `<span class="fs-childnote">${escapeHtml(session.childNote)}</span>`
+          : "";
+      }
+
+      function titleLineHtml(session, provider) {
+        return `<span class="fs-titleline"><strong class="fs-title">${escapeHtml(
+          displayedTitle(session),
+        )}</strong>${tagHtml(session)}${
+          provider
+            ? `<span class="fs-provider">${escapeHtml(provider)}</span>`
+            : ""
+        }</span>`;
+      }
+
+      function sideHtml(session) {
+        return `<span class="fs-side">${
+          session.unread
+            ? '<span class="fs-unread-dot" aria-hidden="true"></span>'
+            : ""
+        }<time class="fs-time" datetime="${isoFor(session)}">${escapeHtml(
+          session.time,
+        )}</time></span>`;
+      }
+
+      function pathSpans(session) {
+        return pathSegments(session)
+          .map((segment, index) =>
+            index === 0
+              ? `<span class="fs-repo">${escapeHtml(segment)}</span>`
+              : `<span class="fs-slash">/</span><span class="fs-folder">${escapeHtml(
+                  segment,
+                )}</span>`,
+          )
+          .join("");
+      }
+
+      function renderBaselineRow(session) {
+        const tagline =
+          session.kind || session.childNote
+            ? `<span class="fs-tagline">${tagHtml(session)}${childNoteHtml(
+                session,
+              )}</span>`
+            : "";
+        return `<button class="${rowClass(
+          session,
+          "fs-base",
+        )}" type="button" data-session-id="${session.id}"${currentAttr(
+          session,
+        )} title="${escapeHtml(
+          session.rawTitle,
+        )}" aria-label="${escapeHtml(ariaLabel(session, session.rawTitle))}">
+          <span class="fs-dot ${session.status}" aria-hidden="true"></span>
+          <span class="fs-main">
+            <strong class="fs-title">${escapeHtml(session.rawTitle)}</strong>
+            ${tagline}
+          </span>
+          ${sideHtml(session)}
+          <span class="fs-facts"><span class="fs-provider">${providerLabel(
+            session,
+          )}</span><span class="fs-sep">·</span><span class="fs-context">${escapeHtml(
+            baselineContext(session),
+          )}</span></span>
+        </button>`;
+      }
+
+      function renderARow(session) {
+        return `<button class="${rowClass(
+          session,
+          "fs-a",
+        )}" type="button" data-session-id="${session.id}"${currentAttr(
+          session,
+        )} title="${escapeHtml(
+          session.rawTitle,
+        )}" aria-label="${escapeHtml(ariaLabel(session))}">
+          <span class="fs-dot ${session.status}" aria-hidden="true"></span>
+          <span class="fs-main">
+            ${titleLineHtml(session)}
+            <span class="fs-facts">${iconFolder}<span class="fs-pathwrap">${pathSpans(
+              session,
+            )}</span><span class="fs-sep">·</span><span class="fs-provider">${providerLabel(
+              session,
+            )}</span></span>
+          </span>
+          ${sideHtml(session)}
+        </button>`;
+      }
+
+      function renderBRow(session) {
+        return `<button class="${rowClass(
+          session,
+          "fs-b",
+        )}" type="button" data-session-id="${session.id}"${currentAttr(
+          session,
+        )} title="${escapeHtml(
+          session.rawTitle,
+        )}" aria-label="${escapeHtml(ariaLabel(session))}">
+          <span class="fs-dot ${session.status}" aria-hidden="true"></span>
+          <span class="fs-pathline">${iconFolder}<span class="fs-pathwrap">${pathSpans(
+            session,
+          )}</span></span>
+          ${sideHtml(session)}
+          ${titleLineHtml(session, providerLabel(session))}
+        </button>`;
+      }
+
+      function renderCRow(session) {
+        return `<button class="${rowClass(
+          session,
+          "fs-crow",
+        )}" type="button" data-session-id="${session.id}"${currentAttr(
+          session,
+        )} title="${escapeHtml(
+          session.rawTitle,
+        )}" aria-label="${escapeHtml(ariaLabel(session))}">
+          <span class="fs-dot ${session.status}" aria-hidden="true"></span>
+          <span class="fs-main">
+            ${titleLineHtml(session)}
+            <span class="fs-facts"><span class="fs-provider">${providerLabel(
+              session,
+            )}</span></span>
+          </span>
+          ${sideHtml(session)}
+        </button>`;
+      }
+
+      function renderDRow(session) {
+        return `<button class="${rowClass(
+          session,
+          "fs-drow",
+        )}" type="button" data-session-id="${session.id}"${currentAttr(
+          session,
+        )} title="${escapeHtml(
+          session.rawTitle,
+        )}" aria-label="${escapeHtml(ariaLabel(session))}">
+          <span class="fs-dot ${session.status}" aria-hidden="true"></span>
+          <span class="fs-main">${titleLineHtml(session)}</span>
+          ${sideHtml(session)}
+        </button>`;
+      }
+
+      function renderDayList(renderRow) {
+        return DAYS.map((day) => {
+          const rows = sessions.filter((session) => session.day === day);
+          if (rows.length === 0) return "";
+          return `<div class="fs-day">${day}</div>${rows
+            .map(renderRow)
+            .join("")}`;
+        }).join("");
+      }
+
+      function groupsForFolder() {
+        const map = new Map();
+        for (const session of sessions) {
+          const key = groupKey(session);
+          if (!map.has(key)) {
+            map.set(key, {
+              key,
+              label: folderLabel(session),
+              sessions: [],
+              latest: Number.POSITIVE_INFINITY,
+            });
+          }
+          const group = map.get(key);
+          group.sessions.push(session);
+          group.latest = Math.min(group.latest, session.ts);
+        }
+        const groups = [...map.values()];
+        groups.sort((left, right) => left.latest - right.latest);
+        for (const group of groups) {
+          group.sessions.sort((left, right) => left.ts - right.ts);
+        }
+        return groups;
+      }
+
+      function clustersForDay(day) {
+        const rows = sessions
+          .filter((session) => session.day === day)
+          .sort((left, right) => left.ts - right.ts);
+        const items = [];
+        for (const session of rows) {
+          const key = groupKey(session);
+          const last = items.at(-1);
+          if (last && last.key === key) {
+            last.sessions.push(session);
+          } else {
+            items.push({
+              id: `d-${day.toLowerCase()}-${items.length}`,
+              key,
+              sessions: [session],
+            });
+          }
+        }
+        return items;
+      }
+
+      function renderFolderGroups(groups) {
+        const body = groups
+          .map((group, index) => {
+            const key = `c|${group.key}`;
+            const open = state.open.c.has(key);
+            const bodyId = `c-body-${index}`;
+            const latest = group.sessions[0];
+            return `<section class="fs-folder">
+              <button class="fs-folderhead" type="button" data-group-toggle="${escapeHtml(
+                key,
+              )}" aria-expanded="${open}" aria-controls="${bodyId}" aria-label="${escapeHtml(
+                `${group.label}, ${group.sessions.length} sessions, latest ${latest.time} ago`,
+              )}">
+                ${iconChevron}
+                <span class="fs-path">${escapeHtml(group.label)}</span>
+                <span class="fs-count">${group.sessions.length}</span>
+                <time class="fs-time" datetime="${isoFor(latest)}">${escapeHtml(
+                  latest.time,
+                )}</time>
+              </button>
+              <div class="fs-folderbody" id="${bodyId}" ${
+                open ? "" : "hidden"
+              }>${group.sessions.map(renderCRow).join("")}</div>
+            </section>`;
+          })
+          .join("");
+        return `<div class="fs-groupbar"><span>Grouped by</span><span>Folder · ${groups.length}</span></div>${body}`;
+      }
+
+      function renderAdaptive(days) {
+        return DAYS.map((day) => {
+          const items = days[day] ?? [];
+          if (items.length === 0) return "";
+          return `<div class="fs-day">${day}</div>${items
+            .map((item, index) => {
+              if (item.sessions.length < 2) {
+                return renderARow(item.sessions[0]);
+              }
+              const open = state.open.d.has(item.id);
+              const bodyId = `d-body-${day.toLowerCase()}-${index}`;
+              const first = item.sessions[0];
+              return `<section class="fs-cluster">
+                <button class="fs-clusterhead" type="button" data-group-toggle="${escapeHtml(
+                  item.id,
+                )}" aria-expanded="${open}" aria-controls="${bodyId}" aria-label="${escapeHtml(
+                  `${folderLabel(first)}, ${providerLabel(first)}, ${
+                    item.sessions.length
+                  } sessions`,
+                )}">
+                  ${iconChevron}
+                  <span class="fs-pathwrap"><span class="fs-path">${escapeHtml(
+                    folderLabel(first),
+                  )}</span><span class="fs-sep">·</span><span class="fs-provider">${providerLabel(
+                    first,
+                  )}</span></span>
+                  <span class="fs-count">${item.sessions.length}</span>
+                </button>
+                <div class="fs-clusterbody" id="${bodyId}" ${
+                  open ? "" : "hidden"
+                }>${item.sessions.map(renderDRow).join("")}</div>
+              </section>`;
+            })
+            .join("")}`;
+        }).join("");
+      }
+
+      function renderAll() {
+        const groups = groupsForFolder();
+        const days = {};
+        for (const day of DAYS) {
+          days[day] = clustersForDay(day);
+        }
+
+        if (!state.openReady.c) {
+          state.open.c = new Set(
+            groups.slice(0, 2).map((group) => `c|${group.key}`),
+          );
+          state.openReady.c = true;
+        }
+        if (!state.openReady.d) {
+          for (const day of DAYS) {
+            for (const item of days[day]) {
+              if (item.sessions.length > 1) state.open.d.add(item.id);
+            }
+          }
+          state.openReady.d = true;
+        }
+
+        const scroll = new Map();
+        for (const panel of document.querySelectorAll(".fs-panel")) {
+          const list = panel.querySelector(".fs-list");
+          if (list) scroll.set(panel.dataset.variant, list.scrollTop);
+        }
+
+        document.getElementById("list-current").innerHTML =
+          renderDayList(renderBaselineRow);
+        document.getElementById("list-a").innerHTML = renderDayList(renderARow);
+        document.getElementById("list-b").innerHTML = renderDayList(renderBRow);
+        document.getElementById("list-c").innerHTML = renderFolderGroups(groups);
+        document.getElementById("list-d").innerHTML = renderAdaptive(days);
+
+        for (const panel of document.querySelectorAll(".fs-panel")) {
+          const list = panel.querySelector(".fs-list");
+          if (list) list.scrollTop = scroll.get(panel.dataset.variant) ?? 0;
+        }
+
+        updateCounts(groups);
+      }
+
+      function updateCounts(groups = groupsForFolder()) {
+        const total = sessions.length;
+        document.querySelectorAll('[data-count="sessions"]').forEach((node) => {
+          node.textContent = String(total);
+        });
+        document.querySelectorAll('[data-count="total"]').forEach((node) => {
+          node.textContent = `${total} total`;
+        });
+        document.querySelectorAll('[data-count="folders"]').forEach((node) => {
+          node.textContent = `${groups.length} folders`;
+        });
+      }
+
+      function toLiveSession(row, index) {
+        const rawTitle =
+          typeof row.title === "string" && row.title.trim()
+            ? row.title.trim()
+            : "Untitled session";
+        const split = rawTitle.match(/^(.+?)\s*[-–—]\s+(.+)$/);
+        const prefix = split?.[1]?.trim();
+        const title = split?.[2]?.trim() ?? rawTitle;
+        const directory =
+          typeof row.directory === "string" ? row.directory : "";
+        const leaf =
+          (typeof row.project === "string" && row.project.trim()) ||
+          directory.split("/").filter(Boolean).at(-1) ||
+          "Unfiled";
+        const repo =
+          prefix && normalizeSegment(prefix) !== normalizeSegment(leaf)
+            ? prefix
+            : undefined;
+        const segments = repo ? [repo, leaf] : [leaf];
+        const updatedAt =
+          typeof row.updatedAt === "number" ? row.updatedAt : Date.now();
+        return {
+          id: `live-${row.ref ?? index}`,
+          ref: row.ref,
+          rawTitle,
+          title,
+          repo: repo ?? leaf,
+          folder: leaf,
+          folderPath: segments,
+          provider: String(row.providerID ?? "opencode").includes("openwebui")
+            ? "openwebui"
+            : "opencode",
+          providerName: providerName(row.providerID),
+          status: ["running", "idle", "error", "offline"].includes(row.status)
+            ? row.status
+            : "idle",
+          unread: Boolean(row.unread),
+          time: relativeTime(updatedAt),
+          ts: Math.max(0, (Date.now() - updatedAt) / 60_000),
+          updatedAt,
+          day: dayLabel(updatedAt),
+          kind: row.parentRef
+            ? "subagent"
+            : row.forkRef
+              ? "fork"
+              : "root",
+          depth: row.parentRef ? 1 : 0,
+          parentRef: row.parentRef,
+          forkRef: row.forkRef,
+        };
+      }
+
+      async function loadLiveSessions() {
+        const message = document.getElementById("live-message");
+        const status = document.getElementById("live-status");
+        message.hidden = false;
+        message.textContent = "Loading live sessions from the hub…";
+        status.hidden = false;
+        status.textContent = "Connecting";
+        const response = await fetch("/api/v1/sessions?limit=100", {
+          credentials: "same-origin",
+          headers: { accept: "application/json" },
+        });
+        if (response.status === 401) {
+          throw new Error(
+            "This browser is not signed in to the hub. Open the hub from this origin, pair the session, then reload this page.",
+          );
+        }
+        if (!response.ok) {
+          throw new Error(`The hub returned ${response.status}.`);
+        }
+        const page = await response.json();
+        const rows = Array.isArray(page.data) ? page.data : [];
+        const mapped = rows.map(toLiveSession);
+        const byRef = new Map(
+          mapped
+            .filter((session) => session.ref)
+            .map((session) => [session.ref, session.id]),
+        );
+        for (const session of mapped) {
+          if (session.parentRef) {
+            session.parentId = byRef.get(session.parentRef);
+          }
+          delete session.parentRef;
+          delete session.ref;
+        }
+        sessions = mapped.sort((left, right) => right.updatedAt - left.updatedAt);
+        state.active = sessions[0]?.id ?? "";
+        state.open = { c: new Set(), d: new Set() };
+        state.openReady = { c: false, d: false };
+        if (sessions.length === 0) {
+          message.textContent =
+            "The hub returned no sessions, so the preview is showing the synthetic sample.";
+          status.textContent = "Live · 0";
+          return;
+        }
+        message.innerHTML = `Showing <strong>${sessions.length}</strong> live sessions from the hub. Titles are read from the provider; matching prefixes are lifted at render time. Nothing is saved to disk.`;
+        status.textContent = `Live · ${sessions.length}`;
+        document.getElementById("footnote").textContent =
+          "Live sessions from the connected hub. Search, provider, and status controls are visual only in this comparison; row selection, folder disclosure, the prefix switch, and the theme switch are live.";
+        renderAll();
+      }
+
+      function initLiveMode() {
+        const live = new URLSearchParams(location.search).has("live");
+        if (!live) return;
+        const refresh = document.getElementById("live-refresh");
+        refresh.hidden = false;
+        refresh.addEventListener("click", () => {
+          loadLiveSessions().catch(showLiveError);
+        });
+        loadLiveSessions().catch(showLiveError);
+      }
+
+      function showLiveError(reason) {
+        const message = document.getElementById("live-message");
+        const status = document.getElementById("live-status");
+        message.hidden = false;
+        message.textContent =
+          reason instanceof Error
+            ? `${reason.message} The synthetic sample is still shown below.`
+            : "Unable to load live sessions. The synthetic sample is still shown below.";
+        status.hidden = false;
+        status.textContent = "Sample";
+        status.style.color = "var(--warning)";
+      }
+
+      document.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-group-toggle]");
+        if (toggle) {
+          const panel = toggle.closest(".fs-panel");
+          const variant = panel?.dataset.variant;
+          const set = variant ? state.open[variant] : undefined;
+          if (!set) return;
+          const key = toggle.dataset.groupToggle;
+          const open = toggle.getAttribute("aria-expanded") !== "true";
+          if (open) set.add(key);
+          else set.delete(key);
+          toggle.setAttribute("aria-expanded", String(open));
+          const body = document.getElementById(
+            toggle.getAttribute("aria-controls"),
+          );
+          if (body) body.hidden = !open;
+          return;
+        }
+
+        const row = event.target.closest("[data-session-id]");
+        if (!row) return;
+        state.active = row.dataset.sessionId;
+        document.querySelectorAll("[data-session-id]").forEach((item) => {
+          if (item.dataset.sessionId === state.active) {
+            item.setAttribute("aria-current", "page");
+          } else {
+            item.removeAttribute("aria-current");
+          }
+        });
+      });
+
+      document
+        .getElementById("lift-prefixes")
+        .addEventListener("change", (event) => {
+          state.lift = event.currentTarget.checked;
+          renderAll();
+        });
+
+      const themeButton = document.getElementById("theme-toggle");
+      function syncThemeButton() {
+        const light = document.documentElement.dataset.theme === "light";
+        themeButton.textContent = light ? "☀" : "☾";
+        themeButton.setAttribute(
+          "aria-label",
+          light ? "Switch to dark theme" : "Switch to light theme",
+        );
+      }
+      themeButton.addEventListener("click", () => {
+        document.documentElement.dataset.theme =
+          document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        syncThemeButton();
+      });
+
+      syncThemeButton();
+      renderAll();
+      initLiveMode();
+    </script>
+  </body>
+</html>

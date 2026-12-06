@@ -1,5 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
+  Attention,
+  AutomationApproval,
   HubEvent,
   Provider,
   ProviderAuthKind,
@@ -16,8 +25,22 @@ import { readSessionsCache, writeSessionsCache } from "./offline-cache";
 import { readRouteCacheEntry, writeRouteCache } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
 import { SessionRow, sessionKindTag } from "./SessionRow";
+import { SessionFolderGroups } from "./SessionFolderGroups";
+import { SessionNeedsStrip, SessionRail } from "./SessionRail";
 import { SessionTree, type SessionTreeLabels } from "./SessionTree";
 import { SessionUnreadGroup } from "./SessionUnreadGroup";
+import {
+  setSidebarExperiment,
+  useSidebarExperiment,
+} from "./experimental-sidebar";
+import {
+  groupSessionTreesByFolder,
+  rowTitle,
+  sessionFolderContext,
+} from "./session-context";
+import { isSessionUnread } from "./session-unread";
+import { useSettledSessionRefresh } from "./session-refresh";
+import { attentionPreview, attentionTotal } from "./attention-preview";
 import {
   branchChildLabel,
   buildSessionTree,
@@ -51,18 +74,35 @@ export function ChatSidebar(props: {
   const [status, setStatus] = useState<SessionStatus | "all">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const experiment = useSidebarExperiment();
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
+    new Set(),
+  );
+  const [fullFolders, setFullFolders] = useState<Set<string>>(new Set());
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const motionPositions = useRef<{
+    folders: Map<string, number>;
+    rows: Map<string, { top: number; folder: string }>;
+  } | null>(null);
+  const skipMotion = useRef(false);
+  const motionLockTimer = useRef<number | undefined>(undefined);
+  const motionLockToken = useRef(0);
 
+  const loadSeq = useRef(0);
   const load = async () => {
+    const seq = ++loadSeq.current;
     setError(undefined);
     try {
       const page = await props.client.sessions({ limit: 100 });
+      if (seq !== loadSeq.current) return;
       setSessions(page.data);
     } catch (reason) {
+      if (seq !== loadSeq.current) return;
       setError(
         reason instanceof Error ? reason.message : "Unable to load sessions",
       );
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
@@ -74,11 +114,9 @@ export function ChatSidebar(props: {
     props.events.find(
       (event) => event.type.startsWith("session.") || event.type === "resync",
     )?.seq ?? 0;
-  useEffect(() => {
-    if (!liveSeq) return;
-    const timer = setTimeout(() => void load(), 600);
-    return () => clearTimeout(timer);
-  }, [liveSeq]);
+  useSettledSessionRefresh(liveSeq, () => {
+    void load();
+  });
 
   const all = [...sessions];
   if (
@@ -105,12 +143,35 @@ export function ChatSidebar(props: {
     if (provider !== "all" && session.providerID !== provider) return false;
     if (status !== "all" && session.status !== status) return false;
     if (!needle) return true;
-    return searchResultLabel(session).toLowerCase().includes(needle);
+    const context = sessionFolderContext(session);
+    return [searchResultLabel(session), context.rawTitle, context.path, context.repo]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
   };
   const filteredNodes = filterSessionTree(tree.nodes, matches);
   const filteredOrphans = tree.orphans.filter(matches);
+  const filteredSessions = all.filter(matches);
+  const showProvider =
+    new Set(filteredSessions.map((session) => session.providerID)).size > 1;
   const filteredCount =
     countTreeSessions(filteredNodes) + filteredOrphans.length;
+  const folderGroups =
+    experiment === "c"
+      ? groupSessionTreesByFolder([
+          ...filteredNodes,
+          ...filteredOrphans.map((session) => ({
+            session,
+            children: [],
+            latestAt: session.updatedAt,
+          })),
+        ])
+      : [];
+  const displayedCount =
+    experiment === "c" ? filteredSessions.length : filteredCount;
+  const rowLayout =
+    experiment === "a" || experiment === "b" ? experiment : undefined;
 
   const groups: Array<{
     label: string;
@@ -139,6 +200,181 @@ export function ChatSidebar(props: {
     });
   };
 
+  const toggleFolder = (key: string) => {
+    skipMotion.current = true;
+    setCollapsedFolders((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleFullFolder = (key: string) => {
+    skipMotion.current = true;
+    setFullFolders((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  useEffect(
+    () => () => {
+      if (motionLockTimer.current) {
+        window.clearTimeout(motionLockTimer.current);
+      }
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (experiment !== "c") {
+      motionPositions.current = null;
+      skipMotion.current = false;
+      if (list) {
+        list.classList.remove("is-animating");
+        list.removeAttribute("aria-busy");
+      }
+      return;
+    }
+    if (!list) return;
+
+    const folders = new Map<string, number>();
+    const rows = new Map<string, { top: number; folder: string }>();
+    list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
+      folders.set(el.dataset.folderKey!, el.getBoundingClientRect().top);
+    });
+    list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
+      const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
+      const folder =
+        el.closest<HTMLElement>("[data-folder-key]")?.dataset.folderKey ?? "";
+      rows.set(el.dataset.sessionRef!, {
+        top: target.getBoundingClientRect().top,
+        folder,
+      });
+    });
+
+    if (rows.size === 0) {
+      motionPositions.current = null;
+      skipMotion.current = false;
+      return;
+    }
+
+    const previous = motionPositions.current;
+    const skip = skipMotion.current;
+    skipMotion.current = false;
+    motionPositions.current = { folders, rows };
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!previous || skip || reduced) return;
+
+    const lock = (pending: Promise<void>[]) => {
+      const token = ++motionLockToken.current;
+      list.classList.add("is-animating");
+      list.setAttribute("aria-busy", "true");
+      if (motionLockTimer.current) {
+        window.clearTimeout(motionLockTimer.current);
+      }
+      const release = () => {
+        if (token !== motionLockToken.current) return;
+        list.classList.remove("is-animating");
+        list.removeAttribute("aria-busy");
+        if (motionLockTimer.current) {
+          window.clearTimeout(motionLockTimer.current);
+          motionLockTimer.current = undefined;
+        }
+      };
+      motionLockTimer.current = window.setTimeout(release, 280);
+      void Promise.allSettled(pending).then(() => {
+        if (token !== motionLockToken.current) return;
+        window.setTimeout(release, 32);
+      });
+    };
+
+    const animations: Promise<void>[] = [];
+    const moves: { el: HTMLElement; dy: number }[] = [];
+    const queueMove = (el: HTMLElement, dy: number) => {
+      if (Math.abs(dy) < 1) return false;
+      moves.push({ el, dy });
+      return true;
+    };
+
+    let animated = false;
+    const movedFolders = new Set<string>();
+    list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
+      const oldTop = previous.folders.get(el.dataset.folderKey!);
+      if (oldTop === undefined) return;
+      const dy = oldTop - el.getBoundingClientRect().top;
+      if (queueMove(el, dy)) {
+        movedFolders.add(el.dataset.folderKey!);
+        animated = true;
+      }
+    });
+
+    list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
+      const old = previous.rows.get(el.dataset.sessionRef!);
+      if (!old) {
+        const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
+        target.classList.add("session-row-enter");
+        animations.push(
+          new Promise<void>((resolve) => {
+            window.setTimeout(() => {
+              target.classList.remove("session-row-enter");
+              resolve();
+            }, 220);
+          }),
+        );
+        animated = true;
+        return;
+      }
+      if (movedFolders.has(old.folder)) return;
+      const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
+      const dy = old.top - target.getBoundingClientRect().top;
+      if (queueMove(target, dy)) animated = true;
+    });
+
+    if (moves.length > 0) {
+      // Batch the inverted positions, force one reflow, then start every
+      // transition in the same frame so the lock matches the motion.
+      for (const { el, dy } of moves) {
+        el.style.transition = "none";
+        el.style.transform = `translateY(${dy}px)`;
+      }
+      void list.offsetHeight;
+      for (const { el } of moves) {
+        const done = new Promise<void>((resolve) => {
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            el.style.transition = "";
+            el.style.transform = "";
+            resolve();
+          };
+          const onEnd = (event: TransitionEvent) => {
+            if (event.target === el && event.propertyName === "transform") {
+              el.removeEventListener("transitionend", onEnd);
+              finish();
+            }
+          };
+          el.addEventListener("transitionend", onEnd);
+          window.setTimeout(() => {
+            el.removeEventListener("transitionend", onEnd);
+            finish();
+          }, 280);
+        });
+        el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+        el.style.transform = "";
+        animations.push(done);
+      }
+    }
+
+    if (animated) lock(animations);
+  });
+
   const labels: SessionTreeLabels = {
     provider: providerLabel,
     time: relativeTime,
@@ -152,11 +388,56 @@ export function ChatSidebar(props: {
         : undefined,
   };
 
+  const sessionRow = (
+    session: Session,
+    layout?: "a" | "b" | "c",
+    reserveTrailing?: boolean,
+  ) => (
+    <SessionRow
+      key={session.ref}
+      session={session}
+      provider={providerLabel(session.providerID)}
+      time={relativeTime(session.updatedAt)}
+      timeAt={session.updatedAt}
+      ariaLabel={searchResultLabel(session)}
+      active={session.ref === props.activeRef}
+      attention={
+        session.attention
+          ? {
+              type: session.attention.type,
+              label: ATTENTION_LABELS[session.attention.type],
+            }
+          : undefined
+      }
+      metaPrefix={sessionKindTag(session)}
+      layout={layout}
+      reserveTrailing={reserveTrailing}
+      showProvider={showProvider}
+      onOpen={() => props.onOpen(session.ref)}
+    />
+  );
+
+  const nextExperiment =
+    experiment === "a" ? "b" : experiment === "b" ? "c" : "a";
+
   return (
     <aside className="chat-sidebar" aria-label="Session list">
       <div className="chat-sidebar-head">
         <span className="chat-sidebar-label">Sessions</span>
-        <span className="chat-sidebar-count">{filteredCount}</span>
+        <div className="chat-sidebar-head-meta">
+          {experiment !== "off" ? (
+            <button
+              className="chat-sidebar-experiment"
+              type="button"
+              title={`Experimental sidebar ${experiment.toUpperCase()}. Switch to ${nextExperiment.toUpperCase()}.`}
+              aria-label={`Experimental sidebar ${experiment.toUpperCase()}. Switch to ${nextExperiment.toUpperCase()}.`}
+              onClick={() => setSidebarExperiment(nextExperiment)}
+            >
+              {experiment.toUpperCase()}
+            </button>
+          ) : null}
+          <span className="chat-sidebar-count">{displayedCount}</span>
+        </div>
       </div>
 
       <div className="chat-sidebar-filters">
@@ -199,7 +480,7 @@ export function ChatSidebar(props: {
         </div>
       </div>
 
-      <div className="chat-sidebar-list">
+      <div className="chat-sidebar-list" ref={listRef}>
         {error ? (
           <div className="chat-sidebar-error">
             {error}
@@ -214,8 +495,22 @@ export function ChatSidebar(props: {
         ) : null}
         {loading && sessions.length === 0 ? (
           <div className="chat-sidebar-empty">Loading sessions…</div>
-        ) : filteredCount === 0 ? (
+        ) : displayedCount === 0 ? (
           <div className="chat-sidebar-empty">No sessions match.</div>
+        ) : experiment === "c" ? (
+          <SessionFolderGroups
+            groups={folderGroups}
+            activeRef={props.activeRef}
+            expanded={expanded}
+            onToggle={toggle}
+            onOpen={props.onOpen}
+            labels={labels}
+            collapsed={collapsedFolders}
+            full={fullFolders}
+            onToggleFolder={toggleFolder}
+            onToggleFull={toggleFullFolder}
+            idPrefix="sidebar-folder"
+          />
         ) : (
           groups.map((group) => (
             <section className="chat-sidebar-group" key={group.label}>
@@ -229,29 +524,13 @@ export function ChatSidebar(props: {
                     onOpen={props.onOpen}
                     labels={labels}
                     activeRef={props.activeRef}
+                    rowLayout={rowLayout}
+                    showProvider={showProvider}
                   />
                 ) : null}
-                {group.orphans.map((session) => (
-                  <SessionRow
-                    key={session.ref}
-                    session={session}
-                    provider={providerLabel(session.providerID)}
-                    time={relativeTime(session.updatedAt)}
-                    timeAt={session.updatedAt}
-                    ariaLabel={searchResultLabel(session)}
-                    active={session.ref === props.activeRef}
-                    attention={
-                      session.attention
-                        ? {
-                            type: session.attention.type,
-                            label: ATTENTION_LABELS[session.attention.type],
-                          }
-                        : undefined
-                    }
-                    metaPrefix={sessionKindTag(session)}
-                    onOpen={() => props.onOpen(session.ref)}
-                  />
-                ))}
+                {group.orphans.map((session) =>
+                  sessionRow(session, rowLayout),
+                )}
               </div>
             </section>
           ))
@@ -280,6 +559,8 @@ export function SessionsView(props: {
   onCloseNew: () => void;
   onCreated: (ref: string) => void;
   onOpen: (ref: string) => void;
+  onOpenAttention: (ref: string, attentionID: string) => void;
+  onOpenInbox: () => void;
 }) {
   const key = useRouteDataKey();
   const [cached] = useState<
@@ -308,6 +589,7 @@ export function SessionsView(props: {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string>();
   const [scope, setScope] = useState<"all" | "root" | "subagent">("all");
+  const experiment = useSidebarExperiment();
   useRevalidationIndicator(checking);
   const tree = useMemo(() => buildSessionTree(sessions), [sessions]);
   const subagentSessions = useMemo(
@@ -318,15 +600,15 @@ export function SessionsView(props: {
     [sessions],
   );
   const rootGroups = useMemo(
-    () => partitionUnread(tree.nodes, (node) => node.session.unread),
+    () => partitionUnread(tree.nodes, (node) => isSessionUnread(node.session)),
     [tree.nodes],
   );
   const subagentGroups = useMemo(
-    () => partitionUnread(subagentSessions, (session) => session.unread),
+    () => partitionUnread(subagentSessions, (session) => isSessionUnread(session)),
     [subagentSessions],
   );
   const orphanGroups = useMemo(
-    () => partitionUnread(tree.orphans, (session) => session.unread),
+    () => partitionUnread(tree.orphans, (session) => isSessionUnread(session)),
     [tree.orphans],
   );
   const parentTitles = useMemo(
@@ -338,12 +620,51 @@ export function SessionsView(props: {
       ),
     [sessions],
   );
+  const allFolderGroups = useMemo(
+    () =>
+      groupSessionTreesByFolder([
+        ...tree.nodes,
+        ...tree.orphans.map((session) => ({
+          session,
+          children: [],
+          latestAt: session.updatedAt,
+        })),
+      ]),
+    [tree],
+  );
+  const rootFolderGroups = useMemo(
+    () =>
+      groupSessionTreesByFolder(
+        tree.nodes.map((node) => ({ ...node, children: [] })),
+      ),
+    [tree.nodes],
+  );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggle = (ref: string) => {
     setExpanded((current) => {
       const next = new Set(current);
       if (next.has(ref)) next.delete(ref);
       else next.add(ref);
+      return next;
+    });
+  };
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
+    new Set(),
+  );
+  const [fullFolders, setFullFolders] = useState<Set<string>>(new Set());
+  const toggleFolder = (key: string) => {
+    setCollapsedFolders((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const toggleFullFolder = (key: string) => {
+    setFullFolders((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -460,26 +781,108 @@ export function SessionsView(props: {
       (event) =>
         event.type.startsWith("session.") || event.type === "resync",
     )?.seq ?? 0;
-  const seenLiveSeq = useRef(liveSeq);
-  useEffect(() => {
-    if (liveSeq <= seenLiveSeq.current) return;
-    seenLiveSeq.current = liveSeq;
-    const timer = setTimeout(() => void load(undefined, "silent"), 500);
-    return () => clearTimeout(timer);
-  }, [liveSeq]);
+  useSettledSessionRefresh(liveSeq, () => {
+    void load(undefined, "silent");
+  });
 
   useEffect(() => {
     if (loading || loadingMore || checking || error) return;
     writeRouteCache(key, "sessions-list", { sessions, cursor });
   }, [checking, cursor, error, key, loading, loadingMore, sessions]);
+  const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
+  const [approvalItems, setApprovalItems] = useState<AutomationApproval[]>([]);
+  const [attentionLoading, setAttentionLoading] = useState(true);
+  const [attentionError, setAttentionError] = useState(false);
+
+  const loadAttention = useCallback(async () => {
+    try {
+      const [page, approvals] = await Promise.all([
+        props.client.attention(),
+        props.client.automationApprovals().catch(() => []),
+      ]);
+      setAttentionItems(page.data);
+      setApprovalItems(approvals);
+      setAttentionError(false);
+    } catch {
+      // The rail is a summary; a failure must not break the sessions list.
+      setAttentionError(true);
+    } finally {
+      setAttentionLoading(false);
+    }
+  }, [props.client]);
+
+  useEffect(() => {
+    void loadAttention();
+  }, [loadAttention]);
+
+  const attentionSeq = props.events.reduce(
+    (max, event) =>
+      event.type.startsWith("attention.") ||
+      event.type.startsWith("automation.approval") ||
+      event.type === "resync"
+        ? Math.max(max, event.seq)
+        : max,
+    0,
+  );
+  const seenAttentionSeq = useRef(attentionSeq);
+  useEffect(() => {
+    if (attentionSeq <= seenAttentionSeq.current) return;
+    seenAttentionSeq.current = attentionSeq;
+    const timer = setTimeout(() => void loadAttention(), 500);
+    return () => clearTimeout(timer);
+  }, [attentionSeq, loadAttention]);
+
+  const sessionTitles = useMemo(
+    () =>
+      new Map(
+        sessions.map((session) => [
+          session.ref,
+          rowTitle(session),
+        ]),
+      ),
+    [sessions],
+  );
+  const previewTotal = attentionTotal(attentionItems, approvalItems);
+  const previewItems = useMemo(
+    () => attentionPreview(attentionItems, approvalItems, 3),
+    [attentionItems, approvalItems],
+  );
+  const runningSessions = useMemo(
+    () =>
+      sessions
+        .filter((session) => session.status === "running")
+        .sort((left, right) => right.updatedAt - left.updatedAt),
+    [sessions],
+  );
+  const todayStats = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const startOfDay = start.getTime();
+    let count = 0;
+    let tokens = 0;
+    let cost = 0;
+    let hasCost = false;
+    for (const session of sessions) {
+      if (session.updatedAt < startOfDay) continue;
+      count += 1;
+      tokens +=
+        session.tokens?.total ??
+        (session.tokens?.input ?? 0) + (session.tokens?.output ?? 0);
+      if (session.cost !== undefined) {
+        cost += session.cost;
+        hasCost = true;
+      }
+    }
+    return { sessions: count, tokens, cost, hasCost };
+  }, [sessions]);
 
   return (
     <>
       <div className="page-toolbar">
         <p className="page-lead">
-          Sessions from every connected provider. Unread sessions stay at the
-          top; open one to mark it read. The Inbox handles decisions and
-          failures.
+          {experiment === "c"
+            ? "Sessions from every connected provider, grouped by folder. Each folder previews the sessions that need you first; expand it for the rest. Open one to mark it read. The Inbox handles decisions and failures."
+            : "Sessions from every connected provider. Unread sessions stay at the top; open one to mark it read. The Inbox handles decisions and failures."}
         </p>
         <div className="page-toolbar-actions">
           <button
@@ -544,142 +947,194 @@ export function SessionsView(props: {
         )
       ) : null}
 
-      <section className="panel sessions-panel">
-        <div className="panel-head">
-          <div>
-            <h2>All sessions</h2>
-            <p>
-              {scope === "all"
-                ? `${sessions.length} sessions · ${tree.childCount} subagents`
-                : scope === "root"
-                  ? `${tree.nodes.length} root sessions`
-                  : `${subagentSessions.length} subagents`}{" "}
-              · unread first, then newest
-            </p>
+      <SessionNeedsStrip
+        items={previewItems}
+        total={previewTotal}
+        titles={sessionTitles}
+        onOpenAttention={props.onOpenAttention}
+        onOpenSession={props.onOpen}
+        onOpenInbox={props.onOpenInbox}
+      />
+
+      <div className="sessions-layout">
+        <section className="panel sessions-panel">
+          <div className="panel-head">
+            <div>
+              <h2>All sessions</h2>
+              <p>
+                {scope === "all"
+                  ? `${sessions.length} sessions · ${tree.childCount} subagents${
+                      experiment === "c"
+                        ? " · by folder"
+                        : " · unread first, then newest"
+                    }`
+                  : scope === "root"
+                    ? `${tree.nodes.length} root sessions${
+                        experiment === "c"
+                          ? " · by folder"
+                          : " · unread first, then newest"
+                      }`
+                    : `${subagentSessions.length} subagents · unread first, then newest`}
+              </p>
+            </div>
+            <div
+              className="session-scope"
+              role="group"
+              aria-label="Session scope"
+            >
+              {(["all", "root", "subagent"] as const).map((value) => (
+                <button
+                  key={value}
+                  className={`chip ${scope === value ? "active" : ""}`}
+                  type="button"
+                  aria-pressed={scope === value}
+                  onClick={() => setScope(value)}
+                >
+                  {value === "all"
+                    ? "All"
+                    : value === "root"
+                      ? "Root"
+                      : "Subagents"}
+                </button>
+              ))}
+            </div>
           </div>
-          <div
-            className="session-scope"
-            role="group"
-            aria-label="Session scope"
-          >
-            {(["all", "root", "subagent"] as const).map((value) => (
-              <button
-                key={value}
-                className={`chip ${scope === value ? "active" : ""}`}
-                type="button"
-                aria-pressed={scope === value}
-                onClick={() => setScope(value)}
-              >
-                {value === "all"
-                  ? "All"
-                  : value === "root"
-                    ? "Root"
-                    : "Subagents"}
-              </button>
-            ))}
-          </div>
-        </div>
-        {loading && sessions.length === 0 ? (
-          <div className="empty">Loading sessions…</div>
-        ) : checking && sessions.length === 0 ? (
-          <div className="empty">Checking for sessions…</div>
-        ) : sessions.length === 0 ? (
-          <div className="empty">No sessions returned by the provider.</div>
-        ) : scope === "all" ? (
-          <div className="session-list">
-            {rootGroups.unread.length > 0 ? (
-              <SessionUnreadGroup
-                count={rootGroups.unread.length}
-                hasRest={
-                  rootGroups.read.length > 0 || tree.orphans.length > 0
-                }
-              >
+          {loading && sessions.length === 0 ? (
+            <div className="empty">Loading sessions…</div>
+          ) : checking && sessions.length === 0 ? (
+            <div className="empty">Checking for sessions…</div>
+          ) : sessions.length === 0 ? (
+            <div className="empty">No sessions returned by the provider.</div>
+          ) : experiment === "c" ? (
+            scope === "root" && tree.nodes.length === 0 ? (
+              <div className="empty">No root sessions in the loaded page.</div>
+            ) : (
+              <SessionFolderGroups
+                groups={scope === "root" ? rootFolderGroups : allFolderGroups}
+                expanded={expanded}
+                onToggle={toggle}
+                onOpen={props.onOpen}
+                labels={labels}
+                collapsed={collapsedFolders}
+                full={fullFolders}
+                onToggleFolder={toggleFolder}
+                onToggleFull={toggleFullFolder}
+                idPrefix="page-folder"
+                showSignals
+              />
+            )
+          ) : scope === "all" ? (
+            <div className="session-list">
+              {rootGroups.unread.length > 0 ? (
+                <SessionUnreadGroup
+                  count={rootGroups.unread.length}
+                  hasRest={
+                    rootGroups.read.length > 0 || tree.orphans.length > 0
+                  }
+                >
+                  <SessionTree
+                    nodes={rootGroups.unread}
+                    expanded={expanded}
+                    onToggle={toggle}
+                    onOpen={props.onOpen}
+                    labels={labels}
+                  />
+                </SessionUnreadGroup>
+              ) : null}
+              {rootGroups.read.length > 0 ? (
                 <SessionTree
-                  nodes={rootGroups.unread}
+                  nodes={rootGroups.read}
                   expanded={expanded}
                   onToggle={toggle}
                   onOpen={props.onOpen}
                   labels={labels}
                 />
-              </SessionUnreadGroup>
-            ) : null}
-            {rootGroups.read.length > 0 ? (
-              <SessionTree
-                nodes={rootGroups.read}
-                expanded={expanded}
-                onToggle={toggle}
-                onOpen={props.onOpen}
-                labels={labels}
-              />
-            ) : null}
-            {tree.orphans.length > 0 ? (
-              <div className="session-tree-orphans">
-                <div className="session-tree-section-label">
-                  Subagents without a loaded parent
+              ) : null}
+              {tree.orphans.length > 0 ? (
+                <div className="session-tree-orphans">
+                  <div className="session-tree-section-label">
+                    Subagents without a loaded parent
+                  </div>
+                  {[...orphanGroups.unread, ...orphanGroups.read].map(sessionRow)}
                 </div>
-                {[...orphanGroups.unread, ...orphanGroups.read].map(sessionRow)}
-              </div>
-            ) : null}
-          </div>
-        ) : scope === "root" ? (
-          <div className="session-list">
-            {tree.nodes.length === 0 ? (
-              <div className="empty">No root sessions in the loaded page.</div>
-            ) : (
-              <>
-                {rootGroups.unread.length > 0 ? (
-                  <SessionUnreadGroup
-                    count={rootGroups.unread.length}
-                    hasRest={rootGroups.read.length > 0}
-                  >
-                    {rootGroups.unread.map(rootRow)}
-                  </SessionUnreadGroup>
-                ) : null}
-                {rootGroups.read.length > 0 ? (
-                  <div className="session-list">
-                    {rootGroups.read.map(rootRow)}
-                  </div>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="session-list">
-            {subagentSessions.length === 0 ? (
-              <div className="empty">No subagents in the loaded page.</div>
-            ) : (
-              <>
-                {subagentGroups.unread.length > 0 ? (
-                  <SessionUnreadGroup
-                    count={subagentGroups.unread.length}
-                    hasRest={subagentGroups.read.length > 0}
-                  >
-                    {subagentGroups.unread.map(sessionRow)}
-                  </SessionUnreadGroup>
-                ) : null}
-                {subagentGroups.read.length > 0 ? (
-                  <div className="session-list">
-                    {subagentGroups.read.map(sessionRow)}
-                  </div>
-                ) : null}
-              </>
-            )}
-          </div>
-        )}
-        {cursor ? (
-          <button
-            className="btn small load-more"
-            type="button"
-            disabled={loadingMore}
-            onClick={() => void load(cursor)}
-          >
-            {loadingMore ? "Loading…" : "Load more"}
-          </button>
-        ) : null}
-      </section>
+              ) : null}
+            </div>
+          ) : scope === "root" ? (
+            <div className="session-list">
+              {tree.nodes.length === 0 ? (
+                <div className="empty">No root sessions in the loaded page.</div>
+              ) : (
+                <>
+                  {rootGroups.unread.length > 0 ? (
+                    <SessionUnreadGroup
+                      count={rootGroups.unread.length}
+                      hasRest={rootGroups.read.length > 0}
+                    >
+                      {rootGroups.unread.map(rootRow)}
+                    </SessionUnreadGroup>
+                  ) : null}
+                  {rootGroups.read.length > 0 ? (
+                    <div className="session-list">
+                      {rootGroups.read.map(rootRow)}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="session-list">
+              {subagentSessions.length === 0 ? (
+                <div className="empty">No subagents in the loaded page.</div>
+              ) : (
+                <>
+                  {subagentGroups.unread.length > 0 ? (
+                    <SessionUnreadGroup
+                      count={subagentGroups.unread.length}
+                      hasRest={subagentGroups.read.length > 0}
+                    >
+                      {subagentGroups.unread.map(sessionRow)}
+                    </SessionUnreadGroup>
+                  ) : null}
+                  {subagentGroups.read.length > 0 ? (
+                    <div className="session-list">
+                      {subagentGroups.read.map(sessionRow)}
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          )}
+          {cursor ? (
+            <button
+              className="btn small load-more"
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void load(cursor)}
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          ) : null}
+        </section>
+
+        <SessionRail
+          items={previewItems}
+          total={previewTotal}
+          loading={attentionLoading}
+          error={attentionError}
+          titles={sessionTitles}
+          running={runningSessions.slice(0, 3)}
+          runningTotal={runningSessions.length}
+          loadedOnly={Boolean(cursor)}
+          stats={todayStats}
+          onOpenAttention={props.onOpenAttention}
+          onOpenSession={props.onOpen}
+          onOpenInbox={props.onOpenInbox}
+        />
+      </div>
     </>
   );
 }
+
 
 export function ProviderForm(props: {
   client: HubClient;

@@ -108,7 +108,7 @@ describe("partitionUnread", () => {
 });
 
 describe("branchChildLabel", () => {
-  it("names running and unread direct children", () => {
+  it("names running children and never counts subagent unread", () => {
     const tree = buildSessionTree([
       session("root", 10),
       {
@@ -119,7 +119,7 @@ describe("branchChildLabel", () => {
       { ...session("child-b", 30, "root"), unread: true },
     ]);
     expect(branchChildLabel(tree.nodes[0]!)).toBe(
-      "2 subagents · 1 running · 2 unread",
+      "2 subagents · 1 running",
     );
   });
 

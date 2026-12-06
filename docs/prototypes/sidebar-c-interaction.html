@@ -1,0 +1,1633 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · C sidebar interaction prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .ix-page {
+        width: min(880px, 100%);
+        margin: 0 auto;
+        padding: 28px 24px 64px;
+      }
+
+      .ix-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 26px;
+      }
+
+      .ix-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ix-header h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .ix-header p {
+        max-width: 650px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .ix-order {
+        display: inline-flex;
+        flex: none;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .ix-order button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .ix-order button.active {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .ix-order button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+
+      .ix-stage {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 500px);
+        align-items: start;
+        justify-content: center;
+        gap: 28px;
+      }
+
+      /* Sidebar */
+      .ix-sidebar {
+        display: flex;
+        width: 300px;
+        height: 720px;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .ix-sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 16px 8px;
+      }
+
+      .ix-sidebar-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ix-sidebar-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ix-filters {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 0 8px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .ix-search {
+        width: 100%;
+        min-height: 32px;
+        padding: 4px 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-sm);
+        outline: 0;
+      }
+
+      .ix-search:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+      }
+
+      .ix-search::placeholder {
+        color: var(--faint);
+      }
+
+      .ix-selects {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .ix-select {
+        min-width: 0;
+        min-height: 30px;
+        padding: 2px 4px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ix-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 8px 8px 12px;
+        scrollbar-color: var(--border-strong) transparent;
+        scrollbar-width: thin;
+      }
+
+      .ix-list.is-animating {
+        cursor: progress;
+        user-select: none;
+      }
+
+      .ix-list.is-animating button {
+        pointer-events: none;
+      }
+
+      .ix-list::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .ix-list::-webkit-scrollbar-thumb {
+        border: 2px solid var(--sidebar);
+        border-radius: 99px;
+        background: var(--border-strong);
+      }
+
+      .ix-empty {
+        padding: 16px 8px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .ix-folder {
+        position: relative;
+        margin-top: 6px;
+        border-radius: var(--radius-sm);
+      }
+
+      .ix-folder:first-child {
+        margin-top: 0;
+      }
+
+      .ix-folder::before {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -4px;
+        width: 2px;
+        border-radius: var(--radius-pill);
+        background: var(--border-strong);
+        content: "";
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      .ix-folder:has(.ix-folder-toggle:focus-visible)::before {
+        opacity: 1;
+      }
+
+      @media (hover: hover) {
+        .ix-folder:has(.ix-folder-toggle:hover)::before {
+          opacity: 1;
+        }
+      }
+
+      .ix-folder-head {
+        display: flex;
+        align-items: center;
+        min-height: 24px;
+        margin-bottom: 2px;
+        border-radius: var(--radius-sm);
+        transition: background 120ms ease;
+      }
+
+      .ix-folder:has(.ix-folder-toggle:focus-visible) .ix-folder-head {
+        background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+      }
+
+      @media (hover: hover) {
+        .ix-folder:has(.ix-folder-toggle:hover) .ix-folder-head {
+          background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+        }
+      }
+
+      .ix-folder-toggle {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 2px 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .ix-folder-toggle:active {
+        background: color-mix(in srgb, var(--surface-3) 60%, transparent);
+      }
+
+      .ix-folder-toggle:focus-visible,
+      .ix-more:focus-visible,
+      .ix-row:focus-visible,
+      .ix-disclosure:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
+
+      .ix-chevron {
+        display: inline-flex;
+        width: 12px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        color: var(--faint);
+        font-size: 12px;
+        line-height: 1;
+        opacity: 0;
+        transition:
+          opacity 120ms ease,
+          transform 120ms ease;
+      }
+
+      .ix-folder-toggle:focus-visible .ix-chevron,
+      .ix-folder[data-open="false"] .ix-chevron {
+        opacity: 1;
+      }
+
+      @media (hover: hover) {
+        .ix-folder-toggle:hover .ix-chevron {
+          opacity: 1;
+        }
+      }
+
+      .ix-folder[data-open="false"] .ix-chevron {
+        transform: none;
+      }
+
+      .ix-chevron.open {
+        transform: rotate(90deg);
+      }
+
+      .ix-path {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        line-height: 1.4;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ix-folder-actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+        padding-right: 4px;
+      }
+
+      .ix-count {
+        padding: 0 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ix-more {
+        min-width: 28px;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (hover: hover) {
+        .ix-more:hover {
+          color: var(--accent);
+          background: color-mix(in srgb, var(--surface-3) 55%, transparent);
+        }
+      }
+
+      .ix-more:active {
+        background: var(--surface-3);
+      }
+
+      .ix-folder[data-open="false"] .ix-only-open,
+      .ix-folder[data-open="true"] .ix-only-closed,
+      .ix-folder[data-full="false"] .ix-only-full,
+      .ix-folder[data-full="true"] .ix-only-preview {
+        display: none;
+      }
+
+      .ix-collapse {
+        display: grid;
+        grid-template-rows: 1fr;
+        transition: grid-template-rows 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+
+      .ix-collapse[data-open="false"] {
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 150ms cubic-bezier(0.42, 0, 1, 1);
+      }
+
+      .ix-collapse-inner {
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .ix-row-wrap {
+        position: relative;
+      }
+
+      .ix-row {
+        display: grid;
+        width: 100%;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        column-gap: 5px;
+        align-items: start;
+        min-height: 29px;
+        padding: 5px 4px 5px 6px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+      }
+
+      .ix-row + .ix-row,
+      .ix-row-wrap + .ix-row-wrap {
+        margin-top: 2px;
+      }
+
+      @media (hover: hover) {
+        .ix-row:hover {
+          background: var(--surface-3);
+        }
+      }
+
+      .ix-row:active {
+        background: var(--surface-2);
+      }
+
+      .ix-row.is-current {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .ix-row.is-unread .ix-time {
+        color: var(--accent);
+      }
+
+      .ix-dot {
+        width: 6px;
+        height: 6px;
+        margin-top: 6px;
+        border-radius: var(--radius-pill);
+        background: transparent;
+      }
+
+      .ix-dot.running {
+        background: var(--success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .ix-dot.error {
+        background: var(--danger);
+      }
+
+      .ix-main {
+        min-width: 0;
+      }
+
+      .ix-row.has-children .ix-main {
+        padding-right: 22px;
+      }
+
+      .ix-title {
+        display: block;
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 400;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ix-time {
+        margin-top: 2px;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .ix-unread-dot {
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        margin-right: 4px;
+        border-radius: var(--radius-pill);
+        background: var(--accent);
+        vertical-align: 1px;
+      }
+
+      .ix-disclosure {
+        position: absolute;
+        top: 0;
+        right: 25px;
+        display: grid;
+        width: 22px;
+        height: 100%;
+        place-items: center;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--faint);
+        font-size: 13px;
+        line-height: 1;
+      }
+
+      @media (hover: hover) {
+        .ix-disclosure:hover {
+          color: var(--text);
+          background: color-mix(in srgb, var(--surface-3) 55%, transparent);
+        }
+      }
+
+      .ix-disclosure:active {
+        background: var(--surface-3);
+      }
+
+      .ix-disclosure-chevron {
+        transition: transform 120ms ease;
+      }
+
+      .ix-disclosure-chevron.open {
+        transform: rotate(90deg);
+      }
+
+      .ix-children {
+        margin-left: 8px;
+        padding-left: 6px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .ix-children .ix-row {
+        min-height: 27px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+      }
+
+      .ix-children .ix-title {
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
+
+      .ix-children .ix-dot {
+        margin-top: 5px;
+      }
+
+      .ix-row.ix-pulse {
+        animation: ixPulse 720ms ease;
+      }
+
+      .ix-row.ix-enter {
+        animation: ixEnter 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+
+      @keyframes ixPulse {
+        0% {
+          background: color-mix(in srgb, var(--accent) 18%, transparent);
+        }
+        100% {
+          background: transparent;
+        }
+      }
+
+      @keyframes ixEnter {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Console */
+      .ix-console {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .ix-card {
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .ix-card-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .ix-active-title {
+        margin: 4px 0 0;
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-lg);
+        font-weight: 500;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .ix-active-meta {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .ix-action-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .ix-btn {
+        min-height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      @media (hover: hover) {
+        .ix-btn:hover {
+          background: var(--surface-3);
+        }
+      }
+
+      .ix-btn:active {
+        background: var(--surface-3);
+        border-color: var(--border-strong);
+      }
+
+      .ix-btn:disabled {
+        color: var(--faint);
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .ix-btn.primary {
+        border-color: var(--accent-strong);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .ix-btn.primary:hover {
+        background: var(--accent-strong);
+      }
+
+      .ix-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .ix-btn.danger-quiet {
+        color: var(--danger);
+        border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+      }
+
+      .ix-console-note {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .ix-log {
+        display: flex;
+        min-height: 148px;
+        flex-direction: column;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .ix-log li {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr);
+        gap: 8px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .ix-log li span {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ix-log-empty {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .ix-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .ix-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .ix-swatch {
+        width: 7px;
+        height: 7px;
+        border-radius: var(--radius-pill);
+        background: var(--success);
+      }
+
+      .ix-swatch.unread {
+        background: var(--accent);
+      }
+
+      .ix-swatch.current {
+        width: 9px;
+        height: 9px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      @media (max-width: 860px) {
+        .ix-page {
+          padding: 20px 16px 48px;
+        }
+
+        .ix-header {
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .ix-stage {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 20px;
+        }
+
+        .ix-sidebar {
+          width: 100%;
+          max-width: 360px;
+          height: 600px;
+          margin: 0 auto;
+        }
+
+        .ix-console {
+          width: 100%;
+          max-width: 520px;
+          margin: 0 auto;
+        }
+
+        .ix-order button {
+          min-height: 44px;
+          font-size: var(--text-sm);
+        }
+
+        .ix-search,
+        .ix-select {
+          min-height: 44px;
+          font-size: 16px;
+        }
+
+        .ix-folder-toggle,
+        .ix-more {
+          min-height: 44px;
+        }
+
+        .ix-folder-toggle .ix-path {
+          font-size: var(--text-sm);
+        }
+
+        .ix-more {
+          min-width: 44px;
+          font-size: var(--text-xs);
+        }
+
+        .ix-count {
+          font-size: var(--text-xs);
+        }
+
+        .ix-row-wrap {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 44px;
+        }
+
+        .ix-row {
+          min-height: 44px;
+          padding-top: 8px;
+          padding-bottom: 8px;
+          align-items: center;
+        }
+
+        .ix-row.has-children .ix-main {
+          padding-right: 0;
+        }
+
+        .ix-row .ix-dot,
+        .ix-row .ix-time {
+          margin-top: 0;
+        }
+
+        .ix-row .ix-time {
+          font-size: var(--text-xs);
+        }
+
+        .ix-disclosure {
+          position: static;
+          right: auto;
+          top: auto;
+          width: 44px;
+          height: 44px;
+          min-height: 44px;
+          align-self: center;
+          justify-self: end;
+          font-size: 16px;
+        }
+
+        .ix-children .ix-row {
+          min-height: 44px;
+        }
+
+        .ix-btn {
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 420px) {
+        .ix-page {
+          padding-right: 10px;
+          padding-left: 10px;
+        }
+
+        .ix-sidebar {
+          max-width: 100%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ix-collapse,
+        .ix-chevron,
+        .ix-disclosure-chevron,
+        .ix-folder::before,
+        .ix-folder-head {
+          transition: none;
+        }
+
+        .ix-row.ix-pulse,
+        .ix-row.ix-enter {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="ix-page">
+      <header class="ix-header">
+        <div>
+          <p class="ix-eyebrow">Oktoso · C interaction prototype</p>
+          <h1>Folder sidebar, live</h1>
+          <p>
+            Click a row, ping it, or create a session. Watch the folder and row
+            order move. Hover a folder title to see its whole region.
+          </p>
+        </div>
+        <div class="ix-order" role="group" aria-label="Order mode">
+          <button type="button" data-order="activity" aria-pressed="true">Activity order</button>
+          <button type="button" data-order="stable" aria-pressed="false">Stable order</button>
+        </div>
+      </header>
+
+      <section class="ix-stage">
+        <section class="ix-sidebar" aria-label="Sessions">
+          <div class="ix-sidebar-head">
+            <span class="ix-sidebar-label">Sessions</span>
+            <span class="ix-sidebar-count" id="ix-total">0</span>
+          </div>
+          <div class="ix-filters">
+            <input id="ix-search" class="ix-search" type="search" placeholder="Search sessions…" aria-label="Search sessions" />
+            <div class="ix-selects">
+              <select class="ix-select" aria-label="Provider">
+                <option>All providers</option>
+              </select>
+              <select id="ix-status" class="ix-select" aria-label="Filter by status">
+                <option value="all">Any status</option>
+                <option value="running">Running</option>
+                <option value="idle">Idle</option>
+              </select>
+            </div>
+          </div>
+          <div id="ix-list" class="ix-list"></div>
+        </section>
+
+        <aside class="ix-console">
+          <section class="ix-card">
+            <p class="ix-card-eyebrow">Active session</p>
+            <h2 class="ix-active-title" id="ix-active-title">No session selected</h2>
+            <p class="ix-active-meta" id="ix-active-meta">Select a row in the sidebar.</p>
+            <div class="ix-action-grid" style="margin-top: 14px">
+              <button class="ix-btn primary" id="ix-ping" type="button">Ping selected</button>
+              <button class="ix-btn" id="ix-new" type="button">New session</button>
+              <button class="ix-btn" id="ix-read" type="button">Mark read</button>
+              <button class="ix-btn" id="ix-auto" type="button">Auto demo</button>
+              <button class="ix-btn danger-quiet" id="ix-reset" type="button">Reset</button>
+            </div>
+            <div class="ix-action-grid" style="margin-top: 12px">
+              <button class="ix-btn" id="ix-collapse-all" type="button">Collapse all folders</button>
+            </div>
+          </section>
+
+          <section class="ix-card">
+            <p class="ix-card-eyebrow">Movement log</p>
+            <ol class="ix-log" id="ix-log" aria-live="polite"></ol>
+          </section>
+
+          <section class="ix-card">
+            <p class="ix-card-eyebrow">State</p>
+            <div class="ix-legend">
+              <span><i class="ix-swatch"></i>running</span>
+              <span><i class="ix-swatch unread"></i>unread</span>
+              <span><i class="ix-swatch current"></i>current</span>
+            </div>
+            <p class="ix-console-note" style="margin-top: 10px">
+              Hover the folder title to reveal its region; row hover stays local.
+              Collapse, expand, and +N are click/tap controls. Stable order holds
+              position while activity still updates in place.
+            </p>
+            <p class="ix-console-note" style="margin-top: 6px">
+              Motion: ease-out · 240ms reorder · 200ms fold. Fast start, soft settle.
+            </p>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const NOW = () => Date.now();
+      const M = 60 * 1000;
+      const H = 60 * M;
+
+      let nextID = 100;
+      let nextTask = 1;
+      let autoTimer;
+      let logSeq = 0;
+
+      function makeChild(title, minutes, stableOrder) {
+        return {
+          id: `s${nextID++}`,
+          title,
+          updatedAt: NOW() - minutes * M,
+          running: false,
+          unread: false,
+          stableOrder,
+          children: [],
+        };
+      }
+
+      function makeRoot(title, minutes, stableOrder, options = {}) {
+        return {
+          id: `s${nextID++}`,
+          title,
+          updatedAt: NOW() - minutes * M,
+          running: Boolean(options.running),
+          unread: Boolean(options.unread),
+          stableOrder,
+          children: options.children ?? [],
+        };
+      }
+
+      function initialData() {
+        nextID = 100;
+        nextTask = 1;
+        const beaconRelay = [
+          makeRoot("Relay picker polish", 0.03, 0, { running: true }),
+          makeRoot("Keyboard navigation", 180, 1, {
+            children: [
+              makeChild("Focus ring audit", 3 * 24 * 60, 0),
+              makeChild("Escape handling", 4 * 24 * 60, 1),
+            ],
+          }),
+          makeRoot("Permission card copy", 360, 2),
+          makeRoot("Command palette grouping", 4 * 24 * 60, 3),
+          makeRoot("Draft state restore", 5 * 24 * 60, 4),
+          makeRoot("Empty state copy", 8 * 24 * 60, 5),
+        ];
+        const harborNotes = [
+          makeRoot("Q3 planning notes", 0.45, 0, { running: true }),
+          makeRoot("Meeting follow-ups", 2 * 24 * 60, 1),
+        ];
+        const cinderEtl = [makeRoot("Import cleanup", 60, 0)];
+        const beaconIndex = [
+          makeRoot("Session index cache", 60, 0, {
+            children: [makeChild("Index rebuild trace", 2 * 24 * 60, 0)],
+          }),
+          makeRoot("Search result ranking", 240, 1),
+        ];
+        const northstarMapper = [makeRoot("Map tile prefetch", 60, 0)];
+        const driftDesign = [
+          makeRoot("Font token audit", 60, 0),
+          makeRoot("Spacing scale review", 2 * 24 * 60, 1),
+          makeRoot("Contrast matrix", 3 * 24 * 60, 2),
+          makeRoot("Radius audit", 4 * 24 * 60, 3),
+          makeRoot("Motion tokens", 5 * 24 * 60, 4),
+          makeRoot("Icon inventory", 6 * 24 * 60, 5),
+        ];
+        const harborRelease = [makeRoot("Release checklist", 180, 0)];
+        const beaconOpenWebUI = [
+          makeRoot("Folder move flow", 240, 0),
+          makeRoot("Chat retry policy", 2 * 24 * 60, 1),
+        ];
+        const northstarTravel = [
+          makeRoot("Trip budget sheet", 18 * 60, 0),
+          makeRoot("Packing list", 18 * 60, 1),
+          makeRoot("Route links", 18 * 60, 2),
+        ];
+        const lumenDocs = [makeRoot("Docs navigation pass", 24 * 60, 0)];
+        const cinderSandbox = [
+          makeRoot("Retry loop trace", 24 * 60, 0),
+          makeRoot("Timeout policy", 2 * 24 * 60, 1),
+        ];
+        const driftIcons = [
+          makeRoot("Icon size audit", 2 * 24 * 60, 0),
+          makeRoot("Stroke contrast", 2 * 24 * 60, 1),
+        ];
+
+        const folders = [
+          { id: "beacon-relay", path: "beacon / relay-ui", roots: beaconRelay, stableOrder: 0, open: true, full: false },
+          { id: "harbor-notes", path: "harbor / notes", roots: harborNotes, stableOrder: 1, open: true, full: false },
+          { id: "cinder-etl", path: "cinder / etl", roots: cinderEtl, stableOrder: 2, open: true, full: false },
+          { id: "beacon-index", path: "beacon / session-index", roots: beaconIndex, stableOrder: 3, open: true, full: false },
+          { id: "northstar-mapper", path: "northstar / mapper", roots: northstarMapper, stableOrder: 4, open: true, full: false },
+          { id: "drift-design", path: "drift / design-system", roots: driftDesign, stableOrder: 5, open: true, full: false },
+          { id: "harbor-release", path: "harbor / release", roots: harborRelease, stableOrder: 6, open: true, full: false },
+          { id: "beacon-openwebui", path: "beacon / webui-edit", roots: beaconOpenWebUI, stableOrder: 7, open: true, full: false },
+          { id: "northstar-travel", path: "northstar / travel", roots: northstarTravel, stableOrder: 8, open: true, full: false },
+          { id: "lumen-docs", path: "lumen / docs", roots: lumenDocs, stableOrder: 9, open: true, full: false },
+          { id: "cinder-sandbox", path: "cinder / sandbox", roots: cinderSandbox, stableOrder: 10, open: true, full: false },
+          { id: "drift-icons", path: "drift / icons", roots: driftIcons, stableOrder: 11, open: true, full: false },
+        ];
+
+        return { folders, order: "activity", query: "", status: "all", selectedId: beaconRelay[0].id };
+      }
+
+      let state = initialData();
+
+      function esc(value) {
+        return String(value).replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[char]);
+      }
+
+      function relativeTime(at) {
+        const diff = Math.max(0, NOW() - at);
+        if (diff < 60_000) return `${Math.max(1, Math.round(diff / 1_000))}s`;
+        if (diff < H) return `${Math.round(diff / M)}m`;
+        if (diff < 24 * H) return `${Math.round(diff / H)}h`;
+        return `${Math.round(diff / (24 * H))}d`;
+      }
+
+      function allRoots() {
+        return state.folders.flatMap((folder) =>
+          folder.roots.map((root) => ({ folder, root })),
+        );
+      }
+
+      function findSession(id) {
+        for (const folder of state.folders) {
+          for (const root of folder.roots) {
+            if (root.id === id) return { folder, root, session: root };
+            for (const child of root.children) {
+              if (child.id === id) return { folder, root, session: child };
+            }
+          }
+        }
+        return undefined;
+      }
+
+      function rootLatest(root) {
+        return Math.max(
+          root.updatedAt,
+          ...root.children.map((child) => child.updatedAt),
+        );
+      }
+
+      function folderLatest(folder) {
+        return Math.max(0, ...folder.roots.map(rootLatest));
+      }
+
+      function selectedRoot() {
+        const found = state.selectedId ? findSession(state.selectedId) : undefined;
+        return found?.root;
+      }
+
+      function selectedFolder() {
+        const found = state.selectedId ? findSession(state.selectedId) : undefined;
+        return found?.folder;
+      }
+
+      function matchesRoot(folder, root) {
+        const query = state.query.trim().toLowerCase();
+        if (state.status === "running") {
+          if (!root.running && !root.children.some((child) => child.running)) return false;
+        } else if (state.status === "idle") {
+          if (root.running || root.children.some((child) => child.running)) return false;
+        }
+        if (!query) return true;
+        return [
+          folder.path,
+          root.title,
+          ...root.children.map((child) => child.title),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
+      }
+
+      function matchesRootContext(folder, root) {
+        const query = state.query.trim().toLowerCase();
+        if (!query) return true;
+        return [folder.path, root.title, ...root.children.map((child) => child.title)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
+      }
+
+      function isRootActive(root) {
+        const current = selectedRoot();
+        if (current?.id === root.id) return true;
+        if (root.running || root.unread) return true;
+        if (root.children.some((child) => child.running)) return true;
+        return NOW() - rootLatest(root) <= H;
+      }
+
+      function visibleRoots(folder) {
+        const roots = folder.roots
+          .filter((root) => matchesRoot(folder, root))
+          .sort((left, right) =>
+            state.order === "stable"
+              ? left.stableOrder - right.stableOrder
+              : rootLatest(right) - rootLatest(left),
+          );
+        if (roots.length === 0) return { preview: [], extra: [] };
+        const activeRecent = roots.filter(
+          (root) => isRootActive(root) || NOW() - rootLatest(root) <= 24 * H,
+        );
+        const pool = activeRecent.length > 0 ? activeRecent : roots.slice(0, 1);
+        const preview = pool.slice(0, 3);
+        const current = selectedRoot();
+        if (current && roots.includes(current) && !preview.includes(current)) {
+          preview[preview.length - 1] = current;
+        }
+        const extra = roots.filter((root) => !preview.includes(root));
+        return { preview, extra };
+      }
+
+      function visibleFolders() {
+        const folders = state.folders.filter((folder) =>
+          folder.roots.some((root) => matchesRoot(folder, root)),
+        );
+        return folders.sort((left, right) =>
+          state.order === "stable"
+            ? left.stableOrder - right.stableOrder
+            : folderLatest(right) - folderLatest(left),
+        );
+      }
+
+      function childRows(root) {
+        const children = [...root.children].sort((left, right) =>
+          state.order === "stable"
+            ? left.stableOrder - right.stableOrder
+            : right.updatedAt - left.updatedAt,
+        );
+        return children
+          .map((child) => {
+            const found = { root };
+            const active = state.selectedId === child.id;
+            return `
+              <div class="ix-row-wrap">
+                <button class="ix-row ${active ? "is-current" : ""}" type="button" data-session="${child.id}" data-root="${root.id}">
+                  <span class="ix-dot ${child.running ? "running" : ""}" aria-hidden="true"></span>
+                  <span class="ix-main">
+                    <span class="ix-title">${esc(child.title)}</span>
+                  </span>
+                  <span class="ix-time">${relativeTime(child.updatedAt)}</span>
+                </button>
+              </div>`;
+          })
+          .join("");
+      }
+
+      function rootRow(root, folder) {
+        const active = state.selectedId === root.id;
+        const unread = root.unread;
+        return `
+          <div class="ix-row-wrap" data-flip-session="${root.id}" data-folder-id="${folder.id}">
+            <button class="ix-row ${active ? "is-current" : ""} ${unread ? "is-unread" : ""} ${root.children.length ? "has-children" : ""}" type="button" data-session="${root.id}" data-root="${root.id}">
+              <span class="ix-dot ${root.running ? "running" : ""}" aria-hidden="true"></span>
+              <span class="ix-main">
+                <span class="ix-title">${esc(root.title)}</span>
+              </span>
+              <span class="ix-time">${unread ? '<i class="ix-unread-dot" aria-hidden="true"></i>' : ""}${relativeTime(rootLatest(root))}</span>
+            </button>
+            ${root.children.length ? `
+              <button class="ix-disclosure" type="button" data-children="${root.id}" aria-expanded="${root.open ? "true" : "false"}" aria-label="${root.open ? "Hide" : "Show"} ${root.children.length} subagents of ${esc(root.title)}">
+                <span class="ix-disclosure-chevron ${root.open ? "open" : ""}" aria-hidden="true">›</span>
+              </button>` : ""}
+          </div>
+          ${root.children.length ? `
+            <div class="ix-collapse ix-children" data-children-open="${root.id}" data-open="${root.open ? "true" : "false"}">
+              <div class="ix-collapse-inner">${childRows(root)}</div>
+            </div>` : ""}`;
+      }
+
+      function folderMarkup(folder) {
+        const { preview, extra } = visibleRoots(folder);
+        if (preview.length === 0 && extra.length === 0) return "";
+        const total = folder.roots.filter((root) => matchesRoot(folder, root)).length;
+        return `
+          <section class="ix-folder" data-folder="${folder.id}" data-open="${folder.open ? "true" : "false"}" data-full="${folder.full ? "true" : "false"}" data-flip-folder="${folder.id}">
+            <div class="ix-folder-head">
+              <button class="ix-folder-toggle" type="button" data-toggle-folder="${folder.id}" aria-expanded="${folder.open ? "true" : "false"}">
+                <span class="ix-chevron ${folder.open ? "open" : ""}" aria-hidden="true">›</span>
+                <span class="ix-path">${esc(folder.path)}</span>
+              </button>
+              <div class="ix-folder-actions">
+                <span class="ix-count ix-only-closed">${total}</span>
+                ${extra.length > 0 ? `<button class="ix-more ix-only-open ix-only-preview" type="button" data-toggle-full="${folder.id}" aria-label="Show ${extra.length} more sessions in ${esc(folder.path)}">+${extra.length}</button>` : ""}
+                ${extra.length > 0 ? `<button class="ix-more ix-only-open ix-only-full" type="button" data-toggle-full="${folder.id}" aria-label="Show fewer sessions in ${esc(folder.path)}">Less</button>` : ""}
+              </div>
+            </div>
+            <div class="ix-collapse ix-folder-body" data-open="${folder.open ? "true" : "false"}">
+              <div class="ix-collapse-inner">
+                ${preview.map((root) => rootRow(root, folder)).join("")}
+                ${extra.length > 0 ? `
+                  <div class="ix-collapse ix-extra" data-open="${folder.full ? "true" : "false"}">
+                    <div class="ix-collapse-inner">${extra.map((root) => rootRow(root, folder)).join("")}</div>
+                  </div>` : ""}
+              </div>
+            </div>
+          </section>`;
+      }
+
+      function capturePositions() {
+        const folders = new Map();
+        const rows = new Map();
+        document.querySelectorAll("[data-flip-folder]").forEach((el) => {
+          folders.set(el.dataset.flipFolder, el.getBoundingClientRect().top);
+        });
+        document.querySelectorAll("[data-flip-session]").forEach((el) => {
+          rows.set(el.dataset.flipSession, {
+            top: el.getBoundingClientRect().top,
+            folder: el.dataset.folderId,
+          });
+        });
+        return { folders, rows };
+      }
+
+      function animatePosition(el, dy) {
+        if (Math.abs(dy) < 1) return;
+        el.style.transition = "none";
+        el.style.transform = `translateY(${dy}px)`;
+        requestAnimationFrame(() => {
+          el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+          el.style.transform = "";
+          el.addEventListener(
+            "transitionend",
+            () => {
+              el.style.transition = "";
+              el.style.transform = "";
+            },
+            { once: true },
+          );
+        });
+      }
+
+      let motionLockTimer;
+
+      function lockListMotion() {
+        const list = document.getElementById("ix-list");
+        if (!list) return;
+        list.classList.add("is-animating");
+        list.setAttribute("aria-busy", "true");
+        if (motionLockTimer) window.clearTimeout(motionLockTimer);
+        motionLockTimer = window.setTimeout(() => {
+          list.classList.remove("is-animating");
+          list.removeAttribute("aria-busy");
+          motionLockTimer = undefined;
+        }, 272);
+      }
+
+      function applyMotion(previous, pulseId) {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) return;
+        let animated = false;
+        const movedFolders = new Set();
+        document.querySelectorAll("[data-flip-folder]").forEach((el) => {
+          const oldTop = previous.folders.get(el.dataset.flipFolder);
+          if (oldTop === undefined) return;
+          const dy = oldTop - el.getBoundingClientRect().top;
+          if (Math.abs(dy) > 1) {
+            movedFolders.add(el.dataset.flipFolder);
+            animatePosition(el, dy);
+            animated = true;
+          }
+        });
+        document.querySelectorAll("[data-flip-session]").forEach((el) => {
+          const old = previous.rows.get(el.dataset.flipSession);
+          if (!old) {
+            el.classList.add("ix-enter");
+            window.setTimeout(() => el.classList.remove("ix-enter"), 220);
+            animated = true;
+            return;
+          }
+          if (movedFolders.has(el.dataset.folderId)) return;
+          const dy = old.top - el.getBoundingClientRect().top;
+          if (Math.abs(dy) > 1) {
+            animatePosition(el, dy);
+            animated = true;
+          }
+        });
+        if (animated) lockListMotion();
+        if (pulseId) {
+          const row = document.querySelector(`[data-session="${pulseId}"]`);
+          if (row) {
+            row.classList.remove("ix-pulse");
+            void row.offsetWidth;
+            row.classList.add("ix-pulse");
+            window.setTimeout(() => row.classList.remove("ix-pulse"), 760);
+          }
+        }
+      }
+
+      function selectedLabel() {
+        const found = state.selectedId ? findSession(state.selectedId) : undefined;
+        if (!found) {
+          return { title: "No session selected", meta: "Select a row in the sidebar." };
+        }
+        const status = found.session.running
+          ? "running"
+          : found.session === found.root && found.root.unread
+            ? "unread"
+            : "idle";
+        return {
+          title: found.session.title,
+          meta: `${found.folder.path} · ${status} · ${relativeTime(found.session.updatedAt)}`,
+        };
+      }
+
+      function log(message) {
+        state.log = state.log ?? [];
+        state.log.unshift({ id: ++logSeq, message });
+        state.log = state.log.slice(0, 6);
+      }
+
+      function render(options = {}) {
+        const previous = options.previous ?? null;
+        const folders = visibleFolders();
+        const total = folders.reduce(
+          (sum, folder) => sum + folder.roots.filter((root) => matchesRoot(folder, root)).length,
+          0,
+        );
+        document.getElementById("ix-total").textContent = String(total);
+        document.getElementById("ix-list").innerHTML =
+          folders.length > 0
+            ? folders.map(folderMarkup).join("")
+            : '<div class="ix-empty">No sessions match.</div>';
+
+        const selected = selectedLabel();
+        document.getElementById("ix-active-title").textContent = selected.title;
+        document.getElementById("ix-active-meta").textContent = selected.meta;
+        document.getElementById("ix-ping").disabled = !state.selectedId;
+        document.getElementById("ix-read").disabled = !state.selectedId;
+
+        document.querySelectorAll("[data-order]").forEach((button) => {
+          const active = button.dataset.order === state.order;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        });
+
+        const logEl = document.getElementById("ix-log");
+        logEl.innerHTML = (state.log ?? []).length
+          ? state.log
+              .map(
+                (entry) =>
+                  `<li><span>${String(entry.id).padStart(2, "0")}</span><div>${esc(entry.message)}</div></li>`,
+              )
+              .join("")
+          : '<li class="ix-log-empty">No events yet.</li>';
+
+        if (previous) applyMotion(previous, options.pulseId);
+      }
+
+      function rerender(message, pulseId) {
+        if (message) log(message);
+        const previous = capturePositions();
+        render({ previous, pulseId });
+      }
+
+      function toggleFolder(id) {
+        const folder = state.folders.find((item) => item.id === id);
+        if (!folder) return;
+        folder.open = !folder.open;
+        const el = document.querySelector(`[data-folder="${id}"]`);
+        if (!el) return;
+        el.dataset.open = String(folder.open);
+        el.querySelector(".ix-folder-toggle").setAttribute("aria-expanded", String(folder.open));
+        el.querySelector(".ix-folder-body").dataset.open = String(folder.open);
+        el.querySelector(".ix-chevron").classList.toggle("open", folder.open);
+      }
+
+      function toggleFull(id) {
+        const folder = state.folders.find((item) => item.id === id);
+        if (!folder) return;
+        folder.full = !folder.full;
+        const el = document.querySelector(`[data-folder="${id}"]`);
+        if (!el) return;
+        el.dataset.full = String(folder.full);
+        const extra = el.querySelector(".ix-extra");
+        if (extra) extra.dataset.open = String(folder.full);
+      }
+
+      function toggleChildren(id) {
+        const found = findSession(id);
+        if (!found) return;
+        found.root.open = !found.root.open;
+        const button = document.querySelector(`[data-children="${id}"]`);
+        const wrapper = document.querySelector(`[data-children-open="${id}"]`);
+        if (button) {
+          button.setAttribute("aria-expanded", String(found.root.open));
+          button.setAttribute("aria-label", `${found.root.open ? "Hide" : "Show"} ${found.root.children.length} subagents of ${found.root.title}`);
+          const chevron = button.querySelector(".ix-disclosure-chevron");
+          if (chevron) chevron.classList.toggle("open", found.root.open);
+        }
+        if (wrapper) wrapper.dataset.open = String(found.root.open);
+      }
+
+      function selectSession(id) {
+        state.selectedId = id;
+        render();
+      }
+
+      function pingSession(id = state.selectedId) {
+        const found = id ? findSession(id) : undefined;
+        if (!found) return;
+        const { root, session, folder } = found;
+        const before = capturePositions();
+        session.running = true;
+        session.updatedAt = NOW();
+        root.unread = false;
+        const moved = state.order === "activity";
+        log(`Ping · ${session.title}${moved ? " · folder to front" : " · order held"}`);
+        render({ previous: before, pulseId: session.id });
+        window.setTimeout(() => {
+          const current = findSession(session.id);
+          if (!current) return;
+          current.session.running = false;
+          current.root.unread = true;
+          log(`Finished · ${current.session.title} · unread on root`);
+          const after = capturePositions();
+          render({ previous: after, pulseId: current.session.id });
+        }, 1200);
+      }
+
+      function newSession() {
+        const folder = selectedFolder() ?? state.folders[0];
+        if (!folder) return;
+        state.query = "";
+        state.status = "all";
+        document.getElementById("ix-search").value = "";
+        document.getElementById("ix-status").value = "all";
+        const minStable = Math.min(0, ...folder.roots.map((root) => root.stableOrder));
+        const root = makeRoot(`New task ${nextTask++}`, 0, minStable - 1, { running: true });
+        folder.roots.push(root);
+        folder.open = true;
+        folder.full = false;
+        state.selectedId = root.id;
+        log(`New session · ${root.title} · ${folder.path}`);
+        const before = capturePositions();
+        render({ previous: before, pulseId: root.id });
+        window.setTimeout(() => {
+          const current = findSession(root.id);
+          if (!current) return;
+          current.session.running = false;
+          current.root.unread = true;
+          log(`Finished · ${current.session.title} · unread on root`);
+          const after = capturePositions();
+          render({ previous: after, pulseId: current.session.id });
+        }, 1400);
+      }
+
+      function markRead() {
+        const found = state.selectedId ? findSession(state.selectedId) : undefined;
+        if (!found) return;
+        found.root.unread = false;
+        log(`Mark read · ${found.root.title}`);
+        rerender();
+      }
+
+      function reset() {
+        if (autoTimer) {
+          window.clearInterval(autoTimer);
+          autoTimer = undefined;
+        }
+        state = initialData();
+        state.log = [];
+        nextTask = 1;
+        document.getElementById("ix-search").value = "";
+        document.getElementById("ix-status").value = "all";
+        document.getElementById("ix-auto").textContent = "Auto demo";
+        render();
+      }
+
+      function chooseDemoTarget() {
+        const folders = visibleFolders();
+        if (folders.length === 0) return;
+        const folder = folders[Math.floor(Math.random() * folders.length)];
+        const { preview } = visibleRoots(folder);
+        const root = preview[Math.floor(Math.random() * preview.length)];
+        if (!root) return;
+        state.selectedId = root.id;
+        pingSession(root.id);
+      }
+
+      function startAuto() {
+        const button = document.getElementById("ix-auto");
+        if (autoTimer) {
+          window.clearInterval(autoTimer);
+          autoTimer = undefined;
+          button.textContent = "Auto demo";
+          log("Auto demo stopped");
+          rerender();
+          return;
+        }
+        button.textContent = "Stop demo";
+        log("Auto demo started");
+        rerender();
+        let tick = 0;
+        autoTimer = window.setInterval(() => {
+          tick += 1;
+          if (tick % 2 === 0) {
+            chooseDemoTarget();
+          } else {
+            newSession();
+          }
+        }, 1900);
+      }
+
+      document.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-toggle-folder]");
+        if (toggle) {
+          toggleFolder(toggle.dataset.toggleFolder);
+          return;
+        }
+        const full = event.target.closest("[data-toggle-full]");
+        if (full) {
+          toggleFull(full.dataset.toggleFull);
+          return;
+        }
+        const children = event.target.closest("[data-children]");
+        if (children) {
+          event.stopPropagation();
+          toggleChildren(children.dataset.children);
+          return;
+        }
+        const row = event.target.closest("[data-session]");
+        if (row && !event.target.closest(".ix-disclosure")) {
+          selectSession(row.dataset.session);
+          return;
+        }
+        const order = event.target.closest("[data-order]");
+        if (order) {
+          state.order = order.dataset.order;
+          log(`Order · ${state.order}`);
+          rerender();
+        }
+      });
+
+      document.getElementById("ix-search").addEventListener("input", (event) => {
+        state.query = event.currentTarget.value;
+        render();
+      });
+      document.getElementById("ix-status").addEventListener("change", (event) => {
+        state.status = event.currentTarget.value;
+        render();
+      });
+      document.getElementById("ix-ping").addEventListener("click", () => pingSession());
+      document.getElementById("ix-new").addEventListener("click", newSession);
+      document.getElementById("ix-read").addEventListener("click", markRead);
+      document.getElementById("ix-auto").addEventListener("click", startAuto);
+      document.getElementById("ix-reset").addEventListener("click", reset);
+      document.getElementById("ix-collapse-all").addEventListener("click", () => {
+        const anyOpen = state.folders.some((folder) => folder.open);
+        state.folders.forEach((folder) => {
+          folder.open = !anyOpen;
+        });
+        log(anyOpen ? "Folders collapsed" : "Folders expanded");
+        rerender();
+      });
+
+      log("Prototype loaded · select a row, ping it, or add a session");
+      render();
+    </script>
+  </body>
+</html>

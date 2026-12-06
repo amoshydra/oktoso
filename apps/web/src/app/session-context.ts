@@ -1,0 +1,172 @@
+import type { Session } from "@amoshydra/oktoso-contracts";
+import type { SessionTreeNode } from "./session-tree";
+
+export interface SessionFolderContext {
+  /** The title exactly as the provider stored it. */
+  rawTitle: string;
+  /** The task half after a leading `Folder - ` prefix is lifted. */
+  title: string;
+  /** The leaf folder or project, used as the last breadcrumb segment. */
+  folder: string;
+  /** Repo/worktree path for the compact folder line. */
+  segments: string[];
+  path: string;
+  /** The real project/directory path, without a title-derived repo prefix. */
+  projectPath: string;
+  /** The repo prefix when it adds a level above the project. */
+  repo?: string;
+}
+
+export function normalizeFolderName(value: string): string {
+  return String(value)
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+}
+
+function directoryName(directory: string | undefined): string | undefined {
+  if (!directory) return undefined;
+  const clean = directory.replace(/\/+$/, "");
+  const name = clean.slice(clean.lastIndexOf("/") + 1);
+  return name || undefined;
+}
+
+/**
+ * Split a manually prefixed title into a folder label and a task title.
+ *
+ * This is intentionally an experiment: it trusts the leading `Folder - `
+ * convention instead of guessing from the directory path, because a worktree
+ * path often does not carry the parent repo name. The raw title is preserved.
+ */
+export function sessionFolderContext(session: Session): SessionFolderContext {
+  const rawTitle =
+    typeof session.title === "string" && session.title.trim()
+      ? session.title.trim()
+      : "Untitled session";
+  const project =
+    session.project?.trim() ||
+    directoryName(session.directory) ||
+    "Unfiled";
+  const projectSegments = project
+    .split("/")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const folder = projectSegments.at(-1) ?? project;
+  const baseSegments =
+    projectSegments.length > 0 ? projectSegments : [folder];
+
+  const match = rawTitle.match(/^(.+?)\s*[-–—]\s+(.+)$/);
+  const prefix = match?.[1]?.trim();
+  const title = match?.[2]?.trim() || rawTitle;
+  const repo =
+    prefix && normalizeFolderName(prefix) !== normalizeFolderName(folder)
+      ? prefix
+      : undefined;
+  const segments =
+    repo &&
+    !baseSegments.some(
+      (segment) => normalizeFolderName(segment) === normalizeFolderName(repo),
+    )
+      ? [repo, ...baseSegments]
+      : baseSegments;
+
+  return {
+    rawTitle,
+    title: prefix ? title : rawTitle,
+    folder,
+    segments,
+    path: segments.join(" / "),
+    projectPath: baseSegments.join(" / "),
+    ...(repo ? { repo } : {}),
+  };
+}
+
+/**
+ * A row title for the experimental layouts. A and B intentionally lift the
+ * leading folder prefix into the path; C and the shipped row keep the stored
+ * title exactly as the provider wrote it.
+ */
+export function rowTitle(
+  session: Session,
+  layout?: "a" | "b" | "c",
+): string {
+  const context = sessionFolderContext(session);
+  return layout === "a" || layout === "b" ? context.title : context.rawTitle;
+}
+
+/**
+ * Group sessions by their displayed folder path and provider. Groups are
+ * newest-first, and rows inside a group are newest-first.
+ */
+export interface SessionFolderGroup {
+  key: string;
+  path: string;
+  sessions: Session[];
+  latestAt: number;
+}
+
+export function groupSessionsByFolder(sessions: Session[]): SessionFolderGroup[] {
+  const groups = new Map<string, SessionFolderGroup>();
+  for (const session of sessions) {
+    const context = sessionFolderContext(session);
+    const key = `${session.providerID}:${context.projectPath}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.sessions.push(session);
+      existing.latestAt = Math.max(existing.latestAt, session.updatedAt);
+    } else {
+      groups.set(key, {
+        key,
+        path: context.projectPath,
+        sessions: [session],
+        latestAt: session.updatedAt,
+      });
+    }
+  }
+  const list = [...groups.values()].sort(
+    (left, right) => right.latestAt - left.latestAt,
+  );
+  for (const group of list) {
+    group.sessions.sort((left, right) => right.updatedAt - left.updatedAt);
+  }
+  return list;
+}
+
+export interface SessionFolderTreeGroup {
+  key: string;
+  path: string;
+  nodes: SessionTreeNode[];
+  latestAt: number;
+}
+
+/**
+ * Group root session trees by their displayed folder path and provider. Nested
+ * subagents stay inside their parent node and do not become folder rows.
+ */
+export function groupSessionTreesByFolder(
+  nodes: SessionTreeNode[],
+): SessionFolderTreeGroup[] {
+  const groups = new Map<string, SessionFolderTreeGroup>();
+  for (const node of nodes) {
+    const context = sessionFolderContext(node.session);
+    const key = `${node.session.providerID}:${context.projectPath}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.nodes.push(node);
+      existing.latestAt = Math.max(existing.latestAt, node.latestAt);
+    } else {
+      groups.set(key, {
+        key,
+        path: context.projectPath,
+        nodes: [node],
+        latestAt: node.latestAt,
+      });
+    }
+  }
+  const list = [...groups.values()].sort(
+    (left, right) => right.latestAt - left.latestAt,
+  );
+  for (const group of list) {
+    group.nodes.sort((left, right) => right.latestAt - left.latestAt);
+  }
+  return list;
+}

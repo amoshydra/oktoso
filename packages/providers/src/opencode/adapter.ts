@@ -1955,13 +1955,15 @@ export class OpenCodeAdapter implements ProviderAdapter {
       title: raw.title?.trim() || "Untitled session",
       ...(directory ? { directory, project: projectName(directory) } : {}),
       ...(raw.parentID ? { parentRef: `${this.id}:${raw.parentID}` } : {}),
+      // Subagents never earn a user-facing unread mark; unread belongs to the
+      // parent task. Keep the provider flag out of the shared session shape.
+      unread: raw.parentID ? false : sessionUnread(raw),
       ...(raw.fork?.sessionID
         ? { forkRef: `${this.id}:${raw.fork.sessionID}` }
         : {}),
       ...(raw.agent ? { agent: raw.agent } : {}),
       ...(raw.model ? { model: modelRef(raw.model) } : {}),
       status: openCodeSessionStatus(raw),
-      unread: sessionUnread(raw),
       updatedAt: raw.time.updated,
       createdAt: raw.time.created,
       ...(typeof raw.cost === "number" ? { cost: raw.cost } : {}),

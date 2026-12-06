@@ -21,6 +21,7 @@ export type IconName =
   | "code"
   | "file"
   | "file-plus"
+  | "folder"
   | "pencil"
   | "globe"
   | "bot"
@@ -120,6 +121,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M14 3v4h4" />
       <path d="M12 12v5M9.5 14.5h5" />
     </>
+  ),
+  folder: (
+    <path d="M3 7a1 1 0 0 1 1-1h4l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z" />
   ),
   pencil: (
     <>

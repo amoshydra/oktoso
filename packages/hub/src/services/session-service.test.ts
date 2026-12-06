@@ -538,6 +538,7 @@ describe("SessionService read markers", () => {  it("keeps a session read across
       nativeID: "ses_child",
       title: "Child session",
       parentRef: root.ref,
+      unread: true,
       updatedAt: 300,
     };
     const adapter = {
@@ -554,7 +555,11 @@ describe("SessionService read markers", () => {  it("keeps a session read across
     } as unknown as ProviderRegistry;
     const sessions = new SessionService(registry, logger);
 
-    expect((await sessions.list({})).data).toHaveLength(2);
+    const all = (await sessions.list({})).data;
+    expect(all).toHaveLength(2);
+    expect(all.find((session) => session.ref === child.ref)?.unread).toBe(
+      false,
+    );
     expect((await sessions.list({ scope: "root" })).data).toEqual([
       expect.objectContaining({ ref: root.ref }),
     ]);

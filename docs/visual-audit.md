@@ -3436,3 +3436,134 @@ command while the picker is open.
 does not change, deletes the space, waits for the picker to close, and reopens
 it with a space. Desktop and mobile were reviewed at 1440, 1024, 390, and
 320px in dark and light with no horizontal overflow.
+
+## Folder sidebar and Sessions page (2026-12-06)
+
+**Files.** `apps/web/src/app/SessionsView.tsx`,
+`apps/web/src/app/SessionFolderGroups.tsx`,
+`apps/web/src/app/SessionRow.tsx`, `apps/web/src/app/SessionTree.tsx`,
+`apps/web/src/app/session-preview.ts`, `apps/web/src/app/session-context.ts`,
+`apps/web/src/styles.css`, `apps/web/src/app/settings-experimental.tsx`,
+`docs/ui-ia.md`, `docs/prototypes/sidebar-c-interaction.html`.
+
+**What changed.** Experimental C groups sessions by folder in the chat
+sidebar and, while C is active, on the Sessions page. All folders start open.
+A folder previews up to three active or recent roots, or one stale root as
+context; the hidden roots sit behind an inline `+N` in the header that becomes
+`Less` when expanded. A collapsed folder shows its root count instead. The
+header is a single quiet row: sentence-case folder path, optional provider when
+the list mixes providers, and the count or `+N` at the trailing edge. Hovering
+the folder label adds a header tint and a 2px left guide spanning the visible
+children; hovering a child only highlights that row. The guide uses a 4px gap
+from the content edge and does not shift layout.
+
+**Design rationale.** The sidebar is a switcher, not an archive. Grouping by
+folder removes the repeated project string from every row and lets one folder
+label carry it. The `+N` lives in the header because a trailing "more" row
+looked like a session that happened to be hidden. Only the label opens or
+closes a folder: expanding on hover caused accidental folds whenever the
+pointer crossed the group. The Sessions page uses the same model so the two
+surfaces do not teach different folder behavior; the `Subagents` scope stays a
+flat audit list because it is a lineage view, not a folder view.
+
+**Measured.** Folder headers are 24px and session rows 31px on fine pointers;
+coarse pointers raise both to 44px. The folder path is 11px and rows use 14px
+normal-weight titles. The collapse grid is 200ms ease-out on open and 150ms
+ease-in on close. Reorder motion in the sidebar is 240ms
+`cubic-bezier(0.2, 0.8, 0.2, 1)`; the list locks pointer input for the
+transition with `aria-busy`, released on the last `transitionend` plus a 32ms
+buffer. The Sessions page keeps its native scroll and does not lock input on
+background refreshes. No type, spacing, radius, or color token was added.
+
+**Verification.** Reviewed at 1440, 1024, 390, and 320px in dark and light with
+no horizontal overflow. Coarse-pointer checks confirm 44px folder, `+N`, row,
+and disclosure targets and visible folder chevrons. The sidebar and page both
+preview, expand, collapse, and keep subagents nested; switching C off restores
+the unread-first Sessions list. `brand:check` and `privacy:check` pass.
+
+## Session overview rail (2026-12-06)
+
+**Files.** `apps/web/src/app/SessionsView.tsx`,
+`apps/web/src/app/SessionRail.tsx`,
+`apps/web/src/app/SessionFolderGroups.tsx`,
+`apps/web/src/app/session-preview.ts`,
+`apps/web/src/app/attention-preview.ts`, `apps/web/src/app/InboxView.tsx`,
+`apps/web/src/app/App.tsx`, `apps/web/src/styles.css`, `docs/ui-ia.md`.
+
+**What changed.** The Sessions page uses its horizontal space for a read-only
+rail instead of leaving the list in a narrow strip. Above 1320px the rail is
+320px; between 1101 and 1319px it is 280px; at 1100px and below it becomes a
+compact `Needs you` strip above the panel. The list itself stays one column.
+The rail carries `Needs you` (blocking first, up to three), `Running now` (up to
+three live sessions), and `Today` (sessions, tokens, and cost across the loaded
+page). Needs rows open the exact attention item in chat; running rows open the
+session; `Open Inbox` is the only handoff. In C, folder headers add a 6px
+running or attention signal so a hidden request is still visible while the
+folder is collapsed.
+
+**Design rationale.** The empty space was horizontal, not vertical. Two folder
+columns were rejected because they make the user scan two places for the same
+kind of row. A second inbox with action buttons was also rejected: approvals
+and questions would then have two mutation surfaces with separate busy and
+error states. The rail is a summary, not a second Inbox. Attention rows deep
+link to the existing attention card, so the action stays in one place. `Today`
+is over the loaded page and says so in its tooltip rather than implying a
+complete account total.
+
+**Measured.** No type, spacing, radius, or color token was added. Rail padding
+is 16px, section rules use `--border-subtle`, and rows use the 12px compact
+role with 10–11px metadata. At 1440px the list is 928px and the rail is 320px;
+at 1200px the list is 784px and the rail is 280px. Rail rows and running rows
+use 44px targets on coarse pointers. The rail sticks 16px inside the content
+scrollport. Collapsed folder headers show a 6px signal: amber for attention,
+green for running, with the state in the toggle's accessible name. Open
+folders do not repeat it; the row dot or attention badge is the source there.
+Unread deliberately has no folder dot. Every folder header names its provider beside the path; rows stay quiet
+because a folder is provider-scoped. C groups by the real workspace/project path, so
+a title prefix never becomes a synthetic parent folder. C and the shipped rows
+display the stored title verbatim, including a leading `Folder - ` prefix; A
+and B are the only variants that lift it into the path. Regression tests cover
+the title and the grouping path. Nothing is hidden when the provider and
+the folder share a word. Status dots use the first title line as their reference. C rows use a 6px
+dot against a 14px title on an 18.9px line, so the offset is
+`(18.9 - 6) / 2 = 6.45px`; shipped rows use a 7px dot on a 21px line, so
+`7px`. The Sessions page table resets the dot margin to zero, so folder rows
+override it with the same line-height calculation. Tagged table rows align the
+dot to the title line instead of centering across the tag line, and empty tag
+rows no longer add a 4px line. Dot and first-line centers measured 0.0px apart
+at 1440, 1024, and 390px in both surfaces.
+
+**Verification.** Reviewed live at 1440, 1200, 1024, and 390px in dark and
+light with no horizontal overflow. The rail sticks while the content scrolls;
+the strip replaces it at 1024 and 390. A needs row opened the chat with the
+attention anchor in the URL. Typecheck, 1,256 tests, `brand:check`, and
+`privacy:check` pass.
+
+## Session refresh settling (2026-12-07)
+
+**Files.** `apps/web/src/app/session-refresh.ts`,
+`apps/web/src/app/session-refresh.test.ts`,
+`apps/web/src/app/SessionsView.tsx`, `docs/ui-ia.md`.
+
+**What changed.** Live session events now use one shared trailing debounce on
+both the Sessions page and the chat sidebar. A burst is coalesced into one
+refresh after 1.2s of quiet. A max-wait guard refreshes a continuous stream at
+most every 8s so the list cannot stay stale forever. Manual refreshes and
+navigation are unchanged and immediate. The sidebar keeps a generation guard so
+an older fetch cannot overwrite a newer list.
+
+**Design rationale.** Throttling would still fire on a schedule while work is
+active, so rows would keep moving every window. A debounce waits for the burst
+to settle, which is the condition the user actually cares about. The max wait is
+a freshness guard, not a second throttle; without it, a long-running agent
+could leave the switcher stale indefinitely.
+
+**Measured.** One refresh per settled burst; at most one refresh per 8s during
+a continuous stream. The sidebar FLIP and its 272ms input lock now run once per
+settled reorder instead of once per event. The Sessions page has no FLIP and
+does not lock input on a background refresh. The settle delay is the smaller of
+1.2s and the remaining max-wait window, so the cap is honored exactly.
+
+**Verification.** `nextSettleDelay` tests cover the early window, the shrinking
+max-wait window, and the elapsed cap. Reviewed live with no console errors; the
+sidebar and Sessions page still update after quiet.

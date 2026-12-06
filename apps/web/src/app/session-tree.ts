@@ -91,20 +91,17 @@ export function partitionUnread<T>(
 
 /**
  * The quiet child summary on a parent row. Counts are direct children, the
- * same unit as the subagent total; running and unread are additive cues, not
- * a replacement for the total.
+ * same unit as the subagent total. Running is the only additive cue: a
+ * subagent never carries a user-facing unread state.
  */
 export function branchChildLabel(node: SessionTreeNode): string | undefined {
   if (node.children.length === 0) return undefined;
   const running = node.children.filter(
     (child) => child.session.status === "running",
   ).length;
-  const unread = node.children.filter((child) => child.session.unread).length;
   return `${node.children.length} subagent${
     node.children.length === 1 ? "" : "s"
-  }${running > 0 ? ` · ${running} running` : ""}${
-    unread > 0 ? ` · ${unread} unread` : ""
-  }`;
+  }${running > 0 ? ` · ${running} running` : ""}`;
 }
 
 /**

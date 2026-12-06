@@ -18,6 +18,8 @@ export interface SessionTreeProps {
   labels: SessionTreeLabels;
   activeRef?: string;
   depth?: number;
+  rowLayout?: "a" | "b" | "c";
+  showProvider?: boolean;
 }
 
 /**
@@ -39,6 +41,8 @@ export function SessionTree(props: SessionTreeProps) {
           onOpen={props.onOpen}
           labels={props.labels}
           activeRef={props.activeRef}
+          rowLayout={props.rowLayout}
+          showProvider={props.showProvider}
         />
       ))}
     </div>
@@ -53,11 +57,14 @@ function SessionTreeBranch(props: {
   onOpen: (ref: string) => void;
   labels: SessionTreeLabels;
   activeRef?: string;
+  rowLayout?: "a" | "b" | "c";
+  showProvider?: boolean;
   parentTitle?: string;
 }) {
   const { node, depth } = props;
   const session = node.session;
   const hasChildren = node.children.length > 0;
+  const kindTag = sessionKindTag(session);
   const open = props.expanded.has(session.ref);
   const childID = `subagents-${session.ref.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
   const childLabel = branchChildLabel(node);
@@ -74,14 +81,18 @@ function SessionTreeBranch(props: {
           active={props.activeRef === session.ref}
           attention={props.labels.attention?.(session)}
           metaPrefix={
-            <>
-              {sessionKindTag(session)}
-              {hasChildren ? (
-                <span className="session-child-count">{childLabel}</span>
-              ) : null}
-            </>
+            kindTag || hasChildren ? (
+              <>
+                {kindTag}
+                {hasChildren ? (
+                  <span className="session-child-count">{childLabel}</span>
+                ) : null}
+              </>
+            ) : undefined
           }
           reserveTrailing={hasChildren}
+          layout={props.rowLayout}
+          showProvider={props.showProvider}
           onOpen={() => props.onOpen(session.ref)}
         />
         {hasChildren ? (
@@ -124,6 +135,8 @@ function SessionTreeBranch(props: {
               onOpen={props.onOpen}
               labels={props.labels}
               activeRef={props.activeRef}
+              rowLayout={props.rowLayout}
+              showProvider={props.showProvider}
               parentTitle={session.title}
             />
           ))}

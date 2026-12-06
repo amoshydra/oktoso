@@ -42,6 +42,16 @@ Open <http://127.0.0.1:4174>.
   peer picker; arrow keys, Enter, Escape, and the provider chips work. Switch a
   variant to Busy to see attachments, suggestions, Steer, and Stop, or open C's
   command palette with Show commands.
+- [Folder-aware session rows](sidebar-folders.html) — compare the current
+  prefixed titles with four sidebar directions that lift repo and worktree
+  context into the row: a prefix lift, path-first rows, collapsible folder
+  groups, and adaptive clusters inside the existing timeline. Append `?live`
+  when the page is served from the hub origin to render the signed-in hub's
+  sessions instead of the synthetic sample.
+- [C sidebar interaction prototype](sidebar-c-interaction.html) — exercise
+  folder hover/focus, collapse and expand, inline `+N`, nested subagents,
+  activity-order versus stable-order, and simulated new-session/reorder events
+  with synthetic data.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.
