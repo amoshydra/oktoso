@@ -360,9 +360,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
       signal,
     );
     return {
-      data: response.data
-        .map((item) => this.toMessage(ref, item))
-        .filter((item): item is Message => Boolean(item)),
+      data: response.data.flatMap((item) => this.toMessages(ref, item)),
       cursor: {
         next: response.cursor.next ?? null,
         previous: response.cursor.previous ?? null,
@@ -1562,7 +1560,31 @@ export class OpenCodeAdapter implements ProviderAdapter {
                 info,
                 payload,
               );
-              this.emitLiveMessage(onEvent, live, at);
+              const background =
+                live.role === "user" && typeof info.text === "string"
+                  ? splitBackgroundShells(info.text)
+                  : undefined;
+              const backgroundOnly =
+                background !== undefined &&
+                background.results.length > 0 &&
+                !background.prompt &&
+                live.parts.size === 0;
+              if (!backgroundOnly) this.emitLiveMessage(onEvent, live, at);
+              if (background) {
+                background.results.forEach((result, index) => {
+                  this.emitMessage(
+                    onEvent,
+                    backgroundShellMessage(
+                      sessionRef,
+                      messageID,
+                      live.createdAt,
+                      result,
+                      index,
+                    ),
+                    at,
+                  );
+                });
+              }
               return;
             }
 
@@ -1764,24 +1786,47 @@ export class OpenCodeAdapter implements ProviderAdapter {
       if (completed !== undefined) live.completedAt = completed;
       if (info.error !== undefined) live.error = info.error;
       if (typeof info.text === "string" && info.text) {
-        live.parts.set("text", { type: "text", text: info.text });
+        // A background result rides in the user text; keep the prompt only.
+        const split =
+          live.role === "user" ? splitBackgroundShells(info.text) : undefined;
+        if (!split || split.results.length === 0) {
+          live.parts.set("text", { type: "text", text: info.text });
+        } else if (split.prompt) {
+          live.parts.set("text", { type: "text", text: split.prompt });
+        } else {
+          live.parts.delete("text");
+        }
       }
-      // A compaction is a top-level message record, not a content part: map it
-      // here so a running compaction reaches the transcript before its summary.
-      if (info.type === "compaction") {
+      if (info.type === "shell") {
+        // A shell run is a top-level message record, not a content part: map
+        // it here so a background shell reaches the transcript while it runs.
+        live.role = "system";
+        const part = toShellPart(info as unknown as OpenCodeMessageRaw);
+        if (part) {
+          // The record is a full snapshot; a part update may have stored a
+          // copy under the shell's own id first.
+          for (const [key, existing] of live.parts) {
+            if (existing.type === "shell") live.parts.delete(key);
+          }
+          live.parts.set("shell", part);
+        }
+      } else if (info.type === "compaction") {
+        // A compaction is a top-level message record, not a content part: map
+        // it here so a running compaction reaches the transcript before its summary.
         live.role = "system";
         const part = toCompactionPart(info as unknown as OpenCodeMessageRaw);
         if (part) live.parts.set("compaction", part);
-      }
-      const content = Array.isArray(info.content)
-        ? info.content
-        : Array.isArray(payload.parts)
-          ? payload.parts
-          : undefined;
-      if (content) {
-        content.forEach((part, index) => {
-          if (asRecord(part)) this.upsertLivePart(live!, part as Record<string, unknown>, index);
-        });
+      } else {
+        const content = Array.isArray(info.content)
+          ? info.content
+          : Array.isArray(payload.parts)
+            ? payload.parts
+            : undefined;
+        if (content) {
+          content.forEach((part, index) => {
+            if (asRecord(part)) this.upsertLivePart(live!, part as Record<string, unknown>, index);
+          });
+        }
       }
     }
 
@@ -1796,6 +1841,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
   ): void {
     const part = toMessagePart(raw);
     if (part.type === "unknown") return;
+    if (part.type === "shell") live.role = "system";
     const id =
       stringValue(raw.id) ??
       `${part.type}:${index ?? live.parts.size}`;
@@ -1807,7 +1853,15 @@ export class OpenCodeAdapter implements ProviderAdapter {
     live: OpenCodeLiveMessage,
     at: number,
   ): void {
-    const key = `${live.sessionRef}:${live.id}`;
+    this.emitMessage(onEvent, toLiveMessage(live), at);
+  }
+
+  private emitMessage(
+    onEvent: Parameters<NonNullable<ProviderAdapter["subscribe"]>>[0],
+    message: Message,
+    at: number,
+  ): void {
+    const key = `${message.sessionRef}:${message.id}`;
     const type = this.createdMessages.has(key)
       ? "message.updated"
       : "message.created";
@@ -1819,8 +1873,8 @@ export class OpenCodeAdapter implements ProviderAdapter {
 
     onEvent({
       type,
-      sessionRef: live.sessionRef,
-      data: { message: toLiveMessage(live) },
+      sessionRef: message.sessionRef,
+      data: { message },
       at,
     });
   }
@@ -1982,63 +2036,82 @@ export class OpenCodeAdapter implements ProviderAdapter {
     };
   }
 
-  private toMessage(sessionRef: string, raw: OpenCodeMessageRaw): Message | undefined {
+  private toMessages(sessionRef: string, raw: OpenCodeMessageRaw): Message[] {
+    const createdAt = raw.time?.created ?? 0;
+
     if (raw.type === "user") {
       const fileParts = (raw.files ?? [])
         .map(toFilePart)
         .filter((part): part is MessagePart => Boolean(part));
-      return {
-        id: raw.id,
-        sessionRef,
-        role: "user",
-        parts: [
-          ...(raw.text ? [{ type: "text" as const, text: raw.text }] : []),
-          ...fileParts,
-        ],
-        createdAt: raw.time?.created ?? 0,
-      };
+      const { prompt, results } = splitBackgroundShells(raw.text ?? "");
+      const parts: MessagePart[] = [
+        ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
+        ...fileParts,
+      ];
+      return [
+        ...(parts.length > 0
+          ? [
+              {
+                id: raw.id,
+                sessionRef,
+                role: "user" as const,
+                parts,
+                createdAt,
+              },
+            ]
+          : []),
+        ...results.map((result, index) =>
+          backgroundShellMessage(sessionRef, raw.id, createdAt, result, index),
+        ),
+      ];
     }
 
     if (raw.type === "shell") {
       const part = toShellPart(raw);
-      if (!part) return undefined;
-      return {
-        id: raw.id,
-        sessionRef,
-        role: "system",
-        parts: [part],
-        createdAt: raw.time?.created ?? 0,
-      };
+      if (!part) return [];
+      return [
+        {
+          id: raw.id,
+          sessionRef,
+          role: "system",
+          parts: [part],
+          createdAt,
+        },
+      ];
     }
 
     if (raw.type === "compaction") {
       const part = toCompactionPart(raw);
-      if (!part) return undefined;
-      return {
-        id: raw.id,
-        sessionRef,
-        role: "system",
-        parts: [part],
-        createdAt: raw.time?.created ?? 0,
-      };
+      if (!part) return [];
+      return [
+        {
+          id: raw.id,
+          sessionRef,
+          role: "system",
+          parts: [part],
+          createdAt,
+        },
+      ];
     }
 
-    if (raw.type !== "assistant") return undefined;
+    if (raw.type !== "assistant") return [];
 
     const parts: MessagePart[] = (raw.content ?? []).map((part) =>
       toMessagePart(part),
     );
 
-    return {
-      id: raw.id,
-      sessionRef,
-      role: "assistant",
-      parts,
-      createdAt: raw.time?.created ?? 0,
-      ...(raw.time?.completed ? { completedAt: raw.time.completed } : {}),
-      ...(raw.time?.created && !raw.time?.completed ? { streaming: true } : {}),
-      ...(raw.error ? { metadata: { error: raw.error } } : {}),
-    };
+    return [
+      {
+        id: raw.id,
+        sessionRef,
+        role: "assistant",
+        parts,
+        createdAt,
+        ...(raw.time?.completed ? { completedAt: raw.time.completed } : {}),
+        ...(raw.time?.created && !raw.time?.completed ? { streaming: true } : {}),
+        ...(raw.error ? { metadata: { error: raw.error } } : {}),
+      },
+    ];
   }
 
   private async request<T>(
@@ -2312,10 +2385,143 @@ function toShellPart(raw: OpenCodeMessageRaw): MessagePart | undefined {
   };
 }
 
+interface BackgroundShellResult {
+  id?: string;
+  state: string;
+  command: string;
+  output?: string;
+}
+
+const BACKGROUND_RESULT_TAG = "<background-result";
+const BACKGROUND_RESULT_CLOSE = "</background-result>";
+
+/**
+ * Split a user turn into its prompt and any background shell results.
+ *
+ * OpenCode delivers a finished background shell by injecting a
+ * `<background-result kind="shell" …>` header into the user text. The command
+ * attribute is interpolated raw, so it may contain unescaped quotes; the
+ * header ends at its closing `">`, and the body runs to the closing tag or the
+ * end of the message. A text without the header is returned untouched.
+ */
+function splitBackgroundShells(text: string): {
+  prompt: string;
+  results: BackgroundShellResult[];
+} {
+  if (!text.includes(BACKGROUND_RESULT_TAG)) return { prompt: text, results: [] };
+
+  const results: BackgroundShellResult[] = [];
+  let prompt = "";
+  let cursor = 0;
+  while (cursor < text.length) {
+    const start = text.indexOf(BACKGROUND_RESULT_TAG, cursor);
+    if (start < 0) {
+      prompt += text.slice(cursor);
+      break;
+    }
+    prompt += text.slice(cursor, start);
+
+    const commandKey = text.indexOf('command="', start);
+    const tagEnd =
+      commandKey < 0
+        ? -1
+        : backgroundHeaderEnd(text, commandKey + 'command="'.length);
+    if (commandKey < 0 || tagEnd < 0) {
+      // A malformed header is left as plain text; do not swallow the message.
+      prompt += text.slice(start);
+      break;
+    }
+
+    const header = text.slice(start, commandKey);
+    if (!/^<background-result\s/.test(header) || !/\bkind="shell"/.test(header)) {
+      prompt += text.slice(start, tagEnd + 2);
+      cursor = tagEnd + 2;
+      continue;
+    }
+
+    const id = headerAttribute(header, "id");
+    const state = headerAttribute(header, "state") ?? "unknown";
+    const command = unescapeAttribute(
+      text.slice(commandKey + 'command="'.length, tagEnd),
+    );
+    let bodyStart = tagEnd + 2;
+    if (text[bodyStart] === "\r") bodyStart += 1;
+    if (text[bodyStart] === "\n") bodyStart += 1;
+    const close = text.indexOf(BACKGROUND_RESULT_CLOSE, bodyStart);
+    const bodyEnd = close < 0 ? text.length : close;
+    const output = text.slice(bodyStart, bodyEnd);
+    results.push({
+      ...(id ? { id } : {}),
+      state,
+      command,
+      ...(output ? { output } : {}),
+    });
+
+    if (close < 0) break;
+    cursor = close + BACKGROUND_RESULT_CLOSE.length;
+  }
+
+  return { prompt: prompt.replace(/\s+$/, ""), results };
+}
+
+/**
+ * The header's closing `">` usually precedes the body's newline. Prefer the
+ * first one followed by a line break or the end of the text so a command that
+ * itself contains `">` is not cut short, then accept any `">` as a fallback.
+ */
+function backgroundHeaderEnd(text: string, from: number): number {
+  let index = text.indexOf('">', from);
+  while (index >= 0) {
+    const next = text[index + 2];
+    if (next === undefined || next === "\n" || next === "\r") return index;
+    index = text.indexOf('">', index + 1);
+  }
+  return text.indexOf('">', from);
+}
+
+function headerAttribute(header: string, name: string): string | undefined {
+  return new RegExp(`\\b${name}="([^"]*)"`).exec(header)?.[1];
+}
+
+function unescapeAttribute(value: string): string {
+  return value.replace(/\\(["\\])/g, "$1");
+}
+
+/** A background result renders like a provider shell record: a system row. */
+function backgroundShellMessage(
+  sessionRef: string,
+  userMessageID: string,
+  createdAt: number,
+  result: BackgroundShellResult,
+  index: number,
+): Message {
+  return {
+    id: `${userMessageID}:background:${index}`,
+    sessionRef,
+    role: "system",
+    parts: [
+      {
+        type: "shell",
+        id: result.id ?? "",
+        command: result.command,
+        status: result.state,
+        background: true,
+        ...(result.output ? { output: result.output } : {}),
+      },
+    ],
+    createdAt,
+  };
+}
+
 function toMessagePart(raw: Record<string, unknown>): MessagePart {
   const type = raw.type;
   if (type === "text") {
     return { type: "text", text: String(raw.text ?? "") };
+  }
+  if (type === "shell") {
+    return (
+      toShellPart(raw as unknown as OpenCodeMessageRaw) ?? { type: "unknown", raw }
+    );
   }
   if (type === "reasoning") {
     return { type: "reasoning", text: String(raw.text ?? "") };

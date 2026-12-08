@@ -262,6 +262,254 @@ describe("OpenCodeAdapter live compaction", () => {
   });
 });
 
+describe("OpenCodeAdapter live shell records", () => {
+  it("streams a top-level shell record as a system shell message", async () => {
+    const server = createServer((request, response) => {
+      if (request.url !== "/api/event") {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const base = {
+        id: "msg_shell",
+        sessionID: "ses_test",
+        role: "system",
+        type: "shell",
+        shellID: "sh_live",
+        command: "pnpm dev",
+        metadata: { background: true },
+        time: { created: 1_000 },
+      };
+      response.write(
+        `data: ${JSON.stringify({
+          type: "message.created",
+          properties: { info: { ...base, status: "running" } },
+        })}\n\n`,
+      );
+      setTimeout(() => {
+        response.write(
+          `data: ${JSON.stringify({
+            type: "message.updated",
+            properties: {
+              info: {
+                ...base,
+                status: "exited",
+                exit: 0,
+                time: { created: 1_000, completed: 2_000 },
+                output: {
+                  output: "ready in 1.2s",
+                  cursor: 12,
+                  size: 12,
+                  truncated: false,
+                },
+              },
+            },
+          })}\n\n`,
+        );
+      }, 20);
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    type Part = {
+      type: string;
+      id?: string;
+      command?: string;
+      status?: string;
+      background?: boolean;
+      exit?: number;
+      output?: string;
+      completedAt?: number;
+    };
+    const found: Array<{ type: string; role?: string; parts?: Part[] }> = [];
+    const stop = await adapter.subscribe((event) => {
+      if (event.type !== "message.updated" && event.type !== "message.created") return;
+      const message = (event.data as {
+        message?: { role?: string; parts?: Part[] };
+      }).message;
+      if (message) found.push({ type: event.type, ...message });
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (found.length < 2 && Date.now() - started < 3_000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    stop();
+
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({
+      type: "message.created",
+      role: "system",
+      parts: [
+        {
+          type: "shell",
+          id: "sh_live",
+          command: "pnpm dev",
+          status: "running",
+          background: true,
+        },
+      ],
+    });
+    expect(found[1]).toMatchObject({
+      type: "message.updated",
+      role: "system",
+      parts: [
+        {
+          type: "shell",
+          id: "sh_live",
+          status: "exited",
+          exit: 0,
+          output: "ready in 1.2s",
+          completedAt: 2_000,
+        },
+      ],
+    });
+  });
+});
+
+describe("OpenCodeAdapter background shell results", () => {
+  const userText =
+    'Run the build.\n\n<background-result kind="shell" id="sh_bg" state="completed" command="cd /home/me/project && echo ">out.txt" && sh -c "pnpm build"">\nbuilt in 1.4s\n';
+
+  it("splits an injected result into the prompt and a system shell message", async () => {
+    const server = createServer((request, response) => {
+      if (request.url?.startsWith("/api/session/ses_test/message")) {
+        json(response, 200, {
+          data: [
+            {
+              id: "msg_user",
+              type: "user",
+              time: { created: 1_000 },
+              text: userText,
+              files: [],
+            },
+          ],
+          cursor: { next: null, previous: null },
+        });
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const page = await adapter.getMessages(
+      "desktop-opencode:ses_test",
+      { limit: 50, order: "asc" },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(page.data).toHaveLength(2);
+    expect(page.data[0]).toMatchObject({
+      id: "msg_user",
+      role: "user",
+      parts: [{ type: "text", text: "Run the build." }],
+    });
+    expect(page.data[1]).toMatchObject({
+      id: "msg_user:background:0",
+      role: "system",
+      createdAt: 1_000,
+      parts: [
+        {
+          type: "shell",
+          id: "sh_bg",
+          command: 'cd /home/me/project && echo ">out.txt" && sh -c "pnpm build"',
+          status: "completed",
+          background: true,
+          output: "built in 1.4s\n",
+        },
+      ],
+    });
+  });
+
+  it("emits a live background result as its own system message", async () => {
+    const server = createServer((request, response) => {
+      if (request.url !== "/api/event") {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(
+        `data: ${JSON.stringify({
+          type: "message.created",
+          properties: {
+            info: {
+              id: "msg_user",
+              sessionID: "ses_test",
+              role: "user",
+              type: "user",
+              text: userText,
+              time: { created: 1_000 },
+            },
+          },
+        })}\n\n`,
+      );
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    type Message = {
+      id?: string;
+      role?: string;
+      parts?: Array<Record<string, unknown>>;
+    };
+    const found: Message[] = [];
+    const stop = await adapter.subscribe((event) => {
+      if (event.type !== "message.updated" && event.type !== "message.created") return;
+      const message = (event.data as { message?: Message }).message;
+      if (message) found.push(message);
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (found.length < 2 && Date.now() - started < 3_000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    stop();
+
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({
+      id: "msg_user",
+      role: "user",
+      parts: [{ type: "text", text: "Run the build." }],
+    });
+    expect(found[1]).toMatchObject({
+      id: "msg_user:background:0",
+      role: "system",
+      parts: [
+        {
+          type: "shell",
+          id: "sh_bg",
+          command: 'cd /home/me/project && echo ">out.txt" && sh -c "pnpm build"',
+          status: "completed",
+          background: true,
+          output: "built in 1.4s\n",
+        },
+      ],
+    });
+  });
+});
+
 describe("OpenCodeAdapter failed compaction", () => {
 
   it("keeps a failed compaction with its error and retryability", async () => {
