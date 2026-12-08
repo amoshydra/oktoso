@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/amoshydra/oktoso/compare/v0.3.3...v0.3.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* **opencode:** render background shells from live records and results ([45fc168](https://github.com/amoshydra/oktoso/commit/45fc1689fc0bc915b76972bd4f72e345d5cc7f8f))
+
 ## [0.3.3](https://github.com/amoshydra/oktoso/compare/v0.3.2...v0.3.3) (2026-12-06)
 
 
