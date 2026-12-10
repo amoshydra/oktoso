@@ -35,6 +35,11 @@ Open <http://127.0.0.1:4174>.
   for comparison. Each starts collapsed.
 - [Session chat live work dock](session-chat-work.html) — the earlier, busier
   chat pass with tabs and a pinned footer, kept for comparison.
+- [Missing workspace chat](worktree-lifecycle.html) — the Phase 1
+  missing-workspace state: the transcript stays readable, a warning banner
+  explains the removed checkout, the composer pauses, and **Move session**
+  switches the session to a new directory. **Reset demo** restores the missing
+  state.
 - [Composer directions](composer-redesign.html) — compare four inline composer
   structures: the current row with Relay removed, a two-tier toolbar, a
   command-first palette, and an expand-on-focus pill. Includes research notes

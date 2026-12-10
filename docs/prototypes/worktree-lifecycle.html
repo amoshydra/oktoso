@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · Missing workspace</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      .proto-bar {
+        display: flex;
+        min-height: 40px;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 0 var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--rail);
+      }
+
+      .proto-title {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .proto-note {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .proto-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-left: auto;
+      }
+
+      .proto-action,
+      .proto-theme {
+        min-height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .proto-action:hover,
+      .proto-theme:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .proto-layout {
+        display: grid;
+        min-height: 0;
+        flex: 1 1 auto;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: var(--space-4);
+        padding: var(--space-4);
+      }
+
+      .chat-shell {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+        box-shadow: var(--shadow-md);
+      }
+
+      .chat-topbar {
+        display: flex;
+        min-height: 54px;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0 var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--rail);
+      }
+
+      .chat-topbar h1 {
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        font-size: var(--text-lg);
+        font-weight: 600;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chat-topbar .spacer {
+        flex: 1;
+      }
+
+      .topbar-details {
+        display: none;
+      }
+
+      .chat-transcript {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: var(--space-5);
+      }
+
+      .transcript-inner {
+        width: min(820px, 100%);
+        margin: 0 auto;
+      }
+
+      .chat-session-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-bottom: var(--space-3);
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .composer-wrap {
+        padding: 0 var(--space-5) 18px;
+        background: linear-gradient(to top, var(--bg) 72%, transparent);
+      }
+
+      .workspace-banner {
+        display: flex;
+        width: min(820px, 100%);
+        align-items: flex-start;
+        gap: var(--space-3);
+        margin: 0 auto var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid color-mix(in srgb, var(--warning) 44%, var(--border));
+        border-left: 3px solid var(--warning);
+        border-radius: var(--radius-md);
+        background:
+          linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--warning) 9%, transparent),
+            transparent 48%
+          ),
+          var(--surface);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .workspace-banner-icon {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid color-mix(in srgb, var(--warning) 42%, var(--border));
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--warning) 10%, var(--surface-2));
+        color: var(--warning);
+      }
+
+      .workspace-banner-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .workspace-banner-title {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .workspace-banner p {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .workspace-banner code {
+        padding: 1px 4px;
+        border-radius: var(--radius-xs);
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        overflow-wrap: anywhere;
+      }
+
+      .workspace-banner-actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: var(--space-2);
+        padding-top: 1px;
+      }
+
+      .composer {
+        width: min(820px, 100%);
+      }
+
+      .composer.is-locked {
+        border-color: color-mix(in srgb, var(--warning) 32%, var(--border));
+        box-shadow: var(--shadow-sm);
+      }
+
+      .composer.is-locked:focus-within {
+        border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+        box-shadow: var(--shadow-sm);
+      }
+
+      .composer textarea:disabled {
+        color: var(--faint);
+        -webkit-text-fill-color: var(--faint);
+        opacity: 1;
+        cursor: not-allowed;
+      }
+
+      .composer-context-chip:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .workspace-details {
+        min-width: 0;
+        overflow-y: auto;
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--sidebar);
+        box-shadow: var(--shadow-md);
+      }
+
+      .workspace-details .details-head {
+        margin-bottom: var(--space-3);
+      }
+
+      .details-close {
+        display: none;
+      }
+
+      .workspace-directory {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .workspace-directory .directory-path {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        color: var(--muted);
+      }
+
+      .workspace-badge {
+        display: inline-flex;
+        min-height: 20px;
+        align-items: center;
+        padding: 1px 6px;
+        border: 1px solid color-mix(in srgb, var(--warning) 46%, var(--border));
+        border-radius: var(--radius-pill);
+        background: color-mix(in srgb, var(--warning) 10%, var(--surface-2));
+        color: var(--warning);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .workspace-note {
+        margin: var(--space-2) 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .details-scrim {
+        position: fixed;
+        z-index: 25;
+        inset: 40px 0 0;
+        background: rgb(0 0 0 / 48%);
+      }
+
+      .move-dialog {
+        width: min(440px, calc(100vw - var(--space-6)));
+        padding: var(--space-5);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .move-dialog::backdrop {
+        background: rgb(0 0 0 / 56%);
+      }
+
+      .move-dialog h2 {
+        margin: 0 0 var(--space-1);
+        font-size: var(--text-lg);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .move-dialog .dialog-note {
+        margin: 0 0 var(--space-4);
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .move-dialog label {
+        display: block;
+        margin-bottom: var(--space-1);
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .move-input {
+        width: 100%;
+        min-height: 40px;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        margin-top: var(--space-5);
+      }
+
+      @media (max-width: 1320px) {
+        .proto-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .workspace-details {
+          position: fixed;
+          z-index: 30;
+          inset: 40px 0 0 auto;
+          width: min(360px, 100%);
+          border: 0;
+          border-left: 1px solid var(--border);
+          border-radius: 0;
+          transform: translateX(100%);
+          transition: transform 160ms ease;
+        }
+
+        .workspace-details.is-open {
+          transform: none;
+        }
+
+        .topbar-details,
+        .details-close {
+          display: inline-flex;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .proto-layout {
+          gap: 0;
+          padding: 0;
+        }
+
+        .chat-shell {
+          border-right: 0;
+          border-left: 0;
+          border-radius: 0;
+        }
+
+        .chat-transcript {
+          padding: var(--space-4);
+        }
+
+        .composer-wrap {
+          padding: 0 var(--space-3) var(--space-3);
+        }
+
+        .workspace-banner {
+          flex-wrap: wrap;
+          padding: var(--space-3);
+        }
+
+        .workspace-banner-actions {
+          width: 100%;
+          margin-left: 0;
+        }
+
+        .workspace-banner-actions .btn {
+          min-height: 44px;
+          flex: 1;
+        }
+
+        .composer textarea,
+        .move-input {
+          font-size: 16px;
+        }
+
+        .send-btn {
+          min-height: 44px;
+        }
+
+        .workspace-details {
+          top: 40px;
+          width: 100%;
+        }
+      }
+
+      .toast {
+        bottom: 180px;
+      }
+
+      @media (max-width: 760px) {
+        .proto-note {
+          display: none;
+        }
+
+        .toast {
+          bottom: 150px;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .proto-title {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar">
+      <span class="proto-title">Session chat · workspace</span>
+      <span class="proto-note">Proposal · Phase 1 · mock data</span>
+      <div class="proto-actions">
+        <button class="proto-action" type="button" id="reset-demo">Reset demo</button>
+        <button class="proto-theme" type="button" id="theme-toggle">Theme</button>
+      </div>
+    </div>
+
+    <main class="proto-layout">
+      <section class="chat-shell" aria-label="Session chat">
+        <header class="chat-topbar">
+          <h1>Fix the auth race in the gateway</h1>
+          <span class="spacer"></span>
+          <button
+            class="icon-btn topbar-details"
+            type="button"
+            id="details-toggle"
+            title="Session details"
+            aria-label="Session details"
+            aria-expanded="false"
+            aria-controls="details-panel"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M15 5v14"/></svg>
+          </button>
+        </header>
+
+        <div class="chat-transcript" id="transcript">
+          <div class="transcript-inner">
+            <div class="chat-session-head">
+              <span class="provider-badge"><i></i>OpenCode</span>
+              <span class="dot-sep">·</span><span>oktoso</span>
+              <span class="dot-sep">·</span><span>build</span>
+              <span class="dot-sep">·</span><span>sonnet</span>
+              <span class="dot-sep">·</span>
+              <span class="status-chip"><i></i>idle</span>
+            </div>
+
+            <div class="message user">
+              <div class="message-role"><span class="avatar">Y</span>You</div>
+              <div class="message-body">
+                <p>The refresh path has two writers and the token rotates while a request is reading it. Fix the race and add a regression test.</p>
+              </div>
+            </div>
+
+            <div class="message assistant">
+              <div class="message-role"><span class="avatar">A</span>Agent</div>
+              <div class="message-body">
+                <p>Both writers share the refresh promise. I will serialize rotation behind one in-flight promise and cover the read-during-rotate case in <code>auth.test.ts</code>.</p>
+                <p>The worktree was merged and removed before the test run finished, so the transcript is complete but the checkout is gone.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div
+            class="workspace-banner"
+            id="workspace-banner"
+            role="status"
+            aria-labelledby="workspace-banner-title"
+          >
+            <span class="workspace-banner-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4M12 17h.01"/></svg>
+            </span>
+            <div class="workspace-banner-copy" id="workspace-banner-copy">
+              <h2 class="workspace-banner-title" id="workspace-banner-title">Workspace unavailable</h2>
+              <p>This session's working directory is gone. The transcript is safe; sending is paused.</p>
+            </div>
+            <div class="workspace-banner-actions">
+              <button class="btn primary" type="button" id="banner-move">Move session</button>
+            </div>
+          </div>
+
+          <form class="composer is-locked" id="composer-form">
+            <textarea
+              id="composer"
+              rows="2"
+              placeholder="Move this session to continue"
+              aria-label="Message"
+              aria-describedby="workspace-banner-copy"
+              disabled
+            ></textarea>
+            <div class="row">
+              <button class="composer-context-chip" type="button" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                <span class="composer-context-label"><span class="composer-context-agent">build</span><span class="composer-context-model"> · sonnet</span></span>
+              </button>
+              <span class="spacer"></span>
+              <button class="send-btn" type="submit" disabled>Send</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <span class="details-scrim" id="details-scrim" hidden></span>
+
+      <aside class="workspace-details" id="details-panel" aria-label="Session details" tabindex="-1">
+        <div class="details-head">
+          <div class="details-title">Details</div>
+          <button class="icon-btn details-close" type="button" id="details-close" aria-label="Close details">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <section class="details-section">
+          <div class="details-label">Provider</div>
+          <div class="details-value">OpenCode</div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Project</div>
+          <div class="details-value">oktoso</div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Agent</div>
+          <div class="details-value">build</div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Model</div>
+          <div class="details-value">sonnet</div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Working context</div>
+          <div class="workspace-directory">
+            <span class="directory-path" id="details-directory">/home/me/worktrees/auth-race</span>
+            <span class="workspace-badge" id="details-badge">Missing</span>
+          </div>
+          <p class="workspace-note" id="details-note">
+            Reading, search, and export stay available. Sending is paused until the session is moved.
+          </p>
+          <div class="details-action-row">
+            <button class="details-move" type="button" id="details-move">Move session</button>
+          </div>
+        </section>
+        <section class="details-section">
+          <div class="details-label">Status</div>
+          <div class="details-value">idle</div>
+        </section>
+      </aside>
+    </main>
+
+    <dialog class="move-dialog" id="move-dialog" aria-labelledby="move-title">
+      <form id="move-form">
+        <h2 id="move-title">Move session</h2>
+        <p class="dialog-note">
+          The transcript stays. Future turns and file previews use this directory, and sending resumes.
+        </p>
+        <label for="move-directory">New project directory</label>
+        <input
+          class="move-input"
+          id="move-directory"
+          name="directory"
+          list="move-directories"
+          value="/home/me/project"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <datalist id="move-directories">
+          <option value="/home/me/project"></option>
+          <option value="/home/me/project-api"></option>
+        </datalist>
+        <p class="workspace-note">Uncommitted files from the removed checkout are not restored by a move.</p>
+        <div class="dialog-actions">
+          <button class="btn ghost" type="button" id="move-cancel">Cancel</button>
+          <button class="btn primary" type="submit">Move</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const html = document.documentElement;
+      const MISSING_PATH = "/home/me/worktrees/auth-race";
+      const MOVE_TARGET = "/home/me/project";
+
+      const banner = document.getElementById("workspace-banner");
+      const composer = document.getElementById("composer");
+      const composerForm = document.getElementById("composer-form");
+      const send = composerForm.querySelector(".send-btn");
+      const detailsDirectory = document.getElementById("details-directory");
+      const detailsBadge = document.getElementById("details-badge");
+      const detailsNote = document.getElementById("details-note");
+      const detailsPanel = document.getElementById("details-panel");
+      const detailsScrim = document.getElementById("details-scrim");
+      const detailsToggle = document.getElementById("details-toggle");
+      const detailsClose = document.getElementById("details-close");
+      const moveDialog = document.getElementById("move-dialog");
+      const moveInput = document.getElementById("move-directory");
+      const moveForm = document.getElementById("move-form");
+      const toast = document.getElementById("toast");
+      let lastTrigger = null;
+      let toastTimer = null;
+
+      function setMissing() {
+        banner.hidden = false;
+        detailsDirectory.textContent = MISSING_PATH;
+        detailsBadge.hidden = false;
+        detailsNote.textContent =
+          "Reading, search, and export stay available. Sending is paused until the session is moved.";
+        composer.disabled = true;
+        composer.value = "";
+        composer.placeholder = "Move this session to continue";
+        composerForm.classList.add("is-locked");
+        send.disabled = true;
+        toast.classList.remove("show");
+      }
+
+      function setMoved(directory) {
+        banner.hidden = true;
+        detailsDirectory.textContent = directory;
+        detailsBadge.hidden = true;
+        detailsNote.textContent =
+          "The transcript stays. Future turns and file previews use this directory.";
+        composer.disabled = false;
+        composer.value = "";
+        composer.placeholder = "Reply…";
+        composerForm.classList.remove("is-locked");
+        send.disabled = false;
+        showToast(`Session moved to ${directory}.`);
+        composer.focus();
+      }
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 3600);
+      }
+
+      function openMove(trigger) {
+        lastTrigger = trigger ?? document.activeElement;
+        moveInput.value = MOVE_TARGET;
+        if (typeof moveDialog.showModal === "function") {
+          moveDialog.showModal();
+        } else {
+          moveDialog.setAttribute("open", "");
+        }
+        moveInput.focus();
+        moveInput.select();
+      }
+
+      function closeMove() {
+        if (moveDialog.open) moveDialog.close();
+        else moveDialog.removeAttribute("open");
+        if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
+      }
+
+      function openDetails() {
+        detailsPanel.classList.add("is-open");
+        detailsScrim.hidden = false;
+        detailsToggle.setAttribute("aria-expanded", "true");
+        detailsPanel.focus();
+      }
+
+      function closeDetails() {
+        detailsPanel.classList.remove("is-open");
+        detailsScrim.hidden = true;
+        detailsToggle.setAttribute("aria-expanded", "false");
+        detailsToggle.focus();
+      }
+
+      document.getElementById("banner-move").addEventListener("click", (event) => {
+        openMove(event.currentTarget);
+      });
+      document.getElementById("details-move").addEventListener("click", (event) => {
+        openMove(event.currentTarget);
+      });
+      document.getElementById("move-cancel").addEventListener("click", closeMove);
+      moveForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const directory = moveInput.value.trim();
+        if (!directory) {
+          moveInput.focus();
+          return;
+        }
+        moveDialog.close();
+        setMoved(directory);
+      });
+      moveDialog.addEventListener("cancel", () => {
+        if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
+      });
+
+      composerForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!composer.disabled) showToast("Prototype only · no message is sent.");
+      });
+
+      detailsToggle.addEventListener("click", () => {
+        if (detailsPanel.classList.contains("is-open")) closeDetails();
+        else openDetails();
+      });
+      detailsClose.addEventListener("click", closeDetails);
+      detailsScrim.addEventListener("click", closeDetails);
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && detailsPanel.classList.contains("is-open")) {
+          event.preventDefault();
+          closeDetails();
+        }
+      });
+
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        html.dataset.theme = html.dataset.theme === "light" ? "dark" : "light";
+      });
+
+      document.getElementById("reset-demo").addEventListener("click", () => {
+        closeDetails();
+        setMissing();
+        composer.focus();
+      });
+
+      setMissing();
+    </script>
+  </body>
+</html>

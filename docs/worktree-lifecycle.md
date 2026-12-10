@@ -3,6 +3,9 @@
 Status: **proposal**. No production change. Implementation must update
 `docs/ui-ia.md`, `docs/visual-audit.md`, and the prototype in the same change.
 
+Prototype: [`prototypes/worktree-lifecycle.html`](prototypes/worktree-lifecycle.html)
+(the Phase 1 missing-workspace state).
+
 A session can outlive the checkout it ran in. The hub keeps the transcript, but
 the provider's working directory may be gone. This document records how other
 agents handle that moment and defines the lifecycle and UX Oktoso should ship.
