@@ -143,6 +143,8 @@ interface Session {
 
 Session references are `providerID:nativeID`. Clients treat them as opaque strings and URL-encode them.
 
+A session's checkout can be completed, archived, or disappear before the session does. The proposed lifecycle — workspace states, archive and restore, and cleanup preflight — is in [worktree-lifecycle.md](worktree-lifecycle.md). It is a proposal; the current `Session` shape has no workspace state.
+
 ### Message
 
 ```ts
