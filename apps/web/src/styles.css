@@ -7320,7 +7320,9 @@ button.lineage-group-header:active {
 
 .detail-action-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -10419,5 +10421,106 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
 
   .workspace-banner-secondary {
     width: 100%;
+  }
+}
+
+/* --- New session dialog --------------------------------------------------- */
+
+.new-session-dialog:not([open]) {
+  display: none;
+}
+
+.new-session-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 90dvh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.new-session-dialog::backdrop {
+  background: rgb(0 0 0 / 52%);
+}
+
+.new-session-dialog .new-session-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+  margin: 0;
+  overflow: hidden;
+}
+
+.new-session-dialog .new-session-panel > .panel-head,
+.new-session-dialog .new-session-context-label,
+.new-session-dialog .new-session-context {
+  flex: none;
+}
+
+.new-session-dialog .new-session-panel > form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.new-session-dialog .form-grid {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.new-session-dialog .form-actions,
+.new-session-dialog .form-note,
+.new-session-dialog .form-error {
+  flex: none;
+}
+
+.new-session-context-label {
+  margin: 0 0 var(--space-1);
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.new-session-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.new-session-shared-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .new-session-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+  }
+
+  .new-session-dialog .new-session-panel {
+    max-height: 92dvh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .new-session-dialog .form-actions .btn {
+    min-height: 44px;
   }
 }

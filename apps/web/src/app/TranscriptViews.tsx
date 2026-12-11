@@ -1866,6 +1866,7 @@ export function SessionDetails(props: {
   onInterrupt: () => void;
   onSessionUpdated: (session: Session) => void;
   onMoveSession?: () => void;
+  onNewSession?: () => void;
   onOpenSession: (ref: string) => void;
 }) {
   const { session, provider } = props;
@@ -2326,15 +2327,28 @@ export function SessionDetails(props: {
                       ? "The transcript is read-only. Move the session to restore sending."
                       : "Reading, search, and export stay available. Sending is paused until the session is moved."}
                   </p>
-                  {provider?.capabilities.move && props.onMoveSession ? (
+                  {(provider?.capabilities.move && props.onMoveSession) ||
+                  (provider?.capabilities.create && props.onNewSession) ? (
                     <div className="detail-action-row">
-                      <button
-                        className="text-button detail-move"
-                        type="button"
-                        onClick={props.onMoveSession}
-                      >
-                        Move session
-                      </button>
+                      {provider?.capabilities.move && props.onMoveSession ? (
+                        <button
+                          className="text-button detail-move"
+                          type="button"
+                          onClick={props.onMoveSession}
+                        >
+                          Move session
+                        </button>
+                      ) : null}
+                      {provider?.capabilities.create && props.onNewSession ? (
+                        <button
+                          className="text-button detail-move"
+                          type="button"
+                          title="Start a fresh chat with this provider, project, agent, and model"
+                          onClick={props.onNewSession}
+                        >
+                          New session
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </>
@@ -2409,23 +2423,36 @@ export function SessionDetails(props: {
                   <strong className="mono">
                     {session.directory ?? "Not set"}
                   </strong>
-                  {provider?.capabilities.move ? (
+                  {provider?.capabilities.move ||
+                  (provider?.capabilities.create && props.onNewSession) ? (
                     <div className="detail-action-row">
-                      <button
-                        className="text-button detail-move"
-                        type="button"
-                        ref={moveButtonRef}
-                        aria-controls="session-move-form"
-                        disabled={session.status === "running"}
-                        title={
-                          session.status === "running"
-                            ? "Move waits for the current run to finish"
-                            : "Move this session to another project directory"
-                        }
-                        onClick={startMove}
-                      >
-                        Move session
-                      </button>
+                      {provider?.capabilities.move ? (
+                        <button
+                          className="text-button detail-move"
+                          type="button"
+                          ref={moveButtonRef}
+                          aria-controls="session-move-form"
+                          disabled={session.status === "running"}
+                          title={
+                            session.status === "running"
+                              ? "Move waits for the current run to finish"
+                              : "Move this session to another project directory"
+                          }
+                          onClick={startMove}
+                        >
+                          Move session
+                        </button>
+                      ) : null}
+                      {provider?.capabilities.create && props.onNewSession ? (
+                        <button
+                          className="text-button detail-move"
+                          type="button"
+                          title="Start a fresh chat with this provider, project, agent, and model"
+                          onClick={props.onNewSession}
+                        >
+                          New session
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </>

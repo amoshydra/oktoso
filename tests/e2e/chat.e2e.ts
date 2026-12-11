@@ -2166,6 +2166,48 @@ describe("missing workspace", () => {
   });
 });
 
+describe("new session from details", () => {
+  it("creates a fresh chat prefilled from the open session", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    await openSession("Fix auth race in gateway");
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+    const details = page.locator("#session-details");
+    await details.waitFor({ timeout: 10_000 });
+    expect(
+      await details.getByRole("button", { name: "Move session" }).count(),
+    ).toBe(1);
+    expect(
+      await details.getByRole("button", { name: "New session" }).count(),
+    ).toBe(1);
+    await details.getByRole("button", { name: "New session" }).click();
+
+    const dialog = page.locator('dialog[aria-label="New session"]');
+    await dialog.waitFor({ timeout: 10_000 });
+    await expect
+      .poll(() => dialog.getByLabel("Agent").inputValue(), { timeout: 10_000 })
+      .toBe("build");
+    expect(await dialog.getByLabel("Model").inputValue()).not.toBe("");
+    expect(await dialog.textContent()).toContain("Starting from");
+    expect(await dialog.getByLabel("Provider").inputValue()).toBe(
+      "desktop-opencode",
+    );
+    expect(await dialog.getByLabel("Project directory").inputValue()).toBe(
+      "/home/me/oktoso",
+    );
+    expect(await dialog.getByLabel("Title").inputValue()).toBe("");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+      "new-session-title-input",
+    );
+
+    await dialog.getByLabel("Title").fill("Parallel auth review");
+    await dialog.getByRole("button", { name: "Create session" }).click();
+    await page
+      .locator(".topbar-title")
+      .filter({ hasText: "Parallel auth review" })
+      .waitFor({ timeout: 15_000 });
+  });
+});
+
 describe("navigation history", () => {
   function currentPath(): string {
     if (!page) throw new Error("The E2E page is not ready");
@@ -2346,7 +2388,8 @@ describe("navigation history", () => {
         (item) => item.querySelector("span")?.textContent === "Directory",
       );
       const value = row?.querySelector("strong");
-      const action = row?.querySelector(".detail-move");
+      // Move and New session share the row; the last action owns the right edge.
+      const action = [...(row?.querySelectorAll(".detail-move") ?? [])].at(-1);
       const rowRect = row?.getBoundingClientRect();
       const valueRect = value?.getBoundingClientRect();
       const actionRect = action?.getBoundingClientRect();

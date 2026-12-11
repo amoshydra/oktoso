@@ -265,9 +265,11 @@ import {
 import { SearchView } from "./SearchView";
 import {
   ChatSidebar,
+  NewSessionDialog,
   NewSessionForm,
   ProviderForm,
   SessionsView,
+  type NewSessionDefaults,
 } from "./SessionsView";
 import {
   ActivityTiles,
@@ -1758,6 +1760,9 @@ function SessionDetail(props: {
   const [sending, setSending] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [newSessionDefaults, setNewSessionDefaults] =
+    useState<NewSessionDefaults>();
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
@@ -4076,6 +4081,20 @@ function SessionDetail(props: {
     }
   };
 
+  const startNewSession = () => {
+    if (!session) return;
+    const workspace = session.workspace?.state;
+    setNewSessionDefaults({
+      providerID: session.providerID,
+      ...(workspace !== "missing" && workspace !== "archived" && session.directory
+        ? { directory: session.directory }
+        : {}),
+      ...(session.agent ? { agent: session.agent } : {}),
+      ...(session.model ? { model: session.model } : {}),
+    });
+    setNewSessionOpen(true);
+  };
+
   const applySelection = async (input: SessionSelectionInput) => {
     if (selectionSaving) return;
     setSelectionSaving(true);
@@ -4275,6 +4294,8 @@ function SessionDetail(props: {
     setSendError(undefined);
     setMoveOpen(false);
     setArchiveOpen(false);
+    setNewSessionOpen(false);
+    setNewSessionDefaults(undefined);
     setWorkspaceBusy(false);
     setInlineAttention([]);
     setAttentionBusyID(undefined);
@@ -6394,6 +6415,7 @@ function SessionDetail(props: {
               void refreshFileRoots();
             }}
             onMoveSession={() => setMoveOpen(true)}
+            onNewSession={startNewSession}
             onOpenSession={props.onOpenSession}
           />
         </>
@@ -6430,6 +6452,34 @@ function SessionDetail(props: {
           }}
         />
       ) : null}
+
+      <NewSessionDialog
+        open={newSessionOpen}
+        client={props.client}
+        providers={props.providers}
+        defaults={newSessionDefaults}
+        context={
+          session
+            ? {
+                providerLabel:
+                  props.providers.find(
+                    (provider) => provider.id === session.providerID,
+                  )?.name ?? session.providerID,
+                ...(session.project ? { project: session.project } : {}),
+                ...(newSessionDefaults?.directory
+                  ? { directory: newSessionDefaults.directory }
+                  : {}),
+                ...(session.agent ? { agent: session.agent } : {}),
+                ...(session.model ? { model: session.model } : {}),
+              }
+            : undefined
+        }
+        onClose={() => setNewSessionOpen(false)}
+        onCreated={(ref) => {
+          setNewSessionOpen(false);
+          props.onOpenSession(ref);
+        }}
+      />
 
       {previewPath && resource.sessionRef ? (
         <FilePreview

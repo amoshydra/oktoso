@@ -305,6 +305,7 @@ export function microphoneErrorMessage(error: unknown): string {
 export function useInlinePanelFocus(
   rootRef: RefObject<HTMLElement | null>,
   headingRef: RefObject<HTMLElement | null>,
+  preferredSelector?: string,
 ): void {
   useEffect(() => {
     const opener = document.activeElement;
@@ -312,9 +313,14 @@ export function useInlinePanelFocus(
     // content of that navigation, so queue this focus after the parent effect
     // (children run first) instead of racing it.
     queueMicrotask(() => {
-      const field = rootRef.current?.querySelector<HTMLElement>(
-        "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
-      );
+      const preferred = preferredSelector
+        ? rootRef.current?.querySelector<HTMLElement>(preferredSelector)
+        : null;
+      const field =
+        preferred ??
+        rootRef.current?.querySelector<HTMLElement>(
+          "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+        );
       (field ?? headingRef.current)?.focus();
     });
     return () => {

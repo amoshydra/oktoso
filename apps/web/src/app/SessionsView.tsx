@@ -1451,21 +1451,102 @@ export function ProviderForm(props: {
   );
 }
 
+export interface NewSessionDefaults {
+  providerID?: string;
+  directory?: string;
+  agent?: string;
+  model?: string;
+}
+
+export interface NewSessionContext {
+  providerLabel?: string;
+  project?: string;
+  directory?: string;
+  agent?: string;
+  model?: string;
+}
+
+export function NewSessionDialog(props: {
+  open: boolean;
+  client: HubClient;
+  providers: Provider[];
+  defaults?: NewSessionDefaults;
+  context?: NewSessionContext;
+  onClose: () => void;
+  onCreated: (ref: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (props.open && !dialog.open) {
+      openerRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      dialog.showModal();
+    }
+    if (!props.open && dialog.open) dialog.close();
+  }, [props.open]);
+
+  return (
+    <dialog
+      className="new-session-dialog"
+      ref={dialogRef}
+      aria-label="New session"
+      onClose={() => {
+        if (props.open) props.onClose();
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener?.isConnected) opener.focus();
+      }}
+      onCancel={() => {
+        props.onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) props.onClose();
+      }}
+    >
+      {props.open ? (
+        <NewSessionForm
+          client={props.client}
+          providers={props.providers}
+          defaults={props.defaults}
+          context={props.context}
+          variant="dialog"
+          initialFocusSelector="#new-session-title-input"
+          onClose={props.onClose}
+          onCreated={props.onCreated}
+        />
+      ) : null}
+    </dialog>
+  );
+}
+
 export function NewSessionForm(props: {
   client: HubClient;
   providers: Provider[];
+  defaults?: NewSessionDefaults;
+  context?: NewSessionContext;
+  variant?: "page" | "dialog";
+  initialFocusSelector?: string;
   onClose: () => void;
   onCreated: (ref: string) => void;
 }) {
   const creatable = props.providers.filter(
     (provider) => provider.enabled && provider.capabilities.create,
   );
-  const [providerID, setProviderID] = useState(creatable[0]?.id ?? "");
+  const defaultProvider =
+    creatable.find((provider) => provider.id === props.defaults?.providerID) ??
+    creatable[0];
+  const [providerID, setProviderID] = useState(defaultProvider?.id ?? "");
   const [options, setOptions] = useState<ProviderOptions>();
   const [title, setTitle] = useState("");
-  const [directory, setDirectory] = useState("");
-  const [agent, setAgent] = useState("");
-  const [model, setModel] = useState("");
+  const [directory, setDirectory] = useState(props.defaults?.directory ?? "");
+  const [agent, setAgent] = useState(props.defaults?.agent ?? "");
+  const [model, setModel] = useState(props.defaults?.model ?? "");
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1473,7 +1554,14 @@ export function NewSessionForm(props: {
   const [createdRef, setCreatedRef] = useState<string>();
   const panelRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  useInlinePanelFocus(panelRef, headingRef);
+  useInlinePanelFocus(panelRef, headingRef, props.initialFocusSelector);
+
+  const contextAgent =
+    options?.agents.find((item) => item.id === agent)?.label ??
+    props.context?.agent;
+  const contextModel =
+    options?.models.find((item) => item.id === model)?.label ??
+    props.context?.model;
 
   useEffect(() => {
     const available = props.providers.filter(
@@ -1499,9 +1587,22 @@ export function NewSessionForm(props: {
       .then((next) => {
         if (cancelled) return;
         setOptions(next);
-        setDirectory(next.defaults?.directory ?? next.directories[0] ?? "");
-        setAgent(next.defaults?.agent ?? next.agents[0]?.id ?? "");
-        setModel(next.defaults?.model ?? next.models[0]?.id ?? "");
+        const defaults =
+          providerID === props.defaults?.providerID ? props.defaults : undefined;
+        const agent = defaults?.agent
+          ? next.agents.find((item) => item.id === defaults.agent)?.id
+          : undefined;
+        const model = defaults?.model
+          ? next.models.find((item) => item.id === defaults.model)?.id
+          : undefined;
+        setDirectory(
+          defaults?.directory ??
+            next.defaults?.directory ??
+            next.directories[0] ??
+            "",
+        );
+        setAgent(agent ?? next.defaults?.agent ?? next.agents[0]?.id ?? "");
+        setModel(model ?? next.defaults?.model ?? next.models[0]?.id ?? "");
       })
       .catch((reason) => {
         if (!cancelled) {
@@ -1586,7 +1687,9 @@ export function NewSessionForm(props: {
             New session
           </h2>
           <p>
-            Create an OpenCode session and optionally send the first prompt.
+            {props.variant === "dialog"
+              ? "A fresh chat. History and lineage stay with the current session."
+              : "Create an OpenCode session and optionally send the first prompt."}
           </p>
         </div>
         <button
@@ -1598,6 +1701,30 @@ export function NewSessionForm(props: {
           <Icon name="x" size={16} />
         </button>
       </div>
+
+      {props.variant === "dialog" && props.context ? (
+        <>
+          <p className="new-session-context-label">Starting from</p>
+          <div className="new-session-context">
+            <span className="provider-badge">
+              <i />
+              {props.context.providerLabel ?? providerID}
+            </span>
+            {[
+              props.context.project,
+              props.context.directory,
+              contextAgent,
+              contextModel,
+            ]
+              .filter((value): value is string => Boolean(value))
+              .map((value) => (
+                <span key={value}>
+                  <span className="dot-sep">·</span> {value}
+                </span>
+              ))}
+          </div>
+        </>
+      ) : null}
 
       {creatable.length === 0 ? (
         <div className="empty">
@@ -1631,6 +1758,7 @@ export function NewSessionForm(props: {
             <label className="form-field">
               <span>Title</span>
               <input
+                id="new-session-title-input"
                 value={title}
                 aria-required="true"
                 placeholder="Investigate auth race"
@@ -1694,6 +1822,12 @@ export function NewSessionForm(props: {
                 }
               />
             </label>
+            {props.variant === "dialog" && props.context?.directory ? (
+              <p className="new-session-shared-note span-2">
+                Both chats share this checkout. Create a worktree first for
+                genuinely parallel work.
+              </p>
+            ) : null}
           </div>
 
           {loading ? (

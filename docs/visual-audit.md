@@ -3732,3 +3732,31 @@ unarchives back to `Workspace unavailable`, archives again, and restores through
 the Move dialog. The move then clears the archive record and the banner. The
 session service tests cover storing the archive, refusing a running or attached
 session, overlaying it in reads and lists, unarchiving, and clearing on move.
+
+## New session from Details (2026-12-12)
+
+**Placement.** `New session` is the second quiet text action in the Working
+context row, after `Move session`, at 28px desktop and 44px mobile. It is not in
+the pinned footer and there is no topbar action. `Fork session` stays in the
+footer, so the two ways to start another conversation have different homes and
+different copy.
+
+**Dialog.** The existing New session panel opens as a 680px dialog capped at
+90dvh; below 760px it is a full-width 92dvh bottom sheet. The header and the
+`Starting from` strip stay fixed, the field grid scrolls, and the Cancel/Create
+footer stays pinned. The fields keep the two-column form grid above 760px and
+collapse to one column on mobile. Title focus is explicit; the title is required
+and the First prompt is optional. The dialog adds one `Starting from` strip
+(provider, project, directory, agent, model) and the note “Both chats share this
+checkout. Create a worktree first for genuinely parallel work.” No type, spacing,
+radius, color, or shadow token was added.
+
+**Feedback.** Creating keeps the current run alive, closes the dialog, and
+navigates to the new chat. A failed first prompt keeps the dialog open with the
+existing Open session / Retry prompt state. Escape, the close control, and the
+scrim all return focus to the Details action.
+
+**Verification.** The chat e2e opens Details, finds both Move session and New
+session, opens the dialog, checks the prefilled provider and directory, checks
+that Title owns focus, fills a title, creates, and waits for the new chat
+title. The full gates cover the rest of the composer and Details behavior.
