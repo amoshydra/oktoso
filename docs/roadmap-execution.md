@@ -49,7 +49,9 @@ Bets                Phase 9 (independent, one at a time)
 - Phase 6 and Phase 7 are **skipped by the owner** as of 2026-11-16: no Hermes
   install, and the southbound broker's benefit is unclear for a single-owner
   hub. The tasks stay in this document as the record; the revisit trigger is a
-  third provider or a concrete tool-governance need.
+  third provider or a concrete tool-governance need. D1's API-server slice was
+  implemented and validated against 0.23.2 on 2026-12-12, so only the TUI
+  gateway and clarify-question discovery remain open.
 - Phase 8 is independent of the skipped track and is done except F5.
 - Phase 9 is independent bets, not a dependency chain: schedule one at a time.
 
@@ -465,9 +467,11 @@ Target: 6–8 weeks. Skipped by the owner; revisit on a third provider.
 
 ### D1. Hermes adapter
 
-- [ ] Health, sessions, messages, runs, and streaming.
-- [ ] Approvals and clarify requests map to attention.
-- [ ] Fixtures and contract tests; live validation against a real instance.
+- [x] Health, sessions, messages, runs, and streaming.
+- [x] Approvals map to attention. Clarify questions are not on the session
+  stream; track them with the TUI gateway.
+- [x] Live validation against a real instance (0.23.2 route table and live
+  probes, via a peer session).
 
 ### D2. Hermes TUI gateway
 

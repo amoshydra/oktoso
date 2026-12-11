@@ -1147,12 +1147,18 @@ export function ProviderForm(props: {
   onSaved: (provider: Provider) => void;
 }) {
   const editing = props.provider;
-  const initialType =
-    editing?.type === "openwebui" ? "openwebui" : "opencode";
+  const initialType: "opencode" | "openwebui" | "hermes" =
+    editing?.type === "openwebui"
+      ? "openwebui"
+      : editing?.type === "hermes"
+        ? "hermes"
+        : "opencode";
   const initialAuth: ProviderAuthKind =
-    editing?.authKind ?? (initialType === "openwebui" ? "bearer" : "basic");
+    editing?.authKind ?? (initialType === "opencode" ? "basic" : "bearer");
   const [id, setId] = useState(editing?.id ?? "");
-  const [type, setType] = useState<"opencode" | "openwebui">(initialType);
+  const [type, setType] = useState<"opencode" | "openwebui" | "hermes">(
+    initialType,
+  );
   const [name, setName] = useState(editing?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
   const [authKind, setAuthKind] = useState<ProviderAuthKind>(initialAuth);
@@ -1170,9 +1176,9 @@ export function ProviderForm(props: {
   const authChanged = Boolean(editing) && editing?.authKind !== authKind;
   const secretRequired = authKind !== "none" && (!editing || authChanged);
 
-  const chooseType = (next: "opencode" | "openwebui") => {
+  const chooseType = (next: "opencode" | "openwebui" | "hermes") => {
     setType(next);
-    setAuthKind(next === "openwebui" ? "bearer" : "basic");
+    setAuthKind(next === "opencode" ? "basic" : "bearer");
     if (next === "opencode" && !username.trim()) setUsername("opencode");
   };
 
@@ -1256,13 +1262,13 @@ export function ProviderForm(props: {
   };
 
   const authChoices: Array<[ProviderAuthKind, string]> =
-    type === "openwebui"
+    type === "opencode"
       ? [
-          ["bearer", "Bearer token"],
+          ["basic", "Basic auth"],
           ["none", "No authentication"],
         ]
       : [
-          ["basic", "Basic auth"],
+          ["bearer", "Bearer token"],
           ["none", "No authentication"],
         ];
 
@@ -1318,12 +1324,14 @@ export function ProviderForm(props: {
               chooseType(
                 (event.currentTarget as HTMLSelectElement).value as
                   | "opencode"
-                  | "openwebui",
+                  | "openwebui"
+                  | "hermes",
               )
             }
           >
             <option value="opencode">OpenCode</option>
             <option value="openwebui">Open WebUI</option>
+            <option value="hermes">Hermes</option>
           </select>
         </label>
         <label className="form-field">

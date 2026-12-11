@@ -499,6 +499,7 @@ components:
           enum:
             - opencode
             - openwebui
+            - hermes
         name:
           type: string
           minLength: 1
@@ -559,6 +560,7 @@ components:
           enum:
             - opencode
             - openwebui
+            - hermes
         name:
           type: string
           minLength: 1

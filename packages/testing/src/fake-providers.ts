@@ -520,7 +520,331 @@ const INITIAL_OPENCODE_MESSAGES = structuredClone(OPENCODE_MESSAGES);
 const INITIAL_PERMISSION = structuredClone(fakePermission);
 const INITIAL_FORM = structuredClone(fakeForm);
 
+interface FakeHermesSession {
+  id: string;
+  title: string;
+  source: string;
+  model: string;
+  started_at: number;
+  ended_at: number | null;
+  end_reason: string | null;
+  last_active: number;
+  preview: string;
+  message_count: number;
+  parent_session_id: string | null;
+  pinned: boolean;
+  archived: boolean;
+  hidden: boolean;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: number;
+  actual_cost_usd: number | null;
+}
+
+interface FakeHermesMessage {
+  id: number;
+  session_id: string;
+  role: string;
+  content: string | null;
+  timestamp: number;
+  finish_reason: string | null;
+  tool_calls: Array<Record<string, unknown>> | null;
+  tool_name: string | null;
+  tool_call_id: string | null;
+  display_kind: string | null;
+}
+
+interface FakeHermesRun {
+  id: string;
+  session_id: string;
+  status: string;
+  created_at: number;
+  updated_at: number;
+  message: string;
+  message_id: string;
+  approval?: Record<string, unknown>;
+  response?: ServerResponse;
+}
+
+const HERMES_SESSIONS = new Map<string, FakeHermesSession>();
+const HERMES_MESSAGES: Record<string, FakeHermesMessage[]> = {};
+const HERMES_RUNS = new Map<string, FakeHermesRun>();
+let hermesSequence = 0;
+
+function seedHermes(): void {
+  HERMES_SESSIONS.clear();
+  HERMES_RUNS.clear();
+  hermesSequence = 0;
+  for (const key of Object.keys(HERMES_MESSAGES)) delete HERMES_MESSAGES[key];
+  const now = Math.floor(Date.now() / 1000);
+  const sessions: FakeHermesSession[] = [
+    {
+      id: "hs_ops",
+      title: "Deploy the collector to the Pi",
+      source: "api_server",
+      model: "hermes-local",
+      started_at: now - 3_600,
+      ended_at: null,
+      end_reason: null,
+      last_active: now - 120,
+      preview: "Deploy the collector to the Pi and check the service.",
+      message_count: 2,
+      parent_session_id: null,
+      pinned: false,
+      archived: false,
+      hidden: false,
+      input_tokens: 12_640,
+      output_tokens: 9,
+      estimated_cost_usd: 0.01,
+      actual_cost_usd: null,
+    },
+    {
+      id: "hs_review",
+      title: "Review the release notes",
+      source: "api_server",
+      model: "hermes-local",
+      started_at: now - 86_400,
+      ended_at: null,
+      end_reason: null,
+      last_active: now - 7_200,
+      preview: "Summarize the release notes.",
+      message_count: 2,
+      parent_session_id: null,
+      pinned: false,
+      archived: false,
+      hidden: false,
+      input_tokens: 4_800,
+      output_tokens: 12,
+      estimated_cost_usd: 0.0,
+      actual_cost_usd: null,
+    },
+  ];
+  for (const session of sessions) HERMES_SESSIONS.set(session.id, session);
+  HERMES_MESSAGES.hs_ops = [
+    {
+      id: 1,
+      session_id: "hs_ops",
+      role: "session_meta",
+      content: null,
+      timestamp: now - 3_600,
+      finish_reason: null,
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    },
+    {
+      id: 2,
+      session_id: "hs_ops",
+      role: "user",
+      content: "Deploy the collector to the Pi and check the service.",
+      timestamp: now - 3_500,
+      finish_reason: "stop",
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    },
+    {
+      id: 3,
+      session_id: "hs_ops",
+      role: "assistant",
+      content: "The collector is installed. I still need approval to restart the service.",
+      timestamp: now - 3_480,
+      finish_reason: "stop",
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    },
+  ];
+  HERMES_MESSAGES.hs_review = [
+    {
+      id: 4,
+      session_id: "hs_review",
+      role: "user",
+      content: "Summarize the release notes.",
+      timestamp: now - 7_300,
+      finish_reason: "stop",
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    },
+    {
+      id: 5,
+      session_id: "hs_review",
+      role: "assistant",
+      content: "Three fixes and one breaking change.",
+      timestamp: now - 7_280,
+      finish_reason: "stop",
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    },
+  ];
+  hermesSequence = 10;
+}
+
+seedHermes();
+
+function hermesSse(
+  response: ServerResponse,
+  name: string,
+  data: unknown,
+): void {
+  response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function createHermesRun(
+  session: FakeHermesSession,
+  text: string,
+): FakeHermesRun {
+  hermesSequence += 1;
+  const now = Date.now() / 1000;
+  const run: FakeHermesRun = {
+    id: `run_${hermesSequence}`,
+    session_id: session.id,
+    status: "queued",
+    created_at: now,
+    updated_at: now,
+    message: text,
+    message_id: `msg_${hermesSequence}`,
+  };
+  HERMES_RUNS.set(run.id, run);
+  (HERMES_MESSAGES[session.id] ??= []).push({
+    id: hermesSequence * 10 + 1,
+    session_id: session.id,
+    role: "user",
+    content: text,
+    timestamp: now,
+    finish_reason: "stop",
+    tool_calls: null,
+    tool_name: null,
+    tool_call_id: null,
+    display_kind: null,
+  });
+  session.preview = text.slice(0, 160);
+  session.last_active = now;
+  return run;
+}
+
+function finishHermesRun(
+  run: FakeHermesRun,
+  content: string,
+  status: "completed" | "cancelled",
+): void {
+  const now = Date.now() / 1000;
+  run.status = status;
+  run.updated_at = now;
+  if (content) {
+    (HERMES_MESSAGES[run.session_id] ??= []).push({
+      id: hermesSequence * 10 + 2,
+      session_id: run.session_id,
+      role: "assistant",
+      content,
+      timestamp: now,
+      finish_reason: "stop",
+      tool_calls: null,
+      tool_name: null,
+      tool_call_id: null,
+      display_kind: null,
+    });
+  }
+  const session = HERMES_SESSIONS.get(run.session_id);
+  if (session) session.last_active = now;
+  const response = run.response;
+  run.response = undefined;
+  if (!response) return;
+  if (content) {
+    hermesSse(response, "assistant.completed", {
+      session_id: run.session_id,
+      message_id: run.message_id,
+      content,
+      completed: true,
+      partial: false,
+      interrupted: false,
+      runtime: {},
+    });
+  }
+  hermesSse(
+    response,
+    status === "cancelled" ? "run.cancelled" : "run.completed",
+    {
+      session_id: run.session_id,
+      message_id: run.message_id,
+      completed: status === "completed",
+      partial: false,
+      interrupted: status === "cancelled",
+      messages: [],
+      usage: {},
+      runtime: {},
+    },
+  );
+  hermesSse(response, "done", {});
+  response.end();
+}
+
+function streamHermesRun(
+  run: FakeHermesRun,
+  response: ServerResponse,
+): void {
+  response.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+  });
+  run.response = response;
+  run.status = "running";
+  run.updated_at = Date.now() / 1000;
+  hermesSse(response, "run.started", {
+    user_message: { role: "user", content: run.message },
+    runtime: {},
+  });
+  hermesSse(response, "message.started", {
+    message: { id: run.message_id, role: "assistant" },
+  });
+
+  if (/approve|deploy|restart|delete/i.test(run.message)) {
+    run.status = "waiting_for_approval";
+    run.approval = {
+      request_id: `req_${run.id}`,
+      tool_name: "terminal",
+      command: `deploy --restart ${run.message}`,
+      description: "Restart the collector service",
+      choices: ["once", "session", "deny"],
+    };
+    hermesSse(response, "approval.request", {
+      event: "approval.request",
+      run_id: run.id,
+      timestamp: Date.now() / 1000,
+      message_id: run.message_id,
+      ...run.approval,
+    });
+    return;
+  }
+
+  const reply = `Fake Hermes reply: ${run.message}`;
+  const words = reply.split(" ");
+  let index = 0;
+  const push = () => {
+    if (index < words.length) {
+      hermesSse(response, "assistant.delta", {
+        message_id: run.message_id,
+        delta: (index === 0 ? "" : " ") + words[index],
+      });
+      index += 1;
+      setTimeout(push, 5);
+      return;
+    }
+    finishHermesRun(run, reply, "completed");
+  };
+  setTimeout(push, 5);
+}
+
 export function resetFakeProviderState(): void {
+  seedHermes();
   for (const key of Object.keys(OPENCODE_MESSAGES)) {
     delete OPENCODE_MESSAGES[key];
   }
@@ -1854,9 +2178,229 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (path === "/v1/capabilities") {
     sendJson(response, 200, {
+      object: "hermes.api_server.capabilities",
       version: "0.0.0-fake-hermes",
-      capabilities: ["sessions", "messages", "approvals"],
+      auth: { type: "bearer", required: true },
+      capabilities: ["sessions", "messages", "runs", "approvals", "steer", "stop"],
     });
+    return;
+  }
+  if (path === "/api/sessions" && request.method === "GET") {
+    const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit") ?? 50)));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0));
+    const title = url.searchParams.get("title")?.toLowerCase();
+    let rows = [...HERMES_SESSIONS.values()].sort(
+      (left, right) => right.last_active - left.last_active,
+    );
+    if (title) {
+      rows = rows.filter((session) =>
+        `${session.title} ${session.preview}`.toLowerCase().includes(title),
+      );
+    }
+    const data = rows.slice(offset, offset + limit);
+    sendJson(response, 200, {
+      object: "list",
+      data,
+      limit,
+      offset,
+      has_more: offset + data.length < rows.length,
+    });
+    return;
+  }
+  if (path === "/api/sessions" && request.method === "POST") {
+    const body = await readBody(request);
+    hermesSequence += 1;
+    const now = Date.now() / 1000;
+    const session: FakeHermesSession = {
+      id: `api-${hermesSequence}`,
+      title:
+        typeof body.title === "string" && body.title.trim()
+          ? body.title.trim()
+          : "New Hermes session",
+      source: "api_server",
+      model: "hermes-local",
+      started_at: now,
+      ended_at: null,
+      end_reason: null,
+      last_active: now,
+      preview: "",
+      message_count: 0,
+      parent_session_id: null,
+      pinned: false,
+      archived: false,
+      hidden: false,
+      input_tokens: 0,
+      output_tokens: 0,
+      estimated_cost_usd: 0,
+      actual_cost_usd: null,
+    };
+    HERMES_SESSIONS.set(session.id, session);
+    HERMES_MESSAGES[session.id] = [
+      {
+        id: hermesSequence,
+        session_id: session.id,
+        role: "session_meta",
+        content: null,
+        timestamp: now,
+        finish_reason: null,
+        tool_calls: null,
+        tool_name: null,
+        tool_call_id: null,
+        display_kind: null,
+      },
+    ];
+    sendJson(response, 201, { object: "hermes.session", session });
+    return;
+  }
+  const hermesSessionMatch = path.match(/^\/api\/sessions\/([^/]+)$/);
+  if (hermesSessionMatch && request.method === "GET") {
+    const session = HERMES_SESSIONS.get(hermesSessionMatch[1] ?? "");
+    if (!session) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    sendJson(response, 200, { object: "hermes.session", session });
+    return;
+  }
+  const hermesMessagesMatch = path.match(/^\/api\/sessions\/([^/]+)\/messages$/);
+  if (hermesMessagesMatch && request.method === "GET") {
+    const sessionID = hermesMessagesMatch[1] ?? "";
+    if (!HERMES_SESSIONS.has(sessionID)) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const limit = Math.max(1, Math.min(500, Number(url.searchParams.get("limit") ?? 50)));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0));
+    const order = url.searchParams.get("order") === "oldest" ? "oldest" : "latest";
+    const rows = [...(HERMES_MESSAGES[sessionID] ?? [])].sort(
+      (left, right) => left.id - right.id,
+    );
+    if (order === "latest") rows.reverse();
+    const data = rows.slice(offset, offset + limit);
+    sendJson(response, 200, {
+      object: "list",
+      session_id: sessionID,
+      data,
+      pagination: { limit, offset, order, returned: data.length },
+    });
+    return;
+  }
+  if (path === "/v1/runs" && request.method === "GET") {
+    // Hermes has no run list; pending approvals come from the stream or a run
+    // detail read.
+    sendJson(response, 405, { error: "method_not_allowed" });
+    return;
+  }
+  if (path === "/v1/runs" && request.method === "POST") {
+    const body = await readBody(request);
+    const sessionID = typeof body.session_id === "string" ? body.session_id : "";
+    const text =
+      typeof body.message === "string"
+        ? body.message
+        : typeof body.input === "string"
+          ? body.input
+          : "";
+    const session = HERMES_SESSIONS.get(sessionID);
+    if (!session) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const run = createHermesRun(session, text);
+    sendJson(response, 202, {
+      object: "hermes.run",
+      run_id: run.id,
+      status: run.status,
+      session_id: session.id,
+    });
+    return;
+  }
+  const hermesRunMatch = path.match(/^\/v1\/runs\/([^/]+)$/);
+  if (hermesRunMatch && request.method === "GET") {
+    const run = HERMES_RUNS.get(hermesRunMatch[1] ?? "");
+    if (!run) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    sendJson(response, 200, {
+      object: "hermes.run",
+      run_id: run.id,
+      status: run.status,
+      created_at: run.created_at,
+      updated_at: run.updated_at,
+      session_id: run.session_id,
+      model: "hermes-local",
+      last_event: run.status,
+      ...(run.approval && run.status === "waiting_for_approval"
+        ? { approval: run.approval }
+        : {}),
+    });
+    return;
+  }
+  const hermesRunEventsMatch = path.match(/^\/v1\/runs\/([^/]+)\/events$/);
+  if (hermesRunEventsMatch && request.method === "GET") {
+    const run = HERMES_RUNS.get(hermesRunEventsMatch[1] ?? "");
+    if (!run) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    streamHermesRun(run, response);
+    return;
+  }
+  const hermesChatStreamMatch = path.match(/^\/api\/sessions\/([^/]+)\/chat\/stream$/);
+  if (hermesChatStreamMatch && request.method === "POST") {
+    const sessionID = hermesChatStreamMatch[1] ?? "";
+    const session = HERMES_SESSIONS.get(sessionID);
+    if (!session) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const body = await readBody(request);
+    const text = typeof body.message === "string" ? body.message : "";
+    const run = createHermesRun(session, text);
+    streamHermesRun(run, response);
+    return;
+  }
+  const hermesApprovalMatch = path.match(/^\/v1\/runs\/([^/]+)\/approval$/);
+  if (hermesApprovalMatch && request.method === "POST") {
+    const run = HERMES_RUNS.get(hermesApprovalMatch[1] ?? "");
+    if (!run || !run.approval) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const body = await readBody(request);
+    const choice = typeof body.choice === "string" ? body.choice : "deny";
+    run.approval = undefined;
+    if (choice === "deny") {
+      finishHermesRun(run, "Denied. Nothing was changed.", "cancelled");
+    } else {
+      finishHermesRun(run, "Approved. The run continues.", "completed");
+    }
+    sendJson(response, 200, {
+      run_id: run.id,
+      status: run.status,
+      pending_controls: [],
+    });
+    return;
+  }
+  const hermesSteerMatch = path.match(/^\/v1\/runs\/([^/]+)\/steer$/);
+  if (hermesSteerMatch && request.method === "POST") {
+    const run = HERMES_RUNS.get(hermesSteerMatch[1] ?? "");
+    if (!run) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    sendJson(response, 200, { run_id: run.id, accepted: true });
+    return;
+  }
+  const hermesStopMatch = path.match(/^\/v1\/runs\/([^/]+)\/stop$/);
+  if (hermesStopMatch && request.method === "POST") {
+    const run = HERMES_RUNS.get(hermesStopMatch[1] ?? "");
+    if (!run) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    finishHermesRun(run, "", "cancelled");
+    sendJson(response, 200, { run_id: run.id, status: "cancelled" });
     return;
   }
   if (path === "/health") {

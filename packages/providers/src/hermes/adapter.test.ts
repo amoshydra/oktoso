@@ -1,0 +1,581 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { HermesAdapter } from "./adapter";
+import { ProviderError } from "../errors";
+
+interface RecordedCall {
+  method: string;
+  path: string;
+  authorization?: string;
+  body?: unknown;
+}
+
+const servers: Server[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    ),
+  );
+});
+
+function json(response: import("node:http").ServerResponse, status: number, body: unknown) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+}
+
+function sse(
+  response: import("node:http").ServerResponse,
+  event: string,
+  data: unknown,
+): void {
+  response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+async function waitFor(
+  assertion: () => boolean,
+  message = "condition",
+  timeoutMs = 2_000,
+): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (assertion()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error(`Timed out waiting for ${message}`);
+}
+
+interface FakeHandlerContext {
+  method: string;
+  path: string;
+  search: URLSearchParams;
+  body: Record<string, unknown>;
+  response: import("node:http").ServerResponse;
+}
+
+async function startServer(
+  handler: (context: FakeHandlerContext) => void | Promise<void>,
+): Promise<{ adapter: HermesAdapter; calls: RecordedCall[] }> {
+  const calls: RecordedCall[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    let raw = "";
+    request.on("data", (chunk) => {
+      raw += chunk;
+    });
+    request.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      calls.push({
+        method: request.method ?? "GET",
+        path: url.pathname,
+        ...(request.headers.authorization
+          ? { authorization: request.headers.authorization }
+          : {}),
+        ...(raw ? { body } : {}),
+      });
+      void Promise.resolve(
+        handler({
+          method: request.method ?? "GET",
+          path: url.pathname,
+          search: url.searchParams,
+          body,
+          response,
+        }),
+      ).catch((error) => {
+        json(response, 500, { error: String(error) });
+      });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  const { port } = server.address() as AddressInfo;
+  return {
+    adapter: new HermesAdapter({
+      id: "pi-hermes",
+      baseUrl: `http://127.0.0.1:${port}`,
+      token: "secret",
+    }),
+    calls,
+  };
+}
+
+const SESSION_ROW = {
+  id: "api-1",
+  title: "Deploy the collector",
+  source: "api_server",
+  model: "hermes-local",
+  started_at: 1_700_000_000.5,
+  ended_at: null,
+  end_reason: null,
+  last_active: 1_700_000_600.25,
+  preview: "Deploy the collector",
+  parent_session_id: null,
+  message_count: 3,
+  input_tokens: 12_640,
+  output_tokens: 9,
+  estimated_cost_usd: 0.01,
+  actual_cost_usd: null,
+};
+
+describe("HermesAdapter", () => {
+  it("reports health from /v1/capabilities", async () => {
+    const { adapter, calls } = await startServer(({ path, response }) => {
+      if (path === "/v1/capabilities") {
+        json(response, 200, {
+          object: "hermes.api_server.capabilities",
+          version: "0.23.2",
+          auth: { type: "bearer", required: true },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await expect(adapter.health(AbortSignal.timeout(1_000))).resolves.toEqual({
+      status: "online",
+      version: "0.23.2",
+    });
+    expect(calls[0]?.authorization).toBe("Bearer secret");
+  });
+
+  it("maps the wrapped session list and float timestamps", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions") {
+        json(response, 200, {
+          object: "list",
+          data: [
+            SESSION_ROW,
+            {
+              ...SESSION_ROW,
+              id: "api-2",
+              title: "Child run",
+              parent_session_id: "api-1",
+            },
+          ],
+          limit: 200,
+          offset: 0,
+          has_more: false,
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const page = await adapter.listSessions(
+      { limit: 10 },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(page.data).toHaveLength(2);
+    expect(page.data[0]).toMatchObject({
+      ref: "pi-hermes:api-1",
+      nativeID: "api-1",
+      title: "Deploy the collector",
+      status: "idle",
+      unread: false,
+      model: "hermes-local",
+      createdAt: 1_700_000_000_500,
+      updatedAt: 1_700_000_600_250,
+      cost: 0.01,
+      tokens: { input: 12_640, output: 9 },
+    });
+    expect(page.data[0]?.parentRef).toBeUndefined();
+    expect(page.data[1]?.parentRef).toBe("pi-hermes:api-1");
+  });
+
+  it("filters the search needle when the server ignores title", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions") {
+        json(response, 200, {
+          object: "list",
+          data: [
+            SESSION_ROW,
+            { ...SESSION_ROW, id: "api-2", title: "Review the release notes", preview: "Review the release notes" },
+          ],
+          has_more: false,
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const page = await adapter.listSessions(
+      { q: "collector", limit: 10 },
+      AbortSignal.timeout(1_000),
+    );
+    expect(page.data.map((session) => session.nativeID)).toEqual(["api-1"]);
+
+    const empty = await adapter.listSessions(
+      { q: "no-such-query", limit: 10 },
+      AbortSignal.timeout(1_000),
+    );
+    expect(empty.data).toEqual([]);
+  });
+
+  it("unwraps session detail", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions/api-1") {
+        json(response, 200, { object: "hermes.session", session: SESSION_ROW });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await expect(
+      adapter.getSession("pi-hermes:api-1", AbortSignal.timeout(1_000)),
+    ).resolves.toMatchObject({ title: "Deploy the collector", status: "idle" });
+  });
+
+  it("maps numeric message ids, filters session_meta, and pages by offset", async () => {
+    let order = "";
+    let offset = "";
+    const { adapter } = await startServer(({ path, search, response }) => {
+      if (path === "/api/sessions/api-1/messages") {
+        order = search.get("order") ?? "";
+        offset = search.get("offset") ?? "";
+        json(response, 200, {
+          object: "list",
+          session_id: "api-1",
+          data: [
+            {
+              id: 4189,
+              session_id: "api-1",
+              role: "assistant",
+              content: "Running the deploy",
+              timestamp: 1_700_000_010.5,
+              finish_reason: "stop",
+              reasoning_content: "checking the service",
+              tool_calls: [
+                { id: "t1", name: "terminal", status: "completed", arguments: { command: "ls" }, output: "ok" },
+              ],
+              tool_name: null,
+              tool_call_id: null,
+              display_kind: null,
+            },
+          ],
+          pagination: { limit: 1, offset: 0, order: "oldest", returned: 1 },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const page = await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 1, order: "asc" },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(order).toBe("oldest");
+    expect(offset).toBe("0");
+    expect(page.data[0]).toMatchObject({
+      id: "4189",
+      role: "assistant",
+      createdAt: 1_700_000_010_500,
+      parts: [
+        { type: "text", text: "Running the deploy" },
+        { type: "reasoning", text: "checking the service" },
+        {
+          type: "tool",
+          id: "t1",
+          name: "terminal",
+          status: "completed",
+          input: { command: "ls" },
+          output: "ok",
+        },
+      ],
+    });
+    expect(page.cursor.next).toBeTruthy();
+
+    await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 1, order: "desc", cursor: page.cursor.next ?? undefined },
+      AbortSignal.timeout(1_000),
+    );
+    expect(order).toBe("latest");
+    expect(offset).toBe("1");
+  });
+
+  it("creates a run, streams the events, and resolves before completion", async () => {
+    const events: Array<{ type: string; message?: { parts: unknown[]; streaming?: boolean } }> = [];
+    let runCreated = false;
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        runCreated = true;
+        json(response, 202, { object: "hermes.run", run_id: "run_1", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_1/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sse(response, "run.started", {
+          user_message: { role: "user", content: "Say hello" },
+          runtime: {},
+        });
+        sse(response, "message.started", { message: { id: "msg_1", role: "assistant" } });
+        sse(response, "assistant.delta", { message_id: "msg_1", delta: "Hello" });
+        sse(response, "assistant.delta", { message_id: "msg_1", delta: " there" });
+        sse(response, "assistant.completed", {
+          session_id: "api-1",
+          message_id: "msg_1",
+          content: "Hello there",
+          completed: true,
+        });
+        sse(response, "run.completed", { session_id: "api-1", message_id: "msg_1" });
+        sse(response, "done", {});
+        response.end();
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+    await adapter.subscribe((event) => {
+      events.push({
+        type: event.type,
+        ...(event.type.startsWith("message")
+          ? { message: (event.data as { message: { parts: unknown[]; streaming?: boolean } }).message }
+          : {}),
+      });
+    }, new AbortController().signal);
+
+    const result = await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Say hello" },
+      AbortSignal.timeout(2_000),
+    );
+
+    expect(result).toEqual({ accepted: true });
+    expect(runCreated).toBe(true);
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/v1/runs",
+      body: { message: "Say hello", session_id: "api-1" },
+    });
+
+    await waitFor(
+      () => events.some((event) => event.message?.streaming === undefined && event.type === "message.updated"),
+      "the completed message",
+    );
+    const latest = events.at(-1)?.message;
+    expect(latest?.parts).toEqual([{ type: "text", text: "Hello there" }]);
+    expect(latest?.streaming).toBeUndefined();
+  });
+
+  it("turns an approval.request into attention and answers it with a choice", async () => {
+    let held: import("node:http").ServerResponse | undefined;
+    const { adapter, calls } = await startServer(({ path, method, body, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_9", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_9/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        held = response;
+        sse(response, "message.started", { message: { id: "msg_9", role: "assistant" } });
+        sse(response, "approval.request", {
+          event: "approval.request",
+          run_id: "run_9",
+          timestamp: 1_700_000_000,
+          message_id: "msg_9",
+          request_id: "req_9",
+          tool_name: "terminal",
+          description: "Restart the collector service",
+          choices: ["once", "session", "deny"],
+        });
+        return;
+      }
+      if (path === "/v1/runs/run_9" && method === "GET") {
+        json(response, 200, {
+          object: "hermes.run",
+          run_id: "run_9",
+          status: "waiting_for_approval",
+          approval: { request_id: "req_9", choices: ["once", "session", "deny"] },
+        });
+        return;
+      }
+      if (path === "/v1/runs/run_9/approval" && method === "POST") {
+        if (held) {
+          sse(held, "assistant.completed", {
+            session_id: "api-1",
+            message_id: "msg_9",
+            content: "Approved. The run continues.",
+            completed: true,
+          });
+          sse(held, "run.completed", { session_id: "api-1", message_id: "msg_9" });
+          sse(held, "done", {});
+          held.end();
+          held = undefined;
+        }
+        json(response, 200, { run_id: "run_9", status: "completed", pending_controls: [] });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "restart the service" },
+      AbortSignal.timeout(2_000),
+    );
+
+    const items = await (async () => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const next = await adapter.listAttention([], AbortSignal.timeout(1_000));
+        if (next.length > 0) return next;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      return [];
+    })();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: "approval:run_9:req_9",
+      sessionRef: "pi-hermes:api-1",
+      type: "approval",
+      priority: "blocking",
+      title: "Approve terminal",
+      summary: "Restart the collector service",
+      actions: [
+        { id: "once", label: "Approve", style: "primary" },
+        { id: "session", label: "Allow for session" },
+        { id: "deny", label: "Deny", style: "danger" },
+      ],
+    });
+
+    await adapter.actOnAttention(
+      "approval:run_9:req_9",
+      "session",
+      undefined,
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        method: "POST",
+        path: "/v1/runs/run_9/approval",
+        body: { choice: "session", request_id: "req_9" },
+      }),
+    );
+    await expect(
+      adapter.listAttention([], AbortSignal.timeout(1_000)),
+    ).resolves.toEqual([]);
+  });
+
+  it("stops the run it created", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_4", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_4/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sse(response, "run.started", { user_message: { role: "user", content: "go" }, runtime: {} });
+        return;
+      }
+      if (path === "/v1/runs/run_4/stop" && method === "POST") {
+        json(response, 200, { run_id: "run_4", status: "cancelled" });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "long task" },
+      AbortSignal.timeout(2_000),
+    );
+    await adapter.interrupt("pi-hermes:api-1", AbortSignal.timeout(1_000));
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({ method: "POST", path: "/v1/runs/run_4/stop" }),
+    );
+    await expect(
+      adapter.interrupt("pi-hermes:api-1", AbortSignal.timeout(1_000)),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("steers an active run", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_6", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_6/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sse(response, "run.started", { user_message: { role: "user", content: "go" }, runtime: {} });
+        return;
+      }
+      if (path === "/v1/runs/run_6/steer" && method === "POST") {
+        json(response, 200, { run_id: "run_6", accepted: true });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "start" },
+      AbortSignal.timeout(2_000),
+    );
+    await expect(
+      adapter.sendMessage(
+        "pi-hermes:api-1",
+        { text: "focus on the logs", delivery: "steer" },
+        AbortSignal.timeout(1_000),
+      ),
+    ).resolves.toEqual({ accepted: true, delivery: "steer" });
+    expect(calls.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/v1/runs/run_6/steer",
+      body: { message: "focus on the logs" },
+    });
+  });
+
+  it("creates a session and unwraps the response", async () => {
+    const { adapter, calls } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions") {
+        json(response, 201, {
+          object: "hermes.session",
+          session: { ...SESSION_ROW, id: "api-new", title: "New run" },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await expect(
+      adapter.createSession(
+        { providerID: "pi-hermes", title: "New run" },
+        AbortSignal.timeout(1_000),
+      ),
+    ).resolves.toMatchObject({
+      ref: "pi-hermes:api-new",
+      title: "New run",
+      unread: false,
+    });
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/api/sessions",
+      body: { title: "New run" },
+    });
+  });
+
+  it("maps provider errors", async () => {
+    const { adapter } = await startServer(({ response }) => {
+      json(response, 401, { error: "unauthorized" });
+    });
+
+    await expect(
+      adapter.listSessions({ limit: 1 }, AbortSignal.timeout(1_000)),
+    ).rejects.toBeInstanceOf(ProviderError);
+    await expect(
+      adapter.listSessions({ limit: 1 }, AbortSignal.timeout(1_000)),
+    ).rejects.toMatchObject({ code: "provider_auth_error", retryable: false });
+    await expect(
+      adapter.health(AbortSignal.timeout(1_000)),
+    ).resolves.toMatchObject({ status: "auth-error" });
+  });
+});

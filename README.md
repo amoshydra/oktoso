@@ -22,7 +22,7 @@ The hub is a small Node/TypeScript HTTP service. Clients are thin and replaceabl
 
 ## Status
 
-Implementation phase. `v0.2.4` is the latest release. The templates slice on `main` adds starting a configured template from Settings, the CLI, or the API, with the first prompt sent and the session opened. The hub also has the automation supervisor, backup and restore, Prometheus metrics, log redaction, Docker and systemd packaging, search, drafts, attention, push notifications, the newest-first transcript, and the Even G2 client (pairing, inbox, chat, questions, batches, discovery, failure states, and a glyph legend). The approved UI reference is frozen as `design-v1.21`. MCP northbound is implemented: the `oktoso mcp` stdio bridge and a hub-hosted `/mcp` with scoped tokens, allowlists, audit, rate limits, and attention/session resource subscriptions. Remaining gaps are real Hermes, G2 voice and hardware acceptance, MCP OAuth, multi-user support, and the Termux/cross-host acceptance run.
+Implementation phase. `v0.2.4` is the latest release. The templates slice on `main` adds starting a configured template from Settings, the CLI, or the API, with the first prompt sent and the session opened. The hub also has the automation supervisor, backup and restore, Prometheus metrics, log redaction, Docker and systemd packaging, search, drafts, attention, push notifications, the newest-first transcript, and the Even G2 client (pairing, inbox, chat, questions, batches, discovery, failure states, and a glyph legend). The approved UI reference is frozen as `design-v1.21`. MCP northbound is implemented: the `oktoso mcp` stdio bridge and a hub-hosted `/mcp` with scoped tokens, allowlists, audit, rate limits, and attention/session resource subscriptions. Remaining gaps are the Hermes TUI gateway and clarify-question discovery, G2 voice and hardware acceptance, MCP OAuth, multi-user support, and the Termux/cross-host acceptance run.
 
 ## Documents
 
@@ -70,7 +70,7 @@ pnpm dev
 - Development token: `dev-token-oktoso` (prefilled in the dev login; run `pnpm pair:dev` to use a link instead)
 - OpenCode read/write: session index, transcript, composer, new sessions, and interrupt
 - Open WebUI: chats, current branches, models, new chats, and prompt sends
-- Providers: OpenCode and Open WebUI adapters; Hermes remains a health-only fake
+- Providers: OpenCode, Open WebUI, and Hermes adapters; the Hermes TUI gateway for existing sessions remains pending
 - Attention: permissions, forms, unread sessions, failures, provider-backed actions, and live navigation badges
 - Automation: file-configured watchers with dry run, budgets, pause, and approvals; start a template from Settings, the CLI, or the API
 
@@ -297,6 +297,7 @@ MIT. See [`LICENSE`](LICENSE).
 
 ## Next
 
-Not shipped: real Hermes, G2 voice and hardware acceptance, MCP OAuth, and
-multi-user support. An LLM-supervised loop was prototyped and is not shipped:
-the current automation stays deterministic and drafts nothing on its own.
+Not shipped: the Hermes TUI gateway and clarify-question discovery, G2 voice
+and hardware acceptance, MCP OAuth, and multi-user support. An LLM-supervised
+loop was prototyped and is not shipped: the current automation stays
+deterministic and drafts nothing on its own.

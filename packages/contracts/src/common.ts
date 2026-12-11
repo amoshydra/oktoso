@@ -30,7 +30,7 @@ const zProviderIDInput = z
     "Provider IDs may contain letters, numbers, dot, underscore, or dash",
   );
 
-const zProviderTypeInput = z.enum(["opencode", "openwebui"]);
+const zProviderTypeInput = z.enum(["opencode", "openwebui", "hermes"]);
 
 export const zProviderAuthInput = z.discriminatedUnion("kind", [
   z.object({

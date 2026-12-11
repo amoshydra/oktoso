@@ -5,6 +5,7 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import {
   emptyCapabilities,
+  HermesAdapter,
   OpenCodeAdapter,
   OpenWebUIAdapter,
   type ProviderAdapter,
@@ -94,7 +95,15 @@ export class ProviderRegistry {
                 token: config.auth?.kind === "bearer" ? config.auth.token : "",
               }),
             }
-          : {}),
+          : config.type === "hermes"
+            ? {
+                adapter: new HermesAdapter({
+                  id: config.id,
+                  baseUrl: config.baseUrl,
+                  token: config.auth?.kind === "bearer" ? config.auth.token : "",
+                }),
+              }
+            : {}),
     };
   }
 

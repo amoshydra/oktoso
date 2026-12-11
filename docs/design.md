@@ -360,20 +360,37 @@ Endpoints and methods:
 | Health | `GET /v1/capabilities` |
 | List sessions | `GET /api/sessions` |
 | Messages | `GET /api/sessions/{id}/messages` |
-| Create / prompt | `POST /v1/chat/completions`, `POST /api/sessions/{id}/chat/stream` |
-| Runs | `POST /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/events` |
-| Approvals | `POST /v1/runs/{id}/approval` |
-| Steer / stop | `POST /v1/runs/{id}/steer`, `/stop` |
+| Create / prompt | `POST /api/sessions`, `POST /v1/runs` + `GET /v1/runs/{id}/events` |
+| Runs | `GET /v1/runs/{id}`, `POST /v1/runs/{id}/approval`, `/steer`, `/stop` |
 | Existing sessions | TUI gateway `session.list`, `session.history`, `session.resume`, `prompt.submit` |
 
-Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `approvals`, `questions` where the TUI gateway exposes them.
+Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `steer`,
+`permissions`. Hermes approvals map to the provider-neutral `permissions`
+flag; there is no separate `approvals` or `questions` capability. Clarify
+questions are not exposed on the session-stream surface, so `forms` is false
+until the prompt/WS projection is wired.
 
 Mapping notes:
 
 - The Hermes API server creates its own sessions. It refuses to bind sessions owned by the CLI, TUI, desktop, ACP, or messaging surfaces.
 - Use the TUI gateway when the hub must attach to existing Hermes sessions. Use the API server for new sessions and stateless runs.
-- Approvals and clarify requests are blocking attention items.
-- Hermes keeps sessions in `~/.hermes/state.db`. The hub does not read that database directly in the first release. It uses the APIs.
+- Approvals are blocking attention items. Clarify questions exist, but the session chat stream does not carry them; they surface through the prompt/`pending_controls` projection or the WS event bus. A session-stream-only client cannot see them today.
+- Hermes keeps sessions in `~/.hermes/state.db`. The hub does not read that database directly. It uses the APIs.
+- There is no run-list endpoint: `GET /v1/runs` returns 405. Pending approvals are discovered from `approval.request` on the event stream and confirmed with `GET /v1/runs/{id}` while the status is `waiting_for_approval`.
+
+Adapter implementation (API server slice, verified against 0.23.2):
+
+- Health: `GET /v1/capabilities` (bearer required on every route).
+- Sessions: `GET /api/sessions` returns `{ object: "list", data: [...], has_more }`; `GET /api/sessions/{id}` and `POST /api/sessions` wrap the row as `{ object: "hermes.session", session: {...} }`. Timestamps are epoch seconds as floats. There is no status or project field; status is derived from `end_reason` and the runs the adapter started.
+- Transcript: `GET /api/sessions/{id}/messages?limit&offset&order=oldest|latest`. Message ids are integers, and `role: "session_meta"` rows are filtered out.
+- Prompt: `POST /v1/runs` with `{ "message", "session_id" }` returns a run id immediately, then `GET /v1/runs/{id}/events` streams the run. The adapter reads that stream in the background and resolves the send as soon as the run is accepted, like OpenCode's prompt.
+- Run control: `POST /v1/runs/{id}/approval` with `{ "choice": "once"|"session"|"always"|"deny", "request_id"? }`, `/steer` with `{ "message" }`, `/stop` yields a `cancelled` run.
+- Stream events: `run.started`, `message.started`, `assistant.delta`,
+  `assistant.commentary`, `tool.started|completed|failed`, `tool.progress`,
+  `approval.request`, `assistant.completed`, `run.completed|failed|cancelled`,
+  `error`, and the terminal `done`.
+- `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<request>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.
+- Shapes are pinned by the fake Hermes server and the adapter tests. The TUI gateway and clarify-question discovery remain.
 
 ### 8.4 Undo and redo
 

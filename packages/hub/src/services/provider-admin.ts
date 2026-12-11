@@ -128,6 +128,9 @@ export class ProviderAdminService {
     if (type === "opencode" && auth.kind !== "basic") {
       throw badRequest("OpenCode requires basic authentication");
     }
+    if (type === "hermes" && auth.kind !== "bearer") {
+      throw badRequest("Hermes requires bearer authentication");
+    }
   }
 
   private mergeAuth(

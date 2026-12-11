@@ -117,8 +117,10 @@ What remains:
 1. **The Android and external-origin paths are unvalidated.** The hub is not
    proven on Termux or behind TLS/VPN; the runbook exists but has not run
    (phase 8 F5, documented exception).
-2. **Hermes and MCP southbound are skipped.** No third provider adapter and no
-   tool broker. Revisit on a real need, not on schedule.
+2. **MCP southbound is skipped; Hermes is API-server only.** A third provider
+   adapter now exists, but the tool broker does not, and the TUI gateway plus
+   clarify-question discovery stay open. Revisit on a real need, not on
+   schedule.
 3. **`App.tsx` is 8,859 lines** and `styles.css` 5,537. New UI lands in its own
    module; the monolith keeps growing anyway.
 4. **No per-user identity.** One owner token is the whole auth model; multi-user
@@ -146,9 +148,10 @@ What remains:
    mobile-first user.
 2. **No installable offline PWA.** `design.md` calls the web client a PWA, but
    there is a manifest and no service worker, offline shell, or queued send.
-3. **Hermes is health-only.** `provider-registry.ts` checks
-   `/v1/capabilities`, but only the OpenCode and Open WebUI adapters exist. The
-   README promise is ahead of the code.
+3. **Hermes is API-server only.** The adapter covers sessions, messages, run
+   streaming, and approvals against 0.23.2. The TUI gateway (so sessions owned
+   by the Hermes CLI or TUI are not listed) and clarify-question discovery are
+   still open.
 4. **Search is sessions-only.** `contracts/search.ts` advertises
    `scope: "messages"`, and no route implements it. A dangling contract is worse
    than no contract.

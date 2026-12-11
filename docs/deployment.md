@@ -67,6 +67,15 @@ reachability.
       },
       "enabled": true,
       "timeoutMs": 15000
+    },
+    {
+      "id": "rpi-hermes",
+      "type": "hermes",
+      "name": "Hermes on the Pi",
+      "baseUrl": "http://192.0.2.10:8642",
+      "auth": { "kind": "bearer", "token": "${HERMES_API_SERVER_KEY}" },
+      "enabled": true,
+      "timeoutMs": 30000
     }
   ]
 }
