@@ -36,10 +36,10 @@ Open <http://127.0.0.1:4174>.
 - [Session chat live work dock](session-chat-work.html) — the earlier, busier
   chat pass with tabs and a pinned footer, kept for comparison.
 - [New session from Details](new-session-from-details.html) — the Details
-  footer's quiet **New session** action. It opens a fresh-chat dialog prefilled
-  with this session's provider, project, agent, and model; **Fork session**
-  stays separate and copies the conversation. Includes the shared-checkout note
-  and the mobile sheet.
+  quiet **New session** action beside **Move session** in Working context. It
+  opens a fresh-chat dialog prefilled with this session's provider, project,
+  agent, and model; **Fork session** stays separate in the footer and copies the
+  conversation. Includes the shared-checkout note and the mobile sheet.
 - [Missing workspace chat](worktree-lifecycle.html) — the Phase 1 and 2
   workspace lifecycle: the transcript stays readable, a warning banner explains
   the removed checkout, and the composer pauses. **Move session** opens a dialog

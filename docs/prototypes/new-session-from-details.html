@@ -193,6 +193,16 @@
         justify-content: flex-start;
       }
 
+      .details-context-actions {
+        justify-content: flex-start;
+        gap: var(--space-3);
+      }
+
+      .details-context-actions .details-move {
+        min-height: 32px;
+        padding: 0;
+      }
+
       .details-footer-note {
         margin: 0;
         color: var(--faint);
@@ -344,6 +354,10 @@
           min-height: 44px;
         }
 
+        .details-context-actions .details-move {
+          min-height: 44px;
+        }
+
         .new-session-grid {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -377,7 +391,7 @@
   <body>
     <div class="proto-bar">
       <span class="proto-title">Session chat · new session</span>
-      <span class="proto-note">Details footer · mock data</span>
+      <span class="proto-note">Working context actions · mock data</span>
       <div class="proto-actions">
         <button class="proto-action" type="button" id="reset-demo">Reset demo</button>
         <button class="proto-theme" type="button" id="theme-toggle">Theme</button>
@@ -465,7 +479,17 @@
           <section class="details-section">
             <div class="details-label">Working context</div>
             <div class="details-value mono">/home/me/oktoso</div>
-            <p class="details-footer-note">This checkout is shared by every session opened from this directory.</p>
+            <div class="details-action-row details-context-actions">
+              <button class="details-move" type="button" id="move-session-action">
+                Move session
+              </button>
+              <button class="details-move" type="button" id="new-session-action">
+                New session
+              </button>
+            </div>
+            <p class="details-footer-note">
+              This checkout is shared by every session opened here. Move relocates this session; New session starts fresh with this setup.
+            </p>
           </section>
           <section class="details-section">
             <div class="details-label">Agent</div>
@@ -485,13 +509,10 @@
         </div>
 
         <div class="details-footer">
-          <button class="btn small" type="button" id="new-session-action">
-            New session
-          </button>
           <button class="btn small" type="button" id="fork-session-action">Fork session</button>
           <button class="btn small" type="button">Mark read</button>
           <p class="details-footer-note">
-            New session starts fresh with this provider, project, agent, and model. Fork copies this conversation.
+            Fork copies this conversation and its lineage.
           </p>
         </div>
       </aside>
@@ -637,6 +658,9 @@
 
       document.getElementById("new-session-action").addEventListener("click", (event) => {
         openNewSession(event.currentTarget);
+      });
+      document.getElementById("move-session-action").addEventListener("click", () => {
+        showToast("Move keeps the transcript and changes the working directory.");
       });
       document.getElementById("new-session-close").addEventListener("click", closeNewSession);
       document.getElementById("new-session-cancel").addEventListener("click", closeNewSession);
