@@ -34,9 +34,23 @@ longer replies, and phone-side question forms.
   the primary path; a hub token is a disclosure underneath.
 - Connected: the pairing form collapses to a compact `Connected · <host>` row
   with **Pair another**. The phone keyboard becomes the main fallback.
-- The phone keyboard is disabled with `Open a session on the glasses first`
-  when no session is attached. It does not leave an empty enabled composer,
-  and it is named for screen readers.
+- Pending attention forms are a phone-side **Needs you** list. The
+  highest-priority one opens automatically and every pending form stays in the
+  list, so a second form or a cancelled form is one phone tap away. Drafts are
+  keyed by the attention item, glass navigation never hides them, and **Cancel**
+  puts the form back in the list. Submitting is phone-local.
+- The phone question card is data-driven: a pending question for the current
+  session is answerable from the phone even while the glasses are on Home or any
+  other screen. Its choices, free text, and forms do not move the glasses unless
+  the glasses were already in that answer flow. The card appears only while the
+  phone is replying to the glasses' current session.
+- The phone has its own reply target: **Follow glasses** or any recent root
+  session. Picking a session enables the composer without opening anything on the
+  glasses, and sending stays on the phone. The picker follows the glasses again
+  when **Follow glasses** is selected.
+- The phone keyboard is disabled until a reply target is chosen. **Follow
+  glasses** or a recent session enables it, so it does not leave an empty enabled
+  composer, and it is named for screen readers.
 - A **Glasses control** panel below the phone keyboard shows a fixed 2:1
   mirror of the 576×288 screen, with its list and current selection. Tap a row
   to open it; swipe up or down; double-tap to go back. Up / Down / Select / Back
@@ -125,11 +139,11 @@ longer replies, and phone-side question forms.
   Provider-native `question` tool calls use the same chat answer flow as
   text questions; the Inbox form remains the formal alternative.
 - **Batch answers** — a multi-question turn opens `ANSWER` with `› Answer N
-  questions` and `› Answer N questions on phone`. The glass path answers one
-  question per screen (`ANSWER · Q1/N`), then `REVIEW · N answers`, and `Send
-  all` sends the same one numbered message with per-question metadata. Each
-  question keeps `Type answer` / `Speak answer` / `Answer on phone` / `Back`;
-  the phone form stays the fallback and shares the same entries.
+  questions`. The glass path answers one question per screen
+  (`ANSWER · Q1/N`), then `REVIEW · N answers`, and `Send all` sends the same
+  one numbered message with per-question metadata. Each question keeps
+  `Type answer` / `Speak answer` / `Back`; the phone batch card is already on
+  the phone surface and shares the same entries.
 - **Question discovery** — Home, Recent, and Inbox mark pending questions before
   the chat is opened, including provider-native questions.
 - **Current session** — the last opened session is stored locally and restored
@@ -164,8 +178,9 @@ the microphone.
 The voice screen owns the whole exchange. It paints first and opens the
 microphone second, because rebuilding the page container after `audioControl`
 can drop the host capture session. It then reports the outcome on the glasses:
-the transcript with **Send** / **Edit on phone**, or the failure as a plain
-sentence. Sizes, frame counts, and timings go to the phone log, not the glass.
+the transcript with **Send**, or the failure as a plain sentence. The phone
+composer already holds the transcript, so editing happens there with no glass
+handoff. Sizes, frame counts, and timings go to the phone log, not the glass.
 A microphone that never delivered
 a frame therefore says so on the glasses instead of silently returning to the
 chat. One tap on the result sends the reply; Back leaves. For a batch question
@@ -201,7 +216,7 @@ Chat
 ├─ Suggested        model answers for the open question, tap to send
 ├─ Type             phone keyboard handoff
 ├─ Reply            answer / opposite (`Alt`) / ask, plus canned
-├─ Voice            listen / transcribe / Send or Edit on phone, hidden without hub STT
+├─ Voice            listen / transcribe / Send, hidden without hub STT
 ├─ Read from here   phone playback from the visible reply, then newer replies
 ├─ Stop agent       confirmation, from the chat menu
 ├─ Turn failed      provider error + Retry / Back

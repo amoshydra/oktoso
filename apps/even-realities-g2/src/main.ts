@@ -148,8 +148,6 @@ type Screen =
   | "inbox"
   | "sessions"
   | "attention"
-  | "glass-form"
-  | "glass-options"
   | "chat"
   | "pending"
   | "answer"
@@ -194,10 +192,6 @@ interface AppState {
   chatNewBelow: boolean;
   chatActivity: string;
   chatLoading: boolean;
-  formValues: Record<string, unknown>;
-  formOptionsField?: AttentionField;
-  formError?: string;
-  formBusy: boolean;
   replyOptions: ReplyOption[];
   replyPage: number;
   replyLoading: boolean;
@@ -278,10 +272,6 @@ const state: AppState = {
   chatNewBelow: false,
   chatActivity: "",
   chatLoading: false,
-  formValues: {},
-  formOptionsField: undefined,
-  formError: undefined,
-  formBusy: false,
   replyOptions: [],
   replyPage: 0,
   replyLoading: false,
@@ -366,6 +356,12 @@ let bridge: EvenAppBridge | undefined;
 let client: HubClient | undefined;
 let pendingSends: PendingSend[] = loadPendingSends();
 let storedToken = localStorage.getItem(TOKEN_KEY) ?? "";
+/** The phone's own compose target; it follows the glasses until pinned. */
+let phoneComposeRef: string | undefined;
+let phoneComposeTitle = "";
+let phoneComposePinned = false;
+let phoneSessionOptions: Session[] = [];
+let phoneSessionsRequest = 0;
 let pairingExpanded = false;
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let pollDelay = 4_000;
@@ -443,12 +439,22 @@ let providerStates: Record<string, string> = {};
 let dismissedTurnID: string | undefined;
 let phoneFormItem: Attention | undefined;
 let phoneFormValues: Record<string, unknown> = {};
+/** Drafts and dismissals are keyed by attention ID, so they survive refreshes. */
+const phoneFormDrafts = new Map<string, Record<string, unknown>>();
+/** Cancelled forms stay in the needs list so they can be reopened. */
+const phoneFormCancelled = new Set<string>();
+/** Submitted forms leave the list even if the provider lag keeps the item pending. */
+const phoneFormSubmitted = new Set<string>();
 let phoneQuestionKey = "";
 
 const phoneSession = byId<HTMLSpanElement>("phone-session");
+const phoneSessionSelect = byId<HTMLSelectElement>("phone-session-select");
 const phoneText = byId<HTMLTextAreaElement>("phone-text");
 const phoneSend = byId<HTMLButtonElement>("phone-send");
 const phoneStatus = byId<HTMLDivElement>("phone-status");
+const phoneNeedsPanel = byId<HTMLElement>("phone-needs-panel");
+const phoneNeedsList = byId<HTMLDivElement>("phone-needs-list");
+const phoneNeedsCount = byId<HTMLElement>("phone-needs-count");
 const phoneFormPanel = byId<HTMLElement>("phone-form-panel");
 const phoneFormTitle = byId<HTMLElement>("phone-form-title");
 const phoneFormSummary = byId<HTMLElement>("phone-form-summary");
@@ -741,33 +747,139 @@ function setPhoneFormStatus(message: string, error = false): void {
   phoneFormStatus.className = error ? "status error" : "status";
 }
 
-function hidePhoneForm(): void {
+function isAnswerableForm(item: Attention): boolean {
+  return (
+    (item.fields?.length ?? 0) > 0 &&
+    item.actions.some((action) => action.id === "answer")
+  );
+}
+
+/** The form's own title, which the attention summary leads with. */
+function phoneFormLabel(item: Attention): string {
+  const head = item.summary.split(" · ")[0]?.trim();
+  return head || clampLine(item.title, 54);
+}
+
+function clearPhoneForm(): void {
   phoneFormItem = undefined;
   phoneFormValues = {};
   phoneFormFields.replaceChildren();
   phoneFormPanel.hidden = true;
   setPhoneFormStatus("");
+  renderPhoneNeeds();
 }
 
-function showPhoneForm(item: Attention): void {
+/** A new hub connection starts with no phone drafts or dismissals. */
+function resetPhoneForms(): void {
+  phoneFormDrafts.clear();
+  phoneFormCancelled.clear();
+  phoneFormSubmitted.clear();
+  clearPhoneForm();
+}
+
+/** The item was submitted on the phone; its draft is done. */
+function finishPhoneForm(item: Attention): void {
+  phoneFormDrafts.delete(item.id);
+  phoneFormCancelled.delete(item.id);
+  phoneFormSubmitted.add(item.id);
+  clearPhoneForm();
+}
+
+/** The item disappeared from attention; drop its draft. */
+function resolvePhoneForm(id: string): void {
+  phoneFormDrafts.delete(id);
+  phoneFormCancelled.delete(id);
+  phoneFormSubmitted.delete(id);
+  clearPhoneForm();
+}
+
+/** Cancel is phone-local: drop the draft but keep the item recallable. */
+function cancelPhoneForm(): void {
+  if (phoneFormItem) {
+    phoneFormDrafts.delete(phoneFormItem.id);
+    phoneFormCancelled.add(phoneFormItem.id);
+  }
+  clearPhoneForm();
+}
+
+function showPhoneForm(item: Attention, options: { reveal?: boolean } = {}): void {
   const fields = item.fields ?? [];
   if (fields.length === 0) {
-    hidePhoneForm();
+    clearPhoneForm();
+    return;
+  }
+  phoneFormCancelled.delete(item.id);
+  if (phoneFormItem?.id === item.id && !phoneFormPanel.hidden) {
+    // The phone already owns this draft; rebuilding would drop focus/caret.
+    renderPhoneNeeds();
     return;
   }
   phoneFormItem = item;
-  phoneFormValues = {};
+  phoneFormValues = phoneFormDrafts.get(item.id) ?? {};
+  phoneFormDrafts.set(item.id, phoneFormValues);
   phoneFormTitle.textContent = item.title;
   phoneFormSummary.textContent = item.summary;
   phoneFormFields.replaceChildren();
   setPhoneFormStatus("");
   for (const [index, field] of fields.entries()) {
-    phoneFormValues[field.id] = fieldDefault(field);
+    if (phoneFormValues[field.id] === undefined) {
+      phoneFormValues[field.id] = fieldDefault(field);
+    }
     phoneFormFields.append(renderPhoneField(field, index));
   }
   phoneFormSubmit.disabled = !item.actions.some((action) => action.id === "answer");
   phoneFormPanel.hidden = false;
-  phoneFormPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  renderPhoneNeeds();
+  if (options.reveal) {
+    phoneFormPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+/**
+ * The phone owns its form surface. Show the highest-priority unresolved form
+ * from the inbox data, never from a glass navigation event.
+ */
+function autoSurfacePhoneForm(): void {
+  if (!client || phoneFormItem) return;
+  const item = state.attention.find(
+    (candidate) =>
+      isAnswerableForm(candidate) &&
+      !phoneFormCancelled.has(candidate.id) &&
+      !phoneFormSubmitted.has(candidate.id),
+  );
+  if (item) showPhoneForm(item);
+}
+
+/**
+ * All unresolved forms, with the current one marked. A single active form does
+ * not need a list; a cancelled form or several forms do.
+ */
+function renderPhoneNeeds(): void {
+  const pending = state.attention.filter(
+    (item) => isAnswerableForm(item) && !phoneFormSubmitted.has(item.id),
+  );
+  const showList =
+    pending.length > 1 || (pending.length === 1 && !phoneFormItem);
+  phoneNeedsPanel.hidden = !showList;
+  phoneNeedsCount.textContent = showList ? `${pending.length} open` : "";
+  phoneNeedsList.replaceChildren();
+  if (!showList) return;
+  for (const item of pending) {
+    const selected = item.id === phoneFormItem?.id;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(selected));
+    const title = document.createElement("strong");
+    title.textContent = phoneFormLabel(item);
+    const detail = document.createElement("span");
+    detail.textContent = clampLine(item.title, 60);
+    button.append(title, detail);
+    button.addEventListener("click", () => {
+      phoneFormCancelled.delete(item.id);
+      showPhoneForm(item, { reveal: true });
+    });
+    phoneNeedsList.append(button);
+  }
 }
 
 function renderPhoneField(field: AttentionField, index: number): HTMLElement {
@@ -918,9 +1030,12 @@ async function submitPhoneForm(): Promise<void> {
   setPhoneFormStatus("Submitting…");
   try {
     await client.actOnAttention(item.id, "answer", { fields });
-    state.selectedAttention = undefined;
-    hidePhoneForm();
-    state.screen = "inbox";
+    // A phone submit must not move the glasses if they are somewhere else.
+    if (state.selectedAttention?.id === item.id) {
+      state.selectedAttention = undefined;
+      if (state.screen === "attention") state.screen = "inbox";
+    }
+    finishPhoneForm(item);
     await refreshInbox();
     render();
   } catch (error) {
@@ -934,11 +1049,99 @@ async function submitPhoneForm(): Promise<void> {
   }
 }
 
+function phoneTargetRef(): string | undefined {
+  return phoneComposeRef ?? state.sessionRef;
+}
+
+function phoneTargetTitle(ref: string | undefined): string {
+  if (!ref) return "";
+  if (ref === state.sessionRef) return state.sessionTitle ?? ref;
+  return phoneComposeTitle || ref;
+}
+
+function resetPhoneCompose(): void {
+  phoneComposePinned = false;
+  phoneComposeRef = undefined;
+  phoneComposeTitle = "";
+  phoneSessionOptions = [];
+  renderPhoneSessionSelect();
+}
+
+async function refreshPhoneSessions(): Promise<void> {
+  if (!client) return;
+  const request = ++phoneSessionsRequest;
+  try {
+    const page = await client.sessions({ limit: 25, scope: "root" });
+    if (request !== phoneSessionsRequest) return;
+    phoneSessionOptions = page.data;
+  } catch {
+    if (request !== phoneSessionsRequest) return;
+    phoneSessionOptions = [];
+  }
+  renderPhoneSessionSelect();
+}
+
+function renderPhoneSessionSelect(): void {
+  const follow = document.createElement("option");
+  follow.value = "";
+  follow.textContent = state.sessionTitle
+    ? `Follow glasses · ${clampLine(state.sessionTitle, 34)}`
+    : "Follow the glasses";
+  const options = new Map<string, string>();
+  if (state.sessionRef && state.sessionTitle) {
+    options.set(state.sessionRef, state.sessionTitle);
+  }
+  for (const session of phoneSessionOptions) {
+    options.set(session.ref, session.title);
+  }
+  if (phoneComposeRef && phoneComposeTitle) {
+    options.set(phoneComposeRef, phoneComposeTitle);
+  }
+  phoneSessionSelect.replaceChildren(follow);
+  for (const [ref, title] of options) {
+    const option = document.createElement("option");
+    option.value = ref;
+    option.textContent = clampLine(title, 48);
+    phoneSessionSelect.append(option);
+  }
+  phoneSessionSelect.value = phoneComposePinned && phoneComposeRef ? phoneComposeRef : "";
+}
+
+/** The phone can pick its own reply target without changing the glass. */
+function selectPhoneCompose(ref: string): void {
+  if (ref) {
+    phoneComposePinned = true;
+    phoneComposeRef = ref;
+    phoneComposeTitle =
+      phoneSessionOptions.find((session) => session.ref === ref)?.title ||
+      (ref === state.sessionRef ? state.sessionTitle : "") ||
+      phoneComposeTitle ||
+      ref;
+  } else {
+    phoneComposePinned = false;
+    phoneComposeRef = state.sessionRef;
+    phoneComposeTitle = state.sessionTitle ?? "";
+  }
+  // The question card belongs to the glasses' current session.
+  if (phoneComposeRef !== state.sessionRef) {
+    state.answerMode = false;
+    state.batchType = false;
+    state.batchQuestionId = undefined;
+  }
+  updatePhoneQuestion();
+  syncPhoneSession();
+  renderPhoneSessionSelect();
+}
+
 function syncPhoneSession(): void {
-  const hasSession = Boolean(state.sessionRef);
-  phoneSession.textContent = hasSession
+  const ref = phoneTargetRef();
+  const title = phoneTargetTitle(ref);
+  phoneSession.textContent = ref
     ? clampLine(
-        `${sessionMarker(state.sessionParentRef, false)}${state.sessionTitle ?? state.sessionRef ?? ""}`,
+        `${sessionMarker(
+          ref === state.sessionRef ? state.sessionParentRef : undefined,
+          false,
+        )}${title}`,
         48,
       )
     : "No session open";
@@ -948,11 +1151,11 @@ function syncPhoneSession(): void {
       ? "Send answer"
       : "Send to session";
   phoneSend.disabled =
-    !hasSession || !phoneText.value.trim() || state.answerBusy || state.messageBusy;
-  phoneText.disabled = !hasSession;
-  phoneText.placeholder = hasSession
+    !ref || !phoneText.value.trim() || state.answerBusy || state.messageBusy;
+  phoneText.disabled = !ref;
+  phoneText.placeholder = ref
     ? "Type a reply…"
-    : "Open a session on the glasses first";
+    : "Choose a session, or open one on the glasses.";
 }
 
 function updatePhoneState(): void {
@@ -1079,6 +1282,7 @@ async function refreshQuestionSummaries(refs?: string[]): Promise<void> {
         changed = true;
       }
     }
+    syncCurrentQuestion(unique, failed);
     if (
       changed &&
       (state.screen === "home" ||
@@ -1091,6 +1295,29 @@ async function refreshQuestionSummaries(refs?: string[]): Promise<void> {
   } catch (error) {
     log(`Question discovery failed: ${errorMessage(error)}`);
   }
+}
+
+/**
+ * The phone question card is data-driven. Keep the current session's full
+ * prompt loaded even while the glasses are off Chat, so the phone can answer
+ * without a glass navigation step.
+ */
+function syncCurrentQuestion(fetched: string[], failed: Set<string>): void {
+  const ref = state.sessionRef;
+  if (!ref || !fetched.includes(ref) || failed.has(ref)) return;
+  // A draft screen owns its prompt until the send either lands or goes stale.
+  if (holdsQuestionDraft(state.screen)) return;
+  const summary = state.questionSummaries[ref];
+  if (!summary) {
+    if (state.question) {
+      state.question = undefined;
+      resetBatchAnswers();
+      updatePhoneQuestion();
+    }
+    return;
+  }
+  if (state.question?.revision === summary.revision) return;
+  void loadQuestion(ref);
 }
 
 function answerRows(): AnswerRow[] {
@@ -1211,8 +1438,6 @@ async function performBatchRow(index: number): Promise<void> {
     state.voiceQuestionId = question.id;
     state.voiceReturnScreen = "batch";
     void startVoice();
-  } else if (row.action === "phone") {
-    focusPhoneBatch();
   } else if (row.action === "suggested") {
     await openAnswerSuggestions({ kind: "batch", questionId: question.id });
   } else if (row.action === "back") {
@@ -1324,12 +1549,17 @@ function sendSignal(): AbortSignal {
   return AbortSignal.timeout(SEND_TIMEOUT_MS);
 }
 
-function trackPendingSend(payload: SendInput, idempotencyKey: string): void {
-  if (!state.sessionRef) return;
+function trackPendingSend(
+  payload: SendInput,
+  idempotencyKey: string,
+  sessionRef = state.sessionRef,
+  sessionTitle = state.sessionTitle ?? state.sessionRef,
+): void {
+  if (!sessionRef) return;
   pendingSends = rememberPendingSend({
     idempotencyKey,
-    sessionRef: state.sessionRef,
-    sessionTitle: state.sessionTitle ?? state.sessionRef,
+    sessionRef,
+    sessionTitle: sessionTitle || sessionRef,
     payload,
     createdAt: Date.now(),
   });
@@ -1423,6 +1653,11 @@ function clearCurrentSession(): void {
   state.chatActivity = "";
   state.question = undefined;
   state.returnScreen = "home";
+  if (!phoneComposePinned) {
+    phoneComposeRef = undefined;
+    phoneComposeTitle = "";
+    renderPhoneSessionSelect();
+  }
   persistCurrent();
   updatePhoneQuestion();
   updatePhoneState();
@@ -1450,6 +1685,11 @@ function restoreCurrent(): void {
   state.sessionProject = current.project;
   state.sessionParentRef = current.parentRef;
   state.sessionStatus = undefined;
+  if (!phoneComposePinned) {
+    phoneComposeRef = current.ref;
+    phoneComposeTitle = current.title;
+  }
+  renderPhoneSessionSelect();
 }
 
 async function activateClient(hub: HubClient): Promise<void> {
@@ -1457,12 +1697,14 @@ async function activateClient(hub: HubClient): Promise<void> {
   const tokenInput = byId<HTMLInputElement>("hub-token");
   tokenInput.value = "";
   tokenInput.placeholder = storedToken ? "Saved token" : "Paired with cookie";
-  hidePhoneForm();
+  resetPhoneForms();
+  resetPhoneCompose();
   clearFailure();
   setConnection("Connected");
   restoreCurrent();
   log("Hub connected");
   startEventStream();
+  void refreshPhoneSessions();
   await refreshInbox();
   state.screen = "home";
   render();
@@ -1768,12 +2010,14 @@ async function restoreConnection(): Promise<void> {
       byId<HTMLInputElement>("hub-token").placeholder = storedToken
         ? "Saved token"
         : "Paired with cookie";
-      hidePhoneForm();
+      resetPhoneForms();
+      resetPhoneCompose();
       clearFailure();
       setConnection("Connected");
       restoreCurrent();
       log("Restored hub session");
       startEventStream();
+      void refreshPhoneSessions();
       void refreshProviders();
       await refreshInbox();
       state.screen = "home";
@@ -2182,12 +2426,23 @@ async function refreshInbox(): Promise<void> {
       ...approvals.map(approvalAttention),
     ]);
     state.attentionTotal = state.attention.length;
-    if (
-      phoneFormItem &&
-      !page.data.some((item) => item.id === phoneFormItem?.id)
-    ) {
-      hidePhoneForm();
+    const openFormID = phoneFormItem?.id;
+    if (openFormID && !state.attention.some((item) => item.id === openFormID)) {
+      resolvePhoneForm(openFormID);
     }
+    // Dismissals are only meaningful while the item is still pending.
+    for (const id of phoneFormCancelled) {
+      if (!state.attention.some((item) => item.id === id)) {
+        phoneFormCancelled.delete(id);
+      }
+    }
+    for (const id of phoneFormSubmitted) {
+      if (!state.attention.some((item) => item.id === id)) {
+        phoneFormSubmitted.delete(id);
+      }
+    }
+    autoSurfacePhoneForm();
+    renderPhoneNeeds();
     if (state.screen !== "failure") clearFailure();
     markRequestSuccess();
     if (state.screen === "pairing") state.screen = "home";
@@ -2233,138 +2488,19 @@ async function openAttention(index: number): Promise<void> {
   state.selectedAttention = item;
   clearFailure();
   state.screen = "attention";
-  if (item.fields?.length && !canUseGlassForm(item)) showPhoneForm(item);
-  else hidePhoneForm();
   render();
-}
-
-function canUseGlassForm(item: Attention): boolean {
-  const fields = item.fields ?? [];
-  return (
-    fields.length > 0 &&
-    fields.every((field) => field.type === "boolean" || field.type === "select") &&
-    item.actions.some((action) => action.id === "answer")
-  );
 }
 
 function attentionActions(item: Attention): Array<{ id: string; label: string }> {
   const hasFields = (item.fields?.length ?? 0) > 0;
-  const hasAnswer = item.actions.some((action) => action.id === "answer");
   const actions = item.actions
     .filter((action) => action.id !== "answer" || !hasFields)
     .map((action) => ({ id: action.id, label: action.label }));
-  const fieldActions: Array<{ id: string; label: string }> = [];
-  if (canUseGlassForm(item)) {
-    fieldActions.push({ id: "glass_form", label: "Answer on glass" });
-  }
-  if (hasFields && hasAnswer) {
-    fieldActions.push({ id: "phone_form", label: "Answer on phone" });
-  }
   actions.push({
     id: "open_chat",
     label: questionSummaryFor(item.sessionRef) ? "Answer in chat" : "Open chat",
   });
-  return [...fieldActions, ...actions];
-}
-
-function openGlassForm(item: Attention): void {
-  state.formValues = {};
-  state.formOptionsField = undefined;
-  state.formError = undefined;
-  state.formBusy = false;
-  for (const field of item.fields ?? []) {
-    state.formValues[field.id] =
-      field.defaultValue !== undefined
-        ? field.defaultValue
-        : field.type === "boolean"
-          ? undefined
-          : "";
-  }
-  hidePhoneForm();
-  state.screen = "glass-form";
-  render();
-}
-
-function glassFormView(item: Attention): { items: string[]; footer: string } {
-  const fields = item.fields ?? [];
-  const items = fields.map((field) => {
-    const value = state.formValues[field.id];
-    const display =
-      value === undefined || value === ""
-        ? "Choose…"
-        : field.type === "boolean"
-          ? value
-            ? "Yes"
-            : "No"
-          : optionLabel(field, String(value));
-    return clampLine(`${field.label}: ${display}`, 54);
-  });
-  items.push("Submit answer");
-  return {
-    items,
-    footer: state.formError
-      ? clampLine(state.formError, 54)
-      : "Tap change   Back ×2",
-  };
-}
-
-function optionLabel(field: AttentionField, value: string): string {
-  return field.options?.find((option) => option.value === value)?.label ?? value;
-}
-
-function editGlassField(item: Attention, index: number): void {
-  const field = item.fields?.[index];
-  if (!field) return;
-  state.formError = undefined;
-  if (field.type === "boolean") {
-    const current = state.formValues[field.id];
-    state.formValues[field.id] = current === undefined ? true : !current;
-    render();
-    return;
-  }
-  if (field.type === "select") {
-    state.formOptionsField = field;
-    state.screen = "glass-options";
-    render();
-  }
-}
-
-async function submitGlassForm(item: Attention): Promise<void> {
-  if (!client || state.formBusy) return;
-  const missing = (item.fields ?? []).filter((field) => {
-    if (!field.required) return false;
-    const value = state.formValues[field.id];
-    return value === undefined || value === "";
-  });
-  if (missing.length > 0) {
-    state.formError = `Required: ${missing.map((field) => field.label).join(", ")}`;
-    render();
-    return;
-  }
-  state.formBusy = true;
-  state.formError = undefined;
-  try {
-    const fields: Record<string, unknown> = {};
-    for (const field of item.fields ?? []) {
-      fields[field.id] = state.formValues[field.id];
-    }
-    await client.actOnAttention(item.id, "answer", { fields });
-    state.selectedAttention = undefined;
-    state.formValues = {};
-    state.formOptionsField = undefined;
-    state.screen = "inbox";
-    await refreshInbox();
-    render();
-  } catch (error) {
-    if (isAuthFailure(error)) {
-      showFailure(error, { returnScreen: "attention" });
-      return;
-    }
-    state.formError = failureMessage(error);
-    render();
-  } finally {
-    state.formBusy = false;
-  }
+  return actions;
 }
 
 async function performAttention(index: number): Promise<void> {
@@ -2374,14 +2510,6 @@ async function performAttention(index: number): Promise<void> {
   if (!action) return;
   if (action.id === "open_chat") {
     await openChat(item.sessionRef, item.title, "inbox");
-    return;
-  }
-  if (action.id === "glass_form") {
-    openGlassForm(item);
-    return;
-  }
-  if (action.id === "phone_form") {
-    showPhoneForm(item);
     return;
   }
   if (!client) return;
@@ -2420,6 +2548,11 @@ async function openChat(
   state.sessionProject = undefined;
   state.sessionParentRef = undefined;
   state.sessionStatus = undefined;
+  if (!phoneComposePinned) {
+    phoneComposeRef = ref;
+    phoneComposeTitle = title;
+  }
+  renderPhoneSessionSelect();
   persistCurrent();
   if (previousRef !== ref) {
     // A draft typed for the previous chat must never be sent to this one.
@@ -2474,7 +2607,6 @@ async function openChat(
   state.screen = "chat";
   clearFailure();
   state.notice = undefined;
-  hidePhoneForm();
   updatePhoneState();
   updatePhoneQuestion();
   render();
@@ -2623,6 +2755,21 @@ async function refreshAssistantAvailability(): Promise<void> {
   }
 }
 
+/** Screens that own the answer flow and can therefore show SENT or stale. */
+function inAnswerFlow(screen: Screen): boolean {
+  return (
+    screen === "answer" ||
+    screen === "answer-confirm" ||
+    screen === "answer-review" ||
+    screen === "answer-review-text" ||
+    screen === "answer-type" ||
+    screen === "answer-sent" ||
+    screen === "answer-stale" ||
+    screen === "batch" ||
+    screen === "batch-review"
+  );
+}
+
 async function sendAnswer(
   text: string,
   source: "glass" | "phone" = "glass",
@@ -2659,7 +2806,8 @@ async function sendAnswer(
     state.pendingAnswerText = undefined;
     state.pendingAnswerChoice = undefined;
     markRequestSuccess();
-    state.screen = "answer-sent";
+    // A phone send must not pull the glasses into the answer flow.
+    if (inAnswerFlow(state.screen)) state.screen = "answer-sent";
     updatePhoneQuestion();
     scheduleQuestionRefresh(ref, { force: true });
     if (source === "phone") {
@@ -2682,7 +2830,7 @@ async function sendAnswer(
       if (idempotencyKey) clearPendingSend(idempotencyKey);
       state.answerKey = undefined;
       state.answerKeyText = undefined;
-      state.screen = "answer-stale";
+      if (inAnswerFlow(state.screen)) state.screen = "answer-stale";
       if (source === "phone") {
         setPhoneStatus("Question changed. Review before answering.", true);
       }
@@ -2701,7 +2849,7 @@ async function sendAnswer(
       return;
     }
     state.answerError = failure.short;
-    state.screen = "answer";
+    if (inAnswerFlow(state.screen)) state.screen = "answer";
     if (source === "phone") setPhoneStatus(failure.short, true);
     render();
     log(`Answer send failed: ${failure.kind} · ${failure.title}`);
@@ -2714,7 +2862,7 @@ function focusPhoneAnswer(): void {
   setPhoneStatus("Type your answer, then send.");
 }
 
-function openTypeAnswer(): void {
+function openTypeAnswer(source: "glass" | "phone" = "glass"): void {
   if (state.screen === "batch") {
     const question = batchQuestion();
     state.batchType = Boolean(question);
@@ -2727,10 +2875,14 @@ function openTypeAnswer(): void {
     state.batchType = false;
     state.batchQuestionId = undefined;
   }
-  state.answerMode = true;
-  state.screen = "answer-type";
+  // The composer only owns the answer when it is replying to the glasses'
+  // current session; otherwise it belongs to another reply target.
+  const phoneOwnsAnswer = phoneTargetRef() === state.sessionRef;
+  state.answerMode = phoneOwnsAnswer;
+  // A phone tap focuses its own composer; it does not move the glasses.
+  if (source === "glass") state.screen = "answer-type";
   updatePhoneQuestion();
-  focusPhoneAnswer();
+  if (phoneOwnsAnswer) focusPhoneAnswer();
   render();
 }
 
@@ -2935,8 +3087,6 @@ async function performAnswerRow(index: number): Promise<void> {
     startBatch();
   } else if (row.action === "back") {
     back();
-  } else if (row.action === "phone") {
-    focusPhoneBatch();
   } else if (row.action === "type") {
     openTypeAnswer();
   } else if (row.action === "voice") {
@@ -3044,19 +3194,12 @@ function openAnswerFailure(): void {
 
 function updatePhoneQuestion(): void {
   const question = activeQuestion();
+  // The card belongs to the glasses' current session; the phone can answer it
+  // wherever the glasses are. When the phone replies to another session, the
+  // card is hidden rather than answering the wrong prompt.
   const visible =
     Boolean(question && state.sessionRef) &&
-    [
-      "chat",
-      "answer",
-      "answer-type",
-      "answer-sent",
-      "answer-confirm",
-      "answer-review",
-      "answer-review-text",
-      "batch",
-      "batch-review",
-    ].includes(state.screen);
+    phoneTargetRef() === state.sessionRef;
   phoneQuestionPanel.hidden = !visible;
   if (!question || !visible) {
     phoneQuestionKey = "";
@@ -3234,15 +3377,6 @@ function updatePhoneBatchSendState(): void {
     drafts.length !== (state.question?.questions.length ?? 0);
 }
 
-function focusPhoneBatch(): void {
-  phoneQuestionPanel.scrollIntoView({ block: "start", behavior: "smooth" });
-  const target = phoneQuestionChoices.querySelector<HTMLElement>(
-    "textarea, button",
-  );
-  target?.focus();
-  setPhoneStatus("Answer each question, then send from the question card.");
-}
-
 async function sendBatchAnswers(): Promise<void> {
   const prompt = state.question;
   const ref = state.sessionRef;
@@ -3283,7 +3417,7 @@ async function sendBatchAnswers(): Promise<void> {
     state.answerKey = undefined;
     state.answerKeyText = undefined;
     markRequestSuccess();
-    state.screen = "answer-sent";
+    if (inAnswerFlow(state.screen)) state.screen = "answer-sent";
     setPhoneStatus("Answers sent.");
     updatePhoneQuestion();
     scheduleQuestionRefresh(ref, { force: true });
@@ -3305,7 +3439,7 @@ async function sendBatchAnswers(): Promise<void> {
       if (idempotencyKey) clearPendingSend(idempotencyKey);
       state.answerKey = undefined;
       state.answerKeyText = undefined;
-      state.screen = "answer-stale";
+      if (inAnswerFlow(state.screen)) state.screen = "answer-stale";
       setPhoneStatus("Question changed. Review before answering.", true);
       updatePhoneQuestion();
       render();
@@ -3322,7 +3456,7 @@ async function sendBatchAnswers(): Promise<void> {
       return;
     }
     state.answerError = failure.short;
-    state.screen = failureScreen;
+    if (inAnswerFlow(state.screen)) state.screen = failureScreen;
     setPhoneStatus(failure.short, true);
     updatePhoneQuestion();
     render();
@@ -4030,16 +4164,35 @@ function voiceView(): VoiceScreen {
   });
 }
 
+/**
+ * The result screen is a marker list: `Send`, plus `Back` for a batch. The
+ * transcript is already in the phone composer, so editing happens there without
+ * a glass handoff row. Selecting goes by the visible marker.
+ */
+function chooseVoiceRow(index: number): void {
+  if (voicePhase !== "done" || voiceBusy) return;
+  if (index <= 0) void sendVoiceTranscript();
+  else if (state.voicePurpose === "batch") closeVoice();
+}
+
 function voiceInputHandler(input: GlassInput | undefined): void {
   // The tap that opened or closed the previous screen arrives a beat late and
   // must not act on this one.
   if (performance.now() < voiceTapGuardUntil) return;
 
   if (input?.type === "list-click") {
+    chooseVoiceRow(input.index);
+    return;
+  }
+  if (input?.type === "scroll" || input?.type === "list-scroll") {
+    // Only the result is a marker list. Listening and transcribing are text
+    // pages, so a swipe has nothing to select there.
     if (voicePhase !== "done" || voiceBusy) return;
-    if (input.index === 0) void sendVoiceTranscript();
-    else if (state.voicePurpose === "batch") closeVoice();
-    else editVoiceOnPhone();
+    if (input.type === "list-scroll" && typeof input.index === "number") {
+      setMirrorCursor(input.index);
+    } else {
+      moveMirror(input.direction);
+    }
     return;
   }
   if (input?.type === "back") {
@@ -4058,7 +4211,7 @@ function voiceInputHandler(input: GlassInput | undefined): void {
     return;
   }
   if (voicePhase === "done") {
-    void sendVoiceTranscript();
+    chooseVoiceRow(Math.min(Math.max(previewCursor, 0), 1));
     return;
   }
   closeVoice();
@@ -4071,31 +4224,6 @@ function closeVoice(): void {
   state.voiceQuestionId = undefined;
   state.screen = target;
   render();
-}
-
-function editVoiceOnPhone(): void {
-  voicePhase = "listening";
-  voiceHeard = "";
-  if (state.voiceReturnScreen === "batch") {
-    state.voiceReturnScreen = "chat";
-    state.voicePurpose = "reply";
-    state.voiceQuestionId = undefined;
-    state.screen = "batch";
-    openTypeAnswer();
-    setPhoneStatus("Edit this answer, then save.");
-    return;
-  }
-  if (state.voiceReturnScreen === "answer" && state.question) {
-    state.voiceReturnScreen = "chat";
-    openTypeAnswer();
-    setPhoneStatus("Edit on the phone, then send.");
-    return;
-  }
-  phoneText.focus();
-  const end = phoneText.value.length;
-  phoneText.setSelectionRange(end, end);
-  setPhoneStatus("Edit on the phone, then send.");
-  closeVoice();
 }
 
 async function sendVoiceTranscript(): Promise<void> {
@@ -4495,7 +4623,6 @@ function scrollChatToBottom(): void {
 }
 
 function back(): void {
-  hidePhoneForm();
   if (state.screen === "voice") {
     voiceInputHandler({ type: "back" });
     return;
@@ -4644,19 +4771,6 @@ function back(): void {
   if (state.screen === "choices") {
     state.screen = "reply";
     state.notice = undefined;
-    render();
-    return;
-  }
-  if (state.screen === "glass-options") {
-    state.screen = "glass-form";
-    state.formOptionsField = undefined;
-    render();
-    return;
-  }
-  if (state.screen === "glass-form") {
-    state.screen = "attention";
-    state.formOptionsField = undefined;
-    state.formError = undefined;
     render();
     return;
   }
@@ -4816,28 +4930,6 @@ function handleListClick(index: number): void {
       }
       break;
     }
-    case "glass-form": {
-      const item = state.selectedAttention;
-      if (!item) break;
-      if (index === (item.fields?.length ?? 0)) {
-        void submitGlassForm(item);
-      } else {
-        editGlassField(item, index);
-      }
-      break;
-    }
-    case "glass-options": {
-      const field = state.formOptionsField;
-      const option = field?.options?.[index];
-      if (field && option) {
-        state.formValues[field.id] = option.value;
-        state.formOptionsField = undefined;
-        state.formError = undefined;
-        state.screen = "glass-form";
-        render();
-      }
-      break;
-    }
     case "attention":
       void performAttention(index);
       break;
@@ -4862,6 +4954,11 @@ function handleListClick(index: number): void {
       break;
     case "failure":
       performFailureAction(index);
+      break;
+    case "voice":
+      // The phone preview selects rows directly; the glass routes through
+      // voiceInputHandler, but both end on the same rows.
+      chooseVoiceRow(index);
       break;
     case "legend":
       break;
@@ -5172,44 +5269,6 @@ function render(): void {
     const footer = `Tap open   Swipe move   Back ×2 · ${streamLabel()}`;
     if (setPreview(header, items.join("\n"), footer, items)) {
       void showPage(listPage(header, items, footer));
-    }
-    return;
-  }
-  if (state.screen === "glass-form") {
-    const item = state.selectedAttention;
-    if (!item) {
-      state.screen = "inbox";
-      render();
-      return;
-    }
-    const view = glassFormView(item);
-    const header = `FORM · ${clampLine(item.title, 34)}`;
-    if (setPreview(header, view.items.join("\n"), view.footer, view.items)) {
-      void showPage(listPage(header, view.items, view.footer, item.summary));
-    }
-    return;
-  }
-  if (state.screen === "glass-options") {
-    const field = state.formOptionsField;
-    if (!field) {
-      state.screen = "glass-form";
-      render();
-      return;
-    }
-    const items = (field.options ?? []).map((option) =>
-      clampLine(option.label, 54),
-    );
-    if (items.length === 0) items.push("No options");
-    const header = `SELECT · ${clampLine(field.label, 38)}`;
-    if (
-      setPreview(
-        header,
-        items.join("\n"),
-        "Tap choose   Back ×2",
-        items,
-      )
-    ) {
-      void showPage(listPage(header, items, "Tap choose   Back ×2"));
     }
     return;
   }
@@ -5923,6 +5982,9 @@ function setupPhone(): void {
     void connect();
   });
   phoneText.addEventListener("input", syncPhoneSession);
+  phoneSessionSelect.addEventListener("change", () =>
+    selectPhoneCompose(phoneSessionSelect.value),
+  );
   phoneSend.addEventListener("click", () => {
     void sendPhone();
   });
@@ -5930,9 +5992,9 @@ function setupPhone(): void {
     void refreshCurrent();
   });
   phoneFormSubmit.addEventListener("click", () => void submitPhoneForm());
-  phoneFormCancel.addEventListener("click", () => hidePhoneForm());
+  phoneFormCancel.addEventListener("click", () => cancelPhoneForm());
   phoneBatchSend.addEventListener("click", () => void sendBatchAnswers());
-  phoneQuestionType.addEventListener("click", () => openTypeAnswer());
+  phoneQuestionType.addEventListener("click", () => openTypeAnswer("phone"));
   byId<HTMLButtonElement>("sim-up").addEventListener("click", () => simulate("up"));
   byId<HTMLButtonElement>("sim-down").addEventListener("click", () => simulate("down"));
   byId<HTMLButtonElement>("sim-click").addEventListener("click", () => simulate("click"));
@@ -5972,10 +6034,12 @@ function setupPhone(): void {
 
 async function sendPhone(): Promise<void> {
   const text = phoneText.value.trim();
-  if (!text || !client || !state.sessionRef || state.messageBusy) return;
+  const target = phoneTargetRef();
+  if (!text || !client || !target || state.messageBusy) return;
+  const targetIsCurrent = target === state.sessionRef;
   phoneSend.disabled = true;
 
-  if (state.batchType) {
+  if (state.batchType && targetIsCurrent) {
     const id = state.batchQuestionId;
     if (!id) return;
     // Batch typing edits one entry and advances; it never sends an answer.
@@ -5988,7 +6052,7 @@ async function sendPhone(): Promise<void> {
     return;
   }
 
-  if (state.answerMode && state.question) {
+  if (state.answerMode && state.question && targetIsCurrent) {
     await sendAnswer(text, "phone");
     syncPhoneSession();
     return;
@@ -5999,21 +6063,22 @@ async function sendPhone(): Promise<void> {
   try {
     const idempotencyKey = messageKeyFor(text);
     const payload: SendInput = { text };
-    trackPendingSend(payload, idempotencyKey);
-    await client.sendMessage(
-      state.sessionRef,
-      payload,
-      { idempotencyKey, signal: sendSignal() },
-    );
+    trackPendingSend(payload, idempotencyKey, target, phoneTargetTitle(target));
+    await client.sendMessage(target, payload, {
+      idempotencyKey,
+      signal: sendSignal(),
+    });
     clearPendingSend(idempotencyKey);
     markRequestSuccess();
-    setPhoneStatus("Sent.");
-    state.screen = "chat";
-    await loadChat(false);
-    await loadQuestion(state.sessionRef);
+    setPhoneStatus(targetIsCurrent ? "Sent." : `Sent to ${phoneTargetTitle(target)}.`);
     phoneText.value = "";
     state.messageKey = undefined;
     state.messageKeyText = undefined;
+    if (targetIsCurrent) {
+      state.screen = "chat";
+      await loadChat(false);
+      await loadQuestion(target);
+    }
   } catch (error) {
     if (isAuthFailure(error)) {
       showFailure(error, {

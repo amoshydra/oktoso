@@ -473,13 +473,12 @@ function render() {
     screenEl.append(el("h", "VOICE · answer"));
     screenEl.append(el("body", wrap(state.transcript, 54).slice(0, 2).join("\n")));
     const list = el("list");
-    [{ id: "send", label: "Send" }, { id: "edit", label: "Edit on phone" }, { id: "back", label: "Back" }]
+    [{ id: "send", label: "Send" }, { id: "back", label: "Back" }]
       .forEach((row, index) => {
         const node = el("row" + (index === 0 ? " on" : ""), row.label);
         node.onclick = () => {
           if (guardTransition()) return;
           if (row.id === "send") send(state.transcript);
-          else if (row.id === "edit") { state.screen = "answer"; phoneInput.focus(); render(); }
           else back();
         };
         list.append(node);

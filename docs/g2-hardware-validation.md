@@ -142,7 +142,7 @@ Seed or open a session with at least 300 readable lines.
 | Q2 | Tap a choice. | `SENT` shows the exact text; the hub accepts it once. |
 | Q3 | Select a destructive choice. | `CONFIRM` appears with Send/Cancel; Cancel returns to the choices. |
 | Q4 | Choose **Type answer**. | The phone keyboard focuses; sending updates the chat. |
-| Q5 | Answer on the phone card instead of the glasses. | The same question is resolved; the glasses return to chat. |
+| Q5 | Answer on the phone card instead of the glasses. | The same question is resolved; the glasses stay on their current screen unless they were already in the answer flow. |
 | Q6 | Answer on the web, then tap the stale choice on the glasses. | `ANSWER · changed`; Review reloads or Read chat exits. |
 | Q7 | Retry a failed send. | The same idempotency key is reused; no duplicate message appears. |
 | Q8 | Answer a question with a provider-native form. | The glasses route to `Answer in Inbox`; the form is authoritative. |
@@ -155,8 +155,8 @@ Seed or open a session with at least 300 readable lines.
 
 | ID | Action | Expected |
 |---|---|---|
-| B1 | Open a session whose latest message asks two questions. | Footer shows `? Answer`; the ANSWER header shows `ANSWER · 2 questions`; rows are `Answer on phone`, `More`, `Read chat`. |
-| B2 | Tap **Answer on phone**. | The phone question card scrolls into view and shows every question. |
+| B1 | Open a session whose latest message asks two questions. | Footer shows `? Answer`; the ANSWER header shows `ANSWER · 2 questions`; the only batch row is `Answer 2 questions`. |
+| B2 | Open the phone. | The batch card already shows every question; no glass action is needed. |
 | B3 | Select choices and type free-form answers. | Each question keeps its own selection; typing clears only that question's choice. |
 | B4 | Press **Send answers** before answering all questions. | The send is blocked and names the missing question. |
 | B5 | Answer every question and send. | The hub receives one message with numbered answers; `SENT` reports two answers. |
@@ -198,10 +198,11 @@ Seed or open a session with at least 300 readable lines.
 | ID | Action | Expected |
 |---|---|---|
 | A1 | Approve and deny a permission request. | The inbox updates and the glasses return to the list. |
-| A2 | Complete a boolean/select form on the glass. | Required-field validation works; submit is explicit. |
-| A3 | Complete a text/textarea/number/multiselect form on the phone. | The phone form validates and submits; the item disappears. |
+| A2 | Open the phone while a boolean/select form is pending and the glasses are on Home. | The form is already on the phone; the glass lists no form row. With two pending forms, both are in the Needs you list. |
+| A3 | Fill half the form, press Back on the glasses, then reopen the phone. | The draft is retained. Cancel returns the form to the list; submitting on the phone does not navigate the glasses. |
 | A4 | Trigger a provider error session. | The inbox shows `ERROR`; dismiss works. |
 | A5 | Have more blocking items than the initial Inbox slots. | Every blocking item is reachable; unread rows are capped first, and `More` reveals the rest. |
+| A6 | While the glasses are on Home, pick another session in the phone's **Reply to** field and send a reply. | The composer enables; the reply is posted to that session; the glasses stay on Home. **Follow glasses** brings the question card back. |
 
 ## Connection failures
 

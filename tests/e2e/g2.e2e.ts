@@ -567,7 +567,7 @@ describe("G2 hosted app", () => {
   it("lists provider sessions on Recent", async () => {
     await listTap(1);
     const recent = await previewMatches(/RECENT/);
-    expect(recent).toContain("Fix auth race");
+    expect(recent).toContain("Fix auth race in gateway");
     await doubleTap();
   });
 
@@ -997,7 +997,7 @@ describe("G2 hosted app", () => {
     // The intercepted transcription is instant, so Transcribing is a single
     // frame; assert the outcome that matters.
     await previewMatches(/Ship it\./);
-    expect((await listLabels()).slice(0, 2)).toEqual(["Send", "Edit on phone"]);
+    expect(await listLabels()).toEqual(["Send"]);
 
     // The result screen also guards against the stop tap acting twice.
     await requirePage().waitForTimeout(1_000);
@@ -1007,6 +1007,304 @@ describe("G2 hosted app", () => {
     expect(
       await requirePage().evaluate(() => (window as any).__g2.audioOpen),
     ).toBe(false);
+  });
+
+  it("keeps the voice transcript editable on the phone by default", async () => {
+    await openSession(/Refactor session index/);
+    await previewMatches(/Tap reply/);
+    await textTap();
+    await previewMatches(/REPLY/);
+
+    await listTap(0);
+    await previewMatches(/Listening/);
+    for (let frame = 0; frame < 4; frame += 1) {
+      await send({ audioEvent: { audioPcm: new Uint8Array(3200) } });
+    }
+
+    await requirePage().route("**/api/v1/transcribe", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: { text: "Ship it.", model: "test" } }),
+      });
+    });
+
+    await requirePage().waitForTimeout(1_000);
+    await textTap();
+    await previewMatches(/Ship it\./);
+    // No "Edit on phone" row: the phone composer already holds the transcript.
+    expect(await listLabels()).toEqual(["Send"]);
+    expect(
+      await requirePage().evaluate(() => {
+        const text = document.querySelector("#phone-text") as HTMLTextAreaElement;
+        return { value: text?.value, disabled: text?.disabled };
+      }),
+    ).toEqual({ value: "Ship it.", disabled: false });
+
+    // Leave without sending; the composer keeps the transcript.
+    await requirePage().waitForTimeout(1_000);
+    await doubleTap();
+    await previewMatches(/REPLY/);
+  });
+
+  it("keeps a cancelled form in the phone needs list", async () => {
+    const form = requirePage().locator("#phone-form-panel");
+    const needs = requirePage().locator("#phone-needs-panel");
+    await expect.poll(() => form.isVisible()).toBe(true);
+    // A single active form does not need the list.
+    await expect.poll(() => needs.isVisible()).toBe(false);
+
+    await requirePage().locator("#phone-form-cancel").click();
+    await expect.poll(() => form.isVisible()).toBe(false);
+    await expect.poll(() => needs.isVisible()).toBe(true);
+    await expect(
+      requirePage().locator("#phone-needs-count").innerText(),
+    ).resolves.toContain("1 open");
+
+    await requirePage().locator("#phone-needs-list button").first().click();
+    await expect.poll(() => form.isVisible()).toBe(true);
+  });
+
+  it("surfaces an attention form on the phone without glass navigation", async () => {
+    const form = requirePage().locator("#phone-form-panel");
+    await expect.poll(() => form.isVisible()).toBe(true);
+    await expect(
+      requirePage().locator("#phone-form-summary").innerText(),
+    ).resolves.toContain("Choose the next model");
+
+    const field = requirePage().locator("#phone-form-field-0");
+    await field.selectOption("claude-sonnet");
+
+    // A glass Back must not hide the phone form or drop its draft.
+    await listTap(0);
+    await previewMatches(/ATTENTION|No session open/);
+    await doubleTap();
+    await previewMatches(/Recent sessions/);
+    await expect.poll(() => form.isVisible()).toBe(true);
+    expect(await field.inputValue()).toBe("claude-sonnet");
+
+    // Opening a chat is also glass-local; the phone form and draft stay put.
+    await listTap(1);
+    await previewMatches(/RECENT/);
+    await tapRowMatching(/Fix auth race/);
+    await previewMatches(/Tap reply|\? Answer/);
+    await expect.poll(() => form.isVisible()).toBe(true);
+    await doubleTap();
+    await doubleTap();
+    await previewMatches(/Recent sessions/);
+    expect(await field.inputValue()).toBe("claude-sonnet");
+
+    let answered = false;
+    await requirePage().route(
+      "**/api/v1/attention/*/actions/answer",
+      async (route) => {
+        answered = true;
+        await route.continue();
+      },
+    );
+
+    await requirePage().locator("#phone-form-submit").click();
+    await expect.poll(() => form.isVisible()).toBe(false);
+    await expect.poll(() => answered).toBe(true);
+    // The submit came from the phone; the glasses stay on Home.
+    const glass = await preview();
+    expect(glass).toContain("OKTOSO");
+    expect(glass).toContain("Inbox");
+  });
+
+  it("shows a pending question on the phone while the glasses are on Home", async () => {
+    const target = requirePage();
+    const summary = {
+      sessionRef: "desktop-opencode:ses_index",
+      messageId: "msg_free",
+      revision: "msg_free:1",
+      askedAt: 1,
+      questionCount: 1,
+      text: "Which branch should I target?",
+    };
+    await target.route("**/api/v1/questions**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: [summary], failed: [] }),
+      });
+    });
+    await target.route("**/api/v1/sessions/*/question", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            sessionRef: "desktop-opencode:ses_index",
+            messageId: "msg_free",
+            revision: "msg_free:1",
+            askedAt: 1,
+            generatedAt: 1,
+            questions: [
+              {
+                id: "msg_free:q0",
+                text: "Which branch should I target?",
+                kind: "freeform",
+                choices: [],
+                allowsFreeText: true,
+                allowsVoice: false,
+                multiSelect: false,
+                risk: "normal",
+                confidence: "high",
+                source: "explicit",
+              },
+            ],
+          },
+        }),
+      });
+    });
+
+    await openSession(/Refactor session index/);
+    await previewMatches(/\? Answer/);
+    await doubleTap();
+    await previewMatches(/RECENT/);
+    await doubleTap();
+    await previewMatches(/Recent sessions/);
+
+    const card = target.locator("#phone-question-panel");
+    await expect.poll(() => card.isVisible()).toBe(true);
+    await expect(
+      target.locator("#phone-question-text").innerText(),
+    ).resolves.toContain("Which branch should I target?");
+  });
+
+  it("answers a phone question without moving the glasses", async () => {
+    const target = requirePage();
+    const summary = {
+      sessionRef: "desktop-opencode:ses_index",
+      messageId: "msg_pick",
+      revision: "msg_pick:1",
+      askedAt: 1,
+      questionCount: 1,
+      text: "Ship the release?",
+    };
+    const prompt = {
+      sessionRef: "desktop-opencode:ses_index",
+      messageId: "msg_pick",
+      revision: "msg_pick:1",
+      askedAt: 1,
+      generatedAt: 1,
+      questions: [
+        {
+          id: "msg_pick:q0",
+          text: "Ship the release?",
+          kind: "choice",
+          choices: [
+            {
+              id: "yes",
+              label: "Yes",
+              text: "Yes",
+              kind: "boolean",
+              source: "explicit",
+            },
+            {
+              id: "no",
+              label: "No",
+              text: "No",
+              kind: "boolean",
+              source: "explicit",
+            },
+          ],
+          allowsFreeText: false,
+          allowsVoice: false,
+          multiSelect: false,
+          risk: "normal",
+          confidence: "high",
+          source: "explicit",
+        },
+      ],
+    };
+    await target.route("**/api/v1/questions**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: [summary], failed: [] }),
+      });
+    });
+    await target.route("**/api/v1/sessions/*/question", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: prompt }),
+      });
+    });
+    let sentText = "";
+    await target.route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      sentText = route.request().postDataJSON()?.text ?? "";
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    await openSession(/Refactor session index/);
+    await previewMatches(/\? Answer/);
+    await doubleTap();
+    await previewMatches(/RECENT/);
+    await doubleTap();
+    await previewMatches(/Recent sessions/);
+
+    const card = target.locator("#phone-question-panel");
+    await expect.poll(() => card.isVisible()).toBe(true);
+    await target
+      .locator("#phone-question-choices")
+      .getByRole("button", { name: "Yes", exact: true })
+      .click();
+    await expect.poll(() => sentText).toBe("Yes");
+    // The answer came from the phone; the glasses are still on Home.
+    const glass = await preview();
+    expect(glass).toContain("OKTOSO");
+    expect(glass).toContain("Recent sessions");
+  });
+
+  it("lets the phone reply to a session without the glasses", async () => {
+    const select = requirePage().locator("#phone-session-select");
+    await expect
+      .poll(() =>
+        select
+          .locator("option")
+          .evaluateAll((options) => options.map((option) => option.textContent ?? "")),
+      )
+      .toContain("Fix auth race in gateway");
+
+    const text = requirePage().locator("#phone-text");
+    await expect.poll(() => text.isDisabled()).toBe(true);
+    await select.selectOption({ label: "Fix auth race in gateway" });
+    await expect.poll(() => text.isDisabled()).toBe(false);
+
+    await text.fill("Hello from the phone.");
+    let posted = "";
+    await requirePage().route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      posted = route.request().url();
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    await requirePage().locator("#phone-send").click();
+    await expect.poll(() => posted).toContain("/messages");
+    expect(posted).toContain("desktop-opencode");
+    // The reply came from the phone; the glasses are still on Home.
+    const glass = await preview();
+    expect(glass).toContain("OKTOSO");
+    expect(glass).toContain("Inbox");
+    expect(glass).toContain("Recent sessions");
   });
 
   it("reads a long reply suggestion before sending it", async () => {
@@ -1496,10 +1794,7 @@ describe("G2 hosted app", () => {
     await textTap();
     const entry = await previewMatches(/ANSWER/);
     expect(entry).toContain("ANSWER · 2 questions");
-    expect(await listLabels()).toEqual([
-      "› Answer 2 questions",
-      "› Answer 2 questions on phone",
-    ]);
+    expect(await listLabels()).toEqual(["› Answer 2 questions"]);
 
     await tapRowMatching(/^› Answer 2 questions$/);
     await previewMatches(/ANSWER · Q1\/2/);

@@ -21,11 +21,12 @@ The first slice is deliberately narrow:
 - inbox with up to five attention items, including automation approvals
 - permission / unread / failure / automation approval detail and actions (Approve / Deny)
 - automation approvals are fetched from `GET /api/v1/automation/approvals` and merged into the Inbox as blocking rows; decisions call `POST /api/v1/automation/approvals/:id/:action`
-- simple boolean/select attention forms can be completed on the glass; all other fields use the phone form with an explicit `Answer on phone` action
+- attention forms are answered on the phone; a Needs you list keeps every pending form, the highest-priority one opens automatically, glass navigation never hides forms or drafts, and the glass lists no form rows
+- the phone composer has its own reply target (follow the glasses or pin any recent session), so a reply can be written and sent without opening a session on the glasses; the question card follows the glasses' current session
 - chat view of the latest transcript context with a full-response line viewport
 - reply menu with canned and 4B-assisted suggestions
 - question reply: when the latest assistant message asks a question, the chat footer shows `? Answer`; the ANSWER list contains choices plus `Type answer`, `More`, and `Read chat`. The list is the only capture container; the footer is a hint. Destructive choices confirm. The phone card shows the question and choice buttons above the keyboard.
-- multiple-question batches: `ANSWER · 2 questions` routes to `Answer on phone`; the phone card shows every question with its own choices and text field, then sends one numbered message and all answer metadata.
+- multiple-question batches: `ANSWER · 2 questions` routes to `Answer 2 questions`, one per glass screen; the phone batch card shows every question with its own choices and text field, then sends one numbered message and all answer metadata.
 - question discovery: `GET /api/v1/questions` returns compact summaries for up to ten sessions. Home marks the current question and inbox rows use fixed glyphs for question, permission, approval, unread, and error states.
 - subagent-aware attention: child sessions are excluded from `UNREAD`/`ERROR` noise and from the root-only Recent list. Child permissions and provider-native questions stay visible with a `›` marker because they can block the parent task.
 - question detection at `GET /api/v1/sessions/:ref/question`; derived from the latest completed assistant message, with no provider-side question API

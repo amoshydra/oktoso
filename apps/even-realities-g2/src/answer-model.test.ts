@@ -93,7 +93,7 @@ describe("G2 answer model", () => {
     ).toEqual(["› Answer in Inbox"]);
   });
 
-  it("offers the glass batch and the phone fallback", () => {
+  it("offers the glass batch path", () => {
     const promptWithTwo = prompt({
       questions: [question(), question({ id: "msg_1:q1" })],
     });
@@ -101,10 +101,7 @@ describe("G2 answer model", () => {
       labels(
         buildAnswerRows(promptWithTwo.questions[0]!, promptWithTwo),
       ),
-    ).toEqual([
-      "› Answer 2 questions",
-      "› Answer 2 questions on phone",
-    ]);
+    ).toEqual(["› Answer 2 questions"]);
     expect(buildAnswerSummary(promptWithTwo.questions[0]!, promptWithTwo)).toContain(
       "+1 more",
     );
@@ -211,7 +208,6 @@ describe("G2 answer model", () => {
       ),
     ).toEqual([
       "› Answer 2 questions",
-      "› Answer 2 questions on phone",
       "› Failure",
     ]);
   });
@@ -223,14 +219,12 @@ describe("G2 answer model", () => {
       "2 No",
       "› Type answer",
       "› Speak answer",
-      "› Answer on phone",
       "› Back",
     ]);
     expect(rows[0]?.kind).toBe("choice");
     expect(rows.filter((row) => row.kind === "action").map((row) => row.action)).toEqual([
       "type",
       "voice",
-      "phone",
       "back",
     ]);
   });
@@ -246,7 +240,6 @@ describe("G2 answer model", () => {
     expect(labels(rows)).toEqual([
       "1 Use the mirror",
       "› Type answer",
-      "› Answer on phone",
       "› Back",
     ]);
     expect(
@@ -259,10 +252,10 @@ describe("G2 answer model", () => {
       labels(
         buildBatchQuestionRows(question({ allowsFreeText: false })),
       ),
-    ).toEqual(["1 Yes", "2 No", "› Answer on phone", "› Back"]);
+    ).toEqual(["1 Yes", "2 No", "› Back"]);
   });
 
-  it("adds Suggested answers before the batch phone fallback", () => {
+  it("adds Suggested answers before Back", () => {
     const rows = buildBatchQuestionRows(question(), {
       voice: true,
       suggested: true,
@@ -273,14 +266,13 @@ describe("G2 answer model", () => {
       "› Type answer",
       "› Speak answer",
       "› Suggested answers",
-      "› Answer on phone",
       "› Back",
     ]);
     expect(
       rows
         .filter((row) => row.kind === "action")
         .map((row) => row.action),
-    ).toEqual(["type", "voice", "suggested", "phone", "back"]);
+    ).toEqual(["type", "voice", "suggested", "back"]);
   });
 
   it("targets no question for a single answer and the id for a batch", () => {

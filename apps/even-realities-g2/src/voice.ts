@@ -116,7 +116,9 @@ export function voiceScreen(input: {
       header,
       body: wrapText(input.heard ?? "", 54, 2).join("\n"),
       footer: "Tap choose   Back ×2",
-      items: input.batch ? ["Send", "Back"] : ["Send", "Edit on phone"],
+      // The phone composer already holds the transcript, so editing is done
+      // there without a glass handoff row.
+      items: input.batch ? ["Send", "Back"] : ["Send"],
     };
   }
   const detail = input.detail

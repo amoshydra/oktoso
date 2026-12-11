@@ -1953,9 +1953,9 @@ competing history buttons.
 - Connected: the pairing card collapses to a compact `Connected · <host>` strip
   with **Pair another** instead of squeezing the heading beside a long hub URL.
   The host truncates with an ellipsis and the full origin stays in the title.
-- Phone keyboard: disabled with `Open a session on the glasses first` until a
-  session exists; no enabled empty composer. The textarea is named `Reply to
-  the current session` for screen readers.
+- Phone keyboard: disabled until a reply target is chosen. A **Reply to** picker
+  follows the glasses or pins a recent session; no enabled empty composer. The
+  textarea is named `Reply to the selected session` for screen readers.
 - A **Glasses control** panel below the phone keyboard shows a fixed 2:1
   mirror of the 576×288 screen, the real list rows, and the current selection.
   Tapping a row opens it; swiping up or down moves; double-tapping goes back.

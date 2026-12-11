@@ -22,14 +22,12 @@ Inbox
 └─ More             additional items beyond the glass cap
 
 Attention
-├─ Answer on glass  simple boolean / select forms
-├─ Answer on phone  text or complex forms
 ├─ Provider action  approve / deny / mark read / retry / dismiss
 └─ Open chat        read the transcript
 
 Chat
-├─ Answer           pending question: choices + Type answer / More / Read chat
-├─ Batch            two or more questions: Answer on phone / More / Read chat
+├─ Answer           pending question: choices + Type answer / Read chat
+├─ Batch            two or more questions: Answer N questions, then review
 ├─ Session          reply model off: Stop (running) / Phone keyboard
 ├─ More             More replies / Read chat / Stop
 ├─ Type             phone keyboard handoff
@@ -41,9 +39,14 @@ Failure (any screen)
 └─ Auth / offline / provider / timeout   Retry or Pair this phone, Back
 ```
 
-The phone surface owns pairing, the multi-question batch form, and the
-keyboard. It accepts a pairing QR, a pairing link, a raw pairing code, or a
-token.
+The phone surface owns pairing, attention forms, the multi-question batch form,
+the keyboard, and its own reply target. A **Reply to** picker follows the glasses
+by default or pins any recent root session; picking one enables the composer
+without opening anything on the glass, and sending does not move the glass. The
+question card is shown only while the target is the glasses' current session.
+Opening a field-bearing attention item surfaces its form on the phone
+automatically, so the glass lists no `Answer on glass` / `Answer on phone` row.
+The phone accepts a pairing QR, a pairing link, a raw pairing code, or a token.
 
 Back always follows where you came from:
 
@@ -134,10 +137,12 @@ alternative for complex fields.
 - The hub derives the question from the transcript at
   `GET /api/v1/sessions/:ref/question`. No provider-side question API is needed.
 - Multiple questions are returned together. The glass header reads
-  `ANSWER · 2 questions`; the list is `Answer on phone`, `More`, `Read chat`.
-  The phone card shows every question with its own choices and text field, then
-  sends one numbered message. The hub validates all question IDs against the
-  shared revision and rejects a partial batch with `question_incomplete`.
+  `ANSWER · 2 questions`; the list starts with `Answer 2 questions`, then one
+  question per screen with its choices and `Back`, then `REVIEW · 2 answers`.
+  The phone batch card is already on the phone surface and shows every question
+  with its own choices and text field, then sends one numbered message. The hub
+  validates all question IDs against the shared revision and rejects a partial
+  batch with `question_incomplete`.
 - Provider-native question forms still use the attention inbox.
 
 ## Read state
@@ -301,13 +306,14 @@ handlers as hardware. Hardware validation remains authoritative for:
 
 ## Attention forms
 
-Simple forms with only boolean and select fields can be completed on the glass.
-Tap a field to change it; select fields open a short option list. The glass validates
-required fields and submits explicitly.
-
-Forms with text, textarea, number, or multiselect fields use the phone surface. The
-glass offers `Answer on phone`. The phone form supports every field type, validates
-required fields, and submits through the existing
+Forms are answered on the phone surface. The phone keeps every pending form in a
+**Needs you** list and opens the highest-priority one; a second form or a
+cancelled form is one phone tap away. The glass lists no `Answer on glass` or
+`Answer on phone` row, and glass navigation never hides the phone form. A draft
+is keyed by the attention item, so it survives Back, opening a chat, and
+background refreshes. Cancel returns the form to the list; a submit is
+phone-local and does not move the glasses. The phone form supports every field
+type, validates required fields, and submits through the existing
 `actOnAttention(..., "answer", { fields })` path. Forms are never submitted
 automatically. Successful submission removes the attention item and refreshes the
 inbox.

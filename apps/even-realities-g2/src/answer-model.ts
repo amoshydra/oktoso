@@ -15,7 +15,6 @@ export type AnswerAction =
   | "failure"
   | "attention"
   | "batch"
-  | "phone"
   | "read"
   | "stop"
   | "send"
@@ -179,13 +178,11 @@ export function buildAnswerRows(
   }
 
   if (prompt.questions.length > 1) {
-    // A batch can be answered one question at a time on the glass, or collected
-    // in one phone form. Name both paths; the batch screen keeps the phone as a
-    // fallback for the whole batch.
+    // The phone batch card is always on the phone surface, so the glass only
+    // offers the one-question-at-a-time path.
     const count = prompt.questions.length;
     return [
       actionRow("batch", `Answer ${count} questions`),
-      actionRow("phone", `Answer ${count} questions on phone`),
       ...failureRows(options),
     ];
   }
@@ -242,9 +239,10 @@ function failureRows(options: AnswerRowOptions): AnswerRow[] {
 
 /**
  * One question of a batch. Choices are numbered from 1 for this question; the
- * action rows below the fold keep the phone fallback and Back reachable on
- * every step. A sentinel is a free-text escape here too, and voice follows the
- * free-text row so the first tap never opens the microphone by accident.
+ * action rows below the fold keep Back reachable on every step. The phone batch
+ * card is a separate surface, so the glass has no phone row. A sentinel is a
+ * free-text escape here too, and voice follows the free-text row so the first
+ * tap never opens the microphone by accident.
  */
 export function buildBatchQuestionRows(
   question: PendingQuestion,
@@ -272,7 +270,6 @@ export function buildBatchQuestionRows(
   if (options.suggested) {
     rows.push(actionRow("suggested", "Suggested answers"));
   }
-  rows.push(actionRow("phone", "Answer on phone"));
   rows.push(actionRow("back", "Back"));
   return rows;
 }

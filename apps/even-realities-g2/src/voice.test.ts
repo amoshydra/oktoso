@@ -180,7 +180,7 @@ describe("G2 voice helpers", () => {
       phase: "done",
       heard: "Send this to the session, please.",
     });
-    expect(done.items).toEqual(["Send", "Edit on phone"]);
+    expect(done.items).toEqual(["Send"]);
     expect(done.body).toBe("Send this to the session, please.");
     expect(done.footer).toBe("Tap choose   Back ×2");
 
