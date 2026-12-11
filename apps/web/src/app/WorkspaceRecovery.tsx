@@ -13,31 +13,50 @@ function baseName(directory: string): string {
 
 export function WorkspaceBanner(props: {
   session: Session;
+  busy?: boolean;
   onMove: () => void;
+  onArchive: () => void;
+  onUnarchive: () => void;
 }) {
-  if (props.session.workspace?.state !== "missing") return null;
+  const state = props.session.workspace?.state;
+  if (state !== "missing" && state !== "archived") return null;
+  const archived = state === "archived";
   return (
     <section
-      className="workspace-banner"
+      className={`workspace-banner${archived ? " archived" : ""}`}
       role="status"
       aria-labelledby="workspace-banner-title"
     >
       <span className="workspace-banner-icon" aria-hidden="true">
-        <Icon name="alert-triangle" size={16} />
+        <Icon name={archived ? "folder" : "alert-triangle"} size={16} />
       </span>
       <div className="workspace-banner-copy">
         <h2 className="workspace-banner-title" id="workspace-banner-title">
-          Workspace unavailable
+          {archived ? "Workspace archived" : "Workspace unavailable"}
         </h2>
-        <p id="workspace-banner-copy">{MISSING_COPY}</p>
+        <p id="workspace-banner-copy">
+          {archived
+            ? "The transcript is safe. Move the session to a directory to resume sending."
+            : MISSING_COPY}
+        </p>
       </div>
-      <button
-        className="btn primary small workspace-banner-action"
-        type="button"
-        onClick={props.onMove}
-      >
-        Move session
-      </button>
+      <div className="workspace-banner-actions">
+        <button
+          className="btn primary small workspace-banner-action"
+          type="button"
+          onClick={props.onMove}
+        >
+          {archived ? "Restore workspace" : "Move session"}
+        </button>
+        <button
+          className="text-button workspace-banner-secondary"
+          type="button"
+          disabled={props.busy}
+          onClick={archived ? props.onUnarchive : props.onArchive}
+        >
+          {archived ? "Unarchive" : "Archive"}
+        </button>
+      </div>
     </section>
   );
 }
@@ -439,6 +458,139 @@ export function MoveSessionDialog(props: {
             disabled={busy || !value.trim()}
           >
             {busy ? "Moving…" : "Move session"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export function ArchiveSessionDialog(props: {
+  open: boolean;
+  client: HubClient;
+  session: Session;
+  onClose: () => void;
+  onArchived: (session: Session) => void;
+}) {
+  const { open, client, session, onClose, onArchived } = props;
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    if (!open) return;
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setBusy(false);
+    setError(undefined);
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    requestAnimationFrame(() => cancelRef.current?.focus());
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  function close() {
+    const dialog = dialogRef.current;
+    if (dialog?.open) dialog.close();
+    else onClose();
+  }
+
+  function handleClose() {
+    const focus = previousFocus.current;
+    previousFocus.current = null;
+    if (focus?.isConnected) focus.focus();
+    if (open) onClose();
+  }
+
+  async function archive() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const archived = await client.archiveSession(session.ref);
+      onArchived(archived);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to archive the session.",
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog
+      className="move-session-dialog archive-session-dialog"
+      ref={dialogRef}
+      aria-labelledby="archive-session-title"
+      aria-describedby="archive-session-desc"
+      onClose={handleClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <form
+        className="move-session-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void archive();
+        }}
+      >
+        <div className="move-session-head">
+          <div>
+            <p className="move-session-eyebrow">Workspace unavailable</p>
+            <h2 id="archive-session-title">Archive session</h2>
+          </div>
+          <button
+            className="icon-btn move-session-close"
+            type="button"
+            aria-label="Close archive dialog"
+            onClick={close}
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+        <p className="move-session-desc" id="archive-session-desc">
+          The checkout is already missing. Archiving keeps the transcript
+          read-only and clears unread and attention. No checkout is removed by
+          the hub.
+        </p>
+        <div className="move-session-current">
+          <div>
+            <span className="move-session-label">Current directory</span>
+            <code>{session.directory ?? "Not set"}</code>
+          </div>
+          <span className="workspace-missing-badge">Missing</span>
+        </div>
+        <p className="move-session-hint">
+          You can unarchive the session, or move it to a directory later.
+        </p>
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="move-session-actions">
+          <button
+            ref={cancelRef}
+            className="btn small"
+            type="button"
+            onClick={close}
+          >
+            Cancel
+          </button>
+          <button className="btn primary small" type="submit" disabled={busy}>
+            {busy ? "Archiving…" : "Archive session"}
           </button>
         </div>
       </form>

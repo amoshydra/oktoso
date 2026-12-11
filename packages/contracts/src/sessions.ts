@@ -10,8 +10,12 @@ export const zSessionStatus = z.enum(["running", "idle", "error", "offline"]);
  * move may offer, recommended first.
  */
 export const zSessionWorkspace = z.object({
-  state: z.enum(["attached", "missing"]),
+  state: z.enum(["attached", "missing", "archived"]),
   directories: z.array(z.string()).optional(),
+  /** Hub-owned timestamp for an archived session. */
+  archivedAt: z.number().int().nonnegative().optional(),
+  /** The directory the session had before it was archived. */
+  lastDirectory: z.string().optional(),
 });
 
 export const zTokenUsage = z.object({

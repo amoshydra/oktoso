@@ -405,6 +405,133 @@ describe("SessionService workspace", () => {
   });
 });
 
+describe("SessionService workspace archive", () => {
+  function missingAdapter(overrides: Partial<Session> = {}) {
+    const session = makeSession({
+      ref: "test:ses_archive",
+      providerID: "test",
+      title: "Archived checkout",
+      directory: "/home/me/worktrees/removed",
+      ...overrides,
+    });
+    return {
+      id: "test",
+      capabilities: { workspace: true },
+      getSession: vi.fn(async () => ({ ...session })),
+      workspaceStatus: vi.fn(async () => ({
+        state: "missing" as const,
+        directories: ["/home/me/project"],
+      })),
+    } as unknown as ProviderAdapter;
+  }
+
+  it("archives a missing session and overlays it in reads and lists", async () => {
+    const store = new MemoryStateStore();
+    const adapter = missingAdapter();
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      store,
+      now: () => 5_000,
+    });
+
+    const archived = await sessions.archive("test:ses_archive");
+
+    expect(archived.workspace).toMatchObject({
+      state: "archived",
+      archivedAt: 5_000,
+      lastDirectory: "/home/me/worktrees/removed",
+      directories: ["/home/me/project"],
+    });
+    expect(
+      store.getState().workspaceArchives["test:ses_archive"],
+    ).toMatchObject({ state: "archived" });
+    await expect(sessions.get("test:ses_archive")).resolves.toMatchObject({
+      workspace: { state: "archived" },
+      unread: false,
+      attention: undefined,
+    });
+    const page = await sessions.list({});
+    expect(
+      page.data.find((session) => session.ref === "test:ses_archive")
+        ?.workspace?.state,
+    ).toBe("archived");
+  });
+
+  it("refuses to archive a running or attached session", async () => {
+    const store = new MemoryStateStore();
+    const running = missingAdapter({ status: "running" });
+    const runningSessions = new SessionService(
+      makeRegistry([running]),
+      logger,
+      { store },
+    );
+    await expect(
+      runningSessions.archive("test:ses_archive"),
+    ).rejects.toMatchObject({ code: "conflict" });
+
+    const attached = missingAdapter();
+    attached.workspaceStatus = vi.fn(async () => ({
+      state: "attached" as const,
+    }));
+    const attachedSessions = new SessionService(
+      makeRegistry([attached]),
+      logger,
+      { store },
+    );
+    await expect(
+      attachedSessions.archive("test:ses_archive"),
+    ).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("unarchives back to the missing state and clears the record", async () => {
+    const store = new MemoryStateStore();
+    const sessions = new SessionService(
+      makeRegistry([missingAdapter()]),
+      logger,
+      { store },
+    );
+    await sessions.archive("test:ses_archive");
+
+    const unarchived = await sessions.unarchive("test:ses_archive");
+
+    expect(unarchived.workspace).toMatchObject({
+      state: "missing",
+      directories: ["/home/me/project"],
+    });
+    expect(
+      store.getState().workspaceArchives["test:ses_archive"],
+    ).toBeUndefined();
+  });
+
+  it("clears the archive when a session is moved", async () => {
+    const store = new MemoryStateStore();
+    const adapter = missingAdapter();
+    Object.assign(adapter, {
+      capabilities: { workspace: true, move: true },
+    });
+    adapter.moveSession = vi.fn(async () => ({
+      ...makeSession({
+        ref: "test:ses_archive",
+        providerID: "test",
+        title: "Archived checkout",
+        directory: "/home/me/project",
+      }),
+    }));
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      store,
+    });
+    await sessions.archive("test:ses_archive");
+
+    const moved = await sessions.move("test:ses_archive", {
+      directory: "/home/me/project",
+    });
+
+    expect(moved.workspace).toEqual({ state: "attached" });
+    expect(
+      store.getState().workspaceArchives["test:ses_archive"],
+    ).toBeUndefined();
+  });
+});
+
 describe("SessionService move", () => {
   it("updates the cached session directory", async () => {
     const session = makeSession({

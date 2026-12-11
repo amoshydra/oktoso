@@ -756,6 +756,36 @@ registry.registerPath({
 
 registry.registerPath({
   method: "post",
+  path: "/api/v1/sessions/{ref}/archive",
+  tags: ["sessions"],
+  summary: "Archive a session with a missing checkout",
+  description:
+    "Stores a hub-owned archive record for a session whose provider checkout is already gone. The transcript stays readable, unread and attention are cleared, and the recorded move destinations remain available.",
+  request: { params },
+  responses: {
+    200: { description: "Archived session", content: json(SessionSchema) },
+    404: errorResponse("Session not found"),
+    409: errorResponse("The session is running or its checkout is still attached"),
+    501: errorResponse("Hub state is not configured"),
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/sessions/{ref}/archive",
+  tags: ["sessions"],
+  summary: "Unarchive a session",
+  description:
+    "Removes the hub-owned archive record and returns the session to the missing state. Moving the session also clears the archive.",
+  request: { params },
+  responses: {
+    200: { description: "Unarchived session", content: json(SessionSchema) },
+    404: errorResponse("Session not found"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
   path: "/api/v1/sessions/{ref}/selection",
   tags: ["sessions"],
   summary: "Change the session model or agent",

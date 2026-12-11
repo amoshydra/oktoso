@@ -1870,6 +1870,7 @@ export function SessionDetails(props: {
 }) {
   const { session, provider } = props;
   const workspaceMissing = session.workspace?.state === "missing";
+  const workspaceArchived = session.workspace?.state === "archived";
   const sessionTitle =
     typeof session.title === "string" ? session.title : "";
   const displayTitle = sessionTitle.trim() || "Untitled session";
@@ -2306,15 +2307,24 @@ export function SessionDetails(props: {
           {session.directory || provider?.capabilities.move ? (
             <div className="detail">
               <span>{moving ? "Move session" : "Directory"}</span>
-              {workspaceMissing ? (
+              {workspaceMissing || workspaceArchived ? (
                 <>
                   <strong className="mono">
                     {session.directory ?? "Not set"}
                   </strong>
-                  <span className="workspace-missing-badge">Missing</span>
+                  <span
+                    className={
+                      workspaceArchived
+                        ? "workspace-archived-badge"
+                        : "workspace-missing-badge"
+                    }
+                  >
+                    {workspaceArchived ? "Archived" : "Missing"}
+                  </span>
                   <p className="session-move-note">
-                    Reading, search, and export stay available. Sending is
-                    paused until the session is moved.
+                    {workspaceArchived
+                      ? "The transcript is read-only. Move the session to restore sending."
+                      : "Reading, search, and export stay available. Sending is paused until the session is moved."}
                   </p>
                   {provider?.capabilities.move && props.onMoveSession ? (
                     <div className="detail-action-row">

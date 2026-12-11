@@ -1635,6 +1635,51 @@ describe("hub app", () => {
     expect(missing.status).toBeGreaterThanOrEqual(404);
   });
 
+  it("archives and unarchives a session with a missing checkout", async () => {
+    const { app } = await createTestApp();
+    const headers = { Authorization: `Bearer ${token}` };
+    const ref = "desktop-opencode%3Ases_workspace_missing";
+
+    const before = await app.request(`/api/v1/sessions/${ref}`, { headers });
+    expect(before.status).toBe(200);
+    expect((await before.json()).workspace).toMatchObject({
+      state: "missing",
+      directories: ["/home/me/oktoso"],
+    });
+
+    const archived = await app.request(`/api/v1/sessions/${ref}/archive`, {
+      method: "POST",
+      headers,
+    });
+    expect(archived.status).toBe(200);
+    expect((await archived.json()).workspace).toMatchObject({
+      state: "archived",
+      lastDirectory: "/home/me/worktrees/removed",
+      directories: ["/home/me/oktoso"],
+    });
+
+    const search = await app.request(
+      "/api/v1/sessions?q=Recover%20a%20removed",
+      { headers },
+    );
+    const searchBody = (await search.json()) as {
+      data: Array<{ ref: string; workspace?: { state: string } }>;
+    };
+    expect(
+      searchBody.data.find((session) => session.ref.endsWith("ses_workspace_missing"))
+        ?.workspace?.state,
+    ).toBe("archived");
+
+    const unarchived = await app.request(`/api/v1/sessions/${ref}/archive`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(unarchived.status).toBe(200);
+    expect((await unarchived.json()).workspace).toMatchObject({
+      state: "missing",
+    });
+  });
+
   it("throttles repeated pairing attempts from one client", async () => {
     const { app } = await createTestApp();
     const headers = {

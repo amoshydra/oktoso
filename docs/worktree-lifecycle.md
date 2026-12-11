@@ -1,8 +1,9 @@
 # Worktree lifecycle and session workspaces
 
-Status: **Phase 1 shipped** (workspace state, banner, and Move dialog).
-Phases 2 and 3 remain proposals. Implemented on 2026-12-11; see
-[Phase 1 (shipped)](#phase-1-shipped).
+Status: **Phase 1 shipped** (workspace state, banner, and Move dialog) and
+**Phase 2 shipped** (hub-owned archive, preflight, restore, and unarchive).
+Phase 3 remains a proposal. See [Phase 1 (shipped)](#phase-1-shipped) and
+[Phase 2 archive (shipped)](#phase-2-archive-shipped).
 
 Prototype: [`prototypes/worktree-lifecycle.html`](prototypes/worktree-lifecycle.html)
 (the Phase 1 missing-workspace state).
@@ -95,7 +96,7 @@ or from the workspace list.
 4. A running session blocks removal. Offer Stop and archive instead.
 5. Dirty files or unpushed commits require an explicit "discard changes" choice.
    Never pass force by default.
-6. After removal, sessions become `archived`: no unread mark, no attention item,
+6. After removal, sessions become `archived`: no unread mark, no row attention,
    still searchable and exportable. The banner is *"Workspace archived. The
    transcript is safe."* with **Restore**.
 
@@ -285,13 +286,35 @@ Non-goals: archiving, restoring, retention caps, bulk actions.
 - No migration: the state is derived per read.
 - Shipped without a flag.
 
+## Phase 2 archive (shipped)
+
+Archiving is **hub-owned**, because the provider has no archive endpoint and
+the hub must not inspect a remote filesystem.
+
+- `Session.workspace.state` adds `archived`, with `archivedAt` and
+  `lastDirectory`. The move destinations are kept.
+- Hub state stores one record per session under `workspaceArchives`. Only a
+  session whose checkout is already `missing` can be archived. A running
+  session or an attached checkout is refused with a conflict.
+- Archiving clears unread and row attention, and the record is overlaid on session
+  reads, search, and lists. Moving the session clears the record; `Unarchive`
+  clears it and returns the session to `missing`. If the provider later reports
+  the checkout as attached, the next read clears the archive automatically.
+- `POST /api/v1/sessions/:ref/archive` archives; `DELETE` unarchives. Moving a
+  session is also a restore.
+- The chat adds an archive preflight, an archived banner with `Restore
+  workspace` and `Unarchive`, and an `Archived` tag in `SessionRow`. The
+  transcript stays read-only.
+- Not shipped in this slice: removing a live worktree, a cross-project workspace
+  list, and restore from a recorded branch or commit. OpenCode's worktree API
+  exposes only a directory and strategy, not clean/merged/unpushed state, so a
+  trustworthy live-worktree preflight needs a new provider capability.
+
 ## Later phases
 
-- **Phase 2 — archive**: `archived` state, archived metadata, read-only chat,
-  Restore placeholder, session-list badge, removal preflight, workspace list.
 - **Phase 3 — restore and sweep**: recreate from branch or commit, relink moved
   checkouts, reuse preserved checkouts, optional retention cap, bulk cleanup
-  after review.
+  after review, and the live-worktree removal preflight described above.
 
 ## Open questions
 

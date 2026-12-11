@@ -15,6 +15,7 @@ import {
   zHandoff,
   zHandoffAutoSend,
   zHandoffPolicy,
+  zSessionWorkspace,
   DEFAULT_HANDOFF_POLICY,
 } from "@amoshydra/oktoso-contracts";
 
@@ -31,6 +32,12 @@ export const zAttentionState = z.object({
 export const zDraftState = z.object({
   text: z.string(),
   updatedAt: z.number().int().nonnegative(),
+});
+
+/** A hub-owned archive for a session whose provider checkout is gone. */
+export const zWorkspaceArchive = zSessionWorkspace.extend({
+  state: z.literal("archived"),
+  archivedAt: z.number().int().nonnegative(),
 });
 
 export const zIdempotencyState = z.object({
@@ -86,6 +93,7 @@ export const zHubState = z.object({
   schemaVersion: z.literal(1),
   lastSeq: z.number().int().nonnegative(),
   readMarkers: z.record(z.string(), zReadMarker),
+  workspaceArchives: z.record(z.string(), zWorkspaceArchive).default({}),
   attention: z.record(z.string(), zAttentionState),
   drafts: z.record(z.string(), zDraftState),
   idempotency: z.record(z.string(), zIdempotencyState),
@@ -125,6 +133,7 @@ export const zHubState = z.object({
 });
 
 export type HubState = z.infer<typeof zHubState>;
+export type WorkspaceArchive = z.infer<typeof zWorkspaceArchive>;
 export type ReadMarker = z.infer<typeof zReadMarker>;
 export type NotificationSubscriptionState = z.infer<
   typeof zNotificationSubscriptionState
@@ -139,6 +148,7 @@ export function createInitialState(): HubState {
     schemaVersion: 1,
     lastSeq: 0,
     readMarkers: {},
+    workspaceArchives: {},
     attention: {},
     drafts: {},
     idempotency: {},

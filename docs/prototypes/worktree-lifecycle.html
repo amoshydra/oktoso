@@ -54,6 +54,36 @@
         text-overflow: ellipsis;
       }
 
+      .proto-tabs {
+        display: flex;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .proto-tab {
+        min-height: 28px;
+        padding: 0 8px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .proto-tab:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .proto-tab[aria-pressed="true"] {
+        border-color: var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: inset 0 -2px 0 var(--accent);
+      }
+
       .proto-actions {
         display: flex;
         align-items: center;
@@ -228,6 +258,24 @@
         align-items: center;
         gap: var(--space-2);
         padding-top: 1px;
+      }
+
+      .workspace-banner.archived {
+        border-color: var(--border);
+        border-left-color: var(--border-strong);
+        background: var(--surface-2);
+      }
+
+      .workspace-banner.archived .workspace-banner-icon {
+        border-color: var(--border);
+        background: var(--surface);
+        color: var(--muted);
+      }
+
+      .workspace-badge.archived {
+        border-color: var(--border);
+        background: var(--surface-2);
+        color: var(--muted);
       }
 
       .composer {
@@ -688,7 +736,11 @@
   <body>
     <div class="proto-bar">
       <span class="proto-title">Session chat · workspace</span>
-      <span class="proto-note">Proposal · Phase 1 · mock data</span>
+      <span class="proto-note">Proposal · Phase 2 · mock data</span>
+      <div class="proto-tabs" role="group" aria-label="Workspace state">
+        <button class="proto-tab" type="button" data-state="missing" aria-pressed="true">Missing</button>
+        <button class="proto-tab" type="button" data-state="archived" aria-pressed="false">Archived</button>
+      </div>
       <div class="proto-actions">
         <button class="proto-action" type="button" id="reset-demo">Reset demo</button>
         <button class="proto-theme" type="button" id="theme-toggle">Theme</button>
@@ -748,15 +800,16 @@
             role="status"
             aria-labelledby="workspace-banner-title"
           >
-            <span class="workspace-banner-icon" aria-hidden="true">
+            <span class="workspace-banner-icon" id="workspace-banner-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4M12 17h.01"/></svg>
             </span>
-            <div class="workspace-banner-copy" id="workspace-banner-copy">
+            <div class="workspace-banner-copy">
               <h2 class="workspace-banner-title" id="workspace-banner-title">Workspace unavailable</h2>
-              <p>This session's working directory is gone. The transcript is safe; sending is paused.</p>
+              <p id="workspace-banner-copy">This session's working directory is gone. The transcript is safe; sending is paused.</p>
             </div>
             <div class="workspace-banner-actions">
               <button class="btn primary" type="button" id="banner-move">Move session</button>
+              <button class="btn ghost small" type="button" id="banner-secondary">Archive</button>
             </div>
           </div>
 
@@ -916,6 +969,41 @@
       </form>
     </dialog>
 
+    <dialog
+      class="move-dialog"
+      id="archive-dialog"
+      aria-labelledby="archive-title"
+      aria-describedby="archive-desc"
+    >
+      <form id="archive-form" novalidate>
+        <div class="move-head">
+          <div>
+            <p class="move-eyebrow">Workspace unavailable</p>
+            <h2 id="archive-title">Archive session</h2>
+          </div>
+          <button class="icon-btn move-close" type="button" id="archive-close" aria-label="Close archive dialog">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="dialog-note" id="archive-desc">
+          The checkout is already missing. Archiving keeps the transcript read-only and clears
+          unread and attention. No checkout is removed by the hub.
+        </p>
+        <div class="move-current">
+          <div>
+            <span class="move-current-label">Current directory</span>
+            <code>/home/me/worktrees/auth-race</code>
+          </div>
+          <span class="workspace-badge">Missing</span>
+        </div>
+        <p class="field-note">You can unarchive the session, or move it to a directory later.</p>
+        <div class="dialog-actions">
+          <button class="btn ghost" type="button" id="archive-cancel">Cancel</button>
+          <button class="btn primary" type="submit">Archive session</button>
+        </div>
+      </form>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -924,6 +1012,16 @@
       const MOVE_TARGET = "/home/me/project";
 
       const banner = document.getElementById("workspace-banner");
+      const bannerTitle = document.getElementById("workspace-banner-title");
+      const bannerCopy = document.getElementById("workspace-banner-copy");
+      const bannerMove = document.getElementById("banner-move");
+      const bannerSecondary = document.getElementById("banner-secondary");
+      const bannerIcon = document.getElementById("workspace-banner-icon");
+      const ALERT_ICON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4M12 17h.01"/></svg>';
+      const FOLDER_ICON =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h4l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z"/></svg>';
+      const protoTabs = [...document.querySelectorAll(".proto-tab")];
       const composer = document.getElementById("composer");
       const composerForm = document.getElementById("composer-form");
       const send = composerForm.querySelector(".send-btn");
@@ -943,13 +1041,32 @@
       const moveOptions = [...moveOptionsList.querySelectorAll('[role="option"]')];
       const moveError = document.getElementById("move-error");
       const moveRecommendation = document.getElementById("move-recommendation");
+      const archiveDialog = document.getElementById("archive-dialog");
+      const archiveForm = document.getElementById("archive-form");
+      const archiveCancel = document.getElementById("archive-cancel");
+      const archiveClose = document.getElementById("archive-close");
       const toast = document.getElementById("toast");
       let lastTrigger = null;
       let toastTimer = null;
 
+      function setProtoTabs(state) {
+        for (const tab of protoTabs) {
+          tab.setAttribute("aria-pressed", String(tab.dataset.state === state));
+        }
+      }
+
       function setMissing() {
         banner.hidden = false;
+        banner.classList.remove("archived");
+        bannerTitle.textContent = "Workspace unavailable";
+        bannerCopy.textContent =
+          "This session's working directory is gone. The transcript is safe; sending is paused.";
+        bannerMove.textContent = "Move session";
+        bannerSecondary.textContent = "Archive";
+        bannerIcon.innerHTML = ALERT_ICON;
         detailsDirectory.textContent = MISSING_PATH;
+        detailsBadge.className = "workspace-badge";
+        detailsBadge.textContent = "Missing";
         detailsBadge.hidden = false;
         detailsNote.textContent =
           "Reading, search, and export stay available. Sending is paused until the session is moved.";
@@ -958,11 +1075,54 @@
         composer.placeholder = "Move this session to continue";
         composerForm.classList.add("is-locked");
         send.disabled = true;
+        setProtoTabs("missing");
         toast.classList.remove("show");
+      }
+
+      function setArchived() {
+        banner.hidden = false;
+        banner.classList.add("archived");
+        bannerTitle.textContent = "Workspace archived";
+        bannerCopy.textContent =
+          "The transcript is safe. Move the session to a directory to resume sending.";
+        bannerMove.textContent = "Restore workspace";
+        bannerSecondary.textContent = "Unarchive";
+        bannerIcon.innerHTML = FOLDER_ICON;
+        detailsDirectory.textContent = MISSING_PATH;
+        detailsBadge.className = "workspace-badge archived";
+        detailsBadge.textContent = "Archived";
+        detailsBadge.hidden = false;
+        detailsNote.textContent =
+          "The transcript is read-only. Move the session to restore sending.";
+        composer.disabled = true;
+        composer.value = "";
+        composer.placeholder = "Restore this session to continue";
+        composerForm.classList.add("is-locked");
+        send.disabled = true;
+        setProtoTabs("archived");
+        toast.classList.remove("show");
+      }
+
+      function openArchive(trigger) {
+        lastTrigger = trigger ?? document.activeElement;
+        if (typeof archiveDialog.showModal === "function") {
+          archiveDialog.showModal();
+        } else {
+          archiveDialog.setAttribute("open", "");
+        }
+        archiveCancel.focus();
+      }
+
+      function closeArchive() {
+        if (archiveDialog.open) archiveDialog.close();
+        else archiveDialog.removeAttribute("open");
+        if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
       }
 
       function setMoved(directory) {
         banner.hidden = true;
+        banner.classList.remove("archived");
+        setProtoTabs("");
         detailsDirectory.textContent = directory;
         detailsBadge.hidden = true;
         detailsNote.textContent =
@@ -1103,8 +1263,28 @@
         detailsToggle.focus();
       }
 
-      document.getElementById("banner-move").addEventListener("click", (event) => {
+      bannerMove.addEventListener("click", (event) => {
         openMove(event.currentTarget);
+      });
+      bannerSecondary.addEventListener("click", (event) => {
+        if (banner.classList.contains("archived")) setMissing();
+        else openArchive(event.currentTarget);
+      });
+      for (const tab of protoTabs) {
+        tab.addEventListener("click", () => {
+          if (tab.dataset.state === "archived") setArchived();
+          else setMissing();
+        });
+      }
+      archiveForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        closeArchive();
+        setArchived();
+      });
+      archiveCancel.addEventListener("click", closeArchive);
+      archiveClose.addEventListener("click", closeArchive);
+      archiveDialog.addEventListener("cancel", () => {
+        if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
       });
       document.getElementById("details-move").addEventListener("click", (event) => {
         openMove(event.currentTarget);
@@ -1224,6 +1404,8 @@
 
       document.getElementById("reset-demo").addEventListener("click", () => {
         closeDetails();
+        if (moveDialog.open) moveDialog.close();
+        if (archiveDialog.open) archiveDialog.close();
         setMissing();
         composer.focus();
       });

@@ -331,6 +331,22 @@ export class HubClient {
     );
   }
 
+  /** Archive a session whose checkout is already missing. */
+  async archiveSession(ref: string): Promise<Session> {
+    return this.request<Session>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/archive`,
+      { method: "POST" },
+    );
+  }
+
+  /** Remove the hub-owned archive record and return to the missing state. */
+  async unarchiveSession(ref: string): Promise<Session> {
+    return this.request<Session>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/archive`,
+      { method: "DELETE" },
+    );
+  }
+
   async attachment(providerID: string, url: string): Promise<Blob> {
     const params = new URLSearchParams({ provider: providerID, url });
     return this.blob(`/api/v1/attachments?${params.toString()}`);

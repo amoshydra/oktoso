@@ -118,7 +118,11 @@ export function ChatSidebar(props: {
     void load();
   });
 
-  const all = [...sessions];
+  const all = sessions.map((session) =>
+    props.activeSession && session.ref === props.activeSession.ref
+      ? props.activeSession
+      : session,
+  );
   if (
     props.activeSession &&
     !all.some((session) => session.ref === props.activeSession!.ref)

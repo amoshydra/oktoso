@@ -717,6 +717,48 @@ describe("HubClient.moveSession", () => {
   });
 });
 
+describe("HubClient.archiveSession", () => {
+  it("posts to archive and deletes to unarchive", async () => {
+    const calls: Array<{ url: string; method: string | undefined }> = [];
+    const session = {
+      ref: "desktop-opencode:ses_auth",
+      providerID: "desktop-opencode",
+      nativeID: "ses_auth",
+      title: "Fix auth race",
+      status: "idle",
+      unread: false,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method });
+      return new Response(JSON.stringify(session), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    await hub.archiveSession(session.ref);
+    await hub.unarchiveSession(session.ref);
+
+    expect(calls).toEqual([
+      {
+        url: "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/archive",
+        method: "POST",
+      },
+      {
+        url: "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/archive",
+        method: "DELETE",
+      },
+    ]);
+  });
+});
+
 describe("HubClient.editMessage", () => {
   it("posts the target message and edited text", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;

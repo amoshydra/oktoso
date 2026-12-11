@@ -120,6 +120,14 @@ export function registerSessionRoutes(
     return c.json(await sessions.move(c.req.param("ref"), parsed.data));
   });
 
+  app.post("/api/v1/sessions/:ref/archive", async (c) => {
+    return c.json(await sessions.archive(c.req.param("ref")));
+  });
+
+  app.delete("/api/v1/sessions/:ref/archive", async (c) => {
+    return c.json(await sessions.unarchive(c.req.param("ref")));
+  });
+
   app.get("/api/v1/sessions/:ref/reply-options", async (c) => {
     const ref = c.req.param("ref");
     const mode = zReplyMode.safeParse(c.req.query("mode") ?? "reply");

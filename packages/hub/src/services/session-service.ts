@@ -33,7 +33,7 @@ import {
 import { AppError, badRequest, conflict, notFound, notImplemented } from "../domain/errors";
 import { mediaMaxBytes, openBufferedResource } from "../http/resource-response";
 import type { Logger } from "../lib/logger";
-import type { StateStore } from "@amoshydra/oktoso-storage";
+import type { StateStore, WorkspaceArchive } from "@amoshydra/oktoso-storage";
 import type { AttachmentStore } from "./attachment-store";
 import type { TranscriptCacheService } from "./transcript-cache";
 import type { ProviderRegistry } from "./provider-registry";
@@ -236,9 +236,34 @@ export class SessionService {
       // background. Slow or offline providers must not hold up the response.
     }
     return this.paginate(
-      this.filterSessions([...this.sessions.values()], query),
+      this.filterSessions(
+        [...this.sessions.values()].map((session) => this.withArchive(session)),
+        query,
+      ),
       query,
     );
+  }
+
+  private archiveRecord(ref: string): WorkspaceArchive | undefined {
+    return this.store?.getState().workspaceArchives[ref];
+  }
+
+  /** Overlay the hub-owned archive without replacing an attached session. */
+  private withArchive(session: Session): Session {
+    const archive = this.archiveRecord(session.ref);
+    if (!archive) return session;
+    if (session.workspace?.state === "attached") return session;
+    session.workspace = archive;
+    session.unread = false;
+    session.attention = undefined;
+    return session;
+  }
+
+  private async clearArchive(ref: string): Promise<void> {
+    if (!this.store?.getState().workspaceArchives[ref]) return;
+    await this.store.update((state) => {
+      delete state.workspaceArchives[ref];
+    });
   }
 
   private filterSessions(
@@ -300,7 +325,7 @@ export class SessionService {
     // Start with recent cache matches, then let provider results replace them.
     for (const session of this.sessions.values()) {
       if (matchesSearch(session, needle)) {
-        merged.set(session.ref, session);
+        merged.set(session.ref, this.withArchive(session));
       }
     }
 
@@ -337,7 +362,10 @@ export class SessionService {
     for (const result of results) {
       if (!result.page) continue;
       for (const session of result.page.data) {
-        merged.set(session.ref, this.applyReadMarker(session));
+        merged.set(
+          session.ref,
+          this.withArchive(this.applyReadMarker(session)),
+        );
       }
     }
 
@@ -383,7 +411,7 @@ export class SessionService {
     const unavailable = providerUnavailableReason(this.registry, adapter.id);
     if (unavailable) {
       const cached = this.sessions.get(ref);
-      if (cached) return cached;
+      if (cached) return this.withArchive(cached);
       throw providerOfflineError(adapter.id, unavailable);
     }
 
@@ -398,6 +426,16 @@ export class SessionService {
           .catch(() => undefined);
         if (workspace) session.workspace = workspace;
       }
+      const archive = this.archiveRecord(ref);
+      if (archive) {
+        if (session.workspace?.state === "attached") {
+          await this.clearArchive(ref);
+        } else {
+          session.workspace = archive;
+          session.unread = false;
+          session.attention = undefined;
+        }
+      }
       this.sessions.set(session.ref, session);
       return session;
     } catch (error) {
@@ -409,9 +447,61 @@ export class SessionService {
         throw error;
       }
       const cached = this.sessions.get(ref);
-      if (cached) return cached;
+      if (cached) return this.withArchive(cached);
       throw error;
     }
+  }
+
+  /**
+   * Archive a session whose checkout is already gone. The hub keeps the
+   * transcript and move destinations; no worktree is deleted here.
+   */
+  async archive(ref: string): Promise<Session> {
+    const session = await this.get(ref);
+    if (session.workspace?.state === "archived") return session;
+    if (session.status === "running") {
+      throw conflict("Archive waits for the current run to finish");
+    }
+    if (session.workspace?.state !== "missing") {
+      throw conflict(
+        "Only a session with a missing checkout can be archived in this phase",
+      );
+    }
+    if (!this.store) {
+      throw notImplemented("Archiving requires hub state");
+    }
+    const archive: WorkspaceArchive = {
+      state: "archived",
+      archivedAt: this.now(),
+      ...(session.directory ? { lastDirectory: session.directory } : {}),
+      ...(session.workspace.directories
+        ? { directories: session.workspace.directories }
+        : {}),
+    };
+    await this.store.update((state) => {
+      state.workspaceArchives[session.ref] = archive;
+    });
+    session.workspace = archive;
+    session.unread = false;
+    session.attention = undefined;
+    this.sessions.set(session.ref, session);
+    return session;
+  }
+
+  /** Return an archived session to the missing state without moving it. */
+  async unarchive(ref: string): Promise<Session> {
+    const archive = this.archiveRecord(ref);
+    if (!archive) return this.get(ref);
+    await this.clearArchive(ref);
+    const cached = this.sessions.get(ref);
+    if (cached) {
+      cached.workspace = {
+        state: "missing",
+        ...(archive.directories ? { directories: archive.directories } : {}),
+      };
+      this.sessions.set(ref, cached);
+    }
+    return this.get(ref);
   }
 
   async rename(ref: string, title: string): Promise<Session> {
@@ -449,6 +539,8 @@ export class SessionService {
       input,
       operationSignal(this.registry, adapter.id, 30_000, 5_000),
     );
+    await this.clearArchive(ref).catch(() => undefined);
+    session.workspace = { state: "attached" };
     this.sessions.set(session.ref, session);
     this.rootCache.delete(ref);
     this.artifactCache.delete(ref);

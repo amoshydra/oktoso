@@ -767,10 +767,16 @@ components:
               enum:
                 - attached
                 - missing
+                - archived
             directories:
               type: array
               items:
                 type: string
+            archivedAt:
+              type: integer
+              minimum: 0
+            lastDirectory:
+              type: string
           required:
             - state
         unread:
@@ -868,10 +874,16 @@ components:
                     enum:
                       - attached
                       - missing
+                      - archived
                   directories:
                     type: array
                     items:
                       type: string
+                  archivedAt:
+                    type: integer
+                    minimum: 0
+                  lastDirectory:
+                    type: string
                 required:
                   - state
               unread:
@@ -8033,6 +8045,67 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/archive:
+    post:
+      tags:
+        - sessions
+      summary: Archive a session with a missing checkout
+      description: Stores a hub-owned archive record for a session whose provider checkout is already gone. The transcript stays readable, unread and attention are cleared, and the recorded move destinations remain available.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+      responses:
+        "200":
+          description: Archived session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The session is running or its checkout is still attached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Hub state is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+        - sessions
+      summary: Unarchive a session
+      description: Removes the hub-owned archive record and returns the session to the missing state. Moving the session also clears the archive.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+      responses:
+        "200":
+          description: Unarchived session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Session not found
           content:
             application/json:
               schema:

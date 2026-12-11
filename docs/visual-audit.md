@@ -3704,3 +3704,31 @@ the banner clears. It switches to light mode at 1024px and rechecks 1440px,
 attached checkout, a parent recommendation, and a provider without the probe;
 hub tests cover enrichment, probe-failure omission, and providers that do not
 advertise the capability.
+
+## Archived workspace (2026-12-11)
+
+**Banner.** An archived session keeps the same banner geometry but drops the
+warning tone: a normal border with a stronger left rule and `surface-2`, a muted
+folder icon, and no warm tint. The title is `Workspace archived`, the body says
+the transcript is safe and a move resumes sending, and the primary action is
+`Restore workspace`. `Unarchive` is a quiet 12px text action, 44px on mobile.
+Archived is a settled state, not a warning.
+
+**Preflight.** The archive dialog reuses the Move dialog's 480px / 20px /
+90dvh geometry, 32px close control, and 44px mobile actions. It shows the
+missing directory with the `Missing` badge, states that no checkout is removed
+by the hub, and keeps Cancel focused. The confirm action is `Archive session`.
+No type, spacing, radius, color, or shadow token was added.
+
+**List badge.** An archived row gets a 10px uppercase `Archived` tag beside the
+existing Subagent/Fork tags. The tag is neutral, uses the existing subtle border
+and faint text, and is not a status dot. Archived rows suppress unread and
+attention at the hub boundary and again in the row helper, so an archive is
+quiet in every list that shares `SessionRow`.
+
+**Verification.** The chat e2e opens the missing session, archives it through
+the preflight, asserts the archived banner and the sidebar `Archived` tag,
+unarchives back to `Workspace unavailable`, archives again, and restores through
+the Move dialog. The move then clears the archive record and the banner. The
+session service tests cover storing the archive, refusing a running or attached
+session, overlaying it in reads and lists, unarchiving, and clearing on move.

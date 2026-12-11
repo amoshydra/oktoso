@@ -32,13 +32,28 @@ export interface SessionRowProps {
  * kinds of session and must read differently.
  */
 export function sessionKindTag(session: Session) {
+  const tags = [];
   if (session.parentRef) {
-    return <span className="session-subagent-tag">Subagent</span>;
+    tags.push(
+      <span className="session-subagent-tag" key="subagent">
+        Subagent
+      </span>,
+    );
+  } else if (session.forkRef) {
+    tags.push(
+      <span className="session-fork-tag" key="fork">
+        Fork
+      </span>,
+    );
   }
-  if (session.forkRef) {
-    return <span className="session-fork-tag">Fork</span>;
+  if (session.workspace?.state === "archived") {
+    tags.push(
+      <span className="session-archived-tag" key="archived">
+        Archived
+      </span>,
+    );
   }
-  return undefined;
+  return tags.length > 0 ? <>{tags}</> : undefined;
 }
 
 function timeAndAttention(props: SessionRowProps) {

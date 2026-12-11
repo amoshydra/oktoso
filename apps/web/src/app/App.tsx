@@ -283,7 +283,11 @@ import {
   TranscriptSkeleton,
 } from "./TranscriptViews";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
-import { MoveSessionDialog, WorkspaceBanner } from "./WorkspaceRecovery";
+import {
+  ArchiveSessionDialog,
+  MoveSessionDialog,
+  WorkspaceBanner,
+} from "./WorkspaceRecovery";
 
 /** A 2px indeterminate line on the topbar: cached content stays in place. */
 function TopbarProgress() {
@@ -1753,6 +1757,8 @@ function SessionDetail(props: {
   useRevalidationIndicator(checking);
   const [sending, setSending] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const restoreScroll = useRef(hasSavedScroll("transcript"));
@@ -1813,6 +1819,8 @@ function SessionDetail(props: {
     running: session?.status === "running",
   });
   const workspaceMissing = session?.workspace?.state === "missing";
+  const workspaceArchived = session?.workspace?.state === "archived";
+  const workspaceBlocked = workspaceMissing || workspaceArchived;
   const [previewPath, setPreviewPath] = useState<string | undefined>(
     props.previewPath,
   );
@@ -3622,8 +3630,12 @@ function SessionDetail(props: {
     ) {
       return;
     }
-    if (workspaceMissing) {
-      setSendError("Move this session to continue.");
+    if (workspaceBlocked) {
+      setSendError(
+        workspaceArchived
+          ? "Restore this session to continue."
+          : "Move this session to continue.",
+      );
       return;
     }
     if (
@@ -4044,6 +4056,26 @@ function SessionDetail(props: {
     }
   };
 
+  const unarchiveWorkspace = async () => {
+    if (!session || workspaceBusy) return;
+    setWorkspaceBusy(true);
+    setSendError(undefined);
+    try {
+      const next = await props.client.unarchiveSession(session.ref);
+      setSession(next);
+      writeSessionCache(next);
+      props.onSessionChange(next);
+    } catch (reason) {
+      setSendError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to unarchive the session.",
+      );
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  };
+
   const applySelection = async (input: SessionSelectionInput) => {
     if (selectionSaving) return;
     setSelectionSaving(true);
@@ -4242,6 +4274,8 @@ function SessionDetail(props: {
     setError(undefined);
     setSendError(undefined);
     setMoveOpen(false);
+    setArchiveOpen(false);
+    setWorkspaceBusy(false);
     setInlineAttention([]);
     setAttentionBusyID(undefined);
     setAttentionError(undefined);
@@ -5397,7 +5431,10 @@ function SessionDetail(props: {
               {session ? (
                 <WorkspaceBanner
                   session={session}
+                  busy={workspaceBusy}
                   onMove={() => setMoveOpen(true)}
+                  onArchive={() => setArchiveOpen(true)}
+                  onUnarchive={() => void unarchiveWorkspace()}
                 />
               ) : null}
               <LiveWorkStatus
@@ -5671,7 +5708,7 @@ function SessionDetail(props: {
                 </p>
               ) : null}
               <form
-                className={`chat-composer${workspaceMissing ? " is-workspace-missing" : ""}`}
+                className={`chat-composer${workspaceMissing ? " is-workspace-missing" : workspaceArchived ? " is-workspace-archived" : ""}`}
                 onPaste={pasteAttachments}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -5896,7 +5933,7 @@ function SessionDetail(props: {
                     value={draft}
                     aria-label={`Reply to ${session.title}`}
                     aria-describedby={
-                      workspaceMissing
+                      workspaceBlocked
                         ? "chat-composer-hint workspace-banner-copy"
                         : "chat-composer-hint"
                     }
@@ -5906,11 +5943,13 @@ function SessionDetail(props: {
                       picker ? "composer-inline-picker" : undefined
                     }
                     placeholder={
-                      workspaceMissing
-                        ? "Move this session to continue"
-                        : "Reply…"
+                      workspaceArchived
+                        ? "Restore this session to continue"
+                        : workspaceMissing
+                          ? "Move this session to continue"
+                          : "Reply…"
                     }
-                    readOnly={workspaceMissing}
+                    readOnly={workspaceBlocked}
                     onChange={(event) => {
                       updateDraft(event.currentTarget.value);
                       syncPicker();
@@ -6293,9 +6332,11 @@ function SessionDetail(props: {
                       className="btn primary composer-send"
                       type="submit"
                       aria-label={
-                        workspaceMissing
-                          ? "Move the session to send"
-                          : running && canSteer
+                        workspaceArchived
+                          ? "Restore the session to send"
+                          : workspaceMissing
+                            ? "Move the session to send"
+                            : running && canSteer
                             ? "Steer the running agent"
                             : running && canQueue
                               ? "Queue message for the running agent"
@@ -6304,7 +6345,7 @@ function SessionDetail(props: {
                                 : "Send message"
                       }
                       disabled={
-                        workspaceMissing ||
+                        workspaceBlocked ||
                         sending ||
                         (!draft.trim() && attachments.length === 0) ||
                         dictationBusy ||
@@ -6371,6 +6412,21 @@ function SessionDetail(props: {
             void refreshFileRoots();
             setMoveOpen(false);
             requestAnimationFrame(() => composerInputRef.current?.focus());
+          }}
+        />
+      ) : null}
+
+      {session ? (
+        <ArchiveSessionDialog
+          open={archiveOpen}
+          client={props.client}
+          session={session}
+          onClose={() => setArchiveOpen(false)}
+          onArchived={(next) => {
+            setSession(next);
+            writeSessionCache(next);
+            props.onSessionChange(next);
+            setArchiveOpen(false);
           }}
         />
       ) : null}

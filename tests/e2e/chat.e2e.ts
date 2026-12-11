@@ -1986,8 +1986,43 @@ describe("missing workspace", () => {
         await page.getByRole("button", { name: "Move the session to send" }).isDisabled(),
       ).toBe(true);
 
-      await page.getByRole("button", { name: "Move session" }).first().click();
-      const dialog = page.locator(".move-session-dialog");
+      await banner.getByRole("button", { name: "Archive", exact: true }).click();
+      const archiveDialog = page.locator(".archive-session-dialog");
+      await archiveDialog.waitFor({ timeout: 10_000 });
+      expect(await archiveDialog.textContent()).toContain("Archive session");
+      await archiveDialog
+        .getByRole("button", { name: "Archive session" })
+        .click();
+      const archivedBanner = page.locator(".workspace-banner.archived");
+      await archivedBanner.waitFor({ timeout: 15_000 });
+      expect(await archivedBanner.textContent()).toContain("Workspace archived");
+      expect(await textarea.getAttribute("readonly")).toBe("");
+      await page
+        .locator(".session-archived-tag")
+        .first()
+        .waitFor({ timeout: 5_000 });
+
+      await archivedBanner
+        .getByRole("button", { name: "Unarchive", exact: true })
+        .click();
+      await page
+        .locator(".workspace-banner:not(.archived)")
+        .waitFor({ timeout: 15_000 });
+      expect(await banner.textContent()).toContain("Workspace unavailable");
+
+      await banner.getByRole("button", { name: "Archive", exact: true }).click();
+      await archiveDialog.waitFor({ timeout: 10_000 });
+      await archiveDialog
+        .getByRole("button", { name: "Archive session" })
+        .click();
+      await archivedBanner.waitFor({ timeout: 15_000 });
+
+      await archivedBanner
+        .getByRole("button", { name: "Restore workspace" })
+        .click();
+      const dialog = page.locator(
+        "dialog[aria-labelledby='move-session-title']",
+      );
       await dialog.waitFor({ timeout: 10_000 });
       // The workspace destinations can land a beat after the session opens.
       await page.waitForFunction(
@@ -2018,6 +2053,12 @@ describe("missing workspace", () => {
           }),
         }).catch(() => undefined);
       }
+      await page.request
+        .delete(
+          `${BASE_URL}/api/v1/sessions/${encodeURIComponent("desktop-opencode:ses_workspace_missing")}/archive`,
+          { headers: { Authorization: `Bearer ${TOKEN}` } },
+        )
+        .catch(() => undefined);
     }
   });
 
@@ -2057,7 +2098,9 @@ describe("missing workspace", () => {
     expect(action?.height ?? 0).toBeGreaterThanOrEqual(44);
 
     await page.locator(".workspace-banner-action").click();
-    const dialog = page.locator(".move-session-dialog");
+    const dialog = page.locator(
+      "dialog[aria-labelledby='move-session-title']",
+    );
     await dialog.waitFor({ timeout: 10_000 });
     const dialogBox = await dialog.boundingBox();
     expect(dialogBox?.width ?? 0).toBeLessThanOrEqual(390);
