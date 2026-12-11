@@ -554,6 +554,12 @@ interface FakeHermesMessage {
   display_kind: string | null;
 }
 
+interface FakeHermesEvent {
+  seq: number;
+  name: string;
+  data: unknown;
+}
+
 interface FakeHermesRun {
   id: string;
   session_id: string;
@@ -563,7 +569,11 @@ interface FakeHermesRun {
   message: string;
   message_id: string;
   approval?: Record<string, unknown>;
+  clarifyPrompt?: Record<string, unknown>;
   response?: ServerResponse;
+  seq: number;
+  events: FakeHermesEvent[];
+  finished: boolean;
 }
 
 const HERMES_SESSIONS = new Map<string, FakeHermesSession>();
@@ -689,12 +699,24 @@ function seedHermes(): void {
 
 seedHermes();
 
-function hermesSse(
+function writeHermesEvent(
   response: ServerResponse,
+  entry: FakeHermesEvent,
+): void {
+  response.write(
+    `id: ${entry.seq}\nevent: ${entry.name}\ndata: ${JSON.stringify(entry.data)}\n\n`,
+  );
+}
+
+function emitHermesEvent(
+  run: FakeHermesRun,
   name: string,
   data: unknown,
 ): void {
-  response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  run.seq += 1;
+  const entry: FakeHermesEvent = { seq: run.seq, name, data };
+  run.events.push(entry);
+  if (run.response) writeHermesEvent(run.response, entry);
 }
 
 function createHermesRun(
@@ -711,6 +733,9 @@ function createHermesRun(
     updated_at: now,
     message: text,
     message_id: `msg_${hermesSequence}`,
+    seq: 0,
+    events: [],
+    finished: false,
   };
   HERMES_RUNS.set(run.id, run);
   (HERMES_MESSAGES[session.id] ??= []).push({
@@ -738,6 +763,7 @@ function finishHermesRun(
   const now = Date.now() / 1000;
   run.status = status;
   run.updated_at = now;
+  run.clarifyPrompt = undefined;
   if (content) {
     (HERMES_MESSAGES[run.session_id] ??= []).push({
       id: hermesSequence * 10 + 2,
@@ -754,11 +780,8 @@ function finishHermesRun(
   }
   const session = HERMES_SESSIONS.get(run.session_id);
   if (session) session.last_active = now;
-  const response = run.response;
-  run.response = undefined;
-  if (!response) return;
   if (content) {
-    hermesSse(response, "assistant.completed", {
+    emitHermesEvent(run, "assistant.completed", {
       session_id: run.session_id,
       message_id: run.message_id,
       content,
@@ -768,8 +791,8 @@ function finishHermesRun(
       runtime: {},
     });
   }
-  hermesSse(
-    response,
+  emitHermesEvent(
+    run,
     status === "cancelled" ? "run.cancelled" : "run.completed",
     {
       session_id: run.session_id,
@@ -782,27 +805,42 @@ function finishHermesRun(
       runtime: {},
     },
   );
-  hermesSse(response, "done", {});
-  response.end();
+  emitHermesEvent(run, "done", {});
+  run.finished = true;
+  const response = run.response;
+  run.response = undefined;
+  if (response) response.end();
 }
 
 function streamHermesRun(
   run: FakeHermesRun,
   response: ServerResponse,
+  since = 0,
 ): void {
   response.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-cache",
     connection: "keep-alive",
   });
+
+  // Replay from the last event id when a client reconnects.
+  if (since > 0 || run.seq > 0) {
+    for (const entry of run.events) {
+      if (entry.seq > since) writeHermesEvent(response, entry);
+    }
+    run.response = run.finished ? undefined : response;
+    if (run.finished) response.end();
+    return;
+  }
+
   run.response = response;
   run.status = "running";
   run.updated_at = Date.now() / 1000;
-  hermesSse(response, "run.started", {
+  emitHermesEvent(run, "run.started", {
     user_message: { role: "user", content: run.message },
     runtime: {},
   });
-  hermesSse(response, "message.started", {
+  emitHermesEvent(run, "message.started", {
     message: { id: run.message_id, role: "assistant" },
   });
 
@@ -815,7 +853,7 @@ function streamHermesRun(
       description: "Restart the collector service",
       choices: ["once", "session", "deny"],
     };
-    hermesSse(response, "approval.request", {
+    emitHermesEvent(run, "approval.request", {
       event: "approval.request",
       run_id: run.id,
       timestamp: Date.now() / 1000,
@@ -825,12 +863,26 @@ function streamHermesRun(
     return;
   }
 
+  if (/which|choose|ask/i.test(run.message)) {
+    run.status = "waiting_for_input";
+    run.clarifyPrompt = {
+      kind: "clarify",
+      prompt_id: `prompt_${run.id}`,
+      execution_generation: 1,
+      question: "Which target should Hermes use?",
+      choices: ["pi-1", "pi-2"],
+      multi_select: false,
+      timeout_s: 300,
+    };
+    return;
+  }
+
   const reply = `Fake Hermes reply: ${run.message}`;
   const words = reply.split(" ");
   let index = 0;
   const push = () => {
     if (index < words.length) {
-      hermesSse(response, "assistant.delta", {
+      emitHermesEvent(run, "assistant.delta", {
         message_id: run.message_id,
         delta: (index === 0 ? "" : " ") + words[index],
       });
@@ -2333,6 +2385,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       ...(run.approval && run.status === "waiting_for_approval"
         ? { approval: run.approval }
         : {}),
+      ...(run.clarifyPrompt
+        ? { pending_controls: [run.clarifyPrompt] }
+        : {}),
     });
     return;
   }
@@ -2343,7 +2398,8 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       sendJson(response, 404, { error: "not_found" });
       return;
     }
-    streamHermesRun(run, response);
+    const since = Number(request.headers["last-event-id"] ?? 0);
+    streamHermesRun(run, response, Number.isFinite(since) ? since : 0);
     return;
   }
   const hermesChatStreamMatch = path.match(/^\/api\/sessions\/([^/]+)\/chat\/stream$/);
@@ -2375,6 +2431,26 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     } else {
       finishHermesRun(run, "Approved. The run continues.", "completed");
     }
+    sendJson(response, 200, {
+      run_id: run.id,
+      status: run.status,
+      pending_controls: [],
+    });
+    return;
+  }
+  const hermesClarifyMatch = path.match(/^\/v1\/runs\/([^/]+)\/clarify$/);
+  if (hermesClarifyMatch && request.method === "POST") {
+    const run = HERMES_RUNS.get(hermesClarifyMatch[1] ?? "");
+    if (!run || !run.clarifyPrompt) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const body = await readBody(request);
+    const answer = Array.isArray(body.answer)
+      ? body.answer.join(", ")
+      : String(body.answer ?? "");
+    run.clarifyPrompt = undefined;
+    finishHermesRun(run, `Using ${answer}.`, "completed");
     sendJson(response, 200, {
       run_id: run.id,
       status: run.status,

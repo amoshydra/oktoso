@@ -38,6 +38,15 @@ function sse(
   response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+function sseWithID(
+  response: import("node:http").ServerResponse,
+  id: number,
+  event: string,
+  data: unknown,
+): void {
+  response.write(`id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
 async function waitFor(
   assertion: () => boolean,
   message = "condition",
@@ -56,6 +65,7 @@ interface FakeHandlerContext {
   path: string;
   search: URLSearchParams;
   body: Record<string, unknown>;
+  lastEventId?: string;
   response: import("node:http").ServerResponse;
 }
 
@@ -85,6 +95,9 @@ async function startServer(
           path: url.pathname,
           search: url.searchParams,
           body,
+          ...(typeof request.headers["last-event-id"] === "string"
+            ? { lastEventId: request.headers["last-event-id"] }
+            : {}),
           response,
         }),
       ).catch((error) => {
@@ -365,9 +378,82 @@ describe("HermesAdapter", () => {
     expect(latest?.streaming).toBeUndefined();
   });
 
+  it("resumes a dropped run stream from the last event id", async () => {
+    const lastEventIds: Array<string | undefined> = [];
+    const events: Array<{ message?: { parts: unknown[]; streaming?: boolean } }> = [];
+    let runCreated = 0;
+    let attempts = 0;
+    const { adapter } = await startServer(({ path, method, response, lastEventId }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        runCreated += 1;
+        json(response, 202, { run_id: "run_7", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_7/events") {
+        attempts += 1;
+        lastEventIds.push(lastEventId);
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        if (attempts === 1) {
+          sseWithID(response, 1, "run.started", { runtime: {} });
+          sseWithID(response, 2, "message.started", {
+            message: { id: "msg_7", role: "assistant" },
+          });
+          sseWithID(response, 3, "assistant.delta", {
+            message_id: "msg_7",
+            delta: "Hello",
+          });
+          // Connection drops before the run ends.
+          response.end();
+          return;
+        }
+        sseWithID(response, 4, "assistant.delta", {
+          message_id: "msg_7",
+          delta: " there",
+        });
+        sseWithID(response, 5, "assistant.completed", {
+          session_id: "api-1",
+          message_id: "msg_7",
+          content: "Hello there",
+          completed: true,
+        });
+        sseWithID(response, 6, "run.completed", { message_id: "msg_7" });
+        sseWithID(response, 7, "done", {});
+        response.end();
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+    await adapter.subscribe((event) => {
+      if (event.type.startsWith("message")) {
+        events.push({
+          message: (event.data as { message: { parts: unknown[]; streaming?: boolean } })
+            .message,
+        });
+      }
+    }, new AbortController().signal);
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Say hello" },
+      AbortSignal.timeout(2_000),
+    );
+
+    await waitFor(() => attempts >= 2, "the resumed stream");
+    await waitFor(
+      () => events.some((event) => event.message?.parts.length === 1 && event.message.streaming === undefined),
+      "the completed message",
+    );
+    expect(runCreated).toBe(1);
+    expect(lastEventIds).toEqual([undefined, "3"]);
+    const latest = events.at(-1)?.message;
+    expect(latest?.parts).toEqual([{ type: "text", text: "Hello there" }]);
+    expect(latest?.streaming).toBeUndefined();
+  });
+
   it("turns an approval.request into attention and answers it with a choice", async () => {
     let held: import("node:http").ServerResponse | undefined;
-    const { adapter, calls } = await startServer(({ path, method, body, response }) => {
+    let settled = false;
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
       if (path === "/v1/runs" && method === "POST") {
         json(response, 202, { run_id: "run_9", status: "queued" });
         return;
@@ -392,12 +478,15 @@ describe("HermesAdapter", () => {
         json(response, 200, {
           object: "hermes.run",
           run_id: "run_9",
-          status: "waiting_for_approval",
-          approval: { request_id: "req_9", choices: ["once", "session", "deny"] },
+          status: settled ? "completed" : "waiting_for_approval",
+          ...(settled
+            ? {}
+            : { approval: { request_id: "req_9", choices: ["once", "session", "deny"] } }),
         });
         return;
       }
       if (path === "/v1/runs/run_9/approval" && method === "POST") {
+        settled = true;
         if (held) {
           sse(held, "assistant.completed", {
             session_id: "api-1",
@@ -462,6 +551,119 @@ describe("HermesAdapter", () => {
     await expect(
       adapter.listAttention([], AbortSignal.timeout(1_000)),
     ).resolves.toEqual([]);
+  });
+
+  it("discovers a clarify prompt from pending controls and answers it", async () => {
+    let held: import("node:http").ServerResponse | undefined;
+    let answered = false;
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_8", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_8/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        held = response;
+        sse(response, "message.started", { message: { id: "msg_8", role: "assistant" } });
+        return;
+      }
+      if (path === "/v1/runs/run_8" && method === "GET") {
+        json(response, 200, {
+          object: "hermes.run",
+          run_id: "run_8",
+          status: answered ? "completed" : "waiting_for_input",
+          pending_controls: answered
+            ? []
+            : [
+                {
+                  kind: "clarify",
+                  prompt_id: "prompt_8",
+                  execution_generation: 3,
+                  question: "Which target should Hermes use?",
+                  choices: ["pi-1", "pi-2"],
+                  multi_select: false,
+                  timeout_s: 300,
+                },
+              ],
+        });
+        return;
+      }
+      if (path === "/v1/runs/run_8/clarify" && method === "POST") {
+        answered = true;
+        if (held) {
+          sse(held, "assistant.completed", {
+            session_id: "api-1",
+            message_id: "msg_8",
+            content: "Using pi-1.",
+            completed: true,
+          });
+          sse(held, "run.completed", { session_id: "api-1", message_id: "msg_8" });
+          sse(held, "done", {});
+          held.end();
+          held = undefined;
+        }
+        json(response, 200, {
+          run_id: "run_8",
+          status: "completed",
+          pending_controls: [],
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "which target" },
+      AbortSignal.timeout(2_000),
+    );
+
+    let items: Awaited<ReturnType<typeof adapter.listAttention>> = [];
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      items = await adapter.listAttention([], AbortSignal.timeout(1_000));
+      if (items.length > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: "clarify:run_8:prompt_8",
+      type: "question",
+      priority: "blocking",
+      summary: "Which target should Hermes use?",
+      actions: [{ id: "answer", label: "Answer", style: "primary" }],
+      fields: [
+        {
+          id: "answer",
+          label: "Answer",
+          type: "select",
+          required: true,
+          options: [
+            { value: "pi-1", label: "pi-1" },
+            { value: "pi-2", label: "pi-2" },
+          ],
+          custom: true,
+        },
+      ],
+    });
+
+    await adapter.actOnAttention(
+      "clarify:run_8:prompt_8",
+      "answer",
+      { fields: { answer: "pi-1" } },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        method: "POST",
+        path: "/v1/runs/run_8/clarify",
+        body: {
+          request_id: "prompt_8",
+          execution_generation: 3,
+          answer: "pi-1",
+        },
+      }),
+    );
   });
 
   it("stops the run it created", async () => {

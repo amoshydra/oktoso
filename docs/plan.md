@@ -152,9 +152,10 @@ Acceptance:
 
 Status: API-server slice implemented and validated against Hermes 0.23.2. The
 adapter lists and reads sessions, creates sessions, starts a run and streams its
-events, turns approvals into blocking attention, and steers or stops the run.
-Clarify questions are not exposed on the session-stream surface, so discovery
-stays open with the TUI gateway and provider-native mark-read.
+events, resumes a dropped stream from the last event id, turns approvals into
+blocking attention, reads clarify prompts from the run's pending controls, and
+steers or stops the run. The clarify projection still needs a live
+confirmation; the TUI gateway and provider-native mark-read remain.
 
 Goal: add the Raspberry Pi agent and approval flow.
 

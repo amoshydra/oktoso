@@ -100,7 +100,19 @@ interface HermesRunRaw {
   created_at?: number | string;
   updated_at?: number | string;
   approval?: Record<string, unknown> | null;
+  pending_controls?: HermesControlRaw[] | null;
   output?: unknown;
+}
+
+interface HermesControlRaw {
+  kind?: string;
+  prompt_id?: string;
+  request_id?: string;
+  execution_generation?: number;
+  question?: string;
+  choices?: unknown;
+  multi_select?: boolean;
+  timeout_s?: number;
 }
 
 type HermesRunList = { run_id?: string; id?: string; status?: string; object?: string };
@@ -117,6 +129,18 @@ interface HermesPendingApproval {
   sessionRef: string;
   choices: string[];
   payload: Record<string, unknown>;
+}
+
+interface HermesClarification {
+  attentionID: string;
+  runID: string;
+  promptID: string;
+  generation?: number;
+  sessionRef: string;
+  question: string;
+  choices: string[];
+  multiSelect: boolean;
+  createdAt: number;
 }
 
 const hermesCapabilities: ProviderCapabilities = {
@@ -164,6 +188,11 @@ export class HermesAdapter implements ProviderAdapter {
   /** Approvals seen on a stream and not yet answered, keyed by attention id. */
   private readonly pending = new Map<string, HermesPendingApproval>();
   private readonly live = new Map<string, HermesLiveMessage>();
+  /** Live message keys (`sessionRef:messageID`) per run, for terminal cleanup. */
+  private readonly runMessages = new Map<string, Set<string>>();
+  /** Runs this adapter started, for prompt/control reconciliation. */
+  private readonly knownRuns = new Map<string, string>();
+  private readonly clarifications = new Map<string, HermesClarification>();
 
   constructor(options: HermesAdapterOptions) {
     this.id = options.id;
@@ -341,6 +370,7 @@ export class HermesAdapter implements ProviderAdapter {
       throw new ProviderError("internal", "Hermes did not return a run id");
     }
     this.activeRuns.set(nativeID, runID);
+    this.knownRuns.set(runID, ref);
     const controller = new AbortController();
     this.runStreams.set(runID, controller);
     void this.followRun(ref, nativeID, runID, controller);
@@ -367,37 +397,122 @@ export class HermesAdapter implements ProviderAdapter {
     this.runStreams.get(runID)?.abort();
     this.runStreams.delete(runID);
     this.activeRuns.delete(nativeID);
+    this.forgetRun(runID);
   }
 
   async listAttention(
     _directories: string[],
     signal: AbortSignal,
   ): Promise<Attention[]> {
-    const pending = [...this.pending.values()];
-    if (pending.length === 0) return [];
-    const checks = await Promise.all(
-      pending.map(async (item) => {
-        const status = await this.runStatus(item.runID, signal);
-        if (status === undefined) {
-          this.pending.delete(item.attentionID);
-          return undefined;
-        }
-        if (status !== "waiting_for_approval") {
-          this.pending.delete(item.attentionID);
-          return undefined;
-        }
-        return this.attentionFor(item);
+    const runIDs = new Set<string>(this.knownRuns.keys());
+    for (const item of this.pending.values()) runIDs.add(item.runID);
+    for (const item of this.clarifications.values()) runIDs.add(item.runID);
+
+    const details = new Map<string, HermesRunRaw | null | undefined>();
+    await Promise.all(
+      [...runIDs].map(async (runID) => {
+        details.set(runID, await this.runDetail(runID, signal));
       }),
     );
-    return checks.filter((item): item is Attention => Boolean(item));
+
+    for (const [runID, detail] of details) {
+      // `undefined` is a transient read failure: keep the cards we already have.
+      if (detail === undefined) continue;
+      const sessionRef =
+        this.knownRuns.get(runID) ??
+        [...this.pending.values()].find((item) => item.runID === runID)
+          ?.sessionRef ??
+        [...this.clarifications.values()].find((item) => item.runID === runID)
+          ?.sessionRef;
+      if (detail === null) {
+        this.forgetRun(runID);
+        continue;
+      }
+
+      const approval = detail.approval;
+      if (detail.status === "waiting_for_approval" && approval && sessionRef) {
+        // The stream knows each request id; only reconstruct from the run when
+        // no stream approval is already tracked, to avoid a duplicate card.
+        const tracked = [...this.pending.values()].some(
+          (item) => item.runID === runID,
+        );
+        if (!tracked) {
+          const requestID = stringField(approval, "request_id");
+          const attentionID = `approval:${runID}:${requestID ?? "pending"}`;
+          this.pending.set(attentionID, {
+            attentionID,
+            runID,
+            ...(requestID ? { requestID } : {}),
+            sessionRef,
+            choices: choicesFrom(approval.choices, ["once", "deny"]),
+            payload: {
+              ...approval,
+              run_id: runID,
+              ...(requestID ? { request_id: requestID } : {}),
+            },
+          });
+        }
+      } else {
+        for (const [id, item] of this.pending) {
+          if (item.runID === runID) this.pending.delete(id);
+        }
+      }
+
+      // Clarify prompts surface through the run's pending controls, not the
+      // session chat stream.
+      const seen = new Set<string>();
+      const controls = Array.isArray(detail.pending_controls)
+        ? detail.pending_controls
+        : [];
+      for (const control of controls) {
+        if (!sessionRef) continue;
+        const item = this.toClarification(runID, sessionRef, control);
+        if (!item) continue;
+        seen.add(item.attentionID);
+        this.clarifications.set(item.attentionID, item);
+      }
+      for (const [id, item] of this.clarifications) {
+        if (item.runID === runID && !seen.has(id)) this.clarifications.delete(id);
+      }
+    }
+
+    return [
+      ...[...this.pending.values()].map((item) => this.attentionFor(item)),
+      ...[...this.clarifications.values()].map((item) =>
+        this.clarificationAttention(item),
+      ),
+    ];
   }
 
   async actOnAttention(
     id: string,
     action: string,
-    _payload: unknown,
+    payload: unknown,
     signal: AbortSignal,
   ): Promise<void> {
+    const clarification =
+      this.clarifications.get(id) ?? parseClarifyID(id);
+    if (clarification) {
+      const answer = answerFrom(payload);
+      const generation =
+        "generation" in clarification ? clarification.generation : undefined;
+      await this.request(
+        `/v1/runs/${encodeURIComponent(clarification.runID)}/clarify`,
+        {},
+        signal,
+        "POST",
+        {
+          request_id: clarification.promptID,
+          ...(generation !== undefined
+            ? { execution_generation: generation }
+            : {}),
+          answer,
+        },
+      );
+      this.clarifications.delete(id);
+      return;
+    }
+
     const item = this.pending.get(id);
     const runID = item?.runID ?? parseAttentionID(id)?.runID;
     if (!runID) {
@@ -427,50 +542,91 @@ export class HermesAdapter implements ProviderAdapter {
     if (item) this.pending.delete(item.attentionID);
   }
 
-  /** Read `GET /v1/runs/{id}/events` until the run ends or is interrupted. */
+  /**
+   * Read `GET /v1/runs/{id}/events`, resuming from the last event id if the
+   * connection drops before the run ends.
+   */
   private async followRun(
     ref: string,
     nativeID: string,
     runID: string,
     controller: AbortController,
   ): Promise<void> {
+    let lastEventID: string | undefined;
+    const seen = new Set<string>();
+    let finished = false;
+    let attempt = 0;
     try {
-      const response = await fetch(
-        this.url(`/v1/runs/${encodeURIComponent(runID)}/events`),
-        {
-          headers: {
-            ...this.authHeaders(),
-            Accept: "text/event-stream",
-          },
-          signal: controller.signal,
-        },
-      );
-      if (!response.ok || !response.body) return;
-      let finished = false;
-      await readSse(
-        response.body,
-        (message) => {
-          if (finished || message.data === "[DONE]") return;
-          let payload: Record<string, unknown>;
-          try {
-            payload = JSON.parse(message.data) as Record<string, unknown>;
-          } catch {
-            return;
+      while (!controller.signal.aborted) {
+        let received = false;
+        try {
+          const response = await fetch(
+            this.url(`/v1/runs/${encodeURIComponent(runID)}/events`),
+            {
+              headers: {
+                ...this.authHeaders(),
+                Accept: "text/event-stream",
+                ...(lastEventID ? { "Last-Event-ID": lastEventID } : {}),
+              },
+              signal: controller.signal,
+            },
+          );
+          if (
+            response.status === 401 ||
+            response.status === 403 ||
+            response.status === 404 ||
+            !response.ok ||
+            !response.body
+          ) {
+            break;
           }
-          const kind =
-            message.event ??
-            (typeof payload.event === "string" ? payload.event : "");
-          if (kind === "done") {
-            finished = true;
-            return;
-          }
-          this.handleEvent(ref, nativeID, kind, payload);
-        },
-        controller.signal,
-      );
-    } catch {
-      // The stream ends on abort, a stopped run, or a transport failure. The
-      // transcript refresh reconciles whatever was missed.
+          await readSse(
+            response.body,
+            (message) => {
+              if (message.id) {
+                if (seen.has(message.id)) return;
+                seen.add(message.id);
+                lastEventID = message.id;
+              }
+              if (finished || message.data === "[DONE]") return;
+              let payload: Record<string, unknown>;
+              try {
+                payload = JSON.parse(message.data) as Record<string, unknown>;
+              } catch {
+                return;
+              }
+              const kind =
+                message.event ??
+                (typeof payload.event === "string" ? payload.event : "");
+              if (kind === "done") {
+                finished = true;
+                return;
+              }
+              received = true;
+              this.handleEvent(ref, nativeID, runID, kind, payload);
+              if (
+                kind === "run.completed" ||
+                kind === "run.failed" ||
+                kind === "run.cancelled"
+              ) {
+                finished = true;
+              }
+            },
+            controller.signal,
+          );
+        } catch {
+          if (controller.signal.aborted) break;
+        }
+        if (finished || controller.signal.aborted) break;
+        // A stream that closes without a terminal event is resumed from the
+        // last event id. Stop when a reconnect yields nothing new.
+        attempt += 1;
+        if (!received || attempt > 5) break;
+        await abortableDelay(
+          controller.signal,
+          Math.min(2_000, 250 * 2 ** (attempt - 1)),
+        );
+      }
     } finally {
       if (this.runStreams.get(runID) === controller) {
         this.runStreams.delete(runID);
@@ -484,6 +640,7 @@ export class HermesAdapter implements ProviderAdapter {
   private handleEvent(
     sessionRef: string,
     nativeID: string,
+    runID: string,
     kind: string,
     payload: Record<string, unknown>,
   ): void {
@@ -496,6 +653,7 @@ export class HermesAdapter implements ProviderAdapter {
           (typeof raw?.id === "string" && raw.id) ||
           stringField(payload, "message_id");
         if (!messageID) return;
+        this.trackMessage(runID, sessionRef, messageID);
         this.ensureLive(sessionRef, messageID);
         this.emitLive(sessionRef, messageID, "message.created");
         return;
@@ -504,6 +662,7 @@ export class HermesAdapter implements ProviderAdapter {
         const messageID = stringField(payload, "message_id");
         const delta = typeof payload.delta === "string" ? payload.delta : "";
         if (!messageID || !delta) return;
+        this.trackMessage(runID, sessionRef, messageID);
         this.appendText(sessionRef, messageID, delta);
         return;
       }
@@ -511,6 +670,7 @@ export class HermesAdapter implements ProviderAdapter {
         const messageID = stringField(payload, "message_id");
         const text = typeof payload.text === "string" ? payload.text : "";
         if (!messageID || !text || payload.already_streamed === true) return;
+        this.trackMessage(runID, sessionRef, messageID);
         this.appendText(sessionRef, messageID, text);
         return;
       }
@@ -519,6 +679,7 @@ export class HermesAdapter implements ProviderAdapter {
       case "tool.failed": {
         const messageID = stringField(payload, "message_id");
         if (!messageID) return;
+        this.trackMessage(runID, sessionRef, messageID);
         this.upsertTool(sessionRef, messageID, kind, payload);
         return;
       }
@@ -540,11 +701,107 @@ export class HermesAdapter implements ProviderAdapter {
       case "run.cancelled":
       case "run.completed": {
         this.activeRuns.delete(nativeID);
+        this.knownRuns.delete(runID);
+        this.clearRun(runID);
         return;
       }
       default:
         return;
     }
+  }
+
+  private trackMessage(
+    runID: string,
+    sessionRef: string,
+    messageID: string,
+  ): void {
+    let keys = this.runMessages.get(runID);
+    if (!keys) {
+      keys = new Set();
+      this.runMessages.set(runID, keys);
+    }
+    keys.add(`${sessionRef}:${messageID}`);
+  }
+
+  /** Drop live messages and pending approvals for a run that ended. */
+  private clearRun(runID: string): void {
+    const keys = this.runMessages.get(runID);
+    if (keys) {
+      for (const key of keys) this.live.delete(key);
+      this.runMessages.delete(runID);
+    }
+    for (const [id, item] of this.pending) {
+      if (item.runID === runID) this.pending.delete(id);
+    }
+    for (const [id, item] of this.clarifications) {
+      if (item.runID === runID) this.clarifications.delete(id);
+    }
+  }
+
+  private forgetRun(runID: string): void {
+    this.knownRuns.delete(runID);
+    this.clearRun(runID);
+  }
+
+  private toClarification(
+    runID: string,
+    sessionRef: string,
+    control: HermesControlRaw,
+  ): HermesClarification | undefined {
+    const promptID =
+      typeof control.prompt_id === "string"
+        ? control.prompt_id
+        : typeof control.request_id === "string"
+          ? control.request_id
+          : undefined;
+    if (!promptID) return undefined;
+    return {
+      attentionID: `clarify:${runID}:${promptID}`,
+      runID,
+      promptID,
+      ...(typeof control.execution_generation === "number"
+        ? { generation: control.execution_generation }
+        : {}),
+      sessionRef,
+      question:
+        typeof control.question === "string" && control.question.trim()
+          ? control.question
+          : "Hermes has a question",
+      choices: choicesFrom(control.choices),
+      multiSelect: control.multi_select === true,
+      createdAt: Date.now(),
+    };
+  }
+
+  private clarificationAttention(item: HermesClarification): Attention {
+    const options = item.choices.map((value) => ({ value, label: value }));
+    const type = item.multiSelect ? "multiselect" : "select";
+    return {
+      id: item.attentionID,
+      sessionRef: item.sessionRef,
+      type: "question",
+      priority: "blocking",
+      title: "Hermes question",
+      summary: item.question,
+      createdAt: item.createdAt,
+      actions: [{ id: "answer", label: "Answer", style: "primary" }],
+      fields: [
+        {
+          id: "answer",
+          label: "Answer",
+          type: options.length > 0 ? type : "text",
+          required: true,
+          ...(options.length > 0 ? { options, custom: true } : {}),
+        },
+      ],
+      payload: {
+        runID: item.runID,
+        promptID: item.promptID,
+        ...(item.generation !== undefined
+          ? { executionGeneration: item.generation }
+          : {}),
+      },
+    };
   }
 
   private handleApproval(
@@ -710,23 +967,23 @@ export class HermesAdapter implements ProviderAdapter {
     });
   }
 
-  private async runStatus(
+  private async runDetail(
     runID: string,
     signal: AbortSignal,
-  ): Promise<string | undefined> {
+  ): Promise<HermesRunRaw | null | undefined> {
     try {
       const payload = await this.request<HermesRunRaw>(
         `/v1/runs/${encodeURIComponent(runID)}`,
         {},
         signal,
       );
-      return typeof payload?.status === "string" ? payload.status : undefined;
+      return payload ?? null;
     } catch (error) {
       if (error instanceof ProviderError && error.code === "not_found") {
-        return undefined;
+        return null;
       }
-      // A transient read failure must not hide an approval card.
-      return "waiting_for_approval";
+      // A transient read failure must not hide an approval or question card.
+      return undefined;
     }
   }
 
@@ -980,6 +1237,32 @@ function parseAttentionID(
   };
 }
 
+function parseClarifyID(
+  id: string,
+): { runID: string; promptID: string } | undefined {
+  const match = /^clarify:([^:]+):(.+)$/.exec(id);
+  if (!match?.[1] || !match[2]) return undefined;
+  return { runID: match[1], promptID: match[2] };
+}
+
+function choicesFrom(value: unknown, fallback: string[] = []): string[] {
+  return Array.isArray(value)
+    ? value.filter((choice): choice is string => typeof choice === "string")
+    : fallback;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function answerFrom(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload ?? "";
+  const fields = isRecord(payload.fields) ? payload.fields : undefined;
+  if (fields && "answer" in fields) return fields.answer;
+  if ("answer" in payload) return payload.answer;
+  return fields ?? payload;
+}
+
 function contentParts(content: unknown): MessagePart[] {
   if (typeof content === "string") {
     return content ? [{ type: "text", text: content }] : [];
@@ -1029,6 +1312,25 @@ function toolParts(calls: HermesToolCallRaw[] | null | undefined): MessagePart[]
 
 function encodeCursor(offset: number): string {
   return Buffer.from(JSON.stringify({ v: 1, offset }), "utf8").toString("base64url");
+}
+
+/** Resolve after `ms`, or immediately when the controller aborts. */
+function abortableDelay(signal: AbortSignal, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function decodeCursor(cursor: string | undefined): number {

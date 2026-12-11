@@ -367,8 +367,8 @@ Endpoints and methods:
 Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `steer`,
 `permissions`. Hermes approvals map to the provider-neutral `permissions`
 flag; there is no separate `approvals` or `questions` capability. Clarify
-questions are not exposed on the session-stream surface, so `forms` is false
-until the prompt/WS projection is wired.
+questions are read from the run's `pending_controls` when present, but `forms`
+stays false until that projection is confirmed against a live run.
 
 Mapping notes:
 
@@ -390,7 +390,9 @@ Adapter implementation (API server slice, verified against 0.23.2):
   `approval.request`, `assistant.completed`, `run.completed|failed|cancelled`,
   `error`, and the terminal `done`.
 - `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<request>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.
-- Shapes are pinned by the fake Hermes server and the adapter tests. The TUI gateway and clarify-question discovery remain.
+- A dropped run stream resumes with `Last-Event-ID` from the last seen SSE `id`; events are deduped by id and the adapter stops after a reconnect yields nothing new.
+- Clarify prompts are read from `pending_controls` on `GET /v1/runs/{id}` when the entry has `kind: "clarify"`, mapped to a question attention (`clarify:<run>:<prompt>`), and answered with `POST /v1/runs/{id}/clarify` `{ request_id, execution_generation, answer }`. The projection field is inferred from the approval response and still needs a live confirmation.
+- Shapes are pinned by the fake Hermes server and the adapter tests. The TUI gateway remains.
 
 ### 8.4 Undo and redo
 

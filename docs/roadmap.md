@@ -149,9 +149,9 @@ What remains:
 2. **No installable offline PWA.** `design.md` calls the web client a PWA, but
    there is a manifest and no service worker, offline shell, or queued send.
 3. **Hermes is API-server only.** The adapter covers sessions, messages, run
-   streaming, and approvals against 0.23.2. The TUI gateway (so sessions owned
-   by the Hermes CLI or TUI are not listed) and clarify-question discovery are
-   still open.
+   streaming, approvals, and stream resume against 0.23.2. The TUI gateway (so
+   sessions owned by the Hermes CLI or TUI are not listed) is still open;
+   clarify prompts are read from pending controls but need a live confirmation.
 4. **Search is sessions-only.** `contracts/search.ts` advertises
    `scope: "messages"`, and no route implements it. A dangling contract is worse
    than no contract.
