@@ -4,6 +4,16 @@ import { zAttentionSummary } from "./attention";
 
 export const zSessionStatus = z.enum(["running", "idle", "error", "offline"]);
 
+/**
+ * Whether the session's working directory still resolves through the provider.
+ * `directories` is present for a missing checkout and lists the destinations a
+ * move may offer, recommended first.
+ */
+export const zSessionWorkspace = z.object({
+  state: z.enum(["attached", "missing"]),
+  directories: z.array(z.string()).optional(),
+});
+
 export const zTokenUsage = z.object({
   input: z.number().int().nonnegative().optional(),
   output: z.number().int().nonnegative().optional(),
@@ -23,6 +33,7 @@ export const zSession = z.object({
   agent: z.string().optional(),
   model: z.string().optional(),
   status: zSessionStatus,
+  workspace: zSessionWorkspace.optional(),
   unread: z.boolean(),
   updatedAt: z.number().int(),
   createdAt: z.number().int(),
@@ -119,6 +130,7 @@ export const zSessionMoveInput = z.object({
 });
 
 export type SessionStatus = z.infer<typeof zSessionStatus>;
+export type SessionWorkspace = z.infer<typeof zSessionWorkspace>;
 export type TokenUsage = z.infer<typeof zTokenUsage>;
 export type Session = z.infer<typeof zSession>;
 export type SessionPage = z.infer<typeof zSessionPage>;

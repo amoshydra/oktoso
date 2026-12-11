@@ -20,6 +20,7 @@ import type {
   SessionMoveInput,
   SessionPage,
   SessionStatus,
+  SessionWorkspace,
   Shell,
   ShellOutput,
 } from "@amoshydra/oktoso-contracts";
@@ -269,6 +270,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   options: true,
   markRead: true,
   rename: true,
+  workspace: true,
 };
 
 export class OpenCodeAdapter implements ProviderAdapter {
@@ -1293,9 +1295,16 @@ export class OpenCodeAdapter implements ProviderAdapter {
       {},
       signal,
     );
-    const directory = asDirectoryRoot(response.data.location?.directory);
+    return this.fileRootsForSession(response.data, signal);
+  }
+
+  private async fileRootsForSession(
+    raw: OpenCodeSessionRaw,
+    signal: AbortSignal,
+  ): Promise<string[]> {
+    const directory = asDirectoryRoot(raw.location?.directory);
     if (!directory) return [];
-    const projectID = response.data.projectID;
+    const projectID = raw.projectID;
     if (!projectID) return [directory];
 
     let roots = await this.projectRoots(projectID, signal);
@@ -1312,6 +1321,81 @@ export class OpenCodeAdapter implements ProviderAdapter {
       roots = await this.projectRoots(projectID, signal);
     }
     return roots;
+  }
+
+  /**
+   * Whether the session's checkout still resolves, plus the move destinations.
+   *
+   * OpenCode V2 answers `GET /api/location?location[directory]=…` with the
+   * project location or a tagged `LocationNotFoundError`. The tag matters: an
+   * older provider without the route also returns 404, and that must stay
+   * unknown rather than marking every session missing.
+   */
+  async workspaceStatus(
+    ref: string,
+    signal: AbortSignal,
+  ): Promise<SessionWorkspace | undefined> {
+    const nativeID = this.nativeID(ref);
+    const response = await this.request<OpenCodeSessionResponse>(
+      `/api/session/${encodeURIComponent(nativeID)}`,
+      {},
+      signal,
+    );
+    const raw = response.data;
+    const session = this.toSession(raw);
+    const directory = asDirectoryRoot(session.directory);
+    if (!directory) return undefined;
+
+    const state = await this.locationState(directory, signal);
+    if (state === "unknown") return undefined;
+    if (state === "attached") return { state: "attached" };
+
+    const directories: string[] = [];
+    if (session.parentRef) {
+      try {
+        const parent = await this.getSession(session.parentRef, signal);
+        if (parent.directory) directories.push(parent.directory);
+      } catch {
+        // A missing parent must not hide the project roots.
+      }
+    }
+    const roots = await this.fileRootsForSession(raw, signal).catch(() => []);
+    directories.push(...roots);
+    const unique = [...new Set(directories.filter(Boolean))].filter(
+      (candidate) => candidate !== directory,
+    );
+    return {
+      state: "missing",
+      ...(unique.length > 0 ? { directories: unique } : {}),
+    };
+  }
+
+  private async locationState(
+    directory: string,
+    signal: AbortSignal,
+  ): Promise<"attached" | "missing" | "unknown"> {
+    const url = new URL("/api/location", this.baseUrl);
+    url.searchParams.set("location[directory]", directory);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          Authorization: this.authorization,
+          Accept: "application/json",
+        },
+        signal,
+      });
+    } catch {
+      return "unknown";
+    }
+    if (response.ok) return "attached";
+    if (response.status === 404) {
+      const body = (await response.json().catch(() => undefined)) as
+        | { _tag?: unknown }
+        | undefined;
+      return body?._tag === "LocationNotFoundError" ? "missing" : "unknown";
+    }
+    return "unknown";
   }
 
   private async projectRoots(

@@ -18,6 +18,7 @@ import type {
   SessionMoveInput,
   SessionPage,
   SessionSelectionInput,
+  SessionWorkspace,
   Shell,
   ShellOutput,
 } from "@amoshydra/oktoso-contracts";
@@ -273,6 +274,14 @@ export interface ProviderAdapter {
     input: SessionMoveInput,
     signal: AbortSignal,
   ): Promise<Session>;
+  /**
+   * Whether the session's working directory still resolves, plus the
+   * destinations a move may offer when it does not.
+   */
+  workspaceStatus?(
+    ref: string,
+    signal: AbortSignal,
+  ): Promise<SessionWorkspace | undefined>;
   readResource?(
     url: string,
     signal: AbortSignal,

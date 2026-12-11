@@ -108,6 +108,8 @@ export const zProviderCapabilities = z.object({
   options: z.boolean(),
   markRead: z.boolean(),
   rename: z.boolean(),
+  /** Report whether a session's working directory still resolves. */
+  workspace: z.boolean().optional(),
 });
 
 export const zProvider = z.object({

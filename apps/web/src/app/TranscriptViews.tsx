@@ -1865,9 +1865,11 @@ export function SessionDetails(props: {
   onMarkRead: () => void;
   onInterrupt: () => void;
   onSessionUpdated: (session: Session) => void;
+  onMoveSession?: () => void;
   onOpenSession: (ref: string) => void;
 }) {
   const { session, provider } = props;
+  const workspaceMissing = session.workspace?.state === "missing";
   const sessionTitle =
     typeof session.title === "string" ? session.title : "";
   const displayTitle = sessionTitle.trim() || "Untitled session";
@@ -2304,7 +2306,29 @@ export function SessionDetails(props: {
           {session.directory || provider?.capabilities.move ? (
             <div className="detail">
               <span>{moving ? "Move session" : "Directory"}</span>
-              {moving ? (
+              {workspaceMissing ? (
+                <>
+                  <strong className="mono">
+                    {session.directory ?? "Not set"}
+                  </strong>
+                  <span className="workspace-missing-badge">Missing</span>
+                  <p className="session-move-note">
+                    Reading, search, and export stay available. Sending is
+                    paused until the session is moved.
+                  </p>
+                  {provider?.capabilities.move && props.onMoveSession ? (
+                    <div className="detail-action-row">
+                      <button
+                        className="text-button detail-move"
+                        type="button"
+                        onClick={props.onMoveSession}
+                      >
+                        Move session
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              ) : moving ? (
                 <form
                   id="session-move-form"
                   className="session-move-form"

@@ -1964,6 +1964,165 @@ describe("session search", () => {
   });
 });
 
+describe("missing workspace", () => {
+  it("keeps the transcript readable and recovers through Move session", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    try {
+      await page.getByRole("button", { name: "Search" }).click();
+      const input = page.locator("#session-search");
+      await input.waitFor({ timeout: 15_000 });
+      await input.fill("Recover a removed");
+      await page
+        .getByRole("button", { name: /Recover a removed checkout/ })
+        .click();
+
+      const textarea = page.locator(".chat-composer textarea");
+      await textarea.waitFor({ timeout: 15_000 });
+      const banner = page.locator(".workspace-banner");
+      await banner.waitFor({ timeout: 15_000 });
+      expect(await banner.textContent()).toContain("Workspace unavailable");
+      expect(await textarea.getAttribute("readonly")).toBe("");
+      expect(
+        await page.getByRole("button", { name: "Move the session to send" }).isDisabled(),
+      ).toBe(true);
+
+      await page.getByRole("button", { name: "Move session" }).first().click();
+      const dialog = page.locator(".move-session-dialog");
+      await dialog.waitFor({ timeout: 10_000 });
+      // The workspace destinations can land a beat after the session opens.
+      await page.waitForFunction(
+        () => {
+          const input = document.querySelector("#move-session-directory");
+          return input instanceof HTMLInputElement && input.value.length > 0;
+        },
+        undefined,
+        { timeout: 10_000 },
+      );
+      expect(
+        await dialog.locator(".move-session-recommendation").isVisible(),
+      ).toBe(true);
+      expect(await dialog.locator("#move-session-directory").inputValue()).toBe(
+        "/home/me/oktoso",
+      );
+
+      await dialog.getByRole("button", { name: "Move session" }).click();
+      await banner.waitFor({ state: "hidden", timeout: 15_000 });
+      expect(await textarea.getAttribute("readonly")).toBeNull();
+    } finally {
+      if (providers[0]) {
+        await fetch(`${providers[0].url}/api/session/ses_workspace_missing/move`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            directory: "/home/me/worktrees/removed",
+          }),
+        }).catch(() => undefined);
+      }
+    }
+  });
+
+  it("keeps the missing state usable on desktop, mobile, and in light mode", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    await page.getByRole("button", { name: "Search" }).click();
+    const input = page.locator("#session-search");
+    await input.waitFor({ timeout: 15_000 });
+    await input.fill("Recover a removed");
+    await page
+      .getByRole("button", { name: /Recover a removed checkout/ })
+      .click();
+    const banner = page.locator(".workspace-banner");
+    await banner.waitFor({ timeout: 15_000 });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.locator("#session-details").waitFor();
+    expect(
+      await page
+        .locator("#session-details .workspace-missing-badge")
+        .isVisible(),
+    ).toBe(true);
+    await page
+      .locator("#session-details")
+      .getByRole("button", { name: "Close details" })
+      .click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    const action = await page.locator(".workspace-banner-action").boundingBox();
+    expect(action?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await page.locator(".workspace-banner-action").click();
+    const dialog = page.locator(".move-session-dialog");
+    await dialog.waitFor({ timeout: 10_000 });
+    const dialogBox = await dialog.boundingBox();
+    expect(dialogBox?.width ?? 0).toBeLessThanOrEqual(390);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+    expect(
+      (await page.locator(".workspace-banner-action").boundingBox())?.height ??
+        0,
+    ).toBeGreaterThanOrEqual(44);
+    await page.locator(".workspace-banner-action").click();
+    await dialog.waitFor({ timeout: 10_000 });
+    expect((await dialog.boundingBox())?.width ?? 0).toBeLessThanOrEqual(320);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+    await page
+      .getByRole("button", { name: "Switch to light theme" })
+      .click();
+    expect(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+    ).toBe("light");
+    await banner.waitFor();
+
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+      [320, 700],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+      expect(await banner.isVisible()).toBe(true);
+      if (width === 390) {
+      }
+    }
+  });
+});
+
 describe("navigation history", () => {
   function currentPath(): string {
     if (!page) throw new Error("The E2E page is not ready");

@@ -3653,3 +3653,54 @@ reopens the relay picker from a caret inside the target, replaces a partial
 command by paste, and asserts the highlighted token text. Desktop and mobile
 were reviewed at 1440, 390, and 320px in dark and light; the wrapped ref case
 was checked with a two-line token, and no horizontal overflow appeared.
+
+## Missing workspace recovery (2026-12-11)
+
+The workspace-recovery revision adds one persistent chat state and one recovery
+dialog. It does not change the transcript reading model, the composer's normal
+layout, or the Details panel structure.
+
+**Banner.** A missing checkout uses the existing warning grammar: a 3px warning
+left bar, a warning border at a 44% mix, and a 9% warm tint over `surface-2`.
+The 28px warning icon sits in a circular warning tint. The title is 14px/600,
+the body is 12px/1.5, and the action is the normal 36px primary button on
+desktop and 44px on mobile. The banner matches the 672px composer measure and
+sits directly above the composer, so the blocked action and the recovery are in
+one place. It is a polite `status`, not an alert: the transcript stays readable
+and nothing is announced as an error.
+
+**Dialog.** The Move dialog caps at 480px and 90dvh with 20px padding and a
+480px content measure. The close control is 32px on desktop and 44px on mobile.
+The current directory is a quiet `surface-2` row with the 10px uppercase
+`Missing` badge. The destination input is 40px with 12px mono text, 16px on
+mobile; the combobox list is in flow, capped at 220px, with 44px option rows.
+The `Recommended` badge reuses the accent tint at 10px. Below 760px the dialog
+becomes a bottom sheet at 92dvh, and its actions meet the 44px floor.
+
+**Rationale.** A missing checkout is recoverable, so it stays a persistent state
+rather than a modal on open. The user may still need to read, search, copy, or
+export the transcript; a scrim would block that. The dialog is the resolution
+step only. The recommended destination is the parent session's directory for a
+subagent and the project's main checkout otherwise, because the removed worktree
+is the one place the session cannot continue. The field fills late when the
+workspace directories arrive, but only while the user has not typed, so a
+recommendation never overwrites a manual path. The list is in flow rather than
+a floating overlay so it cannot clip the dialog actions at narrow widths.
+
+**Accessibility.** The banner is `role="status"` and the composer points at its
+copy with `aria-describedby`. The dialog is labelled and described, traps focus
+natively, and returns focus to the trigger. The destination is a combobox with
+`aria-expanded`, `aria-controls`, and `aria-activedescendant`; the list is a
+listbox with 44px options. Escape closes the list first, then the dialog. A
+relative path or the missing directory produces an inline `role="alert"` error.
+No type, spacing, radius, color, or shadow token was added.
+
+**Verification.** The chat e2e opens the missing session from search, asserts
+the banner and read-only composer, opens Details at 1440px to find the `Missing`
+badge, and exercises the dialog at 390px and 320px. It confirms no horizontal
+overflow and a 44px action at both widths, then moves the session and asserts
+the banner clears. It switches to light mode at 1024px and rechecks 1440px,
+390px, and 320px. Adapter tests cover the tagged missing-location probe, an
+attached checkout, a parent recommendation, and a provider without the probe;
+hub tests cover enrichment, probe-failure omission, and providers that do not
+advertise the capability.

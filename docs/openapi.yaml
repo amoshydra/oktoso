@@ -332,6 +332,8 @@ components:
           type: boolean
         rename:
           type: boolean
+        workspace:
+          type: boolean
       required:
         - list
         - read
@@ -446,6 +448,8 @@ components:
             markRead:
               type: boolean
             rename:
+              type: boolean
+            workspace:
               type: boolean
           required:
             - list
@@ -755,6 +759,20 @@ components:
             - idle
             - error
             - offline
+        workspace:
+          type: object
+          properties:
+            state:
+              type: string
+              enum:
+                - attached
+                - missing
+            directories:
+              type: array
+              items:
+                type: string
+          required:
+            - state
         unread:
           type: boolean
         updatedAt:
@@ -842,6 +860,20 @@ components:
                   - idle
                   - error
                   - offline
+              workspace:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum:
+                      - attached
+                      - missing
+                  directories:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - state
               unread:
                 type: boolean
               updatedAt:

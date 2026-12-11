@@ -126,6 +126,8 @@ const OPENCODE_SHELL_OUTPUT: Record<string, string> = {
 };
 
 
+const FAKE_MISSING_DIRECTORY = "/home/me/worktrees/removed";
+
 const OPENCODE_ARCHIVED_SESSIONS: FakeOpenCodeSession[] = [
   {
     ...OPENCODE_SESSIONS[0]!,
@@ -134,6 +136,14 @@ const OPENCODE_ARCHIVED_SESSIONS: FakeOpenCodeSession[] = [
     title: "Quarterly archive review",
     time: { created: 1_700_000_000_000, updated: 1_700_000_100_000 },
     location: { directory: "/home/me/archive" },
+  },
+  {
+    ...OPENCODE_SESSIONS[0]!,
+    id: "ses_workspace_missing",
+    projectID: "project-oktoso",
+    title: "Recover a removed checkout",
+    time: { created: 1_792_950_000_000, updated: 1_792_950_100_000 },
+    location: { directory: FAKE_MISSING_DIRECTORY },
   },
 ];
 
@@ -463,6 +473,29 @@ const FAKE_FILES: Record<string, { type: string; body: string | Buffer }> = {
 };
 
 OPENCODE_MESSAGES["ses_child_demo"] = [];
+OPENCODE_MESSAGES["ses_workspace_missing"] = [
+  {
+    id: "msg_missing_user",
+    type: "user",
+    time: { created: 1_792_950_010_000 },
+    text: "Finish the auth cleanup and run the regression test.",
+    files: [],
+    agents: [],
+  },
+  {
+    id: "msg_missing_assistant",
+    type: "assistant",
+    time: { created: 1_792_950_020_000, completed: 1_792_950_030_000 },
+    agent: "build",
+    model: { id: "claude-sonnet", providerID: "commandcode" },
+    content: [
+      {
+        type: "text",
+        text: "The worktree was removed before the final test run. The transcript is intact.",
+      },
+    ],
+  },
+];
 
 interface FakeOpenCodeInboxItem {
   id: string;
@@ -505,6 +538,10 @@ export function resetFakeProviderState(): void {
     OPENCODE_SHELLS.length,
     ...structuredClone(DEFAULT_OPENCODE_SHELLS),
   );
+  const missingSession = OPENCODE_ARCHIVED_SESSIONS.find(
+    (session) => session.id === "ses_workspace_missing",
+  );
+  if (missingSession) missingSession.location.directory = FAKE_MISSING_DIRECTORY;
   fakePermission = structuredClone(INITIAL_PERMISSION);
   fakeForm = structuredClone(INITIAL_FORM);
 }
@@ -1019,7 +1056,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   const moveMatch = path.match(/^\/api\/session\/([^/]+)\/move$/);
   if (moveMatch && request.method === "POST") {
-    const session = OPENCODE_SESSIONS.find((item) => item.id === moveMatch[1]);
+    const session = [...OPENCODE_SESSIONS, ...OPENCODE_ARCHIVED_SESSIONS].find(
+      (item) => item.id === moveMatch[1],
+    );
     if (!session) {
       sendJson(response, 404, { _tag: "SessionNotFoundError", message: "Session not found" });
       return;
@@ -1102,6 +1141,38 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   if (path === "/api/info") {
     sendJson(response, 200, { version: "0.0.0-fake-opencode" });
+    return;
+  }
+  if (path === "/api/location") {
+    const directory = url.searchParams.get("location[directory]") ?? "";
+    const known = new Set([
+      "/home/me/oktoso",
+      "/home/me/oktoso-api",
+      "/home/me/archive",
+      ...OPENCODE_SESSIONS.map((session) => session.location.directory),
+      ...OPENCODE_ARCHIVED_SESSIONS.map((session) => session.location.directory),
+    ]);
+    if (directory !== FAKE_MISSING_DIRECTORY && known.has(directory)) {
+      sendJson(response, 200, { directory });
+    } else {
+      sendJson(response, 404, {
+        _tag: "LocationNotFoundError",
+        location: { directory },
+        message: `Location not found: ${directory}`,
+      });
+    }
+    return;
+  }
+  if (path === "/api/project") {
+    sendJson(response, 200, [
+      { id: "project-oktoso", canonical: "/home/me/oktoso" },
+      { id: "project-oktoso-api", canonical: "/home/me/oktoso-api" },
+      { id: "project-archive", canonical: "/home/me/archive" },
+    ]);
+    return;
+  }
+  if (path === "/api/worktree") {
+    sendJson(response, 200, []);
     return;
   }
   if (path === "/api/session") {
@@ -1241,7 +1312,9 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
             title: "Check the refresh fix",
             location: { directory: "/home/me/oktoso" },
           }
-        : OPENCODE_SESSIONS.find((item) => item.id === sessionMatch[1]);
+        : [...OPENCODE_SESSIONS, ...OPENCODE_ARCHIVED_SESSIONS].find(
+            (item) => item.id === sessionMatch[1],
+          );
     if (!session) {
       sendJson(response, 404, { _tag: "SessionNotFoundError", message: "Session not found" });
       return;

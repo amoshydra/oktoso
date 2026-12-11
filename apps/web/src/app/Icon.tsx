@@ -40,7 +40,8 @@ export type IconName =
   | "stop"
   | "play"
   | "pause"
-  | "headphones";
+  | "headphones"
+  | "alert-triangle";
 
 const PATHS: Record<IconName, ReactNode> = {
   activity: <path d="M3 12h4l2.5-7 4 14 2.5-7H21" />,
@@ -230,6 +231,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
       <path d="M4 14h3v6H5a1 1 0 0 1-1-1v-5Z" />
       <path d="M20 14h-3v6h2a1 1 0 0 0 1-1v-5Z" />
+    </>
+  ),
+  "alert-triangle": (
+    <>
+      <path d="M12 4 2.8 20h18.4L12 4Z" />
+      <path d="M12 10v4M12 17h.01" />
     </>
   ),
 };

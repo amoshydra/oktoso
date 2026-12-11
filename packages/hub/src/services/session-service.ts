@@ -388,12 +388,16 @@ export class SessionService {
     }
 
     try {
+      const signal = operationSignal(this.registry, adapter.id, 15_000);
       const session = this.applyReadMarker(
-        await adapter.getSession(
-          ref,
-          operationSignal(this.registry, adapter.id, 15_000),
-        ),
+        await adapter.getSession(ref, signal),
       );
+      if (adapter.capabilities?.workspace && adapter.workspaceStatus) {
+        const workspace = await adapter
+          .workspaceStatus(ref, signal)
+          .catch(() => undefined);
+        if (workspace) session.workspace = workspace;
+      }
       this.sessions.set(session.ref, session);
       return session;
     } catch (error) {

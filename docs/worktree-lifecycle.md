@@ -1,7 +1,8 @@
 # Worktree lifecycle and session workspaces
 
-Status: **proposal**. No production change. Implementation must update
-`docs/ui-ia.md`, `docs/visual-audit.md`, and the prototype in the same change.
+Status: **Phase 1 shipped** (workspace state, banner, and Move dialog).
+Phases 2 and 3 remain proposals. Implemented on 2026-12-11; see
+[Phase 1 (shipped)](#phase-1-shipped).
 
 Prototype: [`prototypes/worktree-lifecycle.html`](prototypes/worktree-lifecycle.html)
 (the Phase 1 missing-workspace state).
@@ -12,14 +13,15 @@ agents handle that moment and defines the lifecycle and UX Oktoso should ship.
 
 ## Problem
 
-A worktree is temporary; a session is not. Today the hub removes a worktree and
-leaves every session that referenced it pointing at a missing directory. The
-transcript still loads through the hub, but the provider refuses to run the
-session, and the app gives no explanation or recovery path.
+A worktree is temporary; a session is not. Removing a worktree used to leave
+every session that referenced it pointing at a missing directory. The transcript
+still loaded through the hub, but the provider refused to run the session, and
+the app gave no explanation or recovery path.
 
-The cleanup itself is fine. The missing step is an explicit lifecycle: what a
-session becomes when its checkout is completed, archived, or lost, and what the
-user can do next.
+Phase 1 now reports the missing checkout, keeps the transcript readable, and
+offers a Move dialog. The remaining lifecycle work is what a session becomes
+when its checkout is completed, archived, or reused, and how cleanup is
+reviewed across workspaces.
 
 ## What other agents do
 
@@ -185,7 +187,25 @@ it becomes an alert only when a send is attempted.
 - **Archived** sessions can stay readable even when the provider cannot open
   them, because the hub serves the transcript from its own read path.
 
-## Phase 1 implementation plan
+## Phase 1 (shipped)
+
+- `Session.workspace` reports `{ state: "attached" | "missing", directories? }`.
+- OpenCode probes `GET /api/location?location[directory]=…`. A tagged
+  `LocationNotFoundError` is `missing`; a provider without the route stays
+  unknown, so an older server never makes every session look missing.
+- A missing session lists the parent session's directory first for a subagent,
+  otherwise the project's canonical checkout, followed by project sandboxes and
+  worktrees.
+- The hub enriches only single-session reads; list reads stay cheap.
+- The chat shows a non-modal banner above the composer, pauses the composer,
+  and opens a Move dialog with the recommended destination and a searchable
+  combobox. Details shows `Missing` and opens the same dialog.
+- Tests cover the adapter probe, hub enrichment and omission, chat recovery,
+  and the 1440/1024/390 responsive and light-theme states.
+- Not shipped: archive state, restore, workspace sweep, parent recreation, and
+  an explicit empty state for file previews from a missing checkout.
+
+## Phase 1 implementation record
 
 Goal: make a missing workspace visible and recoverable with the tools that
 already exist. No archive state, no sweep, no automatic cleanup.
@@ -195,78 +215,73 @@ Non-goals: archiving, restoring, retention caps, bulk actions.
 ### Contracts
 
 - `packages/contracts/src/sessions.ts`
-  - Add `zSessionWorkspace = z.enum(["attached", "missing"])` and an optional
-    `workspace` field on `zSession`. Omitted means `attached` for providers that
-    cannot answer.
-  - Keep `zSessionStatus` unchanged. Workspace is not a run status.
+  - Added `zSessionWorkspace` (`state`, optional `directories`) and the optional
+    `workspace` field on `zSession`. Omitted means unknown/attached for
+    providers that cannot answer.
+  - `zSessionStatus` is unchanged. Workspace is not a run status.
 - `packages/providers/src/types.ts`
-  - Add `workspace?: boolean` to `ProviderCapabilities`.
-  - Add `workspaceStatus?(ref, signal): Promise<"attached" | "missing">`.
+  - Added optional `workspace` to `ProviderCapabilities`.
+  - Added `workspaceStatus?(ref, signal): Promise<SessionWorkspace | undefined>`.
 
 ### OpenCode adapter
 
 - `packages/providers/src/opencode/adapter.ts`
-  - Implement `workspaceStatus` using the session's directory and the project
-    roots already collected by `fileRoots` / `projectRoots`. A directory outside
-    every known root is `missing`; a directory inside a root is `attached`.
-  - Map a provider location failure from a send or file call to `missing` as a
-    fallback, with the original message in details.
-  - Probe only on a single-session read. Do not call the probe from the
-    adapter's internal mapping helpers, and do not add one provider call per
-    session in the list path.
-- Tests:
-  - missing worktree directory -> `missing`;
-  - project root and a subdirectory -> `attached`;
-  - provider error mapping -> `missing`;
-  - list path makes no extra probe.
+  - `workspaceStatus` probes `/api/location` with the session directory and
+    distinguishes the tagged missing-location error from an absent route.
+  - It returns the parent directory first for a subagent, then the canonical
+    checkout and project roots from `fileRootsForSession`.
+  - Probe only on a single-session read. No probe from list reads or the
+    adapter's internal mapping helpers.
+- Tests: missing checkout with project recommendation, parent recommendation,
+  attached checkout, and provider without the probe.
 
 ### Hub
 
 - `packages/hub/src/services/session-service.ts`
-  - In `get(ref)`, call `workspaceStatus` when the capability exists and set the
-    optional field on the returned session.
-  - Do not cache a stale `missing`; re-probe on each session read.
+  - `get(ref)` calls `workspaceStatus` when the capability exists and sets the
+    optional field. A probe failure omits the field rather than failing the
+    read.
+  - The field is re-derived on each session read; the cached session keeps the
+    last result.
 - `packages/hub/src/http/routes/sessions.ts`
   - `GET /api/v1/sessions/:ref` returns the optional field. No new route.
-- Tests: contract round-trip and a provider that cannot answer (field omitted).
+- Tests: enrichment, probe failure omission, and no probe for providers that
+  do not advertise the capability.
 
 ### Web
 
 - `apps/web/src/app/App.tsx` / `TranscriptViews.tsx`
-  - Add a chat banner for `session.workspace === "missing"`.
-  - Disable send and show the composer placeholder. Keep the draft.
-  - Primary action opens a **Move dialog**: the current missing directory, the
-    recommended destination (parent session for a subagent, otherwise the
-    project's main checkout), a searchable combobox of project roots and recent
-    directories, free-text absolute paths, inline validation, and the existing
-    provider move call.
-  - Details: `Working context` shows a `Missing` badge beside the directory.
-    Its move action opens the same dialog; do not ship two move experiences.
+  - Added a chat banner for `session.workspace.state === "missing"`.
+  - The composer is read-only with `Move this session to continue`; Send is
+    disabled. The draft is kept.
+  - The primary action opens a **Move dialog**: the current missing directory,
+    the recommended destination, a searchable combobox, free-text absolute
+    paths, inline validation, and the existing provider move call.
+  - Details shows `Missing` beside the directory and opens the same dialog; the
+    old inline form remains for an attached session.
 - The banner stays non-modal. The dialog opens only on an explicit Move, not on
-  session open, so the transcript never blocks reading.
-- `apps/web/src/styles.css`
-  - Banner uses the warning surface and the 4.5:1 text floor. No new token.
+  session open.
+- `apps/web/src/styles.css` uses the warning surface and existing tokens; no
+  new token.
 - Tests:
-  - e2e: missing session shows the transcript, the banner, a disabled composer,
-    and the move action; a successful move clears the banner.
-  - dialog: the recommended destination is preselected; the combobox filters by
-    title and path, supports arrow keys and Enter, accepts a free-text absolute
-    path, and rejects a relative path or the missing directory.
-  - accessibility: banner announced once, composer described by it, move target
-    is reachable by keyboard, and the dialog returns focus to its trigger.
-  - responsive: 1440, 1024, 390, 320. No horizontal overflow.
+  - e2e: missing session shows the transcript, banner, read-only composer, and
+    the move action; a successful move clears the banner.
+  - e2e: 1440 Details badge, 390 banner/dialog geometry, and light theme.
+  - The dialog waits for a late recommendation without overwriting typing,
+    filters by title/path, supports arrows and Enter, accepts an absolute path,
+    and rejects a relative path or the missing directory.
 
 ### Documentation
 
-- Update `docs/ui-ia.md` (chat state + details), `docs/visual-audit.md`
-  (measurements), and this document's status when Phase 1 ships.
-- Prototype: add one missing-workspace chat state with mock data.
+- Updated `docs/ui-ia.md`, `docs/visual-audit.md`, this document, the prototype,
+  and the OpenAPI description.
+- Prototype: one missing-workspace chat state with mock data.
 
 ### Rollout
 
 - The field is optional and additive; old clients ignore it.
 - No migration: the state is derived per read.
-- Ship behind no flag.
+- Shipped without a flag.
 
 ## Later phases
 
@@ -278,17 +293,18 @@ Non-goals: archiving, restoring, retention caps, bulk actions.
 
 ## Open questions
 
-- Does OpenCode expose an authoritative location check, or is roots comparison
-  plus error mapping the best available probe?
 - Should `workspace` be stored at archive time, or always derived plus archive
   metadata? Phase 1 derives; Phase 2 stores only the archive record.
-- A session whose directory is a legitimate subdirectory of a root must not be
-  marked missing. Validate before shipping the roots comparison.
 - File previews and attachments from a missing workspace need an explicit empty
   state, not a provider error.
 - Providers without `move`: the only Phase 1 action is archive/delete, which
   arrives in Phase 2. Phase 1 shows the banner without a primary action for
   those providers.
+- A parent session's directory can itself be missing; Phase 1 filters the
+  current directory but does not verify every recommendation before offering
+  it. Validate on submit and let the provider refuse.
+- A successful move does not restore uncommitted files from the removed
+  checkout. Keep the warning explicit.
 
 ## Sources
 

@@ -1694,6 +1694,159 @@ describe("OpenCodeAdapter shells", () => {
   });
 });
 
+describe("OpenCodeAdapter workspace status", () => {
+  function workspaceServer(options: {
+    directory: string;
+    location: "attached" | "missing" | "unknown";
+    parentDirectory?: string;
+    canonical?: string;
+  }): Server {
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      seen.push(url.pathname);
+      if (url.pathname === "/api/session/ses_test") {
+        json(response, 200, {
+          data: {
+            id: "ses_test",
+            title: "Missing checkout",
+            time: { created: 1_000, updated: 2_000 },
+            projectID: "project-1",
+            location: { directory: options.directory },
+            ...(options.parentDirectory ? { parentID: "ses_parent" } : {}),
+          },
+        });
+        return;
+      }
+      if (url.pathname === "/api/session/ses_parent") {
+        json(response, 200, {
+          data: {
+            id: "ses_parent",
+            title: "Parent",
+            time: { created: 1_000, updated: 2_000 },
+            projectID: "project-1",
+            location: { directory: options.parentDirectory },
+          },
+        });
+        return;
+      }
+      if (url.pathname === "/api/location") {
+        expect(url.searchParams.get("location[directory]")).toBe(
+          options.directory,
+        );
+        if (options.location === "attached") {
+          json(response, 200, { directory: options.directory });
+          return;
+        }
+        json(
+          response,
+          404,
+          options.location === "missing"
+            ? { _tag: "LocationNotFoundError", location: { directory: options.directory } }
+            : { error: "not found" },
+        );
+        return;
+      }
+      if (url.pathname === "/api/project") {
+        json(response, 200, [
+          { id: "project-1", canonical: options.canonical ?? "/home/me/project" },
+        ]);
+        return;
+      }
+      if (url.pathname === "/api/worktree") {
+        json(response, 200, []);
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    servers.push(server);
+    return server;
+  }
+
+  async function adapterFor(server: Server): Promise<OpenCodeAdapter> {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    return new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+  }
+
+  it("reports a missing checkout with the project root recommended", async () => {
+    const adapter = await adapterFor(
+      workspaceServer({
+        directory: "/home/me/worktrees/removed",
+        location: "missing",
+      }),
+    );
+
+    const workspace = await adapter.workspaceStatus(
+      "desktop-opencode:ses_test",
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(workspace).toEqual({
+      state: "missing",
+      directories: ["/home/me/project"],
+    });
+  });
+
+  it("prefers the parent session's directory for a subagent", async () => {
+    const adapter = await adapterFor(
+      workspaceServer({
+        directory: "/home/me/worktrees/removed",
+        location: "missing",
+        parentDirectory: "/home/me/parent",
+        canonical: "/home/me/project",
+      }),
+    );
+
+    const workspace = await adapter.workspaceStatus(
+      "desktop-opencode:ses_test",
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(workspace).toEqual({
+      state: "missing",
+      directories: ["/home/me/parent", "/home/me/project"],
+    });
+  });
+
+  it("reports an attached checkout without destinations", async () => {
+    const adapter = await adapterFor(
+      workspaceServer({
+        directory: "/home/me/project",
+        location: "attached",
+      }),
+    );
+
+    const workspace = await adapter.workspaceStatus(
+      "desktop-opencode:ses_test",
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(workspace).toEqual({ state: "attached" });
+  });
+
+  it("stays unknown when the provider has no location probe", async () => {
+    const adapter = await adapterFor(
+      workspaceServer({
+        directory: "/home/me/project",
+        location: "unknown",
+      }),
+    );
+
+    const workspace = await adapter.workspaceStatus(
+      "desktop-opencode:ses_test",
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(workspace).toBeUndefined();
+  });
+});
+
 describe("OpenCodeAdapter shell stop", () => {
   it("terminates a shell in its provider location", async () => {
     const calls: Array<{ method: string; path: string; location: string | null }> = [];

@@ -328,6 +328,83 @@ describe("SessionService rename", () => {
   });
 });
 
+describe("SessionService workspace", () => {
+  it("attaches the provider workspace state and caches it", async () => {
+    const session = makeSession({
+      ref: "test:ses_workspace",
+      providerID: "test",
+      title: "Missing checkout",
+      directory: "/home/me/worktrees/removed",
+    });
+    const workspaceStatus = vi.fn(async () => ({
+      state: "missing" as const,
+      directories: ["/home/me/project"],
+    }));
+    const adapter = {
+      id: "test",
+      capabilities: { workspace: true },
+      getSession: vi.fn(async () => session),
+      workspaceStatus,
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    const got = await sessions.get(session.ref);
+
+    expect(got.workspace).toEqual({
+      state: "missing",
+      directories: ["/home/me/project"],
+    });
+    expect(workspaceStatus).toHaveBeenCalledWith(
+      session.ref,
+      expect.any(AbortSignal),
+    );
+    expect(sessions.cachedSession(session.ref)?.workspace?.state).toBe(
+      "missing",
+    );
+  });
+
+  it("omits the workspace when the probe fails", async () => {
+    const session = makeSession({
+      ref: "test:ses_probe_fail",
+      providerID: "test",
+      title: "Probe failure",
+    });
+    const adapter = {
+      id: "test",
+      capabilities: { workspace: true },
+      getSession: vi.fn(async () => session),
+      workspaceStatus: vi.fn(async () => {
+        throw new ProviderError("internal", "probe failed");
+      }),
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    const got = await sessions.get(session.ref);
+
+    expect(got.workspace).toBeUndefined();
+  });
+
+  it("does not probe when the provider does not advertise workspace", async () => {
+    const session = makeSession({
+      ref: "test:ses_no_probe",
+      providerID: "test",
+      title: "No probe",
+    });
+    const workspaceStatus = vi.fn(async () => ({ state: "attached" as const }));
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      getSession: vi.fn(async () => session),
+      workspaceStatus,
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await sessions.get(session.ref);
+
+    expect(workspaceStatus).not.toHaveBeenCalled();
+  });
+});
+
 describe("SessionService move", () => {
   it("updates the cached session directory", async () => {
     const session = makeSession({

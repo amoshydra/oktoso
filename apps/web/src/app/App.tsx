@@ -283,6 +283,7 @@ import {
   TranscriptSkeleton,
 } from "./TranscriptViews";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
+import { MoveSessionDialog, WorkspaceBanner } from "./WorkspaceRecovery";
 
 /** A 2px indeterminate line on the topbar: cached content stays in place. */
 function TopbarProgress() {
@@ -1751,6 +1752,7 @@ function SessionDetail(props: {
   const [forkingMessageID, setForkingMessageID] = useState<string>();
   useRevalidationIndicator(checking);
   const [sending, setSending] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const restoreScroll = useRef(hasSavedScroll("transcript"));
@@ -1810,6 +1812,7 @@ function SessionDetail(props: {
     messageCount: messages.length,
     running: session?.status === "running",
   });
+  const workspaceMissing = session?.workspace?.state === "missing";
   const [previewPath, setPreviewPath] = useState<string | undefined>(
     props.previewPath,
   );
@@ -3619,6 +3622,10 @@ function SessionDetail(props: {
     ) {
       return;
     }
+    if (workspaceMissing) {
+      setSendError("Move this session to continue.");
+      return;
+    }
     if (
       relayTargetStatus &&
       (relayTargetStatus.kind === "incomplete" ||
@@ -4234,6 +4241,7 @@ function SessionDetail(props: {
     setChecking(Boolean(cachedTranscript));
     setError(undefined);
     setSendError(undefined);
+    setMoveOpen(false);
     setInlineAttention([]);
     setAttentionBusyID(undefined);
     setAttentionError(undefined);
@@ -5386,6 +5394,12 @@ function SessionDetail(props: {
               </div>
             ) : null}
             <div className="chat-composer-wrap">
+              {session ? (
+                <WorkspaceBanner
+                  session={session}
+                  onMove={() => setMoveOpen(true)}
+                />
+              ) : null}
               <LiveWorkStatus
                 client={props.client}
                 sessionRef={props.sessionRef}
@@ -5657,7 +5671,7 @@ function SessionDetail(props: {
                 </p>
               ) : null}
               <form
-                className="chat-composer"
+                className={`chat-composer${workspaceMissing ? " is-workspace-missing" : ""}`}
                 onPaste={pasteAttachments}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -5881,13 +5895,22 @@ function SessionDetail(props: {
                     rows={1}
                     value={draft}
                     aria-label={`Reply to ${session.title}`}
-                    aria-describedby="chat-composer-hint"
+                    aria-describedby={
+                      workspaceMissing
+                        ? "chat-composer-hint workspace-banner-copy"
+                        : "chat-composer-hint"
+                    }
                     aria-haspopup="dialog"
                     aria-expanded={Boolean(picker)}
                     aria-controls={
                       picker ? "composer-inline-picker" : undefined
                     }
-                    placeholder="Reply…"
+                    placeholder={
+                      workspaceMissing
+                        ? "Move this session to continue"
+                        : "Reply…"
+                    }
+                    readOnly={workspaceMissing}
                     onChange={(event) => {
                       updateDraft(event.currentTarget.value);
                       syncPicker();
@@ -6270,15 +6293,18 @@ function SessionDetail(props: {
                       className="btn primary composer-send"
                       type="submit"
                       aria-label={
-                        running && canSteer
-                          ? "Steer the running agent"
-                          : running && canQueue
-                            ? "Queue message for the running agent"
-                            : sending
-                              ? "Sending message"
-                              : "Send message"
+                        workspaceMissing
+                          ? "Move the session to send"
+                          : running && canSteer
+                            ? "Steer the running agent"
+                            : running && canQueue
+                              ? "Queue message for the running agent"
+                              : sending
+                                ? "Sending message"
+                                : "Send message"
                       }
                       disabled={
+                        workspaceMissing ||
                         sending ||
                         (!draft.trim() && attachments.length === 0) ||
                         dictationBusy ||
@@ -6326,9 +6352,27 @@ function SessionDetail(props: {
               props.onSessionChange(next);
               void refreshFileRoots();
             }}
+            onMoveSession={() => setMoveOpen(true)}
             onOpenSession={props.onOpenSession}
           />
         </>
+      ) : null}
+
+      {session ? (
+        <MoveSessionDialog
+          open={moveOpen}
+          client={props.client}
+          session={session}
+          onClose={() => setMoveOpen(false)}
+          onMoved={(next) => {
+            setSession(next);
+            writeSessionCache(next);
+            props.onSessionChange(next);
+            void refreshFileRoots();
+            setMoveOpen(false);
+            requestAnimationFrame(() => composerInputRef.current?.focus());
+          }}
+        />
       ) : null}
 
       {previewPath && resource.sessionRef ? (
