@@ -176,12 +176,12 @@ it becomes an alert only when a send is attempted.
 - **Do not check the hub's filesystem.** Providers can be remote; the hub must
   not assume the directory is local. The check belongs in the adapter.
 - **OpenCode V2** resolves the location client-side and fails the session when
-  the directory is gone. The hub can still read messages. Add a `workspace`
-  probe to the adapter and map location failures to `missing`.
-- **Roots comparison** is the safe fallback for worktrees: a session directory
-  that is not a project canonical root, sandbox, or registered worktree is
-  missing. Validate the subdirectory case before relying on it; a session may
-  legitimately live below a root.
+  the directory is gone. The hub still reads messages, and the adapter probes
+  `GET /api/location` for the authoritative answer. Roots never decide whether
+  a checkout is missing; a legitimate subdirectory would fool that comparison.
+- **Destination roots are suggestions only.** The project's canonical checkout
+  and sandboxes are stable enough to recommend. The worktree registry can retain
+  removed checkouts, so it is not used as a move list; other paths stay typeable.
 - **Moving** is already supported by `capabilities.move` and the provider move
   endpoint. It is the minimum recovery path and needs no new provider behavior.
 - **Archived** sessions can stay readable even when the provider cannot open
@@ -194,8 +194,9 @@ it becomes an alert only when a send is attempted.
   `LocationNotFoundError` is `missing`; a provider without the route stays
   unknown, so an older server never makes every session look missing.
 - A missing session lists the parent session's directory first for a subagent,
-  otherwise the project's canonical checkout, followed by project sandboxes and
-  worktrees.
+  otherwise the project's canonical checkout, followed by project sandboxes.
+  The worktree registry is not used as a destination list because it retains
+  removed checkouts; other paths stay typeable.
 - The hub enriches only single-session reads; list reads stay cheap.
 - The chat shows a non-modal banner above the composer, pauses the composer,
   and opens a Move dialog with the recommended destination and a searchable
@@ -229,7 +230,8 @@ Non-goals: archiving, restoring, retention caps, bulk actions.
   - `workspaceStatus` probes `/api/location` with the session directory and
     distinguishes the tagged missing-location error from an absent route.
   - It returns the parent directory first for a subagent, then the canonical
-    checkout and project roots from `fileRootsForSession`.
+    checkout and project sandboxes from `projectBaseRoots`. The worktree
+    registry is not a destination list; it can retain removed checkouts.
   - Probe only on a single-session read. No probe from list reads or the
     adapter's internal mapping helpers.
 - Tests: missing checkout with project recommendation, parent recommendation,

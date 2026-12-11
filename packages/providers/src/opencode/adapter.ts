@@ -1359,7 +1359,9 @@ export class OpenCodeAdapter implements ProviderAdapter {
         // A missing parent must not hide the project roots.
       }
     }
-    const roots = await this.fileRootsForSession(raw, signal).catch(() => []);
+    const roots = raw.projectID
+      ? await this.projectBaseRoots(raw.projectID, signal).catch(() => [])
+      : [];
     directories.push(...roots);
     const unique = [...new Set(directories.filter(Boolean))].filter(
       (candidate) => candidate !== directory,
@@ -1396,6 +1398,31 @@ export class OpenCodeAdapter implements ProviderAdapter {
       return body?._tag === "LocationNotFoundError" ? "missing" : "unknown";
     }
     return "unknown";
+  }
+
+  /**
+   * Stable project locations: the canonical checkout and its sandboxes.
+   *
+   * The worktree registry can retain removed checkouts, so it is not a move
+   * destination list. A user can still type another path in the dialog.
+   */
+  private async projectBaseRoots(
+    projectID: string,
+    signal: AbortSignal,
+  ): Promise<string[]> {
+    const projects = await this.request<
+      OpenCodeProject[] | { data?: OpenCodeProject[] }
+    >("/api/project", {}, signal);
+    const list = Array.isArray(projects) ? projects : projects.data ?? [];
+    const project = list.find((item) => item.id === projectID);
+    const roots: string[] = [];
+    const canonical = asDirectoryRoot(project?.canonical);
+    if (canonical) roots.push(canonical);
+    for (const sandbox of project?.sandboxes ?? []) {
+      const root = asDirectoryRoot(sandbox);
+      if (root) roots.push(root);
+    }
+    return roots;
   }
 
   private async projectRoots(
