@@ -319,7 +319,7 @@
       }
 
       .move-dialog {
-        width: min(440px, calc(100vw - var(--space-6)));
+        width: min(480px, calc(100vw - var(--space-6)));
         padding: var(--space-5);
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-lg);
@@ -332,11 +332,31 @@
         background: rgb(0 0 0 / 56%);
       }
 
-      .move-dialog h2 {
-        margin: 0 0 var(--space-1);
+      .move-head {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-3);
+        margin-bottom: var(--space-2);
+      }
+
+      .move-head h2 {
+        margin: 0;
         font-size: var(--text-lg);
         font-weight: 600;
         line-height: 1.3;
+      }
+
+      .move-eyebrow {
+        margin: 0 0 2px;
+        color: var(--warning);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+
+      .move-close {
+        margin-left: auto;
       }
 
       .move-dialog .dialog-note {
@@ -346,9 +366,38 @@
         line-height: 1.5;
       }
 
-      .move-dialog label {
+      .move-current {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        justify-content: space-between;
+        margin-bottom: var(--space-4);
+        padding: var(--space-2) 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .move-current-label {
         display: block;
-        margin-bottom: var(--space-1);
+        margin-bottom: 2px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .move-current code {
+        overflow-wrap: anywhere;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .field-label {
+        display: block;
+        margin-bottom: 6px;
         color: var(--muted);
         font-size: var(--text-2xs);
         font-weight: 700;
@@ -356,16 +405,163 @@
         text-transform: uppercase;
       }
 
+      .combobox {
+        display: block;
+      }
+
+      .combobox-field {
+        position: relative;
+      }
+
       .move-input {
         width: 100%;
         min-height: 40px;
-        padding: var(--space-2) var(--space-3);
+        padding: var(--space-2) 40px var(--space-2) var(--space-3);
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-sm);
         background: var(--bg);
         color: var(--text);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
+      }
+
+      .move-input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .combobox-toggle {
+        position: absolute;
+        top: 50%;
+        right: 4px;
+        display: inline-flex;
+        width: 32px;
+        height: 32px;
+        align-items: center;
+        justify-content: center;
+        transform: translateY(-50%);
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+      }
+
+      .combobox-toggle:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .combobox-list {
+        max-height: 220px;
+        margin: 4px 0 0;
+        padding: 4px;
+        overflow-y: auto;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+        list-style: none;
+      }
+
+      .combobox-list li {
+        display: flex;
+        min-height: 44px;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: 6px 8px;
+        border-radius: var(--radius-xs);
+        cursor: pointer;
+      }
+
+      .combobox-list li:hover,
+      .combobox-list li.is-active {
+        background: var(--surface-2);
+      }
+
+      .combobox-list li[aria-selected="true"] {
+        background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .option-copy {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .option-title {
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      .option-path {
+        overflow-wrap: anywhere;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .option-meta {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .recommended-badge {
+        display: inline-flex;
+        min-height: 20px;
+        align-items: center;
+        padding: 1px 6px;
+        border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+        border-radius: var(--radius-pill);
+        background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+        color: var(--accent);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+
+      .option-kind {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .field-note {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 6px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .recommendation-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .recommendation-line strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .move-error {
+        margin: var(--space-2) 0 0;
+        color: var(--danger);
+        font-size: var(--text-xs);
+        line-height: 1.5;
       }
 
       .dialog-actions {
@@ -449,6 +645,22 @@
         .workspace-details {
           top: 40px;
           width: 100%;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .move-dialog {
+          width: 100%;
+          max-width: 100%;
+          max-height: 92vh;
+          margin: auto 0 0;
+          padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+          overflow-y: auto;
+          border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        }
+
+        .combobox-list {
+          max-height: 200px;
         }
       }
 
@@ -615,30 +827,91 @@
       </aside>
     </main>
 
-    <dialog class="move-dialog" id="move-dialog" aria-labelledby="move-title">
-      <form id="move-form">
-        <h2 id="move-title">Move session</h2>
-        <p class="dialog-note">
-          The transcript stays. Future turns and file previews use this directory, and sending resumes.
+    <dialog
+      class="move-dialog"
+      id="move-dialog"
+      aria-labelledby="move-title"
+      aria-describedby="move-desc"
+    >
+      <form id="move-form" novalidate>
+        <div class="move-head">
+          <div>
+            <p class="move-eyebrow">Workspace unavailable</p>
+            <h2 id="move-title">Move session</h2>
+          </div>
+          <button class="icon-btn move-close" type="button" id="move-close" aria-label="Close move dialog">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="dialog-note" id="move-desc">
+          The checkout was removed. Choose where this session should continue. The transcript stays;
+          uncommitted files are not restored.
         </p>
-        <label for="move-directory">New project directory</label>
-        <input
-          class="move-input"
-          id="move-directory"
-          name="directory"
-          list="move-directories"
-          value="/home/me/project"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <datalist id="move-directories">
-          <option value="/home/me/project"></option>
-          <option value="/home/me/project-api"></option>
-        </datalist>
-        <p class="workspace-note">Uncommitted files from the removed checkout are not restored by a move.</p>
+        <div class="move-current">
+          <div>
+            <span class="move-current-label">Current directory</span>
+            <code>/home/me/worktrees/auth-race</code>
+          </div>
+          <span class="workspace-badge">Missing</span>
+        </div>
+        <label class="field-label" for="move-directory">Destination</label>
+        <div class="combobox" id="move-combobox">
+          <div class="combobox-field">
+            <input
+              class="move-input"
+              id="move-directory"
+              name="directory"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="move-options"
+              aria-autocomplete="list"
+              aria-describedby="move-hint"
+              autocomplete="off"
+              spellcheck="false"
+              value="/home/me/project"
+            />
+            <button class="combobox-toggle" type="button" id="move-toggle" aria-label="Show destinations" tabindex="-1">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+          <ul class="combobox-list" id="move-options" role="listbox" aria-label="Project directories" hidden>
+            <li role="option" id="move-option-project" data-value="/home/me/project" aria-selected="true">
+              <span class="option-copy">
+                <span class="option-title">oktoso</span>
+                <span class="option-path">/home/me/project</span>
+              </span>
+              <span class="option-meta">
+                <span class="recommended-badge">Recommended</span>
+                <span class="option-kind">project</span>
+              </span>
+            </li>
+            <li role="option" id="move-option-api" data-value="/home/me/project-api" aria-selected="false">
+              <span class="option-copy">
+                <span class="option-title">oktoso-api</span>
+                <span class="option-path">/home/me/project-api</span>
+              </span>
+              <span class="option-meta"><span class="option-kind">project</span></span>
+            </li>
+            <li role="option" id="move-option-scratch" data-value="/home/me/scratch" aria-selected="false">
+              <span class="option-copy">
+                <span class="option-title">scratch</span>
+                <span class="option-path">/home/me/scratch</span>
+              </span>
+              <span class="option-meta"><span class="option-kind">recent</span></span>
+            </li>
+          </ul>
+        </div>
+        <p class="field-note" id="move-hint">
+          <span class="recommendation-line" id="move-recommendation">
+            <span class="recommended-badge">Recommended</span>
+            <span><strong>oktoso</strong> · main checkout</span>
+          </span>
+          <span>Type a project name or an absolute path.</span>
+        </p>
+        <p class="move-error" id="move-error" role="alert" hidden></p>
         <div class="dialog-actions">
           <button class="btn ghost" type="button" id="move-cancel">Cancel</button>
-          <button class="btn primary" type="submit">Move</button>
+          <button class="btn primary" type="submit">Move session</button>
         </div>
       </form>
     </dialog>
@@ -664,6 +937,12 @@
       const moveDialog = document.getElementById("move-dialog");
       const moveInput = document.getElementById("move-directory");
       const moveForm = document.getElementById("move-form");
+      const moveClose = document.getElementById("move-close");
+      const moveToggle = document.getElementById("move-toggle");
+      const moveOptionsList = document.getElementById("move-options");
+      const moveOptions = [...moveOptionsList.querySelectorAll('[role="option"]')];
+      const moveError = document.getElementById("move-error");
+      const moveRecommendation = document.getElementById("move-recommendation");
       const toast = document.getElementById("toast");
       let lastTrigger = null;
       let toastTimer = null;
@@ -704,9 +983,96 @@
         toastTimer = setTimeout(() => toast.classList.remove("show"), 3600);
       }
 
+      function visibleOptions() {
+        return moveOptions.filter((option) => !option.hidden);
+      }
+
+      function setActiveOption(option) {
+        for (const item of moveOptions) {
+          item.classList.toggle("is-active", item === option);
+        }
+        if (option) moveInput.setAttribute("aria-activedescendant", option.id);
+        else moveInput.removeAttribute("aria-activedescendant");
+        option?.scrollIntoView({ block: "nearest" });
+      }
+
+      function openOptions(filter = "") {
+        const query = filter.trim().toLowerCase();
+        let visible = 0;
+        for (const option of moveOptions) {
+          const text = `${option.innerText} ${option.dataset.value ?? ""}`.toLowerCase();
+          option.hidden = query.length > 0 && !text.includes(query);
+          if (!option.hidden) visible += 1;
+        }
+        moveOptionsList.hidden = visible === 0;
+        moveInput.setAttribute("aria-expanded", String(visible > 0));
+        syncRecommendation();
+        if (visible === 0) {
+          setActiveOption(null);
+          return;
+        }
+        const selected = visibleOptions().find(
+          (option) => option.getAttribute("aria-selected") === "true",
+        );
+        setActiveOption(selected ?? visibleOptions()[0] ?? null);
+      }
+
+      function closeOptions() {
+        moveOptionsList.hidden = true;
+        moveInput.setAttribute("aria-expanded", "false");
+        setActiveOption(null);
+        syncRecommendation();
+      }
+
+      function syncRecommendation() {
+        moveRecommendation.hidden =
+          !moveOptionsList.hidden || moveInput.value.trim() !== MOVE_TARGET;
+      }
+
+      function chooseOption(option) {
+        moveInput.value = option.dataset.value ?? "";
+        for (const item of moveOptions) {
+          item.setAttribute("aria-selected", String(item === option));
+        }
+        moveError.hidden = true;
+        syncRecommendation();
+        closeOptions();
+        moveInput.focus();
+      }
+
+      function nextOption(delta) {
+        const visible = visibleOptions();
+        if (visible.length === 0) return null;
+        const current = visible.findIndex((option) =>
+          option.classList.contains("is-active"),
+        );
+        const index =
+          current < 0
+            ? delta > 0
+              ? 0
+              : visible.length - 1
+            : (current + delta + visible.length) % visible.length;
+        return visible[index] ?? null;
+      }
+
+      function showMoveError(message) {
+        moveError.textContent = message;
+        moveError.hidden = false;
+        moveInput.focus();
+      }
+
       function openMove(trigger) {
         lastTrigger = trigger ?? document.activeElement;
         moveInput.value = MOVE_TARGET;
+        for (const option of moveOptions) {
+          option.setAttribute(
+            "aria-selected",
+            String(option.dataset.value === MOVE_TARGET),
+          );
+        }
+        moveError.hidden = true;
+        syncRecommendation();
+        closeOptions();
         if (typeof moveDialog.showModal === "function") {
           moveDialog.showModal();
         } else {
@@ -717,6 +1083,7 @@
       }
 
       function closeMove() {
+        closeOptions();
         if (moveDialog.open) moveDialog.close();
         else moveDialog.removeAttribute("open");
         if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
@@ -743,17 +1110,92 @@
         openMove(event.currentTarget);
       });
       document.getElementById("move-cancel").addEventListener("click", closeMove);
+      moveClose.addEventListener("click", closeMove);
+      moveToggle.addEventListener("click", () => {
+        if (moveOptionsList.hidden) openOptions("");
+        else closeOptions();
+        moveInput.focus();
+      });
+      moveInput.addEventListener("click", () => {
+        if (moveOptionsList.hidden) {
+          openOptions(moveInput.value.trim() === MOVE_TARGET ? "" : moveInput.value);
+        }
+      });
+      moveInput.addEventListener("input", () => {
+        const value = moveInput.value.trim();
+        moveError.hidden = true;
+        for (const option of moveOptions) {
+          option.setAttribute(
+            "aria-selected",
+            String(option.dataset.value === value),
+          );
+        }
+        syncRecommendation();
+        openOptions(value === MOVE_TARGET ? "" : value);
+      });
+      moveInput.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          if (moveOptionsList.hidden) openOptions("");
+          const option = nextOption(event.key === "ArrowDown" ? 1 : -1);
+          if (option) setActiveOption(option);
+          return;
+        }
+        if (event.key === "Enter" && !moveOptionsList.hidden) {
+          const option =
+            moveOptions.find(
+              (item) => item.classList.contains("is-active") && !item.hidden,
+            ) ?? visibleOptions()[0];
+          if (option) {
+            event.preventDefault();
+            chooseOption(option);
+          }
+          return;
+        }
+        if (event.key === "Escape" && !moveOptionsList.hidden) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeOptions();
+          return;
+        }
+        if (event.key === "Tab") closeOptions();
+      });
+      moveOptionsList.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+      });
+      for (const option of moveOptions) {
+        option.addEventListener("click", () => chooseOption(option));
+      }
+      document.addEventListener("pointerdown", (event) => {
+        if (
+          !moveOptionsList.hidden &&
+          event.target instanceof Element &&
+          !event.target.closest("#move-combobox")
+        ) {
+          closeOptions();
+        }
+      });
       moveForm.addEventListener("submit", (event) => {
         event.preventDefault();
         const directory = moveInput.value.trim();
         if (!directory) {
-          moveInput.focus();
+          showMoveError("Enter a destination directory.");
           return;
         }
+        if (!directory.startsWith("/")) {
+          showMoveError("Use an absolute directory path.");
+          return;
+        }
+        if (directory === MISSING_PATH) {
+          showMoveError("That directory is missing. Choose another.");
+          return;
+        }
+        closeOptions();
         moveDialog.close();
         setMoved(directory);
       });
       moveDialog.addEventListener("cancel", () => {
+        closeOptions();
         if (lastTrigger instanceof HTMLElement) lastTrigger.focus();
       });
 

@@ -109,8 +109,11 @@ provider location error.
    transcript is safe. Move the session to another directory, or recreate the
    worktree from its branch."*
 3. Actions:
-   - **Move session** (primary): reuse the existing move form and its provider
-     capability. Moving preserves the transcript.
+   - **Move session** (primary): open a Move dialog with the current missing
+     directory, a recommended destination, and a searchable directory
+     combobox. Recommend the parent session's directory for a subagent and the
+     project's main checkout otherwise. Submit through the existing provider
+     move capability; moving preserves the transcript.
    - **Recreate workspace** (Phase 3): recreate the checkout from the recorded
      branch, or from the recorded commit when the branch is gone. Warn that
      uncommitted files are gone.
@@ -232,17 +235,25 @@ Non-goals: archiving, restoring, retention caps, bulk actions.
 - `apps/web/src/app/App.tsx` / `TranscriptViews.tsx`
   - Add a chat banner for `session.workspace === "missing"`.
   - Disable send and show the composer placeholder. Keep the draft.
-  - Primary action opens the existing move form in Details and focuses it.
-    Phase 1 does not duplicate the form; later it can move into a dialog.
-  - Details: `Working context` shows a `Missing` badge beside the directory and
-    the existing move action.
+  - Primary action opens a **Move dialog**: the current missing directory, the
+    recommended destination (parent session for a subagent, otherwise the
+    project's main checkout), a searchable combobox of project roots and recent
+    directories, free-text absolute paths, inline validation, and the existing
+    provider move call.
+  - Details: `Working context` shows a `Missing` badge beside the directory.
+    Its move action opens the same dialog; do not ship two move experiences.
+- The banner stays non-modal. The dialog opens only on an explicit Move, not on
+  session open, so the transcript never blocks reading.
 - `apps/web/src/styles.css`
   - Banner uses the warning surface and the 4.5:1 text floor. No new token.
 - Tests:
   - e2e: missing session shows the transcript, the banner, a disabled composer,
     and the move action; a successful move clears the banner.
+  - dialog: the recommended destination is preselected; the combobox filters by
+    title and path, supports arrow keys and Enter, accepts a free-text absolute
+    path, and rejects a relative path or the missing directory.
   - accessibility: banner announced once, composer described by it, move target
-    is reachable by keyboard.
+    is reachable by keyboard, and the dialog returns focus to its trigger.
   - responsive: 1440, 1024, 390, 320. No horizontal overflow.
 
 ### Documentation
