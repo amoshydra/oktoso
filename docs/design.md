@@ -143,7 +143,7 @@ interface Session {
 
 Session references are `providerID:nativeID`. Clients treat them as opaque strings and URL-encode them.
 
-A session's checkout can be completed, archived, or disappear before the session does. Phases 1 and 2 shipped in [worktree-lifecycle.md](worktree-lifecycle.md): `Session.workspace` reports `attached`, `missing`, or `archived`; a missing checkout is read-only until moved; and a missing session can be archived, unarchived, or restored by moving it. Live-worktree preflight, restore from a branch or commit, and the workspace sweep remain proposals.
+A session's checkout can be completed, archived, or disappear before the session does. Phases 1 and 2 shipped in [worktree-lifecycle.md](worktree-lifecycle.md): `Session.workspace` reports `attached`, `missing`, or `archived`; a missing checkout is read-only until moved; and a missing session can be archived, unarchived, or restored by moving it. Phase 3 — live-worktree removal, restore from a branch or commit, relink, reuse, and the sweep — is deliberately deferred. Worktree removal is operator-owned; the hub never runs git against a provider checkout.
 
 ### Message
 

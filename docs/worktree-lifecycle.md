@@ -2,8 +2,10 @@
 
 Status: **Phase 1 shipped** (workspace state, banner, and Move dialog) and
 **Phase 2 shipped** (hub-owned archive, preflight, restore, and unarchive).
-Phase 3 remains a proposal. See [Phase 1 (shipped)](#phase-1-shipped) and
-[Phase 2 archive (shipped)](#phase-2-archive-shipped).
+**Phase 3 is deliberately deferred.** Live-worktree removal, branch/commit
+restore, relink, preserved reuse, and the sweep are out of scope; worktree
+removal is operator-owned. See [Operator workflow](#operator-workflow) and
+[Deferred Phase 3](#deferred-phase-3).
 
 Prototype: [`prototypes/worktree-lifecycle.html`](prototypes/worktree-lifecycle.html)
 (the Phase 1 missing-workspace state).
@@ -117,9 +119,9 @@ provider location error.
      combobox. Recommend the parent session's directory for a subagent and the
      project's main checkout otherwise. Submit through the existing provider
      move capability; moving preserves the transcript.
-   - **Recreate workspace** (Phase 3): recreate the checkout from the recorded
-     branch, or from the recorded commit when the branch is gone. Warn that
-     uncommitted files are gone.
+   - **Recreate workspace** (deferred): recreate the checkout from the
+     recorded branch, or from the recorded commit when the branch is gone.
+     Warn that uncommitted files are gone.
    - **Archive** (Phase 2): keep the transcript and stop offering send.
    - **Delete session** (separate destructive action).
 4. Reading, search, copy, and export stay available. Send stays blocked until
@@ -136,9 +138,9 @@ provider location error.
   The banner says why and keeps **Move session** and **Delete session**.
 - Restoring a session must not silently change its working directory. A move or
   a recreated path is a user-visible event; the chat confirms it.
-- Reusing a preserved checkout for a later session is a Phase 3 feature. It must
-  show the real branch and git status, and the new session must still belong to
-  the original project.
+- Reusing a preserved checkout for a later session is a deferred feature. It
+  must show the real branch and git status, and the new session must still
+  belong to the original project.
 
 ### 4. Workspace sweep
 
@@ -310,21 +312,48 @@ the hub must not inspect a remote filesystem.
   exposes only a directory and strategy, not clean/merged/unpushed state, so a
   trustworthy live-worktree preflight needs a new provider capability.
 
-## Later phases
+## Operator workflow
 
-- **Phase 3 — restore and sweep**: recreate from branch or commit, relink moved
-  checkouts, reuse preserved checkouts, optional retention cap, bulk cleanup
-  after review, and the live-worktree removal preflight described above.
+The hub never removes a live worktree. The operator owns that step:
+
+1. Review the checkout outside the hub: worktree list, diff, branch/PR, running
+   agents, unpushed commits.
+2. Remove it with the provider or plain git after the work is safe:
+   - `git worktree remove /home/me/worktrees/task-a`
+   - `git worktree prune -v` for a registration whose directory already vanished
+   - `git branch -d feature/task-a` only when the branch is merged and unused
+3. Open the affected session in the hub. Choose **Move session** when another
+   directory is valid, or **Archive** when the checkout is intentionally gone.
+   The transcript and the move destinations stay.
+
+Phase 2 archives only after the checkout is already missing; it refuses an
+attached checkout. Do not use `--force` unless the work is intentionally
+discarded.
+
+## Deferred Phase 3
+
+Phase 3 is **not planned**. It would require a provider worktree capability the
+hub does not have:
+
+- list checkouts with branch, HEAD, merged, dirty, unpushed, locked, and running
+  state;
+- create, remove, and repair a checkout on the provider;
+- capture branch/HEAD before removal;
+- restore from a branch or commit, relink a moved checkout, reuse a preserved
+  checkout, and run a reviewed cleanup sweep.
+
+OpenCode currently exposes only a directory and strategy. Building a cleanup UI
+on that would risk deleting dirty or unpushed work, so the hub deliberately
+stays out of worktree removal. Revisit only if the provider exposes the
+operations, or if the product explicitly takes ownership of provider-side
+worktree management.
 
 ## Open questions
 
-- Should `workspace` be stored at archive time, or always derived plus archive
-  metadata? Phase 1 derives; Phase 2 stores only the archive record.
 - File previews and attachments from a missing workspace need an explicit empty
   state, not a provider error.
-- Providers without `move`: the only Phase 1 action is archive/delete, which
-  arrives in Phase 2. Phase 1 shows the banner without a primary action for
-  those providers.
+- Providers without `move`: the banner offers Archive but no primary recovery
+  action. Keep the copy honest and the operator workflow explicit.
 - A parent session's directory can itself be missing; Phase 1 filters the
   current directory but does not verify every recommendation before offering
   it. Validate on submit and let the provider refuse.
