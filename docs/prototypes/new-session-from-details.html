@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · New session from Details</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      .proto-bar {
+        display: flex;
+        min-height: 40px;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 0 var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--rail);
+      }
+
+      .proto-title {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .proto-note {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .proto-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-left: auto;
+      }
+
+      .proto-action,
+      .proto-theme {
+        min-height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+      }
+
+      .proto-layout {
+        display: grid;
+        min-height: 0;
+        flex: 1 1 auto;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: var(--space-4);
+        padding: var(--space-4);
+      }
+
+      .chat-shell {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+        box-shadow: var(--shadow-md);
+      }
+
+      .chat-topbar {
+        display: flex;
+        min-height: 54px;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0 var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--rail);
+      }
+
+      .chat-topbar h1 {
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        font-size: var(--text-lg);
+        font-weight: 600;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chat-topbar .spacer {
+        flex: 1;
+      }
+
+      .topbar-details {
+        display: none;
+      }
+
+      .chat-transcript {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: var(--space-5);
+      }
+
+      .transcript-inner {
+        width: min(820px, 100%);
+        margin: 0 auto;
+      }
+
+      .chat-session-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-bottom: var(--space-3);
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .composer-wrap {
+        padding: 0 var(--space-5) 18px;
+        background: linear-gradient(to top, var(--bg) 72%, transparent);
+      }
+
+      .composer {
+        width: min(820px, 100%);
+      }
+
+      .details-panel {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--sidebar);
+        box-shadow: var(--shadow-md);
+      }
+
+      .details-body {
+        min-height: 0;
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: var(--space-4);
+      }
+
+      .details-head {
+        margin-bottom: var(--space-3);
+      }
+
+      .details-footer {
+        position: sticky;
+        bottom: 0;
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4) var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+        background: var(--sidebar);
+      }
+
+      .details-footer .btn {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      .details-footer-note {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .details-scrim {
+        position: fixed;
+        z-index: 25;
+        inset: 40px 0 0;
+        background: rgb(0 0 0 / 48%);
+      }
+
+      .new-session-backdrop {
+        z-index: 60;
+      }
+
+      .new-session-modal {
+        width: min(560px, 100%);
+      }
+
+      .new-session-modal .modal-head {
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+
+      .new-session-modal .modal-head p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .new-session-context-label {
+        margin: 0 0 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .new-session-context {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .details-links .text-button {
+        min-height: 28px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .details-links .text-button:hover {
+        color: var(--text);
+      }
+
+      .new-session-context strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .new-session-note {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .new-session-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-5) var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .field select,
+      .field input,
+      .field textarea {
+        width: 100%;
+      }
+
+      @media (max-width: 1320px) {
+        .proto-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .details-panel {
+          position: fixed;
+          z-index: 30;
+          inset: 40px 0 0 auto;
+          width: min(360px, 100%);
+          border: 0;
+          border-left: 1px solid var(--border);
+          border-radius: 0;
+          transform: translateX(100%);
+          transition: transform 160ms ease;
+        }
+
+        .details-panel.is-open {
+          transform: none;
+        }
+
+        .topbar-details {
+          display: inline-flex;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .proto-layout {
+          gap: 0;
+          padding: 0;
+        }
+
+        .chat-shell {
+          border-right: 0;
+          border-left: 0;
+          border-radius: 0;
+        }
+
+        .chat-transcript {
+          padding: var(--space-4);
+        }
+
+        .composer-wrap {
+          padding: 0 var(--space-3) var(--space-3);
+        }
+
+        .details-panel {
+          top: 40px;
+          width: 100%;
+        }
+
+        .details-footer .btn {
+          min-height: 44px;
+        }
+
+        .new-session-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .new-session-grid .span-2 {
+          grid-column: auto;
+        }
+
+        .new-session-actions .btn {
+          min-height: 44px;
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+          font-size: 16px;
+        }
+
+        .proto-note {
+          display: none;
+        }
+      }
+
+      @media (max-width: 360px) {
+        .proto-title {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar">
+      <span class="proto-title">Session chat · new session</span>
+      <span class="proto-note">Details footer · mock data</span>
+      <div class="proto-actions">
+        <button class="proto-action" type="button" id="reset-demo">Reset demo</button>
+        <button class="proto-theme" type="button" id="theme-toggle">Theme</button>
+      </div>
+    </div>
+
+    <main class="proto-layout">
+      <section class="chat-shell" aria-label="Session chat">
+        <header class="chat-topbar">
+          <h1>Fix the auth race in the gateway</h1>
+          <span class="spacer"></span>
+          <span class="status-chip"><i></i>idle</span>
+          <button
+            class="icon-btn topbar-details"
+            type="button"
+            id="details-toggle"
+            title="Session details"
+            aria-label="Session details"
+            aria-expanded="false"
+            aria-controls="details-panel"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M15 5v14"/></svg>
+          </button>
+        </header>
+
+        <div class="chat-transcript">
+          <div class="transcript-inner">
+            <div class="chat-session-head">
+              <span class="provider-badge"><i></i>OpenCode</span>
+              <span class="dot-sep">·</span><span>oktoso</span>
+              <span class="dot-sep">·</span><span>build</span>
+              <span class="dot-sep">·</span><span>sonnet</span>
+            </div>
+
+            <div class="message user">
+              <div class="message-role"><span class="avatar">Y</span>You</div>
+              <div class="message-body">
+                <p>The refresh path has two writers and the token rotates while a request is reading it. Fix the race and add a regression test.</p>
+              </div>
+            </div>
+
+            <div class="message assistant">
+              <div class="message-role"><span class="avatar">A</span>Agent</div>
+              <div class="message-body">
+                <p>Both writers share the refresh promise. I will serialize rotation behind one in-flight promise and cover the read-during-rotate case in <code>auth.test.ts</code>.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <form class="composer" id="composer-form">
+            <textarea id="composer" rows="2" placeholder="Reply…" aria-label="Message"></textarea>
+            <div class="row">
+              <button class="composer-context-chip" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                <span class="composer-context-label"><span class="composer-context-agent">build</span> · sonnet</span>
+              </button>
+              <span class="spacer"></span>
+              <button class="send-btn" type="submit">Send</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <span class="details-scrim" id="details-scrim" hidden></span>
+
+      <aside class="details-panel" id="details-panel" aria-label="Session details" tabindex="-1">
+        <div class="details-body">
+          <div class="details-head">
+            <div class="details-title">Details</div>
+            <button class="icon-btn" type="button" id="details-close" aria-label="Close details">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+
+          <section class="details-section">
+            <div class="details-label">Provider</div>
+            <div class="details-value">OpenCode</div>
+          </section>
+          <section class="details-section">
+            <div class="details-label">Project</div>
+            <div class="details-value">oktoso</div>
+          </section>
+          <section class="details-section">
+            <div class="details-label">Working context</div>
+            <div class="details-value mono">/home/me/oktoso</div>
+            <p class="details-footer-note">This checkout is shared by every session opened from this directory.</p>
+          </section>
+          <section class="details-section">
+            <div class="details-label">Agent</div>
+            <div class="details-value">build</div>
+          </section>
+          <section class="details-section">
+            <div class="details-label">Model</div>
+            <div class="details-value">sonnet</div>
+          </section>
+          <section class="details-section">
+            <div class="details-label">Data</div>
+            <div class="details-links">
+              <button class="text-button" type="button">Export Markdown</button>
+              <button class="text-button" type="button">Export JSON</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="details-footer">
+          <button class="btn small" type="button" id="new-session-action">
+            New session
+          </button>
+          <button class="btn small" type="button" id="fork-session-action">Fork session</button>
+          <button class="btn small" type="button">Mark read</button>
+          <p class="details-footer-note">
+            New session starts fresh with this provider, project, agent, and model. Fork copies this conversation.
+          </p>
+        </div>
+      </aside>
+    </main>
+
+    <div class="modal-backdrop new-session-backdrop" id="new-session-backdrop" hidden>
+      <section
+        class="modal new-session-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-session-title"
+        aria-describedby="new-session-desc"
+      >
+        <div class="modal-head">
+          <div>
+            <h2 id="new-session-title">New session</h2>
+            <p id="new-session-desc">A fresh chat. History and lineage stay with the current session.</p>
+          </div>
+          <button class="icon-btn" type="button" id="new-session-close" aria-label="Close new session">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <form id="new-session-form">
+          <div class="modal-body">
+            <p class="new-session-context-label">Starting from</p>
+            <div class="new-session-context">
+              <span class="provider-badge"><i></i>OpenCode</span>
+              <span>·</span><span>oktoso</span>
+              <span>·</span><strong>build</strong>
+              <span>·</span><span>sonnet</span>
+            </div>
+
+            <div class="new-session-grid">
+              <div class="field">
+                <label for="new-session-provider">Provider</label>
+                <select id="new-session-provider">
+                  <option>Desktop OpenCode</option>
+                  <option>Open WebUI</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="new-session-title-input">Title</label>
+                <input
+                  id="new-session-title-input"
+                  aria-required="true"
+                  placeholder="Investigate auth race"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="field span-2">
+                <label for="new-session-directory">Project directory</label>
+                <input id="new-session-directory" value="/home/me/oktoso" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="new-session-agent">Agent</label>
+                <select id="new-session-agent">
+                  <option>build</option>
+                  <option>plan</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="new-session-model">Model</label>
+                <select id="new-session-model">
+                  <option>sonnet</option>
+                  <option>deepseek-v4.1-flash</option>
+                </select>
+              </div>
+              <div class="field span-2">
+                <label for="new-session-prompt">First prompt</label>
+                <textarea id="new-session-prompt" rows="3" placeholder="Start by reading the auth middleware."></textarea>
+              </div>
+            </div>
+
+            <p class="new-session-note">
+              Both chats share this checkout. Create a worktree first for genuinely parallel work.
+            </p>
+          </div>
+
+          <div class="new-session-actions">
+            <button class="btn ghost" type="button" id="new-session-cancel">Cancel</button>
+            <button class="btn primary" type="submit" id="new-session-create" disabled>Create session</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const html = document.documentElement;
+      const detailsPanel = document.getElementById("details-panel");
+      const detailsScrim = document.getElementById("details-scrim");
+      const detailsToggle = document.getElementById("details-toggle");
+      const detailsClose = document.getElementById("details-close");
+      const backdrop = document.getElementById("new-session-backdrop");
+      const modal = backdrop.querySelector(".new-session-modal");
+      const titleInput = document.getElementById("new-session-title-input");
+      const createButton = document.getElementById("new-session-create");
+      const form = document.getElementById("new-session-form");
+      const toast = document.getElementById("toast");
+      let toastTimer = null;
+      let lastTrigger = null;
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 3600);
+      }
+
+      function openDetails() {
+        detailsPanel.classList.add("is-open");
+        detailsScrim.hidden = false;
+        detailsToggle.setAttribute("aria-expanded", "true");
+        detailsPanel.focus();
+      }
+
+      function closeDetails() {
+        detailsPanel.classList.remove("is-open");
+        detailsScrim.hidden = true;
+        detailsToggle.setAttribute("aria-expanded", "false");
+        detailsToggle.focus();
+      }
+
+      function openNewSession(trigger) {
+        lastTrigger = trigger ?? document.activeElement;
+        toast.classList.remove("show");
+        backdrop.hidden = false;
+        requestAnimationFrame(() => titleInput.focus());
+      }
+
+      function closeNewSession() {
+        backdrop.hidden = true;
+        if (lastTrigger instanceof HTMLElement && lastTrigger.isConnected) {
+          lastTrigger.focus();
+        }
+      }
+
+      function refreshCreateState() {
+        createButton.disabled = titleInput.value.trim().length === 0;
+      }
+
+      document.getElementById("new-session-action").addEventListener("click", (event) => {
+        openNewSession(event.currentTarget);
+      });
+      document.getElementById("new-session-close").addEventListener("click", closeNewSession);
+      document.getElementById("new-session-cancel").addEventListener("click", closeNewSession);
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) closeNewSession();
+      });
+      titleInput.addEventListener("input", refreshCreateState);
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const title = titleInput.value.trim();
+        if (!title) {
+          titleInput.focus();
+          return;
+        }
+        closeNewSession();
+        showToast(`Session “${title}” created.`);
+      });
+
+      document.getElementById("fork-session-action").addEventListener("click", () => {
+        showToast("Fork copies this conversation and its lineage. New session starts fresh.");
+      });
+
+      detailsToggle.addEventListener("click", () => {
+        if (detailsPanel.classList.contains("is-open")) closeDetails();
+        else openDetails();
+      });
+      detailsClose.addEventListener("click", closeDetails);
+      detailsScrim.addEventListener("click", closeDetails);
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !backdrop.hidden) {
+          event.preventDefault();
+          closeNewSession();
+          return;
+        }
+        if (event.key === "Escape" && detailsPanel.classList.contains("is-open")) {
+          event.preventDefault();
+          closeDetails();
+        }
+      });
+
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        html.dataset.theme = html.dataset.theme === "light" ? "dark" : "light";
+      });
+
+      document.getElementById("reset-demo").addEventListener("click", () => {
+        closeDetails();
+        closeNewSession();
+        titleInput.value = "";
+        refreshCreateState();
+      });
+
+      refreshCreateState();
+    </script>
+  </body>
+</html>
