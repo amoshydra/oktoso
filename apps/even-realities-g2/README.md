@@ -87,7 +87,8 @@ longer replies, and phone-side question forms.
   `/api/v1/automation/approvals`. Child sessions do not add unread noise. Error
   rows name the provider (`! desktop-opencode · …`) so a failure is
   attributable. All blocking items are shown; the Inbox adds a `More` row when
-  the list is capped.
+  the list is capped. Tapping an unread row opens the chat directly and marks it
+  read; blocking and error rows keep their action screen.
   A blocking item that arrives while Home is open opens the Inbox by itself.
   With nothing active the screen is a single top-aligned line — the glyph and
   title of the session you were last in — and one tap resumes it. With no

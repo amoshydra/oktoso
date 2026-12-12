@@ -172,6 +172,7 @@ Seed or open a session with at least 300 readable lines.
 | D1 | Leave a session with a pending question, then open Home. | The `Current` row starts with `?`. |
 | D2 | Open Recent with a pending question in one of the five sessions. | That row reads `QUESTION · <session>`. |
 | D3 | Open Inbox with an unread session whose latest message asks a question. | The row reads `QUESTION` instead of `UNREAD`. |
+| D3b | Open Inbox with an unread session that has no question. | One tap opens the chat directly; no Mark read / Open chooser, and the row is read on return. |
 | D4 | Open that attention item. | The summary shows the question text; the action reads `Answer in chat`. |
 | D5 | Answer the question and return to Home/Inbox. | The marker clears without reopening the session. |
 | D6 | Put the hub behind a slow or failing provider. | Discovery omissions do not clear existing markers; the app stays usable. |

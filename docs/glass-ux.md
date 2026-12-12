@@ -176,6 +176,10 @@ expands the list. The home screen shows the total count. Unread sessions are
 still capped by the attention policy; blocking items are never hidden behind the
 cap.
 
+Tapping an unread row opens the chat directly; opening marks it read, so there
+is no separate Mark read / Open chooser. Blocking items and errors keep their
+action screen, where approving, denying, answering, or dismissing happens.
+
 ### Subagents
 
 Sessions with `parentRef` are child sessions. They are implementation detail for

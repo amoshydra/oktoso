@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Attention } from "@amoshydra/oktoso-contracts";
-import { sortAttention, visibleAttention } from "./attention-model";
+import {
+  opensChatDirectly,
+  sortAttention,
+  visibleAttention,
+} from "./attention-model";
 
 function item(id: string, priority: Attention["priority"]): Attention {
   return {
@@ -65,5 +69,24 @@ describe("G2 attention model", () => {
       "normal-1",
       "normal-2",
     ]);
+  });
+});
+
+describe("opensChatDirectly", () => {
+  it("opens an unread row without the action chooser", () => {
+    expect(opensChatDirectly(item("unread", "normal"))).toBe(true);
+  });
+
+  it("keeps the action screen for blocking rows", () => {
+    expect(opensChatDirectly(item("permission", "blocking"))).toBe(false);
+  });
+
+  it("keeps the action screen for errors", () => {
+    expect(
+      opensChatDirectly({
+        ...item("error", "high"),
+        type: "error",
+      }),
+    ).toBe(false);
   });
 });

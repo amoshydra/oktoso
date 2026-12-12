@@ -76,6 +76,7 @@ import {
   type SuggestionTarget,
 } from "./answer-model";
 import { glassInput, type GlassInput } from "./input";
+import { opensChatDirectly } from "./attention-model";
 import { phoneListBody, stripActionPrefix } from "./phone-list";
 import { LiveBatcher } from "./live-batch";
 import {
@@ -2489,6 +2490,13 @@ function attentionListSignature(items: Attention[]): string {
 async function openAttention(index: number): Promise<void> {
   const item = visibleAttention(state.attention, state.attentionExpanded)[index];
   if (!item) return;
+  if (opensChatDirectly(item)) {
+    // Opening marks the session read; a Mark read / Open chooser only adds a
+    // tap to the one action that matters.
+    clearFailure();
+    await openChat(item.sessionRef, item.title, "inbox");
+    return;
+  }
   state.selectedAttention = item;
   clearFailure();
   state.screen = "attention";
@@ -2888,6 +2896,11 @@ async function openAttentionByID(id: string | undefined): Promise<void> {
     item = state.attention.find((candidate) => candidate.id === id);
   }
   if (item) {
+    if (opensChatDirectly(item)) {
+      clearFailure();
+      await openChat(item.sessionRef, item.title, "inbox");
+      return;
+    }
     state.selectedAttention = item;
     state.screen = "attention";
     render();

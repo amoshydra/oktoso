@@ -27,3 +27,14 @@ export function visibleAttention(
   const limit = Math.max(5, blocking.length);
   return [...blocking, ...normal.slice(0, Math.max(0, limit - blocking.length))];
 }
+
+/**
+ * Which Inbox rows skip the action screen.
+ *
+ * An unread row has one meaningful next step: open the chat. Opening already
+ * marks it read, so a Mark read / Open chooser only adds a tap. Blocking items
+ * keep their screen because approving, denying, or answering is the point.
+ */
+export function opensChatDirectly(item: Attention): boolean {
+  return item.type === "unread";
+}
