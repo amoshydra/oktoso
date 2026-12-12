@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { JsonStateStore } from "./json-store";
@@ -74,5 +74,40 @@ describe("JsonStateStore", () => {
     await expect(JsonStateStore.open({ filePath })).rejects.toThrow(
       /Unsupported hub state schema version/,
     );
+  });
+});
+
+describe("JsonStateStore provider runs", () => {
+  it("loads a pre-change file and defaults the run index", async () => {
+    const root = await tempRoot();
+    const filePath = join(root, "state.json");
+    await writeFile(
+      filePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        lastSeq: 0,
+        readMarkers: {},
+        attention: {},
+        drafts: {},
+        idempotency: {},
+      }),
+      "utf8",
+    );
+
+    const store = await JsonStateStore.open({ filePath });
+    expect(store.getState().providerRuns).toEqual({});
+
+    await store.update((state) => {
+      state.providerRuns["pi-hermes"] = [
+        { runID: "run_1", sessionRef: "pi-hermes:api-1" },
+      ];
+    });
+    await store.close();
+
+    const reopened = await JsonStateStore.open({ filePath });
+    expect(reopened.getState().providerRuns["pi-hermes"]).toEqual([
+      { runID: "run_1", sessionRef: "pi-hermes:api-1" },
+    ]);
+    await reopened.close();
   });
 });

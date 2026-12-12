@@ -459,7 +459,7 @@ Provider reads use stale-while-revalidate rather than a synchronous full sync:
 - `MessageService` owns per-session message pages.
 - `SendJobService` owns long-running provider sends, streaming parts, cancellation, and write-back. Jobs are in-process for the first release. On restart, an interrupted job is marked incomplete and the provider remains canonical.
 - Both are write-through to memory caches and emit domain events.
-- List requests merge provider pages by `updatedAt`; the hub cursor contains per-provider cursors and the last sort key.
+- List requests merge provider pages by `updatedAt`; the hub session cursor is keyset on `(updatedAt, ref)`, and legacy offset cursors are still decoded for one release.
 - Message cursors are provider cursors wrapped in an opaque hub cursor.
 - Single-flight prevents duplicate provider fetches.
 
@@ -531,7 +531,15 @@ interface HubState {
   schemaVersion: number;
   lastSeq: number;
   readMarkers: Record<string, { readAt: number; updatedAt: number }>;
-  attention: Record<string, { acknowledgedAt?: number; snoozedUntil?: number }>;
+  attention: Record<
+    string,
+    {
+      acknowledgedAt?: number;
+      updatedAt?: number;
+      sessionRef?: string;
+      snoozedUntil?: number;
+    }
+  >;
   drafts: Record<string, { text: string; updatedAt: number }>;
   idempotency: Record<
     string,

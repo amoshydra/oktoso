@@ -357,6 +357,7 @@ Mapping notes:
 - For replies, use stateless `POST /api/chat/completions` without `chat_id`, consume the SSE chunks, then write the resulting messages back with `POST /api/v1/chats/{id}`. This keeps streaming under hub control. The adapter parses `choices[0].delta.content` into live assistant `message.created`/`message.updated` events while the stream runs; `waitForCompletion` remains the completion barrier and the final provider message replaces the live text.
 - Native Socket.IO integration is a later improvement for exact UI behavior.
 - Open WebUI has no blocking approval model. Attention comes from unread state, streaming state, and errors.
+- The list and detail endpoints expose disjoint fields: the list has `active` and `last_read_at`, the detail has the current branch and model. One derivation (`openwebui/status.ts`) owns the status rules, and a failure seen in detail stays visible on the list row until a later detail read contradicts it. A run that has not updated the chat for 30 minutes is treated as stuck, so the composer cannot stay in Steer forever.
 
 ### 8.3 Hermes
 
@@ -389,7 +390,7 @@ Mapping notes:
 - Use the TUI gateway when the hub must attach to existing Hermes sessions. Use the API server for new sessions and stateless runs.
 - Approvals are blocking attention items. Clarify prompts surface through `pending_controls` on the run detail, not the session chat stream; the WS event bus also exposes `clarify.request` / `clarify.settled`.
 - Hermes keeps sessions in `~/.hermes/state.db`. The hub does not read that database directly. It uses the APIs.
-- There is no run-list endpoint: `GET /v1/runs` returns 405. Approvals and clarify prompts are read from `pending_controls` on `GET /v1/runs/{id}` for admission-backed runs, and approvals also arrive live as `approval.request`.
+- There is no run-list endpoint: `GET /v1/runs` returns 405. Approvals and clarify prompts are read from `pending_controls` on `GET /v1/runs/{id}` for admission-backed runs, and approvals also arrive live as `approval.request`. Because nothing can enumerate runs, the hub persists a small run index (run id, session ref, timestamps) and verifies it against `GET /v1/runs/{id}` after a restart. Without that, a run blocked on an approval disappears from attention.
 - A pending clarify alone leaves the run at `status: "running"`; `waiting_for_approval` is set only when a control has `kind: "approval"`. Detect prompts from the control kind, never from status.
 
 Adapter implementation (API server slice, verified against 0.23.2):
@@ -403,6 +404,7 @@ Adapter implementation (API server slice, verified against 0.23.2):
 - `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<prompt>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.
 - A dropped run stream resumes with `Last-Event-ID` (or `?last_seq=`), dedupes frames by `id`/`seq`, tolerates id-less comment and `replay.truncated` frames, and stops after a reconnect yields nothing new. A `replay.truncated` frame triggers a transcript refresh.
 - `pending_controls` is the canonical prompt projection for admission-backed runs and is populated only while the session is live. Approvals and clarify prompts share one envelope; `prompt_id` is the request id echoed back.
+- Live message ids and stored transcript ids are not guaranteed to be the same. The adapter emits one envelope shape for both, and on `assistant.completed` it re-reads the newest transcript page, emits the stored parts and timestamp under the live id, and remembers that mapping so a refetch does not look like a second message. Reasoning stays fetched-only because the live event set carries none.
 - Clarify prompts map to a question attention (`clarify:<run>:<prompt>`) and are answered with `POST /v1/runs/{id}/clarify` and exactly `{ request_id, execution_generation, answer }`. The endpoint is strict and only resolves admission-backed runs; `run_clarify` is not listed in `/v1/capabilities`, so the adapter does not gate on capabilities.
 - Shapes are pinned by the fake Hermes server and the adapter tests. The TUI gateway remains.
 
@@ -880,7 +882,7 @@ Use SQLite when Node's `node:sqlite` is available. Fall back to a JSON file for 
   file and hot-loads the adapter; credentials are write-only in API responses.
 - `read_markers`: session ref, last viewed event or timestamp, updatedAt.
 - `drafts`: session ref, client device ID, text, updatedAt.
-- `attention_state`: attention ID, acknowledgedAt, snoozedUntil.
+- `attention_state`: attention ID, acknowledgedAt, the acknowledged revision, session ref, snoozedUntil. Hub-owned error/unread ids are stable across revisions; an error acknowledgement lasts while the status is `error`, an unread one until a newer revision, and both are pruned when the condition clears or the session disappears.
 - `devices`: optional client device records for sync.
 - `event_cursor`: optional per-client cursor.
 
@@ -1110,7 +1112,9 @@ Estimate: a 2k to 4k line TypeScript hub becomes a 3k to 6k line Rust hub. The w
 - **Attachments:** later. The canonical message model reserves a file part.
 - **Search:** the hub searches its own transcript cache, so it only finds what
   the cache holds. `/api/v1/search` ranks sessions and messages; nothing is
-  sent to a provider.
+  sent to a provider. The score is recomputed from live corpus statistics, so
+  results are returned in one page (limit up to 200) instead of an offset
+  cursor that could skip or repeat rows.
 - **Android process death:** the hub must recover from restarts and provider disconnects.
 - **Glasses/VR:** clients share the API, but their input models differ. Design them after the web client works.
 

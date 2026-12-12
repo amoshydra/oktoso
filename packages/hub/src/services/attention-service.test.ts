@@ -320,3 +320,148 @@ describe("AttentionService subagent policy", () => {
     );
   });
 });
+
+describe("AttentionService acknowledgement identity", () => {
+  function harness(initial: Session[]) {
+    const sessions = initial.map((entry) => ({ ...entry }));
+    const store = new MemoryStateStore();
+    const events: Array<{ type: string; data: Attention }> = [];
+    const registry = {
+      adapters: () => [
+        { id: "desktop-opencode", listAttention: async () => [] },
+      ],
+      timeoutMs: () => 15_000,
+    } as unknown as ProviderRegistry;
+    const sessionService = {
+      list: async () => ({
+        data: sessions.map((entry) => ({ ...entry })),
+        cursor: { previous: null, next: null },
+      }),
+      markRead: async (ref: string) => {
+        const session = sessions.find((entry) => entry.ref === ref);
+        if (session) session.unread = false;
+      },
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+    const eventBus = {
+      publish: async (type: string, data: Attention) => {
+        events.push({ type, data });
+        return {};
+      },
+    } as unknown as EventBus;
+    const service = new AttentionService(
+      registry,
+      sessionService,
+      store,
+      eventBus,
+      logger,
+      { now: () => now, ttlMs: 60_000 },
+    );
+    return { service, sessions, store, events };
+  }
+
+  async function items(service: AttentionService): Promise<Attention[]> {
+    return (await service.list()).data;
+  }
+
+  it("keeps one id across a revision bump", async () => {
+    const error = session({ status: "error" });
+    const h = harness([error]);
+    await h.service.refresh();
+    const first = (await items(h.service)).find((item) => item.type === "error");
+    expect(first?.id).toBe("desktop-opencode:error:ses_main");
+
+    h.sessions[0]!.updatedAt = now - 500;
+    await h.service.refresh();
+    const second = (await items(h.service)).find((item) => item.type === "error");
+    expect(second?.id).toBe(first?.id);
+  });
+
+  it("keeps an error dismissed until it stops being an error", async () => {
+    const h = harness([session({ status: "error" })]);
+    await h.service.refresh();
+    const id = (await items(h.service)).find((item) => item.type === "error")!
+      .id;
+    await h.service.act(id, "dismiss");
+    expect((await items(h.service)).some((item) => item.type === "error")).toBe(
+      false,
+    );
+
+    // A revision bump alone must not bring the dismissed alert back.
+    h.sessions[0]!.updatedAt = now - 500;
+    await h.service.refresh();
+    expect((await items(h.service)).some((item) => item.type === "error")).toBe(
+      false,
+    );
+
+    h.sessions[0]!.status = "idle";
+    await h.service.refresh();
+    expect(Object.keys(h.store.getState().attention)).toHaveLength(0);
+
+    h.sessions[0]!.status = "error";
+    h.sessions[0]!.updatedAt = now - 400;
+    await h.service.refresh();
+    expect((await items(h.service)).some((item) => item.type === "error")).toBe(
+      true,
+    );
+  });
+
+  it("re-raises unread only for newer activity", async () => {
+    const h = harness([session({ unread: true })]);
+    await h.service.refresh();
+    const id = (await items(h.service)).find((item) => item.type === "unread")!
+      .id;
+    await h.service.act(id, "mark_read");
+    expect((await items(h.service)).some((item) => item.type === "unread")).toBe(
+      false,
+    );
+
+    h.sessions[0]!.unread = true;
+    h.sessions[0]!.updatedAt = now - 1_000;
+    await h.service.refresh();
+    expect((await items(h.service)).some((item) => item.type === "unread")).toBe(
+      false,
+    );
+
+    h.sessions[0]!.updatedAt = now - 500;
+    await h.service.refresh();
+    expect((await items(h.service)).some((item) => item.type === "unread")).toBe(
+      true,
+    );
+  });
+
+  it("drops acknowledgements when the session disappears", async () => {
+    const h = harness([session({ unread: true })]);
+    await h.service.refresh();
+    const id = (await items(h.service)).find((item) => item.type === "unread")!
+      .id;
+    await h.service.act(id, "dismiss");
+    expect(h.store.getState().attention[id]).toBeDefined();
+
+    h.sessions.length = 0;
+    await h.service.refresh();
+    expect(h.store.getState().attention[id]).toBeUndefined();
+  });
+
+  it("removes pre-upgrade revision ids and caps the map", async () => {
+    const h = harness([session()]);
+    await h.store.update((state) => {
+      state.attention["desktop-opencode:unread:ses_main:1793000000000"] = {
+        acknowledgedAt: now,
+      };
+      for (let index = 0; index < 505; index += 1) {
+        state.attention[`desktop-opencode:permission:req_${index}`] = {
+          acknowledgedAt: now + index,
+        };
+      }
+    });
+
+    await h.service.refresh();
+
+    const acked = h.store.getState().attention;
+    expect(
+      acked["desktop-opencode:unread:ses_main:1793000000000"],
+    ).toBeUndefined();
+    expect(Object.keys(acked).length).toBeLessThanOrEqual(500);
+  });
+});

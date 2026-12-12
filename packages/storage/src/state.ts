@@ -15,6 +15,7 @@ import {
   zHandoff,
   zHandoffAutoSend,
   zHandoffPolicy,
+  zProviderRun,
   zSessionWorkspace,
   DEFAULT_HANDOFF_POLICY,
 } from "@amoshydra/oktoso-contracts";
@@ -26,6 +27,10 @@ export const zReadMarker = z.object({
 
 export const zAttentionState = z.object({
   acknowledgedAt: z.number().int().nonnegative().optional(),
+  /** The session revision the acknowledgement applies to. */
+  updatedAt: z.number().int().nonnegative().optional(),
+  /** The session the acknowledgement belongs to, for pruning without id parsing. */
+  sessionRef: z.string().optional(),
   snoozedUntil: z.number().int().nonnegative().optional(),
 });
 
@@ -130,6 +135,8 @@ export const zHubState = z.object({
   handoffAutoSends: z.array(zHandoffAutoSend).max(5_000).default([]),
   /** Pending and recent cross-session handoffs. Bounded. */
   handoffs: z.array(zHandoff).max(100).default([]),
+  /** Provider runs that must survive a restart, keyed by provider id. */
+  providerRuns: z.record(z.string(), z.array(zProviderRun)).default({}),
 });
 
 export type HubState = z.infer<typeof zHubState>;
@@ -168,6 +175,7 @@ export function createInitialState(): HubState {
     handoffPolicy: structuredClone(DEFAULT_HANDOFF_POLICY),
     handoffAutoSends: [],
     handoffs: [],
+    providerRuns: {},
   };
 }
 

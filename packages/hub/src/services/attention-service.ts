@@ -32,6 +32,17 @@ export interface AttentionServiceOptions {
 
 const PRIORITY_ORDER = { blocking: 0, high: 1, normal: 2 } as const;
 
+/** Acknowledgements are only needed while their condition can return. */
+const ATTENTION_ACK_LIMIT = 500;
+/** Pre-upgrade hub ids appended the session revision: `…:unread:ses_x:179…`. */
+const LEGACY_HUB_ATTENTION_ID =
+  /^[^:]+:(?:error|unread):.*:\d{10,}$/;
+
+function hubAttentionType(id: string): "error" | "unread" | undefined {
+  const type = id.split(":")[1];
+  return type === "error" || type === "unread" ? type : undefined;
+}
+
 /**
  * A session view can wait longer than the global cold-start budget: the first
  * open after a restart is exactly when an idle session's pending question must
@@ -243,7 +254,7 @@ export class AttentionService {
         if (session.parentRef) continue;
         if (session.status === "error") {
           const item: Attention = {
-            id: `${session.providerID}:error:${session.nativeID}:${session.updatedAt}`,
+            id: `${session.providerID}:error:${session.nativeID}`,
             sessionRef: session.ref,
             type: "error",
             priority: "high",
@@ -255,7 +266,7 @@ export class AttentionService {
           next.set(item.id, item);
         } else if (session.unread && unreadRefs.has(session.ref)) {
           const item: Attention = {
-            id: `${session.providerID}:unread:${session.nativeID}:${session.updatedAt}`,
+            id: `${session.providerID}:unread:${session.nativeID}`,
             sessionRef: session.ref,
             type: "unread",
             priority: "normal",
@@ -270,9 +281,27 @@ export class AttentionService {
 
       const acknowledged = this.store.getState().attention;
       for (const [id, item] of next) {
-        if (acknowledged[id]?.acknowledgedAt !== undefined) next.delete(id);
-        else next.set(id, item);
+        const ack = acknowledged[id];
+        if (ack?.acknowledgedAt === undefined) continue;
+        const session = sessionByRef.get(item.sessionRef);
+        // An id is stable across revisions. The acknowledgement must therefore
+        // be scoped by meaning: an error stays dismissed while it still is one,
+        // and unread returns only after newer activity.
+        if (item.type === "error") {
+          if (!session || session.status === "error") next.delete(id);
+        } else if (item.type === "unread") {
+          if (
+            !session ||
+            ack.updatedAt === undefined ||
+            session.updatedAt <= ack.updatedAt
+          ) {
+            next.delete(id);
+          }
+        } else {
+          next.delete(id);
+        }
       }
+      await this.pruneAcknowledgements(sessionByRef);
 
       this.items = next;
       this.lastRefresh = this.now();
@@ -326,9 +355,9 @@ export class AttentionService {
       if (item.type === "unread" || item.type === "error") {
         if (action === "mark_read") {
           await this.sessions.markRead(item.sessionRef);
-          await this.acknowledge(id);
+          await this.acknowledge(item);
         } else if (action === "dismiss") {
-          await this.acknowledge(id);
+          await this.acknowledge(item);
         } else {
           throw notImplemented(`Unsupported attention action: ${action}`);
         }
@@ -346,7 +375,7 @@ export class AttentionService {
           input,
           AbortSignal.timeout(30_000),
         );
-        await this.acknowledge(id);
+        await this.acknowledge(item);
         this.sessions.invalidate();
       }
 
@@ -432,11 +461,59 @@ export class AttentionService {
     return Promise.resolve();
   }
 
-  private async acknowledge(id: string): Promise<void> {
+  /**
+   * Drop acknowledgements whose alert can no longer return, and keep the rest
+   * bounded. Stable ids make this possible: one record per session condition,
+   * not one per revision.
+   */
+  private async pruneAcknowledgements(
+    sessions: Map<string, Session>,
+  ): Promise<void> {
+    const state = this.store.getState().attention;
+    const entries = Object.entries(state);
+    if (entries.length === 0) return;
+    const drop = new Set<string>();
+    for (const [id, ack] of entries) {
+      if (ack.acknowledgedAt === undefined) continue;
+      if (LEGACY_HUB_ATTENTION_ID.test(id)) {
+        drop.add(id);
+        continue;
+      }
+      const type = hubAttentionType(id);
+      if (!type) continue; // Provider-owned: the cap handles growth.
+      const session = ack.sessionRef ? sessions.get(ack.sessionRef) : undefined;
+      if (!session) {
+        drop.add(id);
+      } else if (type === "error" && session.status !== "error") {
+        drop.add(id);
+      } else if (type === "unread" && !session.unread) {
+        drop.add(id);
+      }
+    }
+    const remaining = entries.filter(([id]) => !drop.has(id));
+    const over = remaining.length - ATTENTION_ACK_LIMIT;
+    if (over > 0) {
+      remaining
+        .sort(
+          ([, left], [, right]) =>
+            (left.acknowledgedAt ?? 0) - (right.acknowledgedAt ?? 0),
+        )
+        .slice(0, over)
+        .forEach(([id]) => drop.add(id));
+    }
+    if (drop.size === 0) return;
+    await this.store.update((next) => {
+      for (const id of drop) delete next.attention[id];
+    });
+  }
+
+  private async acknowledge(item: Attention): Promise<void> {
     await this.store.update((state) => {
-      state.attention[id] = {
-        ...state.attention[id],
+      state.attention[item.id] = {
+        ...state.attention[item.id],
         acknowledgedAt: this.now(),
+        updatedAt: item.createdAt,
+        sessionRef: item.sessionRef,
       };
     });
   }
