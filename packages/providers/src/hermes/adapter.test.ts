@@ -1300,3 +1300,86 @@ describe("HermesAdapter message identity", () => {
     expect(page.data[0]?.id).toBe("msg_live");
   });
 });
+
+describe("HermesAdapter delta-only runs", () => {
+  it("streams a run-scoped message.delta and projects it on completion", async () => {
+    const events: Array<{
+      type: string;
+      message?: { id: string; parts: unknown[]; createdAt: number };
+    }> = [];
+    const { adapter } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_delta" });
+        return;
+      }
+      if (path === "/v1/runs/run_delta/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sseData(response, { event: "message.delta", run_id: "run_delta", delta: "Hello" }, 1);
+        sseData(response, { event: "message.delta", run_id: "run_delta", delta: " there" }, 2);
+        sseData(response, { event: "run.completed", run_id: "run_delta" }, 3);
+        sseData(response, { event: "done" }, 4);
+        response.end();
+        return;
+      }
+      if (path === "/api/sessions/api-1/messages") {
+        json(response, 200, {
+          object: "list",
+          data: [
+            {
+              id: 42,
+              session_id: "api-1",
+              role: "assistant",
+              content: "Hello there",
+              timestamp: 1_700_000_600,
+              finish_reason: "stop",
+            },
+          ],
+          pagination: { limit: 5, offset: 0, order: "latest", returned: 1 },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.subscribe((event) => {
+      if (event.type === "message.created" || event.type === "message.updated") {
+        events.push({
+          type: event.type,
+          message: (event.data as { message: { id: string; parts: unknown[]; createdAt: number } })
+            .message,
+        });
+      }
+    }, new AbortController().signal);
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Say hello" },
+      AbortSignal.timeout(2_000),
+    );
+
+    await waitFor(
+      () =>
+        events.some(
+          (event) =>
+            event.message?.id === "run_delta:assistant" &&
+            event.message.createdAt === 1_700_000_600_000,
+        ),
+      "the projected delta run",
+    );
+    const streamed = events
+      .filter(
+        (event) =>
+          event.message?.id === "run_delta:assistant" &&
+          event.message.createdAt !== 1_700_000_600_000,
+      )
+      .at(-1)?.message;
+    expect(streamed?.parts).toEqual([{ type: "text", text: "Hello there" }]);
+
+    const page = await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 5, order: "desc" },
+      AbortSignal.timeout(1_000),
+    );
+    expect(page.data[0]?.id).toBe("run_delta:assistant");
+  });
+});

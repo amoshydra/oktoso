@@ -206,6 +206,10 @@ export class HermesAdapter implements ProviderAdapter {
   private readonly clarifications = new Map<string, HermesClarification>();
   /** Stored transcript id -> the live id clients already hold, per session. */
   private readonly storedToLive = new Map<string, string>();
+  /** The live assistant id per run, whether declared or synthesized. */
+  private readonly runLiveIDs = new Map<string, string>();
+  /** Text streamed through `message.delta`, for the completion projection. */
+  private readonly runAssistantText = new Map<string, string>();
   private readonly runs?: ProviderRunStore;
   /** Runs loaded from the store; verified against the provider once. */
   private readonly restoredRuns = new Set<string>();
@@ -738,15 +742,38 @@ export class HermesAdapter implements ProviderAdapter {
           (typeof raw?.id === "string" && raw.id) ||
           stringField(payload, "message_id");
         if (!messageID) return;
+        this.runLiveIDs.set(runID, messageID);
         this.trackMessage(runID, sessionRef, messageID);
         this.ensureLive(sessionRef, messageID);
         this.emitLive(sessionRef, messageID, "message.created");
+        return;
+      }
+      case "message.delta": {
+        // Some API-server builds stream the assistant text as one run-scoped
+        // delta stream with no message id. Synthesize a stable live id and let
+        // the completion projection map it onto the stored row.
+        const delta = typeof payload.delta === "string" ? payload.delta : "";
+        if (!delta) return;
+        const messageID =
+          this.runLiveIDs.get(runID) ?? `${runID}:assistant`;
+        this.runLiveIDs.set(runID, messageID);
+        this.runAssistantText.set(
+          runID,
+          `${this.runAssistantText.get(runID) ?? ""}${delta}`,
+        );
+        this.trackMessage(runID, sessionRef, messageID);
+        this.appendText(sessionRef, messageID, delta);
         return;
       }
       case "assistant.delta": {
         const messageID = stringField(payload, "message_id");
         const delta = typeof payload.delta === "string" ? payload.delta : "";
         if (!messageID || !delta) return;
+        this.runLiveIDs.set(runID, messageID);
+        this.runAssistantText.set(
+          runID,
+          `${this.runAssistantText.get(runID) ?? ""}${delta}`,
+        );
         this.trackMessage(runID, sessionRef, messageID);
         this.appendText(sessionRef, messageID, delta);
         return;
@@ -780,6 +807,8 @@ export class HermesAdapter implements ProviderAdapter {
         // row, emit that projection so a refetch does not look like a second
         // message.
         void this.finishFromProvider(sessionRef, messageID, content);
+        this.runLiveIDs.delete(runID);
+        this.runAssistantText.delete(runID);
         return;
       }
       case "approval.request": {
@@ -800,6 +829,15 @@ export class HermesAdapter implements ProviderAdapter {
       case "run.failed":
       case "run.cancelled":
       case "run.completed": {
+        // A delta-only build never sends assistant.completed. Project the
+        // streamed text onto the stored row before the run is forgotten.
+        const liveID = this.runLiveIDs.get(runID);
+        const text = this.runAssistantText.get(runID);
+        if (liveID && text) {
+          void this.finishFromProvider(sessionRef, liveID, text);
+        }
+        this.runLiveIDs.delete(runID);
+        this.runAssistantText.delete(runID);
         this.dropRun(runID);
         return;
       }
@@ -834,6 +872,8 @@ export class HermesAdapter implements ProviderAdapter {
     for (const [id, item] of this.clarifications) {
       if (item.runID === runID) this.clarifications.delete(id);
     }
+    this.runLiveIDs.delete(runID);
+    this.runAssistantText.delete(runID);
   }
 
   private forgetRun(runID: string): void {
