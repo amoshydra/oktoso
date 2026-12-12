@@ -1117,7 +1117,7 @@ describe("HandoffService automatic replies", () => {
   });
 
   it("resolves a short relay code and reports the reply state to the source", async () => {
-    const { service, emitMessage } = setup(
+    const { service, publish, emitMessage } = setup(
       undefined,
       undefined,
       ids(
@@ -1145,6 +1145,8 @@ describe("HandoffService automatic replies", () => {
     await waitFor(() => service.list({ threadId: parent.id }).length === 2);
     const root = service.list({ sourceRef: source.ref })[0];
     expect(root?.replyState).toBe("pending");
+    // Reads and events use the same shape as the list.
+    expect(service.get(parent.id)?.replyState).toBe("pending");
 
     const reply = service
       .list({ threadId: parent.id })
@@ -1155,6 +1157,18 @@ describe("HandoffService automatic replies", () => {
     });
     await service.approve(reply!.id);
     expect(service.list({ sourceRef: source.ref })[0]?.replyState).toBe("sent");
+    expect(service.get(parent.id)?.replyState).toBe("sent");
+    const rootEvent = publish.mock.calls
+      .filter(
+        ([type, data]) =>
+          type === "handoff.updated" &&
+          (data as { handoff?: { id?: string } }).handoff?.id === parent.id,
+      )
+      .at(-1);
+    expect(
+      (rootEvent?.[1] as { handoff?: { replyState?: string } }).handoff
+        ?.replyState,
+    ).toBe("sent");
 
     // A later turn is still a reply row; it must report its own answer state.
     emitMessage({

@@ -181,7 +181,10 @@ export class SessionService {
             const refs = new Set<string>();
             for (const session of page.data) {
               refs.add(session.ref);
-              this.sessions.set(session.ref, this.applyReadMarker(session));
+              this.sessions.set(
+                session.ref,
+                this.applyReadMarker(this.carryWorkspace(session)),
+              );
             }
             // The provider is authoritative for its own sessions. Drop cached
             // rows it no longer reports, but never drop rows for a provider
@@ -246,6 +249,19 @@ export class SessionService {
 
   private archiveRecord(ref: string): WorkspaceArchive | undefined {
     return this.store?.getState().workspaceArchives[ref];
+  }
+
+  /**
+   * Provider list rows never carry the workspace probe. Keep the last known
+   * result so a background refresh cannot erase it from the list; opening the
+   * session again is what re-probes it.
+   */
+  private carryWorkspace(session: Session): Session {
+    if (session.workspace) return session;
+    const cached = this.sessions.get(session.ref);
+    return cached?.workspace
+      ? { ...session, workspace: cached.workspace }
+      : session;
   }
 
   /** Overlay the hub-owned archive without replacing an attached session. */
@@ -516,11 +532,12 @@ export class SessionService {
       title,
       operationSignal(this.registry, adapter.id, 15_000, 5_000),
     );
-    this.sessions.set(session.ref, session);
+    const merged = this.carryWorkspace(session);
+    this.sessions.set(session.ref, merged);
     await this.transcripts
       ?.retitle(session.ref, session.title, session.updatedAt)
       .catch(() => undefined);
-    return session;
+    return merged;
   }
 
   /**

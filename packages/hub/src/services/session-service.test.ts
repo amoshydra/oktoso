@@ -403,6 +403,41 @@ describe("SessionService workspace", () => {
 
     expect(workspaceStatus).not.toHaveBeenCalled();
   });
+
+  it("keeps the probed workspace across a list refresh", async () => {
+    const session = makeSession({
+      ref: "test:ses_keep_workspace",
+      providerID: "test",
+      title: "Missing checkout",
+      directory: "/home/me/worktrees/removed",
+    });
+    const missing = {
+      state: "missing" as const,
+      directories: ["/home/me/project"],
+    };
+    const adapter = {
+      id: "test",
+      capabilities: { workspace: true, rename: true },
+      getSession: vi.fn(async () => ({ ...session })),
+      listSessions: vi.fn(async () => ({
+        data: [{ ...session }],
+        cursor: { next: null, previous: null },
+      })),
+      renameSession: vi.fn(async () => ({ ...session, title: "Renamed" })),
+      workspaceStatus: vi.fn(async () => missing),
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await sessions.get(session.ref);
+    await sessions.refresh();
+
+    expect(sessions.cachedSession(session.ref)?.workspace).toEqual(missing);
+
+    await expect(sessions.rename(session.ref, "Renamed")).resolves.toMatchObject(
+      { title: "Renamed", workspace: missing },
+    );
+    expect(sessions.cachedSession(session.ref)?.workspace).toEqual(missing);
+  });
 });
 
 describe("SessionService workspace archive", () => {

@@ -271,24 +271,26 @@ export class HandoffService {
             (handoff.threadId ?? handoff.id) === query.threadId),
       )
       .sort((left, right) => right.createdAt - left.createdAt);
-    return rows.map((handoff) => {
-      const latest = state.handoffs
-        .filter(
-          (entry) =>
-            entry.replyTo === handoff.id && entry.status !== "cancelled",
-        )
-        .sort((left, right) => right.createdAt - left.createdAt)[0];
-      if (!latest) return handoff;
-      const replyState =
-        latest.status === "sent"
-          ? "sent"
-          : latest.status === "pending"
-            ? "pending"
-            : latest.status === "failed"
-              ? "failed"
-              : undefined;
-      return replyState ? { ...handoff, replyState } : handoff;
-    });
+    return rows.map((handoff) => this.withReplyState(handoff, state.handoffs));
+  }
+
+  /** The parent card reports the state of its latest uncancelled reply. */
+  private withReplyState(handoff: Handoff, handoffs: Handoff[]): Handoff {
+    const latest = handoffs
+      .filter(
+        (entry) => entry.replyTo === handoff.id && entry.status !== "cancelled",
+      )
+      .sort((left, right) => right.createdAt - left.createdAt)[0];
+    if (!latest) return handoff;
+    const replyState =
+      latest.status === "sent"
+        ? "sent"
+        : latest.status === "pending"
+          ? "pending"
+          : latest.status === "failed"
+            ? "failed"
+            : undefined;
+    return replyState ? { ...handoff, replyState } : handoff;
   }
 
   /** Exact ID, or a unique 12-character relay code. */
@@ -306,9 +308,9 @@ export class HandoffService {
   }
 
   get(id: string): Handoff | undefined {
-    return this.options.store
-      .getState()
-      .handoffs.find((handoff) => handoff.id === id);
+    const state = this.options.store.getState();
+    const handoff = state.handoffs.find((entry) => entry.id === id);
+    return handoff ? this.withReplyState(handoff, state.handoffs) : undefined;
   }
 
   /**
@@ -1090,7 +1092,8 @@ export class HandoffService {
       result = { ...handoff };
     });
     if (!result) throw notFound("Handoff not found");
-    return result;
+    // Return the same shape a read returns, including the thread's reply state.
+    return this.get(id) ?? result;
   }
 
   private async publish(type: "handoff.created" | "handoff.updated", handoff: Handoff) {
