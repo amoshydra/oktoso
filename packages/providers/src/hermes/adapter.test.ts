@@ -696,7 +696,11 @@ describe("HermesAdapter", () => {
       expect.objectContaining({
         method: "POST",
         path: "/v1/runs/run_10/approval",
-        body: { choice: "once", request_id: "req_10" },
+        body: {
+          request_id: "req_10",
+          execution_generation: 2,
+          choice: "once",
+        },
       }),
     );
   });

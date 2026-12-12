@@ -130,6 +130,8 @@ interface HermesPendingApproval {
   attentionID: string;
   runID: string;
   requestID?: string;
+  /** Canonical approvals require the prompt's execution generation. */
+  generation?: number;
   sessionRef: string;
   choices: string[];
   payload: Record<string, unknown>;
@@ -556,15 +558,24 @@ export class HermesAdapter implements ProviderAdapter {
       );
     }
     const requestID = item?.requestID ?? parseAttentionID(id)?.requestID;
+    const generation = item?.generation;
     await this.request(
       `/v1/runs/${encodeURIComponent(runID)}/approval`,
       {},
       signal,
       "POST",
-      {
-        choice,
-        ...(requestID ? { request_id: requestID } : {}),
-      },
+      // Canonical owners require exactly request_id, execution_generation and
+      // choice; legacy owners take the choice with an optional request id.
+      generation !== undefined && requestID
+        ? {
+            request_id: requestID,
+            execution_generation: generation,
+            choice,
+          }
+        : {
+            choice,
+            ...(requestID ? { request_id: requestID } : {}),
+          },
     );
     if (item) this.pending.delete(item.attentionID);
   }
@@ -866,10 +877,15 @@ export class HermesAdapter implements ProviderAdapter {
           (choice): choice is string => typeof choice === "string",
         )
       : ["once", "deny"];
+    const generation =
+      typeof payload.execution_generation === "number"
+        ? payload.execution_generation
+        : undefined;
     const item: HermesPendingApproval = {
       attentionID,
       runID,
       ...(requestID ? { requestID } : {}),
+      ...(generation !== undefined ? { generation } : {}),
       sessionRef,
       choices: choices.length > 0 ? choices : ["once", "deny"],
       payload,
@@ -1261,16 +1277,24 @@ function approvalFromControl(
         : undefined;
   if (!requestID) return undefined;
   const choices = choicesFrom(control.choices, ["once", "deny"]);
+  const generation =
+    typeof control.execution_generation === "number"
+      ? control.execution_generation
+      : undefined;
   return {
     attentionID: `approval:${runID}:${requestID}`,
     runID,
     requestID,
+    ...(generation !== undefined ? { generation } : {}),
     sessionRef,
     choices,
     payload: {
       run_id: runID,
       request_id: requestID,
       choices,
+      ...(generation !== undefined
+        ? { execution_generation: generation }
+        : {}),
       ...(typeof control.question === "string" && control.question.trim()
         ? { description: control.question }
         : {}),
