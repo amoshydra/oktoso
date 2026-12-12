@@ -20,7 +20,35 @@ Some sessions are confidential. Do not inspect, extract, render, transcribe, or 
 
 If a leak reaches a commit, do not rewrite history as part of an unrelated change. Report the file, line, commit, and a redacted description to the owner and let them decide.
 
-Run `pnpm privacy:check` before you commit. It scans tracked and untracked files for home paths, private address ranges, local hostnames, session refs, and key-shaped strings, and prints only redacted matches. A finding is a stop sign, not a style nit.
+`pnpm privacy:check` is necessary but not sufficient. It scans tracked and untracked files for home paths, private address ranges, local hostnames, session refs, and key-shaped strings, and prints only redacted matches. It cannot judge meaning, and CI runs it after the push has already published the commits. Treat it as one input to the review, never as the review itself. A finding is a stop sign, not a style nit.
+
+### Privacy gate before every push
+
+A push is publication. Every agent pushing from this session, and every push
+made on the owner's behalf, must complete this review first — not just the
+script:
+
+1. Run `pnpm privacy:check` and `git diff --check`.
+2. Read every outgoing commit yourself: `git log @{upstream}..HEAD` and
+   `git diff @{upstream}...HEAD` (use `origin/main` when no upstream is set).
+   Review the diff, not the file list.
+3. For each hunk, ask what it reveals about the operator's machine, network,
+   sessions, or accounts even when no rule matches: paraphrased hosts, hardware
+   or model names, ports written in prose, mount points, provider or GPU
+   endpoints, uptime, file listings, log lines, and counts or timings that
+   identify a real session.
+4. Treat session content as private data. Never paste transcripts, message
+   excerpts, tool output, attachment names, or media into an artifact — not
+   even as "example" data. Write synthetic stand-ins instead.
+5. Open every added or changed image, video, and PDF. The scanner skips
+   binaries, and hostnames, usernames, browser tabs, and private UI leak
+   visually.
+6. If a finding cannot be fixed without rewriting published history, stop and
+   report it to the owner. Do not push more on top of it, and do not rewrite
+   history as part of an unrelated change.
+
+When you are unsure whether a value is publishable, omit it or ask the owner.
+"It is probably fine" is not a review.
 
 ## UI work starts here
 
