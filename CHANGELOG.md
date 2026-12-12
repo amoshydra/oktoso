@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.3.5](https://github.com/amoshydra/oktoso/compare/v0.3.4...v0.3.5) (2026-12-12)
+
+
+### Features
+
+* **chat:** add manual context compaction ([c441514](https://github.com/amoshydra/oktoso/commit/c44151428245af0b6b3b5dd71debb3f3ef92a7a3))
+* **chat:** recover sessions with a missing workspace ([f16dac3](https://github.com/amoshydra/oktoso/commit/f16dac36ed88681c9d92852a2aada5325fae8b50))
+* **chat:** render tool markup safely and add message source ([78339e9](https://github.com/amoshydra/oktoso/commit/78339e95e8d7c6712e162bcac87ec90fc5c282d2))
+* **chat:** start a new session from details ([b4f9562](https://github.com/amoshydra/oktoso/commit/b4f956234565dd4c8a6db36ef4f4d3f9f6e3fd39))
+* **chat:** tighten the tool-output and code blocks ([986724f](https://github.com/amoshydra/oktoso/commit/986724fe1f92ca58b82c4ac3e8845416664df312))
+* **chat:** use an inset surface for detected tool output ([5d36587](https://github.com/amoshydra/oktoso/commit/5d36587609991b9f0afe2b619b0ef36ad41d1735))
+* **even-g2:** keep typing on the phone and fix the marker chevron ([7b3dc7a](https://github.com/amoshydra/oktoso/commit/7b3dc7a1d6be4a8ba224a3fbafe25877091f4bb5))
+* **even-g2:** make the phone the form and reply surface ([9f5b21a](https://github.com/amoshydra/oktoso/commit/9f5b21a50f8f929ae83266597ffeda949fdcdad0))
+* **even-g2:** open error Inbox rows directly and dismiss from the menu ([8efe683](https://github.com/amoshydra/oktoso/commit/8efe6831763fc618fd223239f821431af2a870b4))
+* **even-g2:** open unread Inbox rows directly ([5f1207b](https://github.com/amoshydra/oktoso/commit/5f1207b463d0a64efd3621e7fa58f62c6b6aa824))
+* **even-g2:** show clipped questions and prefetch answer suggestions ([d28f3f0](https://github.com/amoshydra/oktoso/commit/d28f3f06c5381fcf64f1e77e443c8d294a4fb952))
+* **hermes:** add the TUI gateway JSON-RPC client ([01ba71f](https://github.com/amoshydra/oktoso/commit/01ba71f52c9a6f15d3e50fc1535c2d54640f8eb0))
+* **providers:** add the adapter SDK and conformance suite ([ed28b79](https://github.com/amoshydra/oktoso/commit/ed28b79f835adaa0caa38c0e7f743c34d7c953a8))
+* **providers:** add the Hermes API-server adapter ([d90f832](https://github.com/amoshydra/oktoso/commit/d90f832e6d1f18ce8ccba453b042ef828d3aee5c))
+* **providers:** restore Hermes runs and unify message identity ([b273c66](https://github.com/amoshydra/oktoso/commit/b273c66c9094db3eff16ea3470f0b7b08590bc4a))
+* **providers:** resume Hermes streams and read clarify prompts ([866d5b0](https://github.com/amoshydra/oktoso/commit/866d5b0020fe38cacd56bce75c5aeed833eff256))
+* **sessions:** delete a session at the provider and in the UI ([05acbb6](https://github.com/amoshydra/oktoso/commit/05acbb6638ca8553c0b066b983833ccf2a383110))
+* **sessions:** hub-owned archive that hides without deleting ([6f48acc](https://github.com/amoshydra/oktoso/commit/6f48acccfd7efb579548cece46c75595345cc880))
+* **sessions:** mark foreign-origin sessions read-only ([a668e6a](https://github.com/amoshydra/oktoso/commit/a668e6a66677dcfdc627a930d1905042e0688dbc))
+* **web:** preview payloads and keep incremental views current ([a7a8a80](https://github.com/amoshydra/oktoso/commit/a7a8a8010a8be23e4f4ae9465bc2b10b31c853f0))
+* **workspace:** archive missing sessions with a preflight ([f5f988d](https://github.com/amoshydra/oktoso/commit/f5f988da82653df0f2127cd4361ec9a065147155))
+
+
+### Bug Fixes
+
+* **even-g2:** keep action rows stripped when the cursor moves ([634c57b](https://github.com/amoshydra/oktoso/commit/634c57b1b8d4474aafdc9b1954741ea4af427a73))
+* **hermes:** return desc transcript pages newest-first ([ca2a6f7](https://github.com/amoshydra/oktoso/commit/ca2a6f7166edbb0241d95bacca80a1cdceebc35b))
+* **hermes:** send execution_generation with canonical approvals ([eb81650](https://github.com/amoshydra/oktoso/commit/eb8165050ba2d7e2510221437db1919d85d18c12))
+* **hermes:** send input on run creation and read structured errors ([467b00e](https://github.com/amoshydra/oktoso/commit/467b00eb763e2627ae59067e3c617c1631ff7dae))
+* **hermes:** stream delta-only runs and project their completion ([38bc802](https://github.com/amoshydra/oktoso/commit/38bc802c953b8d5f03c7a155a99993a4d6802ef2))
+* **hub:** keep workspace and reply state the same on every read ([dc254b9](https://github.com/amoshydra/oktoso/commit/dc254b9db696121fedb6ba1fb9b0ac30a1ab4145))
+* **hub:** keyset session pages, one-page search, and title reindex ([e45ebdc](https://github.com/amoshydra/oktoso/commit/e45ebdce398de853bc4306aa80024be0c7b4a1dc))
+* **hub:** make attention ids stable and acknowledge by revision ([3b35d9a](https://github.com/amoshydra/oktoso/commit/3b35d9af8fc8e8802daef1fe295e68f24a5bd991))
+* **hub:** publish archive changes and prune hub-owned session state ([ba6a7b1](https://github.com/amoshydra/oktoso/commit/ba6a7b14bb4f68776303734b3775855ecc35a409))
+* **openwebui:** derive one session shape for list and detail ([babe9d8](https://github.com/amoshydra/oktoso/commit/babe9d8886c77450c7cbab34d0ccacfe8225283f))
+* **providers:** reconcile Hermes prompts from pending controls ([b42b12c](https://github.com/amoshydra/oktoso/commit/b42b12c33bb0b6c05c53cdf0ced7ba72a2c5aec8))
+* **ui:** gate the new-session directory by provider capability ([b09a7da](https://github.com/amoshydra/oktoso/commit/b09a7dadd25064d1fdd81e1cde3189b946b12ea3))
+* **workspace:** avoid stale worktree move destinations ([7072513](https://github.com/amoshydra/oktoso/commit/7072513a92d5565c80f772489a6a0bf610cdf443))
+
 ## [0.3.4](https://github.com/amoshydra/oktoso/compare/v0.3.3...v0.3.4) (2026-12-08)
 
 
