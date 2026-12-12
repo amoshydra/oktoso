@@ -192,6 +192,10 @@ import {
   filterSessionTree,
 } from "./session-tree";
 import {
+  hasOpenStepPanel,
+  updateStepPanelOwners,
+} from "./step-panels";
+import {
   compactionPart,
   shellPart,
   messageSegments,
@@ -1839,16 +1843,12 @@ function SessionDetail(props: {
     () => new Set(),
   );
   const setStepPanel = useCallback((ownerID: string, open: boolean) => {
-    setStepPanelOwners((current) => {
-      if (current.has(ownerID) === open) return current;
-      const next = new Set(current);
-      if (open) next.add(ownerID);
-      else next.delete(ownerID);
-      return next;
-    });
+    setStepPanelOwners((current) =>
+      updateStepPanelOwners(current, ownerID, open),
+    );
   }, []);
   // Derived, not stored: one panel closing must not clear another's open step.
-  const stepPanelOpen = stepPanelOwners.size > 0;
+  const stepPanelOpen = hasOpenStepPanel(stepPanelOwners);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(0);
   const [attachmentError, setAttachmentError] = useState<string>();

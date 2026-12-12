@@ -5584,37 +5584,6 @@ describe("sessions unread", () => {
   });
 });
 
-describe("delete session from details", () => {
-  it("deletes the session and leaves the chat", async () => {
-    if (!page) throw new Error("The E2E page is not ready");
-    const current = page;
-    await openSession("Fix auth race in gateway");
-    await current.getByRole("button", { name: "Details", exact: true }).click();
-    const details = current.locator("#session-details");
-    await details.waitFor({ timeout: 10_000 });
-
-    await details.getByRole("button", { name: /^Delete/ }).click();
-    await details.getByRole("button", { name: "Delete session" }).click();
-
-    await expect
-      .poll(() => current.locator(".chat-composer textarea").count(), {
-        timeout: 10_000,
-      })
-      .toBe(0);
-    await expect
-      .poll(
-        () =>
-          current
-            .getByRole("button", {
-              name: /^Fix auth race in gateway(?:,|$)/,
-            })
-            .count(),
-        { timeout: 15_000 },
-      )
-      .toBe(0);
-  });
-});
-
 describe("archive session from details", () => {
   it("hides the session, shows it with archived rows, and restores it", async () => {
     if (!page) throw new Error("The E2E page is not ready");
@@ -5690,5 +5659,102 @@ describe("archive session from details", () => {
         { timeout: 15_000 },
       )
       .toBeGreaterThan(0);
+  });
+});
+
+describe("sessions revalidation", () => {
+  it("keeps Load more rows across a revalidation", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    const sessions = Array.from({ length: 100 }, (_, index) => ({
+      ref: `desktop-opencode:ses_bulk_${index}`,
+      providerID: "desktop-opencode",
+      nativeID: `ses_bulk_${index}`,
+      title: `Bulk session ${index}`,
+      status: "idle",
+      unread: false,
+      updatedAt: Date.now() - index * 1_000,
+      createdAt: Date.now() - index * 1_000 - 10_000,
+    }));
+    let pageOneCalls = 0;
+    const sessionsRoute = /\/api\/v1\/sessions\?.*/;
+    await current.route(sessionsRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const url = new URL(route.request().url());
+      if (url.pathname !== "/api/v1/sessions") {
+        await route.continue();
+        return;
+      }
+      const cursor = url.searchParams.get("cursor");
+      const rows = cursor === "p2" ? sessions.slice(50) : sessions.slice(0, 50);
+      if (cursor !== "p2") pageOneCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: rows,
+          cursor: { next: cursor === "p2" ? null : "p2", previous: null },
+        }),
+      });
+    });
+
+    try {
+      await current.getByRole("button", { name: "Sessions", exact: true }).click();
+      const panel = current.locator(".sessions-panel");
+      await panel.waitFor({ timeout: 10_000 });
+      const rows = panel.locator(".session-list-item");
+      await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(50);
+
+      await panel.getByRole("button", { name: "Load more" }).click();
+      await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(100);
+
+      const calls = pageOneCalls;
+      await current.getByRole("button", { name: "Overview", exact: true }).click();
+      await current.getByRole("button", { name: "Sessions", exact: true }).click();
+      await panel.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => pageOneCalls, { timeout: 15_000 })
+        .toBeGreaterThan(calls);
+      await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(100);
+      expect(await panel.getByRole("button", { name: "Load more" }).count()).toBe(
+        0,
+      );
+    } finally {
+      await current.unroute(sessionsRoute);
+    }
+  });
+});
+
+describe("delete session from details", () => {
+  it("deletes the session and leaves the chat", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    await openSession("Fix auth race in gateway");
+    await current.getByRole("button", { name: "Details", exact: true }).click();
+    const details = current.locator("#session-details");
+    await details.waitFor({ timeout: 10_000 });
+
+    await details.getByRole("button", { name: /^Delete/ }).click();
+    await details.getByRole("button", { name: "Delete session" }).click();
+
+    await expect
+      .poll(() => current.locator(".chat-composer textarea").count(), {
+        timeout: 10_000,
+      })
+      .toBe(0);
+    await expect
+      .poll(
+        () =>
+          current
+            .getByRole("button", {
+              name: /^Fix auth race in gateway(?:,|$)/,
+            })
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBe(0);
   });
 });

@@ -21,6 +21,7 @@ import { ActivityDiff } from "./ActivityDiff";
 import { originLabel } from "./session-context";
 import { removeSessionCache } from "./offline-cache";
 import { removeTranscriptCache } from "./transcript-cache";
+import { selectShellOutput } from "./shell-output";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
 import {
@@ -1636,9 +1637,7 @@ export function ShellRow(props: {
             part.startedAt,
         )
       : undefined;
-  const liveOutput = part.output ?? "";
-  const output =
-    fetched && fetched.liveOutput === part.output ? fetched.output : liveOutput;
+  const output = selectShellOutput(part.output, fetched);
   const canFetch = Boolean(props.client && props.providerID && part.id);
 
   const loadOutput = async () => {
