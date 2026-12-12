@@ -38,6 +38,16 @@ function sse(
   response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+function sseData(
+  response: import("node:http").ServerResponse,
+  data: Record<string, unknown>,
+  id?: number,
+): void {
+  response.write(
+    `${id !== undefined ? `id: ${id}\n` : ""}data: ${JSON.stringify(data)}\n\n`,
+  );
+}
+
 function sseWithID(
   response: import("node:http").ServerResponse,
   id: number,
@@ -326,21 +336,52 @@ describe("HermesAdapter", () => {
       }
       if (path === "/v1/runs/run_1/events") {
         response.writeHead(200, { "content-type": "text/event-stream" });
-        sse(response, "run.started", {
-          user_message: { role: "user", content: "Say hello" },
-          runtime: {},
-        });
-        sse(response, "message.started", { message: { id: "msg_1", role: "assistant" } });
-        sse(response, "assistant.delta", { message_id: "msg_1", delta: "Hello" });
-        sse(response, "assistant.delta", { message_id: "msg_1", delta: " there" });
-        sse(response, "assistant.completed", {
-          session_id: "api-1",
-          message_id: "msg_1",
-          content: "Hello there",
-          completed: true,
-        });
-        sse(response, "run.completed", { session_id: "api-1", message_id: "msg_1" });
-        sse(response, "done", {});
+        // Real run-event frames carry the name in the payload and no
+        // `event:` line.
+        sseData(
+          response,
+          {
+            event: "run.started",
+            user_message: { role: "user", content: "Say hello" },
+            runtime: {},
+          },
+          1,
+        );
+        sseData(
+          response,
+          {
+            event: "message.started",
+            message: { id: "msg_1", role: "assistant" },
+          },
+          2,
+        );
+        sseData(
+          response,
+          { event: "assistant.delta", message_id: "msg_1", delta: "Hello" },
+          3,
+        );
+        sseData(
+          response,
+          { event: "assistant.delta", message_id: "msg_1", delta: " there" },
+          4,
+        );
+        sseData(
+          response,
+          {
+            event: "assistant.completed",
+            session_id: "api-1",
+            message_id: "msg_1",
+            content: "Hello there",
+            completed: true,
+          },
+          5,
+        );
+        sseData(
+          response,
+          { event: "run.completed", session_id: "api-1", message_id: "msg_1" },
+          6,
+        );
+        sseData(response, { event: "done" }, 7);
         response.end();
         return;
       }
@@ -380,49 +421,57 @@ describe("HermesAdapter", () => {
 
   it("resumes a dropped run stream from the last event id", async () => {
     const lastEventIds: Array<string | undefined> = [];
+    const lastSeqs: Array<string | undefined> = [];
     const events: Array<{ message?: { parts: unknown[]; streaming?: boolean } }> = [];
     let runCreated = 0;
     let attempts = 0;
-    const { adapter } = await startServer(({ path, method, response, lastEventId }) => {
-      if (path === "/v1/runs" && method === "POST") {
-        runCreated += 1;
-        json(response, 202, { run_id: "run_7", status: "queued" });
-        return;
-      }
-      if (path === "/v1/runs/run_7/events") {
-        attempts += 1;
-        lastEventIds.push(lastEventId);
-        response.writeHead(200, { "content-type": "text/event-stream" });
-        if (attempts === 1) {
-          sseWithID(response, 1, "run.started", { runtime: {} });
-          sseWithID(response, 2, "message.started", {
-            message: { id: "msg_7", role: "assistant" },
-          });
-          sseWithID(response, 3, "assistant.delta", {
+    const { adapter } = await startServer(
+      ({ path, method, response, lastEventId, search }) => {
+        if (path === "/v1/runs" && method === "POST") {
+          runCreated += 1;
+          json(response, 202, { run_id: "run_7", status: "queued" });
+          return;
+        }
+        if (path === "/v1/runs/run_7/events") {
+          attempts += 1;
+          lastEventIds.push(lastEventId);
+          lastSeqs.push(search.get("last_seq") ?? undefined);
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          if (attempts === 1) {
+            sseWithID(response, 1, "run.started", { seq: 1, runtime: {} });
+            sseWithID(response, 2, "message.started", {
+              seq: 2,
+              message: { id: "msg_7", role: "assistant" },
+            });
+            sseWithID(response, 3, "assistant.delta", {
+              seq: 3,
+              message_id: "msg_7",
+              delta: "Hello",
+            });
+            // Connection drops before the run ends.
+            response.end();
+            return;
+          }
+          sseWithID(response, 4, "assistant.delta", {
+            seq: 4,
             message_id: "msg_7",
-            delta: "Hello",
+            delta: " there",
           });
-          // Connection drops before the run ends.
+          sseWithID(response, 5, "assistant.completed", {
+            seq: 5,
+            session_id: "api-1",
+            message_id: "msg_7",
+            content: "Hello there",
+            completed: true,
+          });
+          sseWithID(response, 6, "run.completed", { seq: 6, message_id: "msg_7" });
+          sseWithID(response, 7, "done", { seq: 7 });
           response.end();
           return;
         }
-        sseWithID(response, 4, "assistant.delta", {
-          message_id: "msg_7",
-          delta: " there",
-        });
-        sseWithID(response, 5, "assistant.completed", {
-          session_id: "api-1",
-          message_id: "msg_7",
-          content: "Hello there",
-          completed: true,
-        });
-        sseWithID(response, 6, "run.completed", { message_id: "msg_7" });
-        sseWithID(response, 7, "done", {});
-        response.end();
-        return;
-      }
-      json(response, 404, { error: "not_found" });
-    });
+        json(response, 404, { error: "not_found" });
+      },
+    );
     await adapter.subscribe((event) => {
       if (event.type.startsWith("message")) {
         events.push({
@@ -445,6 +494,7 @@ describe("HermesAdapter", () => {
     );
     expect(runCreated).toBe(1);
     expect(lastEventIds).toEqual([undefined, "3"]);
+    expect(lastSeqs).toEqual([undefined, "3"]);
     const latest = events.at(-1)?.message;
     expect(latest?.parts).toEqual([{ type: "text", text: "Hello there" }]);
     expect(latest?.streaming).toBeUndefined();
@@ -479,6 +529,18 @@ describe("HermesAdapter", () => {
           object: "hermes.run",
           run_id: "run_9",
           status: settled ? "completed" : "waiting_for_approval",
+          pending_controls: settled
+            ? []
+            : [
+                {
+                  kind: "approval",
+                  prompt_id: "req_9",
+                  execution_generation: 1,
+                  question: "Restart the collector service",
+                  choices: ["once", "session", "deny"],
+                  multi_select: false,
+                },
+              ],
           ...(settled
             ? {}
             : { approval: { request_id: "req_9", choices: ["once", "session", "deny"] } }),
@@ -553,6 +615,92 @@ describe("HermesAdapter", () => {
     ).resolves.toEqual([]);
   });
 
+  it("discovers an approval from pending controls alone", async () => {
+    let settled = false;
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_10", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_10/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sseData(response, {
+          event: "message.started",
+          message: { id: "msg_10", role: "assistant" },
+        });
+        response.end();
+        return;
+      }
+      if (path === "/v1/runs/run_10" && method === "GET") {
+        json(response, 200, {
+          object: "hermes.run",
+          run_id: "run_10",
+          status: settled ? "completed" : "waiting_for_approval",
+          pending_controls: settled
+            ? []
+            : [
+                {
+                  kind: "approval",
+                  prompt_id: "req_10",
+                  execution_generation: 2,
+                  question: "Restart the collector",
+                  choices: ["once", "deny"],
+                  multi_select: false,
+                },
+              ],
+        });
+        return;
+      }
+      if (path === "/v1/runs/run_10/approval" && method === "POST") {
+        settled = true;
+        json(response, 200, {
+          run_id: "run_10",
+          status: "completed",
+          pending_controls: [],
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "restart" },
+      AbortSignal.timeout(2_000),
+    );
+
+    let items: Awaited<ReturnType<typeof adapter.listAttention>> = [];
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      items = await adapter.listAttention([], AbortSignal.timeout(1_000));
+      if (items.length > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: "approval:run_10:req_10",
+      type: "approval",
+      summary: "Restart the collector",
+      actions: [
+        { id: "once", label: "Approve", style: "primary" },
+        { id: "deny", label: "Deny", style: "danger" },
+      ],
+    });
+
+    await adapter.actOnAttention(
+      "approval:run_10:req_10",
+      "once",
+      undefined,
+      AbortSignal.timeout(1_000),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        method: "POST",
+        path: "/v1/runs/run_10/approval",
+        body: { choice: "once", request_id: "req_10" },
+      }),
+    );
+  });
+
   it("discovers a clarify prompt from pending controls and answers it", async () => {
     let held: import("node:http").ServerResponse | undefined;
     let answered = false;
@@ -571,7 +719,7 @@ describe("HermesAdapter", () => {
         json(response, 200, {
           object: "hermes.run",
           run_id: "run_8",
-          status: answered ? "completed" : "waiting_for_input",
+          status: answered ? "completed" : "running",
           pending_controls: answered
             ? []
             : [

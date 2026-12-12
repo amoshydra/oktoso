@@ -365,18 +365,19 @@ Endpoints and methods:
 | Existing sessions | TUI gateway `session.list`, `session.history`, `session.resume`, `prompt.submit` |
 
 Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `steer`,
-`permissions`. Hermes approvals map to the provider-neutral `permissions`
-flag; there is no separate `approvals` or `questions` capability. Clarify
-questions are read from the run's `pending_controls` when present, but `forms`
-stays false until that projection is confirmed against a live run.
+`permissions`, `forms`. Hermes approvals map to the provider-neutral
+`permissions` flag and clarify prompts map to `forms`; there is no separate
+`approvals` or `questions` capability. Clarify prompts are read from the run's
+`pending_controls`.
 
 Mapping notes:
 
 - The Hermes API server creates its own sessions. It refuses to bind sessions owned by the CLI, TUI, desktop, ACP, or messaging surfaces.
 - Use the TUI gateway when the hub must attach to existing Hermes sessions. Use the API server for new sessions and stateless runs.
-- Approvals are blocking attention items. Clarify questions exist, but the session chat stream does not carry them; they surface through the prompt/`pending_controls` projection or the WS event bus. A session-stream-only client cannot see them today.
+- Approvals are blocking attention items. Clarify prompts surface through `pending_controls` on the run detail, not the session chat stream; the WS event bus also exposes `clarify.request` / `clarify.settled`.
 - Hermes keeps sessions in `~/.hermes/state.db`. The hub does not read that database directly. It uses the APIs.
-- There is no run-list endpoint: `GET /v1/runs` returns 405. Pending approvals are discovered from `approval.request` on the event stream and confirmed with `GET /v1/runs/{id}` while the status is `waiting_for_approval`.
+- There is no run-list endpoint: `GET /v1/runs` returns 405. Approvals and clarify prompts are read from `pending_controls` on `GET /v1/runs/{id}` for admission-backed runs, and approvals also arrive live as `approval.request`.
+- A pending clarify alone leaves the run at `status: "running"`; `waiting_for_approval` is set only when a control has `kind: "approval"`. Detect prompts from the control kind, never from status.
 
 Adapter implementation (API server slice, verified against 0.23.2):
 
@@ -385,13 +386,11 @@ Adapter implementation (API server slice, verified against 0.23.2):
 - Transcript: `GET /api/sessions/{id}/messages?limit&offset&order=oldest|latest`. Message ids are integers, and `role: "session_meta"` rows are filtered out.
 - Prompt: `POST /v1/runs` with `{ "message", "session_id" }` returns a run id immediately, then `GET /v1/runs/{id}/events` streams the run. The adapter reads that stream in the background and resolves the send as soon as the run is accepted, like OpenCode's prompt.
 - Run control: `POST /v1/runs/{id}/approval` with `{ "choice": "once"|"session"|"always"|"deny", "request_id"? }`, `/steer` with `{ "message" }`, `/stop` yields a `cancelled` run.
-- Stream events: `run.started`, `message.started`, `assistant.delta`,
-  `assistant.commentary`, `tool.started|completed|failed`, `tool.progress`,
-  `approval.request`, `assistant.completed`, `run.completed|failed|cancelled`,
-  `error`, and the terminal `done`.
-- `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<request>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.
-- A dropped run stream resumes with `Last-Event-ID` from the last seen SSE `id`; events are deduped by id and the adapter stops after a reconnect yields nothing new.
-- Clarify prompts are read from `pending_controls` on `GET /v1/runs/{id}` when the entry has `kind: "clarify"`, mapped to a question attention (`clarify:<run>:<prompt>`), and answered with `POST /v1/runs/{id}/clarify` `{ request_id, execution_generation, answer }`. The projection field is inferred from the approval response and still needs a live confirmation.
+- Run events carry the name as `event` inside the JSON payload, not as an SSE `event:` line, and the sequence as both `id:` and `seq`. Event names: `run.started`, `message.started`, `assistant.delta`, `assistant.commentary`, `tool.started|completed|failed`, `tool.progress`, `approval.request`, `assistant.completed`, `run.completed|failed|cancelled`, `error`, and the terminal `done`.
+- `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<prompt>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.
+- A dropped run stream resumes with `Last-Event-ID` (or `?last_seq=`), dedupes frames by `id`/`seq`, tolerates id-less comment and `replay.truncated` frames, and stops after a reconnect yields nothing new. A `replay.truncated` frame triggers a transcript refresh.
+- `pending_controls` is the canonical prompt projection for admission-backed runs and is populated only while the session is live. Approvals and clarify prompts share one envelope; `prompt_id` is the request id echoed back.
+- Clarify prompts map to a question attention (`clarify:<run>:<prompt>`) and are answered with `POST /v1/runs/{id}/clarify` and exactly `{ request_id, execution_generation, answer }`. The endpoint is strict and only resolves admission-backed runs; `run_clarify` is not listed in `/v1/capabilities`, so the adapter does not gate on capabilities.
 - Shapes are pinned by the fake Hermes server and the adapter tests. The TUI gateway remains.
 
 ### 8.4 Undo and redo

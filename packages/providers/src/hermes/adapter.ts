@@ -152,10 +152,10 @@ const hermesCapabilities: ProviderCapabilities = {
   create: true,
   stream: true,
   interrupt: true,
-  // Approvals are blocking attention. Clarify questions are not on the
-  // session-stream surface, so `forms` stays false.
+  // Approvals and clarify prompts are blocking attention. Clarify is exposed
+  // through the run's pending controls for admission-backed runs.
   permissions: true,
-  forms: false,
+  forms: true,
   attachments: false,
   attach: false,
   files: false,
@@ -429,42 +429,60 @@ export class HermesAdapter implements ProviderAdapter {
         continue;
       }
 
-      const approval = detail.approval;
-      if (detail.status === "waiting_for_approval" && approval && sessionRef) {
-        // The stream knows each request id; only reconstruct from the run when
-        // no stream approval is already tracked, to avoid a duplicate card.
-        const tracked = [...this.pending.values()].some(
-          (item) => item.runID === runID,
-        );
-        if (!tracked) {
-          const requestID = stringField(approval, "request_id");
-          const attentionID = `approval:${runID}:${requestID ?? "pending"}`;
+      const session = sessionRef ?? `${this.id}:${detail.session_id ?? ""}`;
+      const controls = Array.isArray(detail.pending_controls)
+        ? detail.pending_controls
+        : undefined;
+
+      // Approvals and clarify prompts share one envelope in `pending_controls`
+      // for admission-backed runs. A clarify alone leaves the run "running",
+      // so never infer questions from status.
+      if (controls) {
+        const approvalIDs = new Set<string>();
+        for (const control of controls) {
+          if (control.kind !== "approval" || !sessionRef) continue;
+          const item = approvalFromControl(runID, sessionRef, control);
+          if (!item) continue;
+          approvalIDs.add(item.attentionID);
+          if (!this.pending.has(item.attentionID)) {
+            this.pending.set(item.attentionID, item);
+          }
+        }
+        // Keep a stream card while the projection lags behind the event.
+        if (approvalIDs.size > 0 || detail.status !== "waiting_for_approval") {
+          for (const [id, item] of this.pending) {
+            if (item.runID === runID && !approvalIDs.has(id)) {
+              this.pending.delete(id);
+            }
+          }
+        }
+      } else if (detail.status === "waiting_for_approval" && detail.approval) {
+        // Runs without an admission row expose no `pending_controls`; fall back
+        // to the in-memory approval object when present.
+        const requestID = stringField(detail.approval, "request_id");
+        const attentionID = `approval:${runID}:${requestID ?? "pending"}`;
+        if (![...this.pending.values()].some((item) => item.runID === runID)) {
           this.pending.set(attentionID, {
             attentionID,
             runID,
             ...(requestID ? { requestID } : {}),
-            sessionRef,
-            choices: choicesFrom(approval.choices, ["once", "deny"]),
+            sessionRef: session,
+            choices: choicesFrom(detail.approval.choices, ["once", "deny"]),
             payload: {
-              ...approval,
+              ...detail.approval,
               run_id: runID,
               ...(requestID ? { request_id: requestID } : {}),
             },
           });
         }
-      } else {
+      } else if (!controls) {
         for (const [id, item] of this.pending) {
           if (item.runID === runID) this.pending.delete(id);
         }
       }
 
-      // Clarify prompts surface through the run's pending controls, not the
-      // session chat stream.
       const seen = new Set<string>();
-      const controls = Array.isArray(detail.pending_controls)
-        ? detail.pending_controls
-        : [];
-      for (const control of controls) {
+      for (const control of controls ?? []) {
         if (!sessionRef) continue;
         const item = this.toClarification(runID, sessionRef, control);
         if (!item) continue;
@@ -496,16 +514,21 @@ export class HermesAdapter implements ProviderAdapter {
       const answer = answerFrom(payload);
       const generation =
         "generation" in clarification ? clarification.generation : undefined;
+      if (generation === undefined) {
+        throw new ProviderError(
+          "invalid_request",
+          "Hermes clarify prompt is missing its execution generation",
+        );
+      }
       await this.request(
         `/v1/runs/${encodeURIComponent(clarification.runID)}/clarify`,
         {},
         signal,
         "POST",
         {
+          // The clarify endpoint enforces exactly these three keys.
           request_id: clarification.promptID,
-          ...(generation !== undefined
-            ? { execution_generation: generation }
-            : {}),
+          execution_generation: generation,
           answer,
         },
       );
@@ -553,6 +576,7 @@ export class HermesAdapter implements ProviderAdapter {
     controller: AbortController,
   ): Promise<void> {
     let lastEventID: string | undefined;
+    let lastSeq: number | undefined;
     const seen = new Set<string>();
     let finished = false;
     let attempt = 0;
@@ -561,7 +585,10 @@ export class HermesAdapter implements ProviderAdapter {
         let received = false;
         try {
           const response = await fetch(
-            this.url(`/v1/runs/${encodeURIComponent(runID)}/events`),
+            this.url(
+              `/v1/runs/${encodeURIComponent(runID)}/events`,
+              lastSeq !== undefined ? { last_seq: String(lastSeq) } : {},
+            ),
             {
               headers: {
                 ...this.authHeaders(),
@@ -583,11 +610,6 @@ export class HermesAdapter implements ProviderAdapter {
           await readSse(
             response.body,
             (message) => {
-              if (message.id) {
-                if (seen.has(message.id)) return;
-                seen.add(message.id);
-                lastEventID = message.id;
-              }
               if (finished || message.data === "[DONE]") return;
               let payload: Record<string, unknown>;
               try {
@@ -595,6 +617,17 @@ export class HermesAdapter implements ProviderAdapter {
               } catch {
                 return;
               }
+              const seq =
+                typeof payload.seq === "number" ? payload.seq : undefined;
+              // Frames may carry the sequence only in `data.seq`; dedupe on
+              // either the SSE id or the payload sequence.
+              const key = message.id ?? (seq !== undefined ? `seq:${seq}` : undefined);
+              if (key) {
+                if (seen.has(key)) return;
+                seen.add(key);
+                if (message.id) lastEventID = message.id;
+              }
+              if (seq !== undefined) lastSeq = seq;
               const kind =
                 message.event ??
                 (typeof payload.event === "string" ? payload.event : "");
@@ -697,6 +730,17 @@ export class HermesAdapter implements ProviderAdapter {
         this.handleApproval(sessionRef, payload);
         return;
       }
+      case "replay.truncated": {
+        // The provider's replay ring lost events; ask the hub to refresh the
+        // transcript instead of pretending the stream was complete.
+        this.eventSink?.({
+          type: "session.updated",
+          sessionRef,
+          data: { eventType: "run.replay.truncated" },
+          at: Date.now(),
+        });
+        return;
+      }
       case "run.failed":
       case "run.cancelled":
       case "run.completed": {
@@ -748,6 +792,7 @@ export class HermesAdapter implements ProviderAdapter {
     sessionRef: string,
     control: HermesControlRaw,
   ): HermesClarification | undefined {
+    if (control.kind !== "clarify") return undefined;
     const promptID =
       typeof control.prompt_id === "string"
         ? control.prompt_id
@@ -1197,6 +1242,36 @@ function stringField(
 ): string | undefined {
   const field = value[key];
   return typeof field === "string" && field ? field : undefined;
+}
+
+function approvalFromControl(
+  runID: string,
+  sessionRef: string,
+  control: HermesControlRaw,
+): HermesPendingApproval | undefined {
+  const requestID =
+    typeof control.prompt_id === "string"
+      ? control.prompt_id
+      : typeof control.request_id === "string"
+        ? control.request_id
+        : undefined;
+  if (!requestID) return undefined;
+  const choices = choicesFrom(control.choices, ["once", "deny"]);
+  return {
+    attentionID: `approval:${runID}:${requestID}`,
+    runID,
+    requestID,
+    sessionRef,
+    choices,
+    payload: {
+      run_id: runID,
+      request_id: requestID,
+      choices,
+      ...(typeof control.question === "string" && control.question.trim()
+        ? { description: control.question }
+        : {}),
+    },
+  };
 }
 
 function approvalAction(choice: string): AttentionAction {

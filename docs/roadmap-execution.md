@@ -468,8 +468,7 @@ Target: 6–8 weeks. Skipped by the owner; revisit on a third provider.
 ### D1. Hermes adapter
 
 - [x] Health, sessions, messages, runs, and streaming.
-- [x] Approvals map to attention. Clarify prompts are read from the run's
-  pending controls; confirm the projection on a live run.
+- [x] Approvals and clarify prompts map to attention from `pending_controls`.
 - [x] Live validation against a real instance (0.23.2 route table and live
   probes, via a peer session).
 

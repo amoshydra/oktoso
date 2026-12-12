@@ -703,9 +703,35 @@ function writeHermesEvent(
   response: ServerResponse,
   entry: FakeHermesEvent,
 ): void {
-  response.write(
-    `id: ${entry.seq}\nevent: ${entry.name}\ndata: ${JSON.stringify(entry.data)}\n\n`,
-  );
+  // Run-event frames carry the event name in the payload, not an SSE `event:`
+  // line, and the sequence as both `id:` and `seq`.
+  const payload =
+    entry.data && typeof entry.data === "object"
+      ? { ...(entry.data as Record<string, unknown>), event: entry.name, seq: entry.seq }
+      : { event: entry.name, seq: entry.seq, data: entry.data };
+  response.write(`id: ${entry.seq}\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+function hermesPendingControls(run: FakeHermesRun): Array<Record<string, unknown>> {
+  if (run.status === "waiting_for_approval" && run.approval) {
+    return [
+      {
+        kind: "approval",
+        prompt_id: run.approval.request_id,
+        execution_generation: 1,
+        question:
+          typeof run.approval.description === "string"
+            ? run.approval.description
+            : "Hermes needs approval",
+        choices: run.approval.choices,
+        multi_select: false,
+      },
+    ];
+  }
+  if (run.status === "running" && run.clarifyPrompt) {
+    return [run.clarifyPrompt];
+  }
+  return [];
 }
 
 function emitHermesEvent(
@@ -864,7 +890,9 @@ function streamHermesRun(
   }
 
   if (/which|choose|ask/i.test(run.message)) {
-    run.status = "waiting_for_input";
+    // A pending clarify alone leaves the run running; only approvals set
+    // waiting_for_approval.
+    run.status = "running";
     run.clarifyPrompt = {
       kind: "clarify",
       prompt_id: `prompt_${run.id}`,
@@ -2382,12 +2410,11 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       session_id: run.session_id,
       model: "hermes-local",
       last_event: run.status,
+      execution_generation: 1,
       ...(run.approval && run.status === "waiting_for_approval"
         ? { approval: run.approval }
         : {}),
-      ...(run.clarifyPrompt
-        ? { pending_controls: [run.clarifyPrompt] }
-        : {}),
+      pending_controls: hermesPendingControls(run),
     });
     return;
   }
@@ -2398,8 +2425,13 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       sendJson(response, 404, { error: "not_found" });
       return;
     }
-    const since = Number(request.headers["last-event-id"] ?? 0);
-    streamHermesRun(run, response, Number.isFinite(since) ? since : 0);
+    const headerSeq = Number(request.headers["last-event-id"] ?? 0);
+    const querySeq = Number(url.searchParams.get("last_seq") ?? 0);
+    const since = Math.max(
+      Number.isFinite(headerSeq) ? headerSeq : 0,
+      Number.isFinite(querySeq) ? querySeq : 0,
+    );
+    streamHermesRun(run, response, since);
     return;
   }
   const hermesChatStreamMatch = path.match(/^\/api\/sessions\/([^/]+)\/chat\/stream$/);
