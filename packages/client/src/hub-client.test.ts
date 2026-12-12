@@ -822,3 +822,25 @@ describe("HubClient.startTemplate", () => {
     expect(session.ref).toBe("desktop-opencode:ses_tpl");
   });
 });
+
+describe("HubClient.deleteSession", () => {
+  it("deletes the session by ref", async () => {
+    let captured: { url: string; method: string | undefined } | undefined;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), method: init?.method };
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    await hub.deleteSession("desktop-opencode:ses_auth");
+
+    expect(captured).toEqual({
+      url: "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth",
+      method: "DELETE",
+    });
+  });
+});

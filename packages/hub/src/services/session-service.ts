@@ -558,6 +558,49 @@ export class SessionService {
     return this.get(ref);
   }
 
+  async delete(ref: string): Promise<void> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    if (!adapter.capabilities.delete || !adapter.deleteSession) {
+      throw notImplemented("This provider does not support deleting sessions");
+    }
+    this.assertProviderAvailable(adapter.id);
+    try {
+      await adapter.deleteSession(
+        ref,
+        operationSignal(this.registry, adapter.id, 15_000, 5_000),
+      );
+    } catch (error) {
+      // The provider may have deleted it already; the local cleanup below is
+      // still the desired end state.
+      if (!(error instanceof ProviderError && error.code === "not_found")) {
+        throw error;
+      }
+    }
+    this.evictSession(ref);
+    this.rootCache.delete(ref);
+    this.artifactCache.delete(ref);
+    await this.transcripts?.forget(ref).catch(() => undefined);
+    if (this.store) {
+      await this.store.update((state) => {
+        delete state.readMarkers[ref];
+        delete state.drafts[ref];
+        delete state.workspaceArchives[ref];
+        for (const [id, ack] of Object.entries(state.attention)) {
+          if (ack.sessionRef === ref) delete state.attention[id];
+        }
+      });
+    }
+  }
+
+  /** Remove a session and every cached child, so the list cannot show a zombie. */
+  private evictSession(ref: string): void {
+    this.sessions.delete(ref);
+    for (const [childRef, session] of this.sessions) {
+      if (session.parentRef === ref) this.evictSession(childRef);
+    }
+  }
+
   async rename(ref: string, title: string): Promise<Session> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) throw notFound("Session not found");

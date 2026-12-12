@@ -336,6 +336,8 @@ components:
           type: boolean
         rename:
           type: boolean
+        delete:
+          type: boolean
         workspace:
           type: boolean
       required:
@@ -367,6 +369,7 @@ components:
         - directory
         - markRead
         - rename
+        - delete
     Provider:
       type: object
       properties:
@@ -459,6 +462,8 @@ components:
               type: boolean
             rename:
               type: boolean
+            delete:
+              type: boolean
             workspace:
               type: boolean
           required:
@@ -490,6 +495,7 @@ components:
             - directory
             - markRead
             - rename
+            - delete
       required:
         - id
         - type
@@ -8012,6 +8018,38 @@ paths:
                 $ref: "#/components/schemas/Error"
         "501":
           description: Provider does not support renaming sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+        - sessions
+      summary: Delete a session
+      description: Deletes the session and its child sessions at the provider, then removes the hub cache, transcript, search entries, draft, read marker, workspace archive, and acknowledgements.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+      responses:
+        "204":
+          description: Session deleted
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Provider does not support deleting sessions
           content:
             application/json:
               schema:

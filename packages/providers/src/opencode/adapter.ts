@@ -272,6 +272,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   directory: true,
   markRead: true,
   rename: true,
+  delete: true,
   workspace: true,
 };
 
@@ -1556,6 +1557,16 @@ export class OpenCodeAdapter implements ProviderAdapter {
       { title },
     );
     return this.getSession(ref, signal);
+  }
+
+  async deleteSession(ref: string, signal: AbortSignal): Promise<void> {
+    const nativeID = this.nativeID(ref);
+    await this.request<void>(
+      `/api/session/${encodeURIComponent(nativeID)}`,
+      {},
+      signal,
+      "DELETE",
+    );
   }
 
   async moveSession(

@@ -3368,3 +3368,20 @@ describe("shell routes", () => {
     expect(body.size).toBeGreaterThan(0);
   });
 });
+
+describe("hub app session delete", () => {
+  it("deletes a session and returns 404 afterwards", async () => {
+    const { app } = await createTestApp();
+    const headers = { Authorization: `Bearer ${token}` };
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+
+    const deleted = await app.request(`/api/v1/sessions/${ref}`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(deleted.status).toBe(204);
+
+    const missing = await app.request(`/api/v1/sessions/${ref}`, { headers });
+    expect(missing.status).toBe(404);
+  });
+});

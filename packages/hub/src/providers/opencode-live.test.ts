@@ -162,3 +162,22 @@ async function waitFor(check: () => boolean, timeoutMs = 1_500): Promise<void> {
 async function wait(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+describe("OpenCode session delete", () => {
+  it("deletes a session at the provider", async () => {
+    const fake = await createFakeProviderServer({ kind: "opencode", port: 0 });
+    servers.push(fake);
+    const adapter = new OpenCodeAdapter({
+      id: "fake-opencode",
+      baseUrl: fake.url,
+      password: "secret",
+    });
+    const signal = AbortSignal.timeout(5_000);
+
+    await adapter.deleteSession("fake-opencode:ses_auth", signal);
+
+    await expect(
+      adapter.getSession("fake-opencode:ses_auth", signal),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+});

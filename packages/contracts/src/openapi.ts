@@ -735,6 +735,22 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "delete",
+  path: "/api/v1/sessions/{ref}",
+  tags: ["sessions"],
+  summary: "Delete a session",
+  description:
+    "Deletes the session and its child sessions at the provider, then removes the hub cache, transcript, search entries, draft, read marker, workspace archive, and acknowledgements.",
+  request: { params },
+  responses: {
+    204: { description: "Session deleted" },
+    404: errorResponse("Session not found"),
+    501: errorResponse("Provider does not support deleting sessions"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
   method: "post",
   path: "/api/v1/sessions/{ref}/move",
   tags: ["sessions"],

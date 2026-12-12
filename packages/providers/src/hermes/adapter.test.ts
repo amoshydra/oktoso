@@ -1383,3 +1383,23 @@ describe("HermesAdapter delta-only runs", () => {
     expect(page.data[0]?.id).toBe("run_delta:assistant");
   });
 });
+
+describe("HermesAdapter delete", () => {
+  it("deletes a session at the provider", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/api/sessions/api-1" && method === "DELETE") {
+        json(response, 200, { deleted: true });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.deleteSession("pi-hermes:api-1", AbortSignal.timeout(1_000));
+
+    expect(
+      calls.some(
+        (call) => call.method === "DELETE" && call.path === "/api/sessions/api-1",
+      ),
+    ).toBe(true);
+  });
+});

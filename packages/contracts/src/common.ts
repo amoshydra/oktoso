@@ -112,6 +112,8 @@ export const zProviderCapabilities = z.object({
   directory: z.boolean(),
   markRead: z.boolean(),
   rename: z.boolean(),
+  /** Delete a session and its child sessions at the provider. */
+  delete: z.boolean(),
   /** Report whether a session's working directory still resolves. */
   workspace: z.boolean().optional(),
 });

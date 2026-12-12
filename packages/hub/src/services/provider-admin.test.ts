@@ -78,6 +78,7 @@ function provider(config: ProviderConfig): Provider {
       directory: false,
       markRead: false,
       rename: false,
+      delete: false,
     },
   };
 }

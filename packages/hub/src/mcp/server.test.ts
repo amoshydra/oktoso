@@ -58,6 +58,7 @@ const provider: Provider = {
     directory: true,
     markRead: true,
     rename: true,
+    delete: true,
   },
 };
 

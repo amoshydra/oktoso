@@ -272,6 +272,8 @@ export interface ProviderAdapter {
   ): Promise<void>;
   markRead?(ref: string, signal: AbortSignal): Promise<void>;
   renameSession?(ref: string, title: string, signal: AbortSignal): Promise<Session>;
+  /** Delete the session and its child sessions at the provider. */
+  deleteSession?(ref: string, signal: AbortSignal): Promise<void>;
   /** Edit a user message as an in-chat sibling and regenerate the answer. */
   editMessage?(
     ref: string,
@@ -349,4 +351,5 @@ export const emptyCapabilities: ProviderCapabilities = {
   directory: false,
   markRead: false,
   rename: false,
+  delete: false,
 };

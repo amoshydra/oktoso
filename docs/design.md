@@ -296,6 +296,7 @@ Endpoints:
 | Switch agent | `POST /api/session/{sessionID}/agent` with `{ "agent": "..." }` |
 | Switch model | `POST /api/session/{sessionID}/model` with `{ "model": { "id", "providerID", "variant?" } }` |
 | Rename | `PATCH /api/session/{sessionID}` with `{ "title": "..." }` |
+| Delete | `DELETE /api/session/{sessionID}`; child sessions are removed too |
 | List agents | `GET /api/agent` |
 | List models | `GET /api/model` |
 | Interrupt | `POST /api/session/{sessionID}/interrupt` |
@@ -347,7 +348,7 @@ Endpoints:
 | Models | `GET /api/v1/models` |
 | Completion | `POST /api/chat/completions` with `stream: true` |
 
-Capabilities: `list`, `read`, `send`, `create`, `stream`, `rename`, `branches`, `retry`, `branchEdit`. No permissions or forms in the first release.
+Capabilities: `list`, `read`, `send`, `create`, `stream`, `rename`, `delete`, `branches`, `retry`, `branchEdit`. No permissions or forms in the first release.
 
 Mapping notes:
 
@@ -374,12 +375,13 @@ Endpoints and methods:
 | Health | `GET /v1/capabilities` |
 | List sessions | `GET /api/sessions` |
 | Messages | `GET /api/sessions/{id}/messages` |
+| Delete session | `DELETE /api/sessions/{id}` |
 | Create / prompt | `POST /api/sessions`, `POST /v1/runs` + `GET /v1/runs/{id}/events` |
 | Runs | `GET /v1/runs/{id}`, `POST /v1/runs/{id}/approval`, `/steer`, `/stop` |
 | Existing sessions | TUI gateway `session.list`, `session.history`, `session.resume`, `prompt.submit` |
 
 Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `steer`,
-`permissions`, `forms`. Hermes approvals map to the provider-neutral
+`permissions`, `forms`, `delete`. Hermes approvals map to the provider-neutral
 `permissions` flag and clarify prompts map to `forms`; there is no separate
 `approvals` or `questions` capability. Clarify prompts are read from the run's
 `pending_controls`.
@@ -474,6 +476,7 @@ GET    /api/v1/providers
 POST   /api/v1/providers/:id/check
 GET    /api/v1/sessions?provider=&status=&q=&cursor=&limit=
 GET    /api/v1/sessions/:ref
+DELETE /api/v1/sessions/:ref
 GET    /api/v1/sessions/:ref/messages?cursor=&limit=&order=
 GET    /api/v1/sessions/:ref/question
 POST   /api/v1/sessions/:ref/messages

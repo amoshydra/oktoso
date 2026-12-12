@@ -455,3 +455,16 @@ describe("OpenWebUIAdapter", () => {
     expect(session.model).toBe("fake-model-2");
   });
 });
+
+describe("OpenWebUIAdapter delete", () => {
+  it("deletes a chat at the provider", async () => {
+    const { adapter } = await createAdapter();
+    const signal = AbortSignal.timeout(5_000);
+    const ref = "openwebui:chat_fake_openwebui";
+
+    await adapter.deleteSession(ref, signal);
+
+    const page = await adapter.listSessions({ limit: 200 }, signal);
+    expect(page.data.some((session) => session.nativeID === "chat_fake_openwebui")).toBe(false);
+  });
+});

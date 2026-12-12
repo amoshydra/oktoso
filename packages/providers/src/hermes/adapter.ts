@@ -183,6 +183,7 @@ const hermesCapabilities: ProviderCapabilities = {
   directory: false,
   markRead: false,
   rename: false,
+  delete: true,
 };
 
 export class HermesAdapter implements ProviderAdapter {
@@ -314,6 +315,16 @@ export class HermesAdapter implements ProviderAdapter {
       });
     }
     return this.toSession(row);
+  }
+
+  async deleteSession(ref: string, signal: AbortSignal): Promise<void> {
+    const nativeID = this.nativeID(ref);
+    await this.request<void>(
+      `/api/sessions/${encodeURIComponent(nativeID)}`,
+      {},
+      signal,
+      "DELETE",
+    );
   }
 
   async getMessages(

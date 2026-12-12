@@ -1697,3 +1697,83 @@ describe("SessionService provider rename", () => {
     );
   });
 });
+
+describe("SessionService delete", () => {
+  it("removes the session, its children, and hub-owned state", async () => {
+    const parent = makeSession({
+      ref: "test:ses_parent",
+      title: "Parent",
+    });
+    const child = makeSession({
+      ref: "test:ses_child",
+      title: "Child",
+      parentRef: parent.ref,
+    });
+    const deleteSession = vi.fn(async () => undefined);
+    const adapter = {
+      id: "test",
+      capabilities: { delete: true },
+      listSessions: async () => ({
+        data: [parent, child],
+        cursor: { next: null, previous: null },
+      }),
+      deleteSession,
+    } as unknown as ProviderAdapter;
+    const transcripts = {
+      forget: vi.fn(async () => undefined),
+    } as unknown as TranscriptCacheService;
+    const store = new MemoryStateStore();
+    await store.update((state) => {
+      state.readMarkers[parent.ref] = { readAt: 1, updatedAt: 1 };
+      state.drafts[parent.ref] = { text: "draft", updatedAt: 1 };
+      state.workspaceArchives[parent.ref] = {
+        state: "archived",
+        archivedAt: 1,
+      };
+      state.attention["test:unread:ses_parent"] = {
+        acknowledgedAt: 1,
+        sessionRef: parent.ref,
+      };
+    });
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      transcripts,
+      store,
+      ttlMs: 60 * 60 * 1_000,
+    });
+    await sessions.refresh();
+
+    await sessions.delete(parent.ref);
+
+    expect(deleteSession).toHaveBeenCalledWith(
+      parent.ref,
+      expect.any(AbortSignal),
+    );
+    expect(sessions.cachedSession(parent.ref)).toBeUndefined();
+    expect(sessions.cachedSession(child.ref)).toBeUndefined();
+    expect(transcripts.forget).toHaveBeenCalledWith(parent.ref);
+    expect(store.getState().drafts[parent.ref]).toBeUndefined();
+    expect(store.getState().readMarkers[parent.ref]).toBeUndefined();
+    expect(store.getState().workspaceArchives[parent.ref]).toBeUndefined();
+    expect(store.getState().attention["test:unread:ses_parent"]).toBeUndefined();
+  });
+
+  it("refuses a provider without delete", async () => {
+    const session = makeSession({ ref: "test:ses_no_delete", title: "No delete" });
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: async () => ({
+        data: [session],
+        cursor: { next: null, previous: null },
+      }),
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      ttlMs: 60 * 60 * 1_000,
+    });
+    await sessions.refresh();
+
+    await expect(sessions.delete(session.ref)).rejects.toMatchObject({
+      message: "This provider does not support deleting sessions",
+    });
+  });
+});

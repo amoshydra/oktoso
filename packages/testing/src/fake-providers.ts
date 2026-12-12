@@ -2349,6 +2349,16 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     return;
   }
   const hermesSessionMatch = path.match(/^\/api\/sessions\/([^/]+)$/);
+  if (hermesSessionMatch && request.method === "DELETE") {
+    const sessionID = hermesSessionMatch[1] ?? "";
+    if (!HERMES_SESSIONS.delete(sessionID)) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    delete HERMES_MESSAGES[sessionID];
+    sendJson(response, 200, { deleted: true });
+    return;
+  }
   if (hermesSessionMatch && request.method === "GET") {
     const session = HERMES_SESSIONS.get(hermesSessionMatch[1] ?? "");
     if (!session) {

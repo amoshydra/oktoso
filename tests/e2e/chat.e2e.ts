@@ -5583,3 +5583,34 @@ describe("sessions unread", () => {
     await current.unroute(readRoute);
   });
 });
+
+describe("delete session from details", () => {
+  it("deletes the session and leaves the chat", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    await openSession("Fix auth race in gateway");
+    await current.getByRole("button", { name: "Details", exact: true }).click();
+    const details = current.locator("#session-details");
+    await details.waitFor({ timeout: 10_000 });
+
+    await details.getByRole("button", { name: /^Delete/ }).click();
+    await details.getByRole("button", { name: "Delete session" }).click();
+
+    await expect
+      .poll(() => current.locator(".chat-composer textarea").count(), {
+        timeout: 10_000,
+      })
+      .toBe(0);
+    await expect
+      .poll(
+        () =>
+          current
+            .getByRole("button", {
+              name: /^Fix auth race in gateway(?:,|$)/,
+            })
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBe(0);
+  });
+});

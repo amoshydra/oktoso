@@ -134,6 +134,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   directory: false,
   markRead: false,
   rename: true,
+  delete: true,
 };
 
 export class OpenWebUIAdapter implements ProviderAdapter {
@@ -343,6 +344,18 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     const session = this.toSessionFromDetail(response, folders);
     const updated = this.summaries.get(nativeID);
     return updated ? { ...session, unread: isOpenWebUIUnread(updated) } : session;
+  }
+
+  async deleteSession(ref: string, signal: AbortSignal): Promise<void> {
+    const nativeID = this.nativeID(ref);
+    await this.request<void>(
+      `/api/v1/chats/${encodeURIComponent(nativeID)}`,
+      {},
+      signal,
+      "DELETE",
+    );
+    this.summaries.delete(nativeID);
+    this.statuses.delete(nativeID);
   }
 
   async getMessages(
@@ -1420,8 +1433,10 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       const message = await response.text().catch(() => "");
       throw this.httpError(response.status, message);
     }
+    const text = await response.text();
+    if (!text) return undefined as T;
     try {
-      return (await response.json()) as T;
+      return JSON.parse(text) as T;
     } catch (error) {
       throw new ProviderError("internal", "Open WebUI returned invalid JSON", {
         cause: error,

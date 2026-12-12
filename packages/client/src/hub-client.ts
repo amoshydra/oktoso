@@ -318,6 +318,14 @@ export class HubClient {
     );
   }
 
+  /** Delete a session and its child sessions at the provider. */
+  async deleteSession(ref: string): Promise<void> {
+    return this.request<void>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}`,
+      { method: "DELETE" },
+    );
+  }
+
   /**
    * Move a session to another provider project directory.
    *

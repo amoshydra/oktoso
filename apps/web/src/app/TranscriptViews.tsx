@@ -19,6 +19,8 @@ import type {
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
 import { originLabel } from "./session-context";
+import { removeSessionCache } from "./offline-cache";
+import { removeTranscriptCache } from "./transcript-cache";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
 import {
@@ -1918,6 +1920,7 @@ export function SessionDetails(props: {
   onMarkRead: () => void;
   onInterrupt: () => void;
   onSessionUpdated: (session: Session) => void;
+  onSessionDeleted?: () => void;
   onMoveSession?: () => void;
   onNewSession?: () => void;
   onOpenSession: (ref: string) => void;
@@ -1946,6 +1949,9 @@ export function SessionDetails(props: {
   const [titleDraft, setTitleDraft] = useState(sessionTitle);
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string>();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const [moving, setMoving] = useState(false);
   const [moveDirectory, setMoveDirectory] = useState(session.directory ?? "");
   const [moveDirectories, setMoveDirectories] = useState<string[]>([]);
@@ -1993,6 +1999,9 @@ export function SessionDetails(props: {
     setMoving(false);
     setMoveDirectory(session.directory ?? "");
     setMoveError(undefined);
+    setDeleteOpen(false);
+    setDeleteBusy(false);
+    setDeleteError(undefined);
   }, [session.ref, sessionTitle, session.directory]);
 
   useEffect(() => {
@@ -2244,6 +2253,25 @@ export function SessionDetails(props: {
       );
     } finally {
       setRenameBusy(false);
+    }
+  };
+
+  const deleteSession = async () => {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(undefined);
+    try {
+      await props.client.deleteSession(session.ref);
+      removeTranscriptCache(session.ref);
+      removeSessionCache(session.ref);
+      props.onSessionDeleted?.();
+    } catch (reason) {
+      setDeleteError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to delete the session.",
+      );
+      setDeleteBusy(false);
     }
   };
 
@@ -2647,6 +2675,78 @@ export function SessionDetails(props: {
                 mono={false}
               />
             ) : null}
+          </section>
+        ) : null}
+
+        {provider?.capabilities.delete && !session.readOnly ? (
+          <section className="chat-details-section">
+            <div className="chat-details-label">Danger</div>
+            {deleteOpen ? (
+              <div className="session-delete-confirm" role="alertdialog">
+                <p className="form-note">
+                  Delete this session and its child sessions? This cannot be
+                  undone.
+                </p>
+                <div className="session-rename-actions">
+                  <button
+                    className="btn small danger"
+                    type="button"
+                    disabled={deleteBusy || session.status === "running"}
+                    title={
+                      session.status === "running"
+                        ? "Delete waits for the current run to finish"
+                        : undefined
+                    }
+                    onClick={() => void deleteSession()}
+                  >
+                    {deleteBusy ? "Deleting…" : "Delete session"}
+                  </button>
+                  <button
+                    className="btn ghost small"
+                    type="button"
+                    disabled={deleteBusy}
+                    onClick={() => {
+                      setDeleteOpen(false);
+                      setDeleteError(undefined);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {session.status === "running" ? (
+                  <span className="form-note">
+                    Delete waits for the current run to finish.
+                  </span>
+                ) : null}
+                {deleteError ? (
+                  <span className="form-error" role="alert">
+                    {deleteError}
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <div className="session-rename-row">
+                <span className="form-note">
+                  Removes the transcript and its child sessions at the provider.
+                </span>
+                <button
+                  className="text-button detail-move"
+                  type="button"
+                  disabled={session.status === "running"}
+                  title={
+                    session.status === "running"
+                      ? "Delete waits for the current run to finish"
+                      : "Delete this session"
+                  }
+                  onClick={() => {
+                    setDeleteOpen(true);
+                    setDeleteError(undefined);
+                  }}
+                >
+                  Delete…
+                </button>
+              </div>
+            )}
           </section>
         ) : null}
       </div>

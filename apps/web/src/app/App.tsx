@@ -6480,6 +6480,11 @@ function SessionDetail(props: {
               props.onSessionChange(next);
               void refreshFileRoots();
             }}
+            onSessionDeleted={() => {
+              setSession(undefined);
+              props.onSessionChange(undefined);
+              props.onBack();
+            }}
             onMoveSession={() => setMoveOpen(true)}
             onNewSession={startNewSession}
             onOpenSession={props.onOpenSession}

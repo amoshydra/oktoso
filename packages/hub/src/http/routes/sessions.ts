@@ -128,6 +128,11 @@ export function registerSessionRoutes(
     return c.json(await sessions.unarchive(c.req.param("ref")));
   });
 
+  app.delete("/api/v1/sessions/:ref", async (c) => {
+    await sessions.delete(c.req.param("ref"));
+    return c.body(null, 204);
+  });
+
   app.get("/api/v1/sessions/:ref/reply-options", async (c) => {
     const ref = c.req.param("ref");
     const mode = zReplyMode.safeParse(c.req.query("mode") ?? "reply");

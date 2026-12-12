@@ -7855,6 +7855,12 @@ button.lineage-group-header:active {
   white-space: normal;
 }
 
+.session-delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .session-rename-form {
   display: flex;
   flex-direction: column;
