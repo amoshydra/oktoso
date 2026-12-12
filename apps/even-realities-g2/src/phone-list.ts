@@ -54,7 +54,10 @@ export function phoneListWindow(
  * symbol legend keep their prefix.
  */
 export function stripActionPrefix(label: string): string {
-  return label.startsWith("› ") ? label.slice(2) : label;
+  // Child rows (`›?`) and legend glyphs have no space after the chevron, so
+  // they pass through unchanged. Accept any run of spaces after the chevron so
+  // the strip does not depend on clampLine collapsing them first.
+  return label.replace(/^›\s+/, "");
 }
 
 export function phoneListBody(

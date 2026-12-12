@@ -61,6 +61,12 @@ longer replies, and phone-side question forms.
   moves update the body in place. The visible body does not capture input: a
   one-line capture container owns the gestures, so the firmware never scrolls
   the text.
+  Every list has one source. The renderer builds the rows once and hands the
+  same array to the preview and the host page; the preview stores the page
+  summary, never the joined rows, and a marker move re-renders from those
+  stored rows. A transform that exists only in the paint call (row prefixes,
+  clamping, filtering) is therefore applied at the source, so it cannot
+  disappear on the next swipe.
   Expand opens the same panel full-screen; Close or Escape returns. The preview
   keeps the app's 54-column wrapped lines and clips instead of reflowing, so
   content changes never resize it. Actions pulse the phone where supported. The
@@ -115,12 +121,12 @@ longer replies, and phone-side question forms.
   question is re-read when a `question` tool call appears or the turn stops, so
   the footer cannot keep saying `Tap reply` after the agent asked something.
 - **Replies** — canned and model-assisted reply options, numbered choices, voice,
-  and a phone keyboard for longer text. The hub classifies the moment first: it
-  skips the model while the agent is running with no ask, or after a finished
-  turn with no ask or action, and the glass opens `SESSION` with `Stop` / `Phone
-  keyboard`. When it does generate, it returns an answer, an opposite labelled
-  `Alt:`, and an ask labelled `Ask:`, grounded in a compact MOMENT block with
-  pending, done, and constraint state.
+  and typing on the phone card. The hub classifies the moment first: it skips
+  the model while the agent is running with no ask, or after a finished turn
+  with no ask or action, and the glass opens `REPLY` with the canned utilities
+  and `Stop`, never a phone-handoff row. When it does generate, it returns an
+  answer, an opposite labelled `Alt:`, and an ask labelled `Ask:`, grounded in a
+  compact MOMENT block with pending, done, and constraint state.
 - **Contextual menu** — tap then long press on the chat: `Stop agent`,
   `Scroll to the bottom`, and `Read from here` when the hub has a speech
   endpoint. Stop opens a confirmation screen and is idempotent: the provider

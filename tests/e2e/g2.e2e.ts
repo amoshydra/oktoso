@@ -1421,11 +1421,15 @@ describe("G2 hosted app", () => {
     };
     expect(await bodyLines()).toContain("› Speak answer");
 
-    await requirePage().locator("#sim-down").click();
-    await requirePage().waitForTimeout(250);
-    const moved = await bodyLines();
-    expect(moved.filter((line) => /^› ›/.test(line))).toEqual([]);
-    expect(moved.some((line) => /^› [^›]/.test(line))).toBe(true);
+    const current = requirePage();
+    const rowCount = (await listLabels()).length;
+    for (let step = 0; step < rowCount; step += 1) {
+      await current.locator("#sim-down").click();
+      await current.waitForTimeout(250);
+      const moved = await bodyLines();
+      expect(moved.filter((line) => /^› ›/.test(line))).toEqual([]);
+    }
+    expect((await bodyLines()).some((line) => /^› [^›]/.test(line))).toBe(true);
   });
 
   it("sends a suggested answer as free text", async () => {

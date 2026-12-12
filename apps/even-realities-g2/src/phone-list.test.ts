@@ -43,7 +43,9 @@ describe("phoneListBody", () => {
 
   it("strips only action-row prefixes for the glass", () => {
     expect(stripActionPrefix("› Speak answer")).toBe("Speak answer");
+    expect(stripActionPrefix("›  Speak answer")).toBe("Speak answer");
     expect(stripActionPrefix("›? Child question")).toBe("›? Child question");
+    expect(stripActionPrefix("›■ Child permission")).toBe("›■ Child permission");
     expect(stripActionPrefix("1 Yes")).toBe("1 Yes");
   });
 

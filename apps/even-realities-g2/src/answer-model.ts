@@ -92,7 +92,7 @@ export function replyModelConfigured(view: AssistantView | undefined): boolean {
  * an action. The host gives every row the same chrome, so this is the only
  * distinction available in monochrome.
  */
-const ACTION_PREFIX = "›  ";
+const ACTION_PREFIX = "› ";
 
 export function actionRow(action: AnswerAction, label: string): AnswerRow {
   return { kind: "action", action, label: clampLine(`${ACTION_PREFIX}${label}`, 54) };

@@ -54,18 +54,17 @@ function providerPrefix(item: Attention): string {
   return provider ? `${provider} · ` : "";
 }
 
+/** One label string for both the inbox row and the attention header. */
+function attentionLabel(item: Attention): string {
+  return `${subagentPrefix(item.parentRef)}${attentionGlyph(item.type)} ${providerPrefix(item)}${item.title}`;
+}
+
 export function attentionRowLabel(item: Attention): string {
-  return clampLine(
-    `${subagentPrefix(item.parentRef)}${attentionGlyph(item.type)} ${providerPrefix(item)}${item.title}`,
-    54,
-  );
+  return clampLine(attentionLabel(item), 54);
 }
 
 export function attentionHeader(item: Attention): string {
-  return clampLine(
-    `${subagentPrefix(item.parentRef)}${attentionGlyph(item.type)} ${providerPrefix(item)}${item.title}`,
-    40,
-  );
+  return clampLine(attentionLabel(item), 40);
 }
 
 export function sessionMarker(

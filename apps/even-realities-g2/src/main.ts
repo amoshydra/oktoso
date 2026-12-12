@@ -395,6 +395,12 @@ let previewBodyText = "";
 let previewFooterText = "";
 let mirrorActive = false;
 let lastMirrorBody = "";
+/**
+ * Incremented on every marker move. A page rebuild paints the rows captured
+ * when it was queued; if the marker moved while the rebuild was in flight, the
+ * body must be rewritten with the current cursor or the glass shows the old one.
+ */
+let mirrorEpoch = 0;
 let previewTapTimer: number | undefined;
 let lastPreviewTapAt = 0;
 let lastPreviewTapX = 0;
@@ -403,6 +409,11 @@ let suppressPreviewClickUntil = 0;
 let previewGesture: { x: number; y: number; pointerId: number } | undefined;
 let glassesExpanded = false;
 let lastGlassSignature = "";
+// Page rebuilds run one at a time. Two renders started close together can
+// otherwise finish out of order, leaving the older page on the glass while the
+// app state already moved on.
+let paintQueue: Promise<void> = Promise.resolve();
+let paintGeneration = 0;
 /** What the chat containers currently hold; unchanged ones skip the BLE write. */
 let lastChatBody = "";
 let lastChatFooter = "";
@@ -4851,38 +4862,72 @@ function handleInlineFailure(): void {
   else void refreshInbox();
 }
 
+/**
+ * The Home list, built once for both paint and input. A second copy in the click
+ * handler is how index drift starts: a conditional row added for the paint but
+ * not for the handler shifts every row below it.
+ */
+type HomeRowKind =
+  | "inbox"
+  | "unsent"
+  | "failure"
+  | "recent"
+  | "current"
+  | "legend"
+  | "settings";
+
+function homeRows(): Array<{ kind: HomeRowKind; label: string }> {
+  const rows: Array<{ kind: HomeRowKind; label: string }> = [
+    { kind: "inbox", label: `Inbox · ${state.attentionTotal}` },
+  ];
+  if (pendingSends.length > 0) {
+    rows.push({ kind: "unsent", label: `Unsent · ${pendingSends.length}` });
+  }
+  if (state.failure) {
+    rows.push({ kind: "failure", label: failureRowLabel() });
+  }
+  rows.push({ kind: "recent", label: "Recent sessions" });
+  if (state.sessionTitle) {
+    rows.push({
+      kind: "current",
+      label: `Current · ${sessionMarker(
+        state.sessionParentRef,
+        Boolean(questionSummaryFor(state.sessionRef)),
+      )}${clampLine(
+        state.sessionProject
+          ? `${state.sessionProject} · ${state.sessionTitle}`
+          : state.sessionTitle,
+        44,
+      )}`,
+    });
+  }
+  rows.push({ kind: "legend", label: "Symbols" });
+  rows.push({ kind: "settings", label: "Settings" });
+  return rows;
+}
+
 function handleListClick(index: number): void {
   switch (state.screen) {
     case "home": {
-      let cursor = 0;
-      const inboxIndex = cursor++;
-      const unsentIndex = pendingSends.length > 0 ? cursor++ : -1;
-      const failureIndex = state.failure ? cursor++ : -1;
-      const recentIndex = cursor++;
-      const currentIndex = state.sessionTitle ? cursor++ : -1;
-      const symbolsIndex = cursor++;
-      const settingsIndex = cursor++;
-      if (index === inboxIndex) {
+      const row = homeRows()[index];
+      if (!row) break;
+      if (row.kind === "inbox") {
         state.screen = "inbox";
         render();
         void refreshInbox();
-      } else if (unsentIndex >= 0 && index === unsentIndex) {
+      } else if (row.kind === "unsent") {
         state.screen = "pending";
         render();
-      } else if (failureIndex >= 0 && index === failureIndex) {
+      } else if (row.kind === "failure") {
         handleInlineFailure();
-      } else if (index === recentIndex) {
+      } else if (row.kind === "recent") {
         void openSessions();
-      } else if (
-        currentIndex >= 0 &&
-        index === currentIndex &&
-        state.sessionRef
-      ) {
+      } else if (row.kind === "current" && state.sessionRef) {
         void openChat(state.sessionRef, state.sessionTitle ?? "Session", "home");
-      } else if (index === symbolsIndex) {
+      } else if (row.kind === "legend") {
         state.screen = "legend";
         render();
-      } else if (index === settingsIndex) {
+      } else if (row.kind === "settings") {
         state.screen = "settings";
         state.settingsNotice = undefined;
         render();
@@ -5184,32 +5229,10 @@ function render(): void {
     return;
   }
   if (state.screen === "home") {
-    const items = [
-      `Inbox · ${state.attentionTotal}`,
-      ...(pendingSends.length > 0
-        ? [`Unsent · ${pendingSends.length}`]
-        : []),
-      ...(state.failure ? [failureRowLabel()] : []),
-      "Recent sessions",
-      ...(state.sessionTitle
-        ? [
-            `Current · ${sessionMarker(
-              state.sessionParentRef,
-              Boolean(questionSummaryFor(state.sessionRef)),
-            )}${clampLine(
-              state.sessionProject
-                ? `${state.sessionProject} · ${state.sessionTitle}`
-                : state.sessionTitle,
-              44,
-            )}`,
-          ]
-        : []),
-      "Symbols",
-      "Settings",
-    ];
+    const items = homeRows().map((row) => row.label);
     const header = brandHeader();
     const footer = `Tap open   Swipe move   ${streamLabel()}`;
-    if (setPreview(header, items.join("\n"), footer, items)) {
+    if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items, footer));
     }
     return;
@@ -5236,7 +5259,7 @@ function render(): void {
   if (state.screen === "legend") {
     const items = legendRows();
     const footer = "Swipe   Back ×2";
-    if (setPreview("SYMBOLS", items.join("\n"), footer, items)) {
+    if (setPreview("SYMBOLS", "", footer, items)) {
       void showPage(listPage("SYMBOLS", items, footer));
     }
     return;
@@ -5247,7 +5270,7 @@ function render(): void {
     if (items.length === 0) items.push("No recent sessions");
     const header = `RECENT ${view.page + 1}/${view.pages}`;
     const footer = `Tap open   Swipe move   Back ×2 · ${streamLabel()}`;
-    if (setPreview(header, items.join("\n"), footer, items)) {
+    if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items, footer));
     }
     return;
@@ -5274,7 +5297,7 @@ function render(): void {
         ? `ATTENTION ${visible.length}/${state.attentionTotal}`
         : `ATTENTION ${state.attentionTotal}`;
     const footer = `Tap open   Swipe move   Back ×2 · ${streamLabel()}`;
-    if (setPreview(header, items.join("\n"), footer, items)) {
+    if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items, footer));
     }
     return;
@@ -5295,7 +5318,7 @@ function render(): void {
     if (
       setPreview(
         attentionHeader(item),
-        [summary, ...actions.map((action) => clampLine(action.label, 54))].join("\n"),
+        summary,
         "Tap choose   Back ×2",
         actions.map((action) => clampLine(action.label, 54)),
       )
@@ -5351,7 +5374,7 @@ function render(): void {
       : state.answerError
         ? clampLine(state.answerError, 60)
         : "Tap edit · Send all";
-    if (setPreview(header, items.join("\n"), footer, items)) {
+    if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items.map(stripActionPrefix), footer));
     }
     return;
@@ -5524,7 +5547,9 @@ function render(): void {
     const view = replyView();
     if (view.options.length > 0) {
       const footer = "Tap choose   Back ×2";
-      if (setPreview("REPLY", view.items.join("\n"), footer, view.items)) {
+      if (
+        setPreview("REPLY", "Suggestions are loading…", footer, view.items)
+      ) {
         void showPage(
           listPage("REPLY", view.items, footer, "Suggestions are loading…"),
         );
@@ -5546,14 +5571,7 @@ function render(): void {
       view.suggested ? " · Suggested" : ""
     }`;
     const footer = state.messageBusy ? "Sending…" : "Tap choose   Back ×2";
-    if (
-      setPreview(
-        header,
-        items.join("\n"),
-        footer,
-        items,
-      )
-    ) {
+    if (setPreview(header, state.notice ?? "", footer, items)) {
       void showPage(
         listPage(
           header,
@@ -5572,14 +5590,7 @@ function render(): void {
       view.suggested ? " · Suggested" : ""
     }`;
     const footer = state.messageBusy ? "Sending…" : "Tap choose   Back ×2";
-    if (
-      setPreview(
-        header,
-        items.join("\n"),
-        footer,
-        items,
-      )
-    ) {
+    if (setPreview(header, "", footer, items)) {
       void showPage(
         listPage(
           header,
@@ -5591,6 +5602,14 @@ function render(): void {
   }
 }
 
+/**
+ * Record the page the host is about to paint and the preview that mirrors it.
+ *
+ * `body` is the page's summary text, never the list rows: list rows live in
+ * `listItems` only. A cursor move re-renders from this stored summary, so a
+ * caller that passes the joined rows here paints one thing first and another
+ * after the first swipe.
+ */
 function setPreview(
   header: string,
   body: string,
@@ -5726,6 +5745,7 @@ function moveMirror(direction: -1 | 1): void {
     Math.max(0, previewCursor + direction),
     previewListItems.length - 1,
   );
+  mirrorEpoch += 1;
   updatePreviewSelection();
   refreshMirrorBody();
   noteSuggestionCursor();
@@ -5734,6 +5754,7 @@ function moveMirror(direction: -1 | 1): void {
 function setMirrorCursor(index: number): void {
   if (!previewListItems || previewListItems.length === 0) return;
   previewCursor = Math.min(Math.max(0, index), previewListItems.length - 1);
+  mirrorEpoch += 1;
   updatePreviewSelection();
   refreshMirrorBody();
   noteSuggestionCursor();
@@ -5949,8 +5970,8 @@ function menuObjectForScreen(): MenuContainerProperty | undefined {
   });
 }
 
-async function showPage(page: RebuildPageContainer): Promise<void> {
-  if (!bridge) return;
+function showPage(page: RebuildPageContainer): Promise<void> {
+  if (!bridge) return Promise.resolve();
   const mirrored = mirrorListPage(page);
   if (mirrored) {
     page = mirrored.page;
@@ -5966,6 +5987,21 @@ async function showPage(page: RebuildPageContainer): Promise<void> {
   const menu = menuObjectForScreen();
   if (menu) page.menuObject = menu;
   paintedMenu = menuSignature(menuEntries());
+  const generation = ++paintGeneration;
+  const epochAtPaint = mirrorEpoch;
+  const paint = paintQueue.then(() =>
+    rebuildPage(page, generation, epochAtPaint),
+  );
+  paintQueue = paint.catch(() => undefined);
+  return paint;
+}
+
+async function rebuildPage(
+  page: RebuildPageContainer,
+  generation: number,
+  epochAtPaint: number,
+): Promise<void> {
+  if (!bridge) return;
   const started = performance.now();
   try {
     await bridge.rebuildPageContainer(page);
@@ -5976,6 +6012,13 @@ async function showPage(page: RebuildPageContainer): Promise<void> {
     frameCount += 1;
     lastFrameMs = Math.round(performance.now() - started);
     updateBridgeStats();
+    if (generation === paintGeneration) {
+      // The painted body came from queue time. If the marker moved since then,
+      // rewrite it now; otherwise just forget the cached body so the next move
+      // writes it.
+      lastMirrorBody = "";
+      if (epochAtPaint !== mirrorEpoch) refreshMirrorBody();
+    }
   } catch (error) {
     log(`Display update failed: ${errorMessage(error)}`);
   }
