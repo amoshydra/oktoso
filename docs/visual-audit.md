@@ -3760,3 +3760,29 @@ scrim all return focus to the Details action.
 session, opens the dialog, checks the prefilled provider and directory, checks
 that Title owns focus, fills a title, creates, and waits for the new chat
 title. The full gates cover the rest of the composer and Details behavior.
+
+## Manual compaction (2026-12-12)
+
+**Capability.** `compact` joins the provider capability set. Only OpenCode
+advertises it; Open WebUI and Hermes report `false`, so the action is absent
+there. The adapter-shaped check requires `compactSession` whenever the flag is
+true, and the conformance matrix lists it beside `interrupt`.
+
+**Placement.** `Compact context` is a quiet `btn small` in the pinned Details
+footer, after `Fork session` and before `Mark read`. It is a session action, not
+a composer tool, so it keeps the composer's one-row grammar and the explicit
+`⋯` menu contents unchanged.
+
+**States.** The button reads `Compacting…` while the hub request is in flight and
+is disabled while the session runs, with the tooltip `Compact waits for the
+current run to finish`. Success writes `Compaction queued.` to the footer's
+polite notice; a hub refusal stays in that notice instead of a toast. The
+transcript then paints the same live `Compacting context…` row the provider
+emits for an automatic compaction, so no second compaction surface was added.
+
+**Verification.** Typecheck and the full unit suite pass. Provider conformance
+covers the capability/method pairing, the hub service tests already cover the
+idle queue and the running-session conflict, and the chat e2e opens Details,
+presses `Compact context`, and waits for `Compaction queued.`. The brand
+screenshots were regenerated because the shared prototype source changed; no
+new token was added.

@@ -103,6 +103,7 @@ interface ProviderCapabilities {
   create: boolean
   stream: boolean
   interrupt: boolean
+  compact: boolean          // queue a manual context compaction
   permissions: boolean
   forms: boolean
   attachments: boolean

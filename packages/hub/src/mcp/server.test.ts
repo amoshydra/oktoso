@@ -38,6 +38,7 @@ const provider: Provider = {
     create: true,
     stream: true,
     interrupt: true,
+    compact: true,
     permissions: true,
     forms: true,
     attachments: false,

@@ -1166,6 +1166,7 @@ function renderDetails() {
     }
     <div class="details-actions">
       <button class="btn small" data-open-provider>${icon('external', 13)} Open in ${esc(providerLabel(provider))}</button>
+      <button class="btn small" data-compact>Compact context</button>
       <button class="btn small" data-interrupt>Interrupt session</button>
     </div>
   `;
@@ -1555,7 +1556,7 @@ function copyText(text) {
 }
 
 document.addEventListener('click', (event) => {
-  const target = event.target.closest('button, [data-session], [data-view], [data-provider-filter], [data-inbox-filter], [data-attention-action], [data-answer-option], [data-open-session], [data-open-details], [data-close-details], [data-theme-toggle], [data-check-provider], [data-add-provider], [data-open-provider], [data-copy-ref], [data-interrupt], [data-close-new-session], [data-new-session], [data-more], [data-attach], [data-composer-more], [data-composer-context], [data-composer-voice], [data-copy-code]');
+  const target = event.target.closest('button, [data-session], [data-view], [data-provider-filter], [data-inbox-filter], [data-attention-action], [data-answer-option], [data-open-session], [data-open-details], [data-close-details], [data-theme-toggle], [data-check-provider], [data-add-provider], [data-open-provider], [data-copy-ref], [data-compact], [data-interrupt], [data-close-new-session], [data-new-session], [data-more], [data-attach], [data-composer-more], [data-composer-context], [data-composer-voice], [data-copy-code]');
   if (!target) return;
 
   if (target.matches('[data-view]')) {
@@ -1646,6 +1647,10 @@ document.addEventListener('click', (event) => {
   if (target.matches('[data-move-cancel]')) {
     state.moveOpen = false;
     renderApp();
+    return;
+  }
+  if (target.matches('[data-compact]')) {
+    toast('Compaction queued');
     return;
   }
   if (target.matches('[data-interrupt]')) {

@@ -319,6 +319,7 @@ export const emptyCapabilities: ProviderCapabilities = {
   create: false,
   stream: false,
   interrupt: false,
+  compact: false,
   permissions: false,
   forms: false,
   attachments: false,

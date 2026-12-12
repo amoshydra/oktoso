@@ -158,6 +158,7 @@ const hermesCapabilities: ProviderCapabilities = {
   create: true,
   stream: true,
   interrupt: true,
+  compact: false,
   // Approvals and clarify prompts are blocking attention. Clarify is exposed
   // through the run's pending controls for admission-backed runs.
   permissions: true,

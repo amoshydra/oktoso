@@ -3614,6 +3614,19 @@ describe("session export", () => {
   });
 });
 
+describe("manual compaction", () => {
+  it("queues a compaction from the details panel", async () => {
+    await openSession("Fix auth race in gateway");
+    await page!.getByRole("button", { name: "Details", exact: true }).click();
+    await page!.locator(".chat-details").waitFor();
+
+    await page!.getByRole("button", { name: "Compact context" }).click();
+    await page!
+      .getByText("Compaction queued.", { exact: true })
+      .waitFor({ state: "visible", timeout: 10_000 });
+  });
+});
+
 describe("overview usage", () => {
   it("reports usage and regroups it", async () => {
     await page!.goto(`${BASE_URL}/`);

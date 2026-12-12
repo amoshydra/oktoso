@@ -8,7 +8,7 @@
   },
   "sources": {
     "docs/prototypes/index.html": "712a7ae09bea141e22a6540d49729868a4507f1177ba6d04b17a394e34f9c56d",
-    "docs/prototypes/app.js": "90cba318373319d04c33dac898486e60387ba5489243ea9406d7188194f03f36",
+    "docs/prototypes/app.js": "197852ece6183e9480ca04c207a7027e0522217472f99a87900b6aca7121610a",
     "docs/prototypes/styles.css": "d44131128edbf39da5f55d5ba4f409f3b10fcd78f7d98135418049328f113f39",
     "docs/prototypes/fonts/ibm-plex-mono-latin-400-normal.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
     "docs/prototypes/fonts/ibm-plex-mono-latin-500-normal.woff2": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22",
@@ -29,7 +29,7 @@
       "height": 900
     },
     "docs/screenshots/session.png": {
-      "sha256": "330470eb8269c01c7772f53a7dc82651454df68095a10f6c97bef020e6dd529b",
+      "sha256": "be4d4ba55d966e0fa7bf4ffc9848c5e5d8ac147fdf648c7a55229edbf03c26b2",
       "width": 1440,
       "height": 1100
     },

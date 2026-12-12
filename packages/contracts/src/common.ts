@@ -84,6 +84,8 @@ export const zProviderCapabilities = z.object({
   create: z.boolean(),
   stream: z.boolean(),
   interrupt: z.boolean(),
+  /** Queue a context compaction on demand. */
+  compact: z.boolean(),
   permissions: z.boolean(),
   forms: z.boolean(),
   attachments: z.boolean(),

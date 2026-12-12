@@ -252,6 +252,7 @@ const openCodeCapabilities: ProviderCapabilities = {
   create: true,
   stream: true,
   interrupt: true,
+  compact: true,
   permissions: true,
   forms: true,
   attachments: true,

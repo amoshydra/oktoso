@@ -58,6 +58,7 @@ function provider(config: ProviderConfig): Provider {
       create: false,
       stream: true,
       interrupt: false,
+      compact: false,
       permissions: false,
       forms: false,
       attachments: false,

@@ -1878,6 +1878,8 @@ export function SessionDetails(props: {
   const parentRef = session.parentRef ?? session.forkRef;
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [compactError, setCompactError] = useState<string>();
+  const [compacting, setCompacting] = useState(false);
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState<string>();
   const [lineage, setLineage] = useState<SessionLineage>();
@@ -1933,6 +1935,8 @@ export function SessionDetails(props: {
     setRenaming(false);
     setTitleDraft(sessionTitle);
     setRenameError(undefined);
+    setCompacting(false);
+    setCompactError(undefined);
     setMoving(false);
     setMoveDirectory(session.directory ?? "");
     setMoveError(undefined);
@@ -2129,6 +2133,25 @@ export function SessionDetails(props: {
       );
     } finally {
       setForking(false);
+    }
+  };
+
+  const compactSession = async () => {
+    if (compacting) return;
+    setCompacting(true);
+    setCompactError(undefined);
+    setNotice(undefined);
+    try {
+      await props.client.compactSession(session.ref);
+      setNotice("Compaction queued.");
+    } catch (reason) {
+      setCompactError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to compact the session.",
+      );
+    } finally {
+      setCompacting(false);
     }
   };
 
@@ -2591,6 +2614,21 @@ export function SessionDetails(props: {
             {forking ? "Forking…" : "Fork session"}
           </button>
         ) : null}
+        {provider?.capabilities.compact ? (
+          <button
+            className="btn small"
+            type="button"
+            disabled={compacting || session.status === "running"}
+            title={
+              session.status === "running"
+                ? "Compact waits for the current run to finish"
+                : "Compact this session's context"
+            }
+            onClick={() => void compactSession()}
+          >
+            {compacting ? "Compacting…" : "Compact context"}
+          </button>
+        ) : null}
         <button
           className="btn small"
           type="button"
@@ -2610,7 +2648,7 @@ export function SessionDetails(props: {
           </button>
         ) : null}
         <span className="chat-details-notice" aria-live="polite">
-          {exportError ?? forkError ?? notice ?? ""}
+          {compactError ?? exportError ?? forkError ?? notice ?? ""}
         </span>
       </div>
     </aside>

@@ -196,6 +196,7 @@ const GATED_METHODS: Array<
   [keyof ProviderCapabilities, keyof ProviderAdapter]
 > = [
   ["interrupt", "interrupt"],
+  ["compact", "compactSession"],
   ["branches", "listBranches"],
   ["fork", "forkSession"],
   ["retry", "retryMessage"],

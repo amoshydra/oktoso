@@ -113,6 +113,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   create: true,
   stream: true,
   interrupt: true,
+  compact: false,
   permissions: false,
   forms: false,
   attachments: true,
