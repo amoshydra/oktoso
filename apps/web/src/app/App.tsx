@@ -1835,7 +1835,20 @@ function SessionDetail(props: {
   useEffect(() => {
     setPreviewPath(props.previewPath);
   }, [props.previewPath]);
-  const [stepPanelOpen, setStepPanelOpen] = useState(false);
+  const [stepPanelOwners, setStepPanelOwners] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const setStepPanel = useCallback((ownerID: string, open: boolean) => {
+    setStepPanelOwners((current) => {
+      if (current.has(ownerID) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(ownerID);
+      else next.delete(ownerID);
+      return next;
+    });
+  }, []);
+  // Derived, not stored: one panel closing must not clear another's open step.
+  const stepPanelOpen = stepPanelOwners.size > 0;
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(0);
   const [attachmentError, setAttachmentError] = useState<string>();
@@ -3364,6 +3377,24 @@ function SessionDetail(props: {
     if (pickerOpen) void loadPickerSessions();
   }, [pickerOpen, loadPickerSessions]);
 
+  // A new or renamed session invalidates the relay picker snapshot, so opening
+  // the picker later refetches instead of offering a stale list.
+  const pickerLiveSeq =
+    props.events.find(
+      (event) =>
+        event.type === "session.created" ||
+        event.type === "session.updated" ||
+        event.type === "resync",
+    )?.seq ?? 0;
+  useEffect(() => {
+    if (!pickerLiveSeq) return;
+    pickerLoaded.current = false;
+    // A picker or relay token already on screen must not sit on "Checking…"
+    // until the next keystroke.
+    if (pickerOpen || relayCommandState) void loadPickerSessions();
+    // Only a new event tip re-runs this; the refetched list must not.
+  }, [pickerLiveSeq, loadPickerSessions]);
+
   // A loaded draft or a pasted reference should highlight without opening a
   // picker first.
   useEffect(() => {
@@ -4801,9 +4832,8 @@ function SessionDetail(props: {
   }, [refreshShells]);
 
   const lastShellEvent = useMemo(() => {
-    for (let index = props.events.length - 1; index >= 0; index -= 1) {
-      const event = props.events[index];
-      if (!event) continue;
+    // Events arrive newest first; the first match is the live tip.
+    for (const event of props.events) {
       if (event.type.startsWith("shell.")) return event.seq;
       if (event.type !== "session.updated") continue;
       const data = event.data as { eventType?: unknown } | undefined;
@@ -5122,8 +5152,8 @@ function SessionDetail(props: {
                       suppressError={Boolean(errorAttention)}
                       onPreviewFile={(path) => setPreviewPath(path)}
                       onOpenSession={props.onOpenSession}
-                      onStepOpenChange={(open) => {
-                        setStepPanelOpen(open);
+                      onStepOpenChange={(ownerID, open) => {
+                        setStepPanel(ownerID, open);
                         if (open) {
                           atBottomRef.current = false;
                           setAtBottom(false);
@@ -5198,8 +5228,8 @@ function SessionDetail(props: {
                         resource={resource}
                         onPreviewFile={(path) => setPreviewPath(path)}
                         onOpenSession={props.onOpenSession}
-                        onStepOpenChange={(open) => {
-                          setStepPanelOpen(open);
+                        onStepOpenChange={(ownerID, open) => {
+                          setStepPanel(ownerID, open);
                           if (open) {
                             atBottomRef.current = false;
                             setAtBottom(false);

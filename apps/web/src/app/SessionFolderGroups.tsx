@@ -6,7 +6,7 @@ import { providerLabel, relativeTime } from "./app-helpers";
 
 export interface SessionFolderGroupsProps {
   groups: SessionFolderTreeGroup[];
-  /** The open session, kept in the preview even when it is not active. */
+  /** The open session, used only for the row highlight. */
   activeRef?: string;
   expanded: Set<string>;
   onToggle: (ref: string) => void;
@@ -37,11 +37,7 @@ export function SessionFolderGroups(props: SessionFolderGroupsProps) {
       {props.groups.map((group) => {
         const open = !props.collapsed.has(group.key);
         const full = props.full.has(group.key);
-        const baseVisible = previewFolderNodes(
-          group.nodes,
-          props.activeRef ?? "",
-          now,
-        );
+        const baseVisible = previewFolderNodes(group.nodes, now);
         const extraNodes = group.nodes.filter(
           (node) => !baseVisible.includes(node),
         );

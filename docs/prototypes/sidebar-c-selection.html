@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · C sidebar selection prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .sel-page {
+        width: min(1080px, 100%);
+        margin: 0 auto;
+        padding: 28px 24px 64px;
+      }
+
+      .sel-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .sel-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-header h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .sel-header p {
+        max-width: 650px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .sel-modes {
+        display: inline-flex;
+        flex: none;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .sel-modes button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .sel-modes button[aria-pressed="true"] {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .sel-modes button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sel-stage {
+        display: grid;
+        grid-template-columns: 360px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      .sel-sidebar {
+        display: flex;
+        width: 360px;
+        height: 640px;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+      }
+
+      .sel-sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 16px 10px;
+      }
+
+      .sel-sidebar-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-sidebar-count {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-list {
+        min-height: 0;
+        flex: 1;
+        overflow-y: auto;
+        padding: 0 12px 14px;
+      }
+
+      .sel-list::-webkit-scrollbar {
+        width: 10px;
+      }
+
+      .sel-list::-webkit-scrollbar-thumb {
+        border: 3px solid transparent;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--faint) 32%, transparent);
+        background-clip: content-box;
+      }
+
+      .sel-folder {
+        position: relative;
+        margin-top: 6px;
+      }
+
+      .sel-folder:first-child {
+        margin-top: 0;
+      }
+
+      .sel-folder::before {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -4px;
+        width: 2px;
+        border-radius: 999px;
+        background: var(--border-strong);
+        content: "";
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      .sel-folder:has(.sel-folder-toggle:focus-visible)::before,
+      .sel-folder:has(.sel-folder-toggle:hover)::before {
+        opacity: 1;
+      }
+
+      .sel-folder-head {
+        display: flex;
+        align-items: center;
+        min-height: 24px;
+        margin-bottom: 2px;
+        border-radius: var(--radius-sm);
+      }
+
+      .sel-folder:has(.sel-folder-toggle:focus-visible) .sel-folder-head,
+      .sel-folder:has(.sel-folder-toggle:hover) .sel-folder-head {
+        background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+      }
+
+      .sel-folder-toggle {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 2px 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .sel-folder-toggle:focus-visible,
+      .sel-more:focus-visible,
+      .sel-row:focus-visible,
+      .sel-disclosure:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
+
+      .sel-chevron {
+        flex: none;
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1;
+      }
+
+      .sel-chevron::before {
+        content: "›";
+      }
+
+      .sel-folder[data-open="true"] .sel-chevron {
+        transform: rotate(90deg);
+      }
+
+      .sel-path {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sel-sep,
+      .sel-provider {
+        flex: none;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .sel-actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+        padding-right: 4px;
+      }
+
+      .sel-more {
+        min-width: 28px;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-more:hover {
+        color: var(--accent);
+      }
+
+      .sel-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-folder-body {
+        display: grid;
+        grid-template-rows: 1fr;
+        margin: 2px 0 4px;
+      }
+
+      .sel-folder[data-open="false"] .sel-folder-body {
+        display: none;
+      }
+
+      .sel-folder-body-inner {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .sel-node {
+        min-width: 0;
+      }
+
+      .sel-row-wrap {
+        display: flex;
+        align-items: stretch;
+        min-width: 0;
+      }
+
+      .sel-row {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 5px 4px 5px 6px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+      }
+
+      .sel-row:hover {
+        background: var(--surface-2);
+      }
+
+      .sel-row[aria-current="page"] {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .sel-row.ix-pulse {
+        animation: selPulse 720ms ease;
+      }
+
+      .sel-dot {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        /* 14px title over a 1.35 line, 6px dot. */
+        margin-top: calc((var(--text-base) * 1.35 - 6px) / 2);
+        border-radius: 999px;
+        background: var(--faint);
+      }
+
+      .sel-dot.running {
+        background: var(--success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .sel-dot.error {
+        background: var(--danger);
+      }
+
+      .sel-dot.idle {
+        opacity: 0;
+      }
+
+      .sel-title {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        font-size: var(--text-base);
+        font-weight: 400;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sel-time {
+        flex: none;
+        margin-top: 2px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-disclosure {
+        flex: none;
+        width: 22px;
+        min-height: 30px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--faint);
+        font-size: 14px;
+        line-height: 1;
+      }
+
+      .sel-disclosure::before {
+        content: "›";
+      }
+
+      .sel-disclosure.open::before {
+        display: inline-block;
+        transform: rotate(90deg);
+      }
+
+      .sel-disclosure:hover {
+        color: var(--text);
+        background: var(--surface-3);
+      }
+
+      .sel-children {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-left: 18px;
+        padding-left: 6px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .sel-children .sel-row {
+        padding-left: 4px;
+      }
+
+      .sel-sidebar-foot {
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .sel-sidebar-foot button {
+        min-height: 28px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .sel-console {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .sel-card {
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .sel-label {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-card > p:not(.sel-label) {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .sel-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .sel-buttons button {
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-xs);
+      }
+
+      .sel-buttons button:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .sel-buttons button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sel-buttons button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .sel-buttons button.quiet {
+        background: transparent;
+      }
+
+      .sel-log {
+        display: flex;
+        max-height: 330px;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 10px;
+        overflow-y: auto;
+      }
+
+      .sel-entry {
+        padding: 9px 10px;
+        border-left: 2px solid var(--border-strong);
+        border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+        background: var(--surface-2);
+      }
+
+      .sel-entry[data-mode="proposed"] {
+        border-left-color: var(--accent);
+      }
+
+      .sel-entry[data-mode="current"] {
+        border-left-color: var(--warning);
+      }
+
+      .sel-entry-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+        font-size: var(--text-xs);
+        font-weight: 500;
+      }
+
+      .sel-entry-badge {
+        flex: none;
+        padding: 1px 5px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        color: var(--muted);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .sel-entry p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .sel-empty {
+        margin: 10px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .sel-footnote {
+        margin: 14px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      @keyframes selPulse {
+        0% {
+          background: color-mix(in srgb, var(--accent) 18%, transparent);
+        }
+        100% {
+          background: transparent;
+        }
+      }
+
+      @media (max-width: 900px) {
+        .sel-page {
+          padding: 20px 16px 48px;
+        }
+
+        .sel-header {
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .sel-stage {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 20px;
+        }
+
+        .sel-sidebar {
+          width: 100%;
+          max-width: 360px;
+          height: 560px;
+          margin: 0 auto;
+        }
+
+        .sel-modes button,
+        .sel-buttons button,
+        .sel-folder-toggle,
+        .sel-more,
+        .sel-disclosure {
+          min-height: 44px;
+        }
+
+        .sel-more {
+          min-width: 44px;
+        }
+
+        .sel-row {
+          min-height: 44px;
+          align-items: center;
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+
+        .sel-dot,
+        .sel-time {
+          margin-top: 0;
+        }
+
+        .sel-sidebar-foot button {
+          min-height: 44px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sel-folder::before,
+        .sel-folder-head {
+          transition: none;
+        }
+
+        .sel-row.ix-pulse {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sel-page">
+      <header class="sel-header">
+        <div>
+          <p class="sel-eyebrow">Oktoso · C sidebar selection</p>
+          <h1>Select without moving</h1>
+          <p>
+            Click a session or jump into an old one. In the proposed mode the
+            folder stays chronological; a deeplink opens the folder and reveals
+            the row instead of moving it to the top.
+          </p>
+        </div>
+        <div class="sel-modes" role="group" aria-label="Selection behavior">
+          <button type="button" data-mode="current" aria-pressed="false">Current</button>
+          <button type="button" data-mode="proposed" aria-pressed="true">Proposed</button>
+        </div>
+      </header>
+
+      <section class="sel-stage">
+        <section class="sel-sidebar" aria-label="Folder sidebar prototype">
+          <div class="sel-sidebar-head">
+            <span class="sel-sidebar-label">Sessions</span>
+            <span class="sel-sidebar-count" id="sel-total">0</span>
+          </div>
+          <div class="sel-list" id="sel-list"></div>
+          <div class="sel-sidebar-foot">
+            <button type="button">All sessions</button>
+          </div>
+        </section>
+
+        <aside class="sel-console">
+          <section class="sel-card">
+            <p class="sel-label">Try it</p>
+            <div class="sel-buttons">
+              <button type="button" class="primary" data-action="newest">Select newest</button>
+              <button type="button" data-action="old">Deeplink old root</button>
+              <button type="button" data-action="subagent">Deeplink subagent</button>
+              <button type="button" data-action="stale">Deeplink stale root</button>
+              <button type="button" class="quiet" data-action="reset">Reset</button>
+            </div>
+            <p class="sel-footnote">
+              “Current” treats the open session as active and forces its root
+              into the preview. “Proposed” keeps the folder order and only
+              expands and scrolls for a deeplink.
+            </p>
+          </section>
+
+          <section class="sel-card">
+            <p class="sel-label">What happened</p>
+            <div class="sel-log" id="sel-log" aria-live="polite"></div>
+          </section>
+
+          <section class="sel-card">
+            <p class="sel-label">Rule</p>
+            <p id="sel-rule"></p>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const GROUPS = [
+        {
+          id: "beacon",
+          path: "beacon / relay-ui",
+          provider: "OpenCode",
+          nodes: [
+            node("b1", "Release checklist", "2m", 2, "running"),
+            node("b2", "Permission card copy", "18m", 18, "idle"),
+            node("b3", "Keyboard navigation", "1h", 60, "idle", [
+              node("b3a", "Focus trap notes", "45m", 45, "idle"),
+            ]),
+            node("b4", "Focus ring audit", "3h", 180, "idle"),
+            node("b5", "Old spike", "2d", 2880, "idle"),
+          ],
+        },
+        {
+          id: "harbor",
+          path: "harbor / notes",
+          provider: "Open WebUI",
+          nodes: [
+            node("h1", "Q3 planning notes", "27m", 27, "idle"),
+            node("h2", "Import cleanup", "4h", 240, "idle"),
+          ],
+        },
+        {
+          id: "northstar",
+          path: "northstar / mapper",
+          provider: "OpenCode",
+          nodes: [
+            node("m1", "Map tile prefetch", "1h", 60, "idle", [
+              node("m1a", "Zoom bounds", "25m", 25, "running"),
+            ]),
+            node("m2", "Search ranking", "5h", 300, "idle"),
+            node("m3", "Tile cache", "1d", 1440, "idle"),
+            node("m4", "Old mapper spike", "3d", 4320, "idle"),
+          ],
+        },
+        {
+          id: "cinder",
+          path: "cinder / etl",
+          provider: "OpenCode",
+          nodes: [
+            node("c1", "Backfill plan", "3d", 4320, "error"),
+            node("c2", "Pipe rename", "5d", 7200, "idle"),
+          ],
+        },
+      ];
+
+      const state = {
+        mode: "proposed",
+        active: null,
+        collapsed: new Set(),
+        full: new Set(),
+        expanded: new Set(),
+      };
+      let pendingScroll = null;
+      let logEntries = [];
+
+      const list = document.getElementById("sel-list");
+      const total = document.getElementById("sel-total");
+      const log = document.getElementById("sel-log");
+      const rule = document.getElementById("sel-rule");
+
+      function node(id, title, age, minutes, status, children = []) {
+        return { id, title, age, minutes, status, children };
+      }
+
+      function flatten(nodes, out = []) {
+        for (const item of nodes) {
+          out.push(item);
+          flatten(item.children, out);
+        }
+        return out;
+      }
+
+      function allNodes() {
+        return GROUPS.flatMap((group) => flatten(group.nodes));
+      }
+
+      function findNode(id) {
+        return allNodes().find((item) => item.id === id);
+      }
+
+      function findGroup(id) {
+        return GROUPS.find((group) => flatten(group.nodes).some((item) => item.id === id));
+      }
+
+      function rootOf(id) {
+        for (const group of GROUPS) {
+          for (const root of group.nodes) {
+            if (flatten([root]).some((item) => item.id === id)) return root;
+          }
+        }
+        return undefined;
+      }
+
+      function ancestorsOf(id) {
+        for (const group of GROUPS) {
+          for (const root of group.nodes) {
+            const path = pathTo(root, id);
+            if (path) return path.slice(0, -1).map((item) => item.id);
+          }
+        }
+        return [];
+      }
+
+      function pathTo(item, id) {
+        if (item.id === id) return [item];
+        for (const child of item.children) {
+          const path = pathTo(child, id);
+          if (path) return [item, ...path];
+        }
+        return null;
+      }
+
+      function positionOf(id) {
+        const group = findGroup(id);
+        if (!group) return undefined;
+        const index = group.nodes.findIndex((item) => flatten([item]).some((candidate) => candidate.id === id));
+        return index >= 0 ? index + 1 : undefined;
+      }
+
+      function previewLimit(group) {
+        return group.nodes.some((item) => item.minutes <= 1440) ? 3 : 1;
+      }
+
+      function chronologicalPreview(group) {
+        return group.nodes.slice(0, previewLimit(group));
+      }
+
+      function previewFor(group) {
+        const base = chronologicalPreview(group);
+        if (state.mode !== "current" || !state.active) return base;
+        const root = rootOf(state.active);
+        if (!root || !group.nodes.includes(root) || base.includes(root)) return base;
+        return [root, ...base.slice(0, Math.max(0, base.length - 1))];
+      }
+
+      function isOpen(group) {
+        return !state.collapsed.has(group.id);
+      }
+
+      function visibleNodes(group) {
+        const preview = previewFor(group);
+        const extra = group.nodes.filter((item) => !preview.includes(item));
+        return state.full.has(group.id) ? [...preview, ...extra] : preview;
+      }
+
+      function renderNode(item, depth = 0) {
+        const hasChildren = item.children.length > 0;
+        const expanded = state.expanded.has(item.id);
+        const active = state.active === item.id;
+        return `
+          <div class="sel-node" style="--depth:${depth}">
+            <div class="sel-row-wrap">
+              <button
+                class="sel-row"
+                type="button"
+                data-action="select"
+                data-id="${item.id}"
+                ${active ? 'aria-current="page"' : ""}
+              >
+                <span class="sel-dot ${item.status}" aria-hidden="true"></span>
+                <span class="sel-title">${item.title}</span>
+                <span class="sel-time">${item.age}</span>
+              </button>
+              ${
+                hasChildren
+                  ? `<button
+                      class="sel-disclosure ${expanded ? "open" : ""}"
+                      type="button"
+                      data-action="disclose"
+                      data-id="${item.id}"
+                      aria-expanded="${expanded}"
+                      aria-label="${expanded ? "Hide" : "Show"} ${item.children.length} subagent${item.children.length === 1 ? "" : "s"} of ${item.title}"
+                    ></button>`
+                  : ""
+              }
+            </div>
+            ${
+              hasChildren && expanded
+                ? `<div class="sel-children">${item.children.map((child) => renderNode(child, depth + 1)).join("")}</div>`
+                : ""
+            }
+          </div>
+        `;
+      }
+
+      function renderGroup(group) {
+        const open = isOpen(group);
+        const preview = previewFor(group);
+        const extra = group.nodes.filter((item) => !preview.includes(item));
+        const full = state.full.has(group.id);
+        const nodes = visibleNodes(group);
+        return `
+          <section class="sel-folder" data-open="${open}" data-group="${group.id}">
+            <div class="sel-folder-head">
+              <button
+                class="sel-folder-toggle"
+                type="button"
+                data-action="folder"
+                data-group="${group.id}"
+                aria-expanded="${open}"
+              >
+                <span class="sel-chevron" aria-hidden="true"></span>
+                <span class="sel-path">${group.path}</span>
+                <span class="sel-sep" aria-hidden="true">·</span>
+                <span class="sel-provider">${group.provider}</span>
+              </button>
+              <div class="sel-actions">
+                ${
+                  !open
+                    ? `<span class="sel-count">${group.nodes.length}</span>`
+                    : extra.length > 0
+                      ? `<button
+                          class="sel-more"
+                          type="button"
+                          data-action="more"
+                          data-group="${group.id}"
+                          aria-expanded="${full}"
+                          aria-label="${full ? `Show fewer sessions in ${group.path}` : `Show ${extra.length} more sessions in ${group.path}`}"
+                        >${full ? "Less" : `+${extra.length}`}</button>`
+                      : ""
+                }
+              </div>
+            </div>
+            <div class="sel-folder-body">
+              <div class="sel-folder-body-inner">
+                ${nodes.map((item) => renderNode(item)).join("")}
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function render() {
+        total.textContent = String(allNodes().length);
+        const scrollTop = list.scrollTop;
+        list.innerHTML = GROUPS.map(renderGroup).join("");
+        list.scrollTop = scrollTop;
+        rule.textContent =
+          state.mode === "proposed"
+            ? "Selection only highlights the row. A deeplink opens the folder, reveals the hidden row, expands ancestors, and scrolls. The chronological order never changes."
+            : "The open session is treated as active and forced into the preview. Selecting an old root moves it to the top.";
+
+        if (pendingScroll) {
+          const id = pendingScroll;
+          pendingScroll = null;
+          requestAnimationFrame(() => {
+            const row = list.querySelector(`[data-id="${id}"]`);
+            if (!row) return;
+            row.scrollIntoView({ block: "nearest" });
+            row.classList.add("ix-pulse");
+            window.setTimeout(() => row.classList.remove("ix-pulse"), 720);
+          });
+        }
+      }
+
+      function addLog(action, detail) {
+        logEntries = [
+          { mode: state.mode, action, detail },
+          ...logEntries,
+        ].slice(0, 6);
+        log.innerHTML = logEntries
+          .map(
+            (entry) => `
+              <div class="sel-entry" data-mode="${entry.mode}">
+                <div class="sel-entry-head">
+                  <span class="sel-entry-badge">${entry.mode}</span>
+                  <span>${entry.action}</span>
+                </div>
+                <p>${entry.detail}</p>
+              </div>
+            `,
+          )
+          .join("");
+      }
+
+      function select(id, { deeplink = false, label = "Click" } = {}) {
+        const item = findNode(id);
+        const group = findGroup(id);
+        if (!item || !group) return;
+        const root = rootOf(id);
+        const ancestors = ancestorsOf(id);
+        const before = positionOf(id);
+
+        if (deeplink) {
+          state.collapsed.delete(group.id);
+          if (state.mode === "proposed") {
+            if (root && !chronologicalPreview(group).includes(root)) {
+              state.full.add(group.id);
+            }
+            for (const ancestor of ancestors) state.expanded.add(ancestor);
+          }
+        }
+
+        state.active = id;
+        pendingScroll = id;
+        render();
+
+        if (state.mode === "current") {
+          const jumped =
+            deeplink && root && !chronologicalPreview(group).includes(root);
+          if (jumped) {
+            addLog(
+              `${label} “${item.title}”`,
+              `The active root moved from position ${before ?? "?"} to 1. Folder order unchanged.`,
+            );
+          } else if (deeplink && ancestors.length > 0) {
+            addLog(
+              `${label} “${item.title}”`,
+              "The root was already in the preview, so the current mode did not open the subagent disclosure.",
+            );
+          } else {
+            addLog(
+              `${label} “${item.title}”`,
+              `The root was already in the preview; its position did not change.`,
+            );
+          }
+          return;
+        }
+
+        if (item.children.length > 0 || ancestors.length > 0) {
+          addLog(
+            `${label} “${item.title}”`,
+            ancestors.length > 0
+              ? `Expanded ${ancestors.length} parent disclosure${ancestors.length === 1 ? "" : "s"} and scrolled to the subagent. Root order unchanged.`
+              : `Scrolled to the row. Root order unchanged.`,
+          );
+          return;
+        }
+
+        if (root && !chronologicalPreview(group).includes(root)) {
+          addLog(
+            `${label} “${item.title}”`,
+            `Folder set to full, row revealed at position ${before ?? "?"}. Root order unchanged.`,
+          );
+          return;
+        }
+
+        addLog(
+          `${label} “${item.title}”`,
+          `Stayed at position ${before ?? "?"} in the preview. Order unchanged.`,
+        );
+      }
+
+      function setMode(mode) {
+        if (state.mode === mode) return;
+        state.mode = mode;
+        state.active = null;
+        state.collapsed.clear();
+        state.full.clear();
+        state.expanded.clear();
+        document.querySelectorAll(".sel-modes button").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+        });
+        addLog(
+          `Switched to ${mode}`,
+          mode === "proposed"
+            ? "Selection will not reorder; deeplinks expand and scroll."
+            : "The selected root is forced into the preview and can jump.",
+        );
+        render();
+      }
+
+      document.querySelectorAll(".sel-modes button").forEach((button) => {
+        button.addEventListener("click", () => setMode(button.dataset.mode));
+      });
+
+      document.querySelector(".sel-buttons").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+        const action = button.dataset.action;
+        if (action === "newest") select("b1", { label: "Click" });
+        if (action === "old") select("b5", { deeplink: true, label: "Deeplink" });
+        if (action === "subagent") select("m1a", { deeplink: true, label: "Deeplink" });
+        if (action === "stale") select("c2", { deeplink: true, label: "Deeplink" });
+        if (action === "reset") {
+          state.active = null;
+          state.collapsed.clear();
+          state.full.clear();
+          state.expanded.clear();
+          pendingScroll = null;
+          logEntries = [];
+          addLog("Reset", "Back to the initial chronological list, no active row.");
+          render();
+        }
+      });
+
+      list.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+        const action = button.dataset.action;
+        if (action === "select") select(button.dataset.id, { label: "Click" });
+        if (action === "folder") {
+          const group = button.dataset.group;
+          if (state.collapsed.has(group)) state.collapsed.delete(group);
+          else state.collapsed.add(group);
+          render();
+        }
+        if (action === "more") {
+          const group = button.dataset.group;
+          if (state.full.has(group)) state.full.delete(group);
+          else state.full.add(group);
+          render();
+        }
+        if (action === "disclose") {
+          const id = button.dataset.id;
+          if (state.expanded.has(id)) state.expanded.delete(id);
+          else state.expanded.add(id);
+          render();
+        }
+      });
+
+      addLog("Prototype loaded", "Proposed mode: selection only highlights; deeplinks reveal in place.");
+      render();
+    </script>
+  </body>
+</html>

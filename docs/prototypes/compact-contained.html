@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contained result blocks — Oktoso</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./app-styles.css" />
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 400;
+        src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .review-bar {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 24px 24px 8px;
+      }
+      .review-bar h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+      .review-bar p {
+        max-width: 760px;
+        margin: 2px 0 14px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+      .switcher {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .switcher-label {
+        min-width: 58px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .switcher button {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        padding: 5px 9px;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .switcher button[aria-pressed="true"] {
+        border-color: var(--accent);
+        box-shadow: inset 2px 0 0 var(--accent);
+        color: var(--text);
+      }
+
+      .review-shell {
+        width: min(820px, calc(100vw - 32px));
+        height: 760px;
+        margin: 16px auto 24px;
+        display: flex;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .review-shell .chat-transcript {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      .review-shell .chat-panel {
+        padding: 0 24px 48px;
+      }
+      .review-note {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 0 24px 48px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.6;
+      }
+
+      /* Shared grammar for the proposed blocks. */
+      .rx-label {
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .rx-tag,
+      .rx-count {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+      .rx-copy {
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        padding: 2px 6px;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: var(--text-xs);
+        flex: none;
+      }
+      .rx-copy:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .rx-chev {
+        width: 12px;
+        height: 12px;
+        flex: none;
+        color: var(--faint);
+        transition: transform 120ms ease;
+      }
+      [aria-expanded="true"] .rx-chev {
+        transform: rotate(90deg);
+      }
+      .rx-lines {
+        margin: 0;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      /* Every output treatment is a bordered/filled object. */
+      .rx-output {
+        margin: 0.55em 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .rx-output-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-height: 32px;
+        padding: 0 var(--space-1) 0 var(--space-2);
+      }
+      .rx-output-toggle {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 30px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+      .rx-output-toggle:hover {
+        color: var(--text);
+      }
+      .rx-output-body {
+        max-height: 140px;
+        overflow: auto;
+        padding: 0 var(--space-2) var(--space-2) 26px;
+      }
+      .rx-output-row + .rx-scent {
+        padding: 0 var(--space-2) 4px 26px;
+      }
+      .rx-scent {
+        display: flex;
+        align-items: baseline;
+        gap: 2px;
+        min-width: 0;
+      }
+      .rx-scent code {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .rx-output-body[hidden],
+      .rx-scent[hidden] {
+        display: none;
+      }
+      .rx-output[data-preview] .rx-output-body {
+        max-height: 34px;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), transparent);
+        mask-image: linear-gradient(#000 calc(100% - 8px), transparent);
+      }
+      .rx-output[data-preview].is-expanded .rx-output-body {
+        max-height: 140px;
+        overflow: auto;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
+
+      /* Code keeps its container; only the top band changes. */
+      .rx-code {
+        position: relative;
+        margin: 0.55em 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .rx-code pre {
+        margin: 0;
+        padding: var(--space-2);
+        overflow: auto;
+        max-height: 200px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+      .rx-code-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 18px;
+        padding: 2px var(--space-1) 0 var(--space-2);
+      }
+      .rx-code-meta .rx-copy {
+        margin-left: auto;
+      }
+      .rx-code.is-overlay pre {
+        padding-top: 20px;
+      }
+      .rx-code-float {
+        position: absolute;
+        top: 2px;
+        right: 4px;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-left: 10px;
+        background: linear-gradient(90deg, transparent, var(--bg) 18%);
+      }
+      .rx-code.is-hairline .rx-code-meta {
+        border-bottom: 1px solid var(--border-subtle);
+        padding-bottom: 2px;
+      }
+      .rx-code.is-clamp pre {
+        max-height: 84px;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), transparent);
+        mask-image: linear-gradient(#000 calc(100% - 10px), transparent);
+      }
+      .rx-code.is-clamp.is-expanded pre {
+        max-height: 200px;
+        overflow: auto;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
+      .rx-code-show {
+        min-height: 24px;
+        margin: 0 var(--space-2);
+        padding: 2px 0 4px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .rx-code-show:hover {
+        color: var(--text);
+      }
+
+      @media (hover: none) {
+        .rx-copy {
+          color: var(--text);
+        }
+      }
+      @media (max-width: 760px) {
+        .rx-output-toggle,
+        .rx-output-row,
+        .rx-code-show {
+          min-height: 44px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rx-chev {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="review-bar">
+      <h1>Contained result blocks</h1>
+      <p>
+        Output always keeps a border or surface, collapsed or open. Code always
+        keeps its border; only the top band changes. Same app tokens, base
+        styles, and chat classes as the real transcript.
+      </p>
+      <div class="switcher" role="group" aria-label="Output treatment">
+        <span class="switcher-label">Output</span>
+        <button type="button" data-out="a" aria-pressed="true">O-A · row card</button>
+        <button type="button" data-out="b" aria-pressed="false">O-B · row + scent</button>
+        <button type="button" data-out="c" aria-pressed="false">O-C · card + 2 lines</button>
+      </div>
+      <div class="switcher" role="group" aria-label="Code treatment">
+        <span class="switcher-label">Code</span>
+        <button type="button" data-code="a" aria-pressed="false">K-A · inline meta</button>
+        <button type="button" data-code="b" aria-pressed="true">K-B · overlay meta</button>
+        <button type="button" data-code="c" aria-pressed="false">K-C · hairline meta</button>
+        <button type="button" data-code="d" aria-pressed="false">K-D · clamp</button>
+      </div>
+    </div>
+
+    <section class="review-shell" id="review">
+      <div class="chat-transcript">
+        <div class="chat-panel">
+          <div class="chat-date-separator">Today</div>
+
+          <article class="chat-message user">
+            <div class="chat-message-role">
+              <span>You</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>Check the collector health and show me the loader guard.</p>
+              </div>
+            </div>
+            <div class="chat-message-actions">
+              <div class="chat-message-actions-left"></div>
+              <div class="chat-message-actions-right">
+                <button class="message-action" type="button">Edit &amp; fork</button>
+                <button class="message-action" type="button">View source</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="chat-message assistant">
+            <div class="chat-message-role">
+              <span>Agent</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>The collector is healthy. The raw result:</p>
+
+                <!-- O-A -->
+                <div class="rx-output" data-out-variant="a">
+                  <div class="rx-output-row">
+                    <button class="rx-output-toggle" type="button" aria-expanded="false">
+                      <span class="rx-chev" aria-hidden="true">›</span>
+                      <span class="rx-label">Tool output</span>
+                      <span class="rx-tag">xml</span>
+                      <span class="rx-count">11 lines</span>
+                    </button>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre class="rx-output-body rx-lines" hidden>&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <!-- O-B -->
+                <div class="rx-output" data-out-variant="b" hidden>
+                  <div class="rx-output-row">
+                    <button class="rx-output-toggle" type="button" aria-expanded="false">
+                      <span class="rx-chev" aria-hidden="true">›</span>
+                      <span class="rx-label">Tool output</span>
+                      <span class="rx-tag">xml</span>
+                      <span class="rx-count">11 lines</span>
+                    </button>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <div class="rx-scent"><code>&lt;untrusted_tool_result&gt; {"service":"collector","status":"ok",…</code></div>
+                  <pre class="rx-output-body rx-lines" hidden>&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <!-- O-C -->
+                <div class="rx-output" data-out-variant="c" data-preview hidden>
+                  <div class="rx-output-row">
+                    <button class="rx-output-toggle" type="button" aria-expanded="false">
+                      <span class="rx-chev" aria-hidden="true">›</span>
+                      <span class="rx-label">Tool output</span>
+                      <span class="rx-tag">xml</span>
+                      <span class="rx-count">11 lines</span>
+                    </button>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre class="rx-output-body rx-lines">&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <p>All six checks passed and the queue is empty.</p>
+                <p>The loader guard is:</p>
+
+                <!-- K-A -->
+                <div class="rx-code" data-code-variant="a" hidden>
+                  <div class="rx-code-meta">
+                    <span class="rx-tag">ts</span>
+                    <span class="rx-count">11 lines</span>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre><code>export async function loadIndex(dir: string) {
+  const file = join(dir, "index.json");
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+const index = await loadIndex(dir);</code></pre>
+                </div>
+
+                <!-- K-B -->
+                <div class="rx-code is-overlay" data-code-variant="b">
+                  <div class="rx-code-float">
+                    <span class="rx-tag">ts</span>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre><code>export async function loadIndex(dir: string) {
+  const file = join(dir, "index.json");
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+const index = await loadIndex(dir);</code></pre>
+                </div>
+
+                <!-- K-C -->
+                <div class="rx-code is-hairline" data-code-variant="c" hidden>
+                  <div class="rx-code-meta">
+                    <span class="rx-tag">ts</span>
+                    <span class="rx-count">11 lines</span>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre><code>export async function loadIndex(dir: string) {
+  const file = join(dir, "index.json");
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+const index = await loadIndex(dir);</code></pre>
+                </div>
+
+                <!-- K-D -->
+                <div class="rx-code is-clamp" data-code-variant="d" hidden>
+                  <div class="rx-code-meta">
+                    <span class="rx-tag">ts</span>
+                    <span class="rx-count">11 lines</span>
+                    <button class="rx-copy" type="button">Copy</button>
+                  </div>
+                  <pre><code>export async function loadIndex(dir: string) {
+  const file = join(dir, "index.json");
+  try {
+    return JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (isMissing(error)) return null;
+    throw error;
+  }
+}
+
+const index = await loadIndex(dir);</code></pre>
+                  <button class="rx-code-show" type="button" aria-expanded="false">Show all 11 lines</button>
+                </div>
+
+                <p>Missing-file errors are the only case it swallows.</p>
+              </div>
+            </div>
+            <div class="chat-message-actions">
+              <div class="chat-message-actions-left"></div>
+              <div class="chat-message-actions-right">
+                <button class="message-action" type="button">Retry</button>
+                <button class="message-action" type="button">Listen</button>
+                <button class="message-action" type="button">View source</button>
+                <button class="message-action" type="button">Copy</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <p class="review-note">
+      Every output option keeps a border and a surface. The difference is how
+      much scent it shows: O-A is one row, O-B adds a single clipped line, O-C
+      shows two lines. Code always keeps its block border; K-A puts the meta
+      inside the block without a band, K-B overlays Copy, K-C uses a hairline
+      instead of a filled bar, and K-D also clamps the body.
+    </p>
+
+    <script>
+      const shell = document.getElementById("review");
+      const outButtons = [...document.querySelectorAll("[data-out]")];
+      const codeButtons = [...document.querySelectorAll("[data-code]")];
+
+      for (const button of outButtons) {
+        button.addEventListener("click", () => {
+          for (const block of document.querySelectorAll("[data-out-variant]")) {
+            block.hidden = block.dataset.outVariant !== button.dataset.out;
+          }
+          for (const candidate of outButtons) {
+            candidate.setAttribute("aria-pressed", String(candidate === button));
+          }
+        });
+      }
+      for (const button of codeButtons) {
+        button.addEventListener("click", () => {
+          for (const block of document.querySelectorAll("[data-code-variant]")) {
+            block.hidden = block.dataset.codeVariant !== button.dataset.code;
+          }
+          for (const candidate of codeButtons) {
+            candidate.setAttribute("aria-pressed", String(candidate === button));
+          }
+        });
+      }
+
+      document.addEventListener("click", (event) => {
+        const toggle = event.target.closest(".rx-output-toggle");
+        if (toggle) {
+          const root = toggle.closest(".rx-output");
+          const body = root?.querySelector(".rx-output-body");
+          if (root && body) {
+            if (root.hasAttribute("data-preview")) {
+              const open = root.classList.toggle("is-expanded");
+              toggle.setAttribute("aria-expanded", String(open));
+            } else {
+              const open = toggle.getAttribute("aria-expanded") === "true";
+              toggle.setAttribute("aria-expanded", String(!open));
+              body.hidden = open;
+            }
+          }
+          return;
+        }
+        const show = event.target.closest(".rx-code-show");
+        if (show) {
+          const block = show.closest(".rx-code");
+          if (block) {
+            const open = block.classList.toggle("is-expanded");
+            show.setAttribute("aria-expanded", String(open));
+            show.textContent = open ? "Show less" : "Show all 11 lines";
+          }
+          return;
+        }
+        const copy = event.target.closest(".rx-copy");
+        if (copy) {
+          const root = copy.closest(".rx-output, .rx-code");
+          const text = root?.querySelector("pre")?.textContent ?? "";
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => {
+              copy.textContent = "Copied";
+              setTimeout(() => (copy.textContent = "Copy"), 1200);
+            })
+            .catch(() => {
+              copy.textContent = "Copy failed";
+              setTimeout(() => (copy.textContent = "Copy"), 1200);
+            });
+        }
+      });
+    </script>
+  </body>
+</html>

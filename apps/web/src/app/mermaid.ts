@@ -130,15 +130,9 @@ export async function renderMermaidIn(
       target.innerHTML = DOMPurify.sanitize(svg, {
         USE_PROFILES: { svg: true, svgFilters: true },
       });
-      if (target.scrollWidth > target.clientWidth + 4) {
-        block.dataset.overflow = "true";
-      } else {
-        delete block.dataset.overflow;
-      }
       delete block.dataset.error;
     } catch {
       delete block.dataset.rendered;
-      delete block.dataset.overflow;
       block.dataset.error = "true";
       target.replaceChildren();
     }

@@ -29,9 +29,9 @@ function isShellEvent(event: HubEvent): boolean {
 
 function useLastShellEvent(events: HubEvent[]): number | undefined {
   return useMemo(() => {
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-      const event = events[index];
-      if (event && isShellEvent(event)) return event.seq;
+    // The hub sends events newest first; the first match is the latest one.
+    for (const event of events) {
+      if (isShellEvent(event)) return event.seq;
     }
     return undefined;
   }, [events]);

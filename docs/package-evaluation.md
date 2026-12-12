@@ -128,7 +128,7 @@ gap.
 
 | Candidate | Worth it? | Notes |
 |---|---|---|
-| `shiki` | Maybe | The cleanest way to close the documented code-block highlighting gap. Post-process the existing `marked` HTML; measure grammar/theme cost and async highlighting. |
+| `shiki` | Adopted | Code-fence highlighting. Lazy chunks measured at 38.8KB gzip core + 23.6KB JS engine + 0.8–16.1KB per grammar; Shiki stays out of the first payload. Tokenise to runs, then build spans after `DOMPurify`; never inject highlighter HTML. |
 | `@tanstack/react-virtual` | Only if measured | The 200-message production page and the 74-message live spike test were fine. Virtualizing variable-height messages, branches, and sticky activity needs care. |
 | `streamdown` / `remend` | Only if measured | Use only if partial Markdown flickers or breaks during streaming. It replaces a working `marked` + DOMPurify pipeline with a heavier tree. |
 | `react-markdown` | No | The current renderer is sanitized, tested, and smaller. Switch only if React-component-level Markdown is required. |
@@ -231,5 +231,5 @@ adopting now.
 - Keep the custom chat.
 - Archive the spike.
 - The same-timestamp ordering fix and its tests are ported.
-- Evaluate `shiki` only if code-block highlighting becomes a priority; evaluate
-  virtualization only after profiling a long live session.
+- `shiki` is now the lazy code-fence highlighter; evaluate virtualization only
+  after profiling a long live session.

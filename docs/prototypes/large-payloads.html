@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Large payloads — Oktoso</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./app-styles.css" />
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 400;
+        src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .review-bar {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px 24px 8px;
+      }
+      .review-bar h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+      .review-bar p {
+        max-width: 740px;
+        margin: 2px 0 10px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+      .switcher {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .switcher-label {
+        min-width: 54px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .switcher button {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        padding: 5px 9px;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .switcher button[aria-pressed="true"] {
+        border-color: var(--accent);
+        box-shadow: inset 2px 0 0 var(--accent);
+        color: var(--text);
+      }
+      .switcher button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .review-shell {
+        width: min(820px, calc(100vw - 32px));
+        height: 800px;
+        margin: 16px auto 24px;
+        display: flex;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .review-shell .chat-transcript {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      .review-shell .chat-panel {
+        padding: 0 24px 48px;
+      }
+
+      /* The current code-block grammar, for the JSON message. */
+      .code-block {
+        margin: var(--space-2) 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .code-block-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 22px;
+        padding: 0 var(--space-2);
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-2);
+      }
+      .code-block-lang {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .code-block-count {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+      .code-block-copy {
+        margin-left: auto;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        padding: 2px 6px;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .code-block-copy:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+      .message-markdown .code-block pre {
+        max-height: 200px;
+        padding: var(--space-2);
+        overflow: auto;
+      }
+      .message-markdown pre code {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+      .tok-k { color: var(--accent); }
+      .tok-s { color: var(--syn-string); }
+      .tok-c { color: var(--faint); font-style: italic; }
+
+      /* JSON source and formatted display. */
+      .json-raw,
+      .json-formatted {
+        display: none;
+        margin: 0;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        white-space: pre;
+        overflow: auto;
+      }
+      body[data-json="formatted"] .json-formatted {
+        display: block;
+      }
+      body[data-json="raw"] .json-raw {
+        display: block;
+      }
+
+      /* Large payload stubs in the transcript. */
+      .payload-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 4px var(--space-3);
+        margin: var(--space-2) 0;
+        padding: var(--space-3);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+      .payload-main {
+        min-width: 0;
+      }
+      .payload-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 8px;
+      }
+      .payload-kind {
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        font-weight: 500;
+      }
+      .payload-size,
+      .payload-lines {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+      .payload-detail {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+      .payload-actions {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+      .payload-open {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        padding: 4px 9px;
+        color: var(--text);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .payload-open:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+      .payload-action {
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        padding: 4px 6px;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .payload-action:hover {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+      .payload-open:focus-visible,
+      .payload-action:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .policy-bar {
+        max-width: 900px;
+        margin: 8px auto 0;
+        padding: 0 24px 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .policy-bar h2 {
+        margin: 16px 0 4px;
+        font-size: var(--text-base);
+        line-height: 1.3;
+      }
+      .policy-bar p {
+        max-width: 740px;
+        margin: 0 0 8px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+      .policy-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-xs);
+      }
+      .policy-table th,
+      .policy-table td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border-subtle);
+        text-align: left;
+        vertical-align: top;
+      }
+      .policy-table th {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .policy-table td {
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .policy-table td:first-child {
+        color: var(--text);
+      }
+      .policy-table td.numeric {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* Full-screen code reader: the existing full-output dialog grammar. */
+      .reader {
+        display: flex;
+        width: min(920px, calc(100vw - 32px));
+        max-height: min(760px, 84dvh);
+        flex-direction: column;
+        padding: 0;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: var(--shadow-lg);
+      }
+      .reader:not([open]) {
+        display: none;
+      }
+      .reader::backdrop {
+        background: rgb(0 0 0 / 52%);
+        backdrop-filter: blur(2px);
+      }
+      .reader-head {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .reader-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .reader-meta {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .reader-close {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        flex: none;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .reader-close:hover {
+        border-color: var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .reader-body {
+        min-height: 0;
+        flex: 1;
+        overflow: auto;
+        padding: var(--space-3) var(--space-4);
+        scrollbar-width: thin;
+      }
+      .reader-body pre {
+        margin: 0;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        white-space: pre;
+      }
+      .reader-detail {
+        margin: 0 0 var(--space-3);
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+      .reader-foot {
+        display: flex;
+        flex: 0 0 auto;
+        justify-content: flex-end;
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-4);
+        border-top: 1px solid var(--border-subtle);
+      }
+      .reader-foot button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .review-note {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 0 24px 48px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.6;
+      }
+      .review-note strong {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      @media (max-width: 760px) {
+        .review-shell {
+          height: 720px;
+        }
+        .review-shell .chat-panel {
+          padding: 0 16px 32px;
+        }
+        .payload-card {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .payload-actions {
+          grid-column: 1 / -1;
+        }
+        .payload-open,
+        .payload-action {
+          min-height: 32px;
+        }
+        .code-block-head {
+          min-height: 36px;
+        }
+        .reader-head,
+        .reader-foot {
+          padding-inline: var(--space-3);
+        }
+      }
+    </style>
+  </head>
+  <body data-json="formatted">
+    <div class="review-bar">
+      <h1>Large payloads</h1>
+      <p>
+        One budget for every payload: message text, fenced code, tool output,
+        whole-message JSON, and base64. The transcript stays a summary; the
+        full-screen reader is opt-in. Formatting never changes Copy.
+      </p>
+      <div class="switcher" role="group" aria-label="JSON display">
+        <span class="switcher-label">JSON</span>
+        <button type="button" data-json-choice="formatted" aria-pressed="true">Formatted</button>
+        <button type="button" data-json-choice="raw" aria-pressed="false">Raw</button>
+      </div>
+    </div>
+
+    <section class="review-shell">
+      <div class="chat-transcript">
+        <div class="chat-panel">
+          <div class="chat-date-separator">Today</div>
+
+          <article class="chat-message user">
+            <div class="chat-message-role">
+              <span>You</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>Show the collector config and the generated index.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="chat-message assistant">
+            <div class="chat-message-role">
+              <span>Agent</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>The collector is healthy. Its config:</p>
+
+                <div class="code-block">
+                  <div class="code-block-head">
+                    <span class="code-block-lang">JSON</span>
+                    <span class="code-block-count" data-json-count>13 lines</span>
+                    <button class="code-block-copy" type="button">Copy raw</button>
+                  </div>
+                  <pre class="json-formatted" id="json-formatted">{
+  "service": "collector",
+  "status": "ok",
+  "uptime_s": 48213,
+  "queue": 0,
+  "checks": [
+    {"name": "disk", "status": "ok"},
+    {"name": "memory", "status": "ok"},
+    {"name": "sockets", "status": "ok"},
+    {"name": "clock", "status": "ok"}
+  ],
+  "notes": "collection completed at 12:41"
+}</pre>
+                  <pre class="json-raw" id="json-raw">{"service":"collector","status":"ok","uptime_s":48213,"queue":0,"checks":[{"name":"disk","status":"ok"},{"name":"memory","status":"ok"},{"name":"sockets","status":"ok"},{"name":"clock","status":"ok"}],"notes":"collection completed at 12:41"}</pre>
+                </div>
+
+                <p>The generated index is too large to read inline:</p>
+
+                <div class="payload-card">
+                  <div class="payload-main">
+                    <div class="payload-head">
+                      <span class="payload-kind">TypeScript</span>
+                      <span class="payload-size">248 KB</span>
+                      <span class="payload-lines">8,124 lines</span>
+                    </div>
+                    <p class="payload-detail">
+                      This exceeds the 64 KB inline budget. Open it in the
+                      reader, or copy and download the source.
+                    </p>
+                  </div>
+                  <div class="payload-actions">
+                    <button class="payload-open" type="button" data-open-reader>Open</button>
+                    <button class="payload-action" type="button">Copy</button>
+                    <button class="payload-action" type="button">Download</button>
+                  </div>
+                </div>
+
+                <p>The screenshot tool returned an inline image:</p>
+
+                <div class="payload-card">
+                  <div class="payload-main">
+                    <div class="payload-head">
+                      <span class="payload-kind">PNG image</span>
+                      <span class="payload-size">3.1 MB</span>
+                      <span class="payload-lines">2.3 MB decoded</span>
+                    </div>
+                    <p class="payload-detail">
+                      Base64 is not rendered inline. Preview decodes it once, on
+                      request, and only up to the media budget.
+                    </p>
+                  </div>
+                  <div class="payload-actions">
+                    <button class="payload-open" type="button">Preview</button>
+                    <button class="payload-action" type="button">Copy raw</button>
+                    <button class="payload-action" type="button">Download</button>
+                  </div>
+                </div>
+
+                <p>And a blob with no known type:</p>
+
+                <div class="payload-card">
+                  <div class="payload-main">
+                    <div class="payload-head">
+                      <span class="payload-kind">Base64 data</span>
+                      <span class="payload-size">850 KB</span>
+                      <span class="payload-lines">637 KB decoded</span>
+                    </div>
+                    <p class="payload-detail">
+                      Unknown bytes stay bytes. No decode, no preview, no image
+                      element.
+                    </p>
+                  </div>
+                  <div class="payload-actions">
+                    <button class="payload-action" type="button">Copy raw</button>
+                    <button class="payload-action" type="button">Download .bin</button>
+                  </div>
+                </div>
+
+                <p>Everything here is synthetic.</p>
+              </div>
+            </div>
+            <div class="chat-message-actions">
+              <div class="chat-message-actions-left"></div>
+              <div class="chat-message-actions-right">
+                <button class="message-action" type="button">Retry</button>
+                <button class="message-action" type="button">View source</button>
+                <button class="message-action" type="button">Copy</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="policy-bar" aria-labelledby="policy-heading">
+      <h2 id="policy-heading">Budgets</h2>
+      <p>
+        Thresholds are per payload, not per conversation. A stub keeps the
+        transcript light; the reader is a deliberate second step.
+      </p>
+      <table class="policy-table">
+        <thead>
+          <tr>
+            <th scope="col">Payload</th>
+            <th scope="col">Inline</th>
+            <th scope="col">Above the budget</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Message text</td>
+            <td class="numeric">64 KB</td>
+            <td>One summary row: size, lines if known, Open, Copy, Download. Never a multi-MB text node.</td>
+          </tr>
+          <tr>
+            <td>Fenced code / tool output</td>
+            <td class="numeric">64 KB</td>
+            <td>Payload stub; Open in the code reader. Syntax highlight only at or below the budget.</td>
+          </tr>
+          <tr>
+            <td>Whole-message JSON</td>
+            <td class="numeric">64 KB</td>
+            <td>Lexically pretty-printed when the source is ≤ 64 KB and the result ≤ 256 KB; otherwise raw stub with Open, Copy raw, Download.</td>
+          </tr>
+          <tr>
+            <td>Code reader</td>
+            <td class="numeric">1 MB</td>
+            <td>No text node: metadata plus Download. Text rendering stops at 1 MB.</td>
+          </tr>
+          <tr>
+            <td>Base64 run</td>
+            <td class="numeric">4 KB</td>
+            <td>Stub always above 4 KB. Never auto-decode; Preview only for a known image type, once, at ≤ 8 MB.</td>
+          </tr>
+          <tr>
+            <td>Data URL image</td>
+            <td class="numeric">64 KB</td>
+            <td>Stub; Preview decodes on request. Download offers the decoded file.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <p class="review-note">
+      <strong>Format JSON, never code.</strong> A whole-message JSON object is
+      pretty-printed for display with a lexical formatter that only moves
+      whitespace, so key order, duplicate keys, escapes, and big numbers survive.
+      Code is never reformatted, and tool-output JSON stays raw evidence.
+      <strong>Copy is raw.</strong> The formatter changes the view, never the
+      clipboard; the head action is labeled Copy raw while formatted.
+      <strong>Why a code reader, not the pan/zoom viewer.</strong> Code is read
+      linearly; the Mermaid surface is for geometry. The reader reuses the
+      existing full-output dialog: pinned head, scrolling body, Copy and
+      Download. It is not a new route or modal grammar.
+      <strong>Why stubs.</strong> The browser can carry a 5 MB string, but a
+      single text node that large makes scrolling and selection slow and can
+      freeze a phone. A stub is cheaper and gives the payload explicit actions.
+      <strong>Base64.</strong> A long base64 run is never an image reference by
+      itself: it is data. The media path only runs when a known data URL is
+      previewed, and it obeys the image/media budget.
+    </p>
+
+    <dialog class="reader" id="reader" aria-labelledby="reader-title">
+      <div class="reader-head">
+        <h2 id="reader-title">TypeScript</h2>
+        <span class="reader-meta">248 KB · 8,124 lines</span>
+        <button class="reader-close" type="button" data-close-reader aria-label="Close reader">×</button>
+      </div>
+      <div class="reader-body">
+        <p class="reader-detail">
+          Rendered as plain text, not inside a transcript node. Copy reads the
+          full source; Download writes it unchanged.
+        </p>
+        <pre><code><span class="tok-c">// Generated index. Synthetic sample; the real payload is 248 KB.</span>
+<span class="tok-k">export</span> <span class="tok-k">interface</span> <span class="tok-t">Index</span> {
+  <span class="tok-prop">version</span>: <span class="tok-t">number</span>;
+  <span class="tok-prop">files</span>: <span class="tok-t">Array</span>&lt;<span class="tok-t">IndexFile</span>&gt;;
+}
+
+<span class="tok-k">export</span> <span class="tok-k">function</span> <span class="tok-f">readIndex</span>(path: <span class="tok-t">string</span>): <span class="tok-t">Index</span> {
+  <span class="tok-k">return</span> <span class="tok-t">JSON</span>.<span class="tok-f">parse</span>(<span class="tok-f">readFileSync</span>(path, <span class="tok-s">"utf8"</span>));
+}
+
+<span class="tok-k">export</span> <span class="tok-k">function</span> <span class="tok-f">project</span>(index: <span class="tok-t">Index</span>): <span class="tok-t">Map</span>&lt;<span class="tok-t">string</span>, <span class="tok-t">IndexFile</span>&gt; {
+  <span class="tok-k">const</span> result = <span class="tok-k">new</span> <span class="tok-t">Map</span>&lt;<span class="tok-t">string</span>, <span class="tok-t">IndexFile</span>&gt;();
+  <span class="tok-k">for</span> (<span class="tok-k">const</span> file <span class="tok-k">of</span> index.files) {
+    result.<span class="tok-f">set</span>(file.path, file);
+  }
+  <span class="tok-k">return</span> result;
+}
+
+<span class="tok-c">// 8,100 more lines…</span></code></pre>
+      </div>
+      <div class="reader-foot">
+        <button class="payload-action" type="button" data-close-reader>Close</button>
+        <button class="payload-open" type="button">Copy</button>
+        <button class="payload-action" type="button">Download</button>
+      </div>
+    </dialog>
+
+    <script>
+      const root = document.body;
+      const syncJson = (value) => {
+        root.dataset.json = value;
+        document.querySelector("[data-json-count]").textContent =
+          value === "formatted" ? "13 lines" : "1 line";
+        for (const button of document.querySelectorAll("[data-json-choice]")) {
+          button.setAttribute("aria-pressed", String(button.dataset.jsonChoice === value));
+        }
+      };
+      for (const button of document.querySelectorAll("[data-json-choice]")) {
+        button.addEventListener("click", () => syncJson(button.dataset.jsonChoice));
+      }
+      syncJson("formatted");
+
+      const reader = document.getElementById("reader");
+      for (const button of document.querySelectorAll("[data-open-reader]")) {
+        button.addEventListener("click", () => {
+          if (reader instanceof HTMLDialogElement) reader.showModal();
+        });
+      }
+      for (const button of document.querySelectorAll("[data-close-reader]")) {
+        button.addEventListener("click", () => {
+          if (reader instanceof HTMLDialogElement) reader.close();
+        });
+      }
+      reader?.addEventListener("click", (event) => {
+        if (event.target === reader) reader.close();
+      });
+    </script>
+  </body>
+</html>

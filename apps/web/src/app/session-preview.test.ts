@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Session } from "@amoshydra/oktoso-contracts";
 import type { SessionTreeNode } from "./session-tree";
 import {
-  ACTIVE_WINDOW_MS,
   STALE_AFTER_MS,
   folderSignal,
   nodeHasAttention,
   nodeHasRunning,
-  nodeIsActive,
   previewFolderNodes,
 } from "./session-preview";
 
@@ -42,80 +40,22 @@ function node(
   };
 }
 
-describe("nodeIsActive", () => {
-  it("is active when touched inside the active window", () => {
-    expect(
-      nodeIsActive(node({ updatedAt: Date.now() - ACTIVE_WINDOW_MS + 1000 })),
-    ).toBe(true);
-  });
-
-  it("is not active when settled and stale", () => {
-    expect(
-      nodeIsActive(node({ updatedAt: Date.now() - STALE_AFTER_MS - 1000 })),
-    ).toBe(false);
-  });
-
-  it("is active when unread", () => {
-    expect(
-      nodeIsActive(
-        node({ unread: true, updatedAt: Date.now() - STALE_AFTER_MS - 1000 }),
-      ),
-    ).toBe(true);
-  });
-
-  it("lifts a parent when a child is active", () => {
-    expect(
-      nodeIsActive(
-        node({ updatedAt: Date.now() - STALE_AFTER_MS - 1000 }, [
-          node({ ref: "desktop-opencode:ses_child", unread: true }),
-        ]),
-      ),
-    ).toBe(true);
-  });
-
-  it("does not treat a subagent's unread flag as activity", () => {
-    expect(
-      nodeIsActive(
-        node({ updatedAt: Date.now() - STALE_AFTER_MS - 1000 }, [
-          node({
-            ref: "desktop-opencode:ses_child",
-            unread: true,
-            parentRef: "desktop-opencode:ses_one",
-            updatedAt: Date.now() - STALE_AFTER_MS - 1000,
-          }),
-        ]),
-      ),
-    ).toBe(false);
-  });
-
-  it("keeps the explicit active ref", () => {
-    expect(
-      nodeIsActive(
-        node({ updatedAt: Date.now() - STALE_AFTER_MS - 1000 }),
-        "desktop-opencode:ses_one",
-      ),
-    ).toBe(true);
-  });
-});
-
 describe("previewFolderNodes", () => {
   const now = Date.now();
 
-  it("caps active roots at three", () => {
+  it("shows the newest three roots in input order", () => {
     const nodes = ["a", "b", "c", "d"].map((ref) =>
       node({ ref: `desktop-opencode:ses_${ref}`, updatedAt: now }),
     );
 
-    expect(previewFolderNodes(nodes, "", now).map((n) => n.session.ref)).toEqual(
-      [
-        "desktop-opencode:ses_a",
-        "desktop-opencode:ses_b",
-        "desktop-opencode:ses_c",
-      ],
-    );
+    expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_a",
+      "desktop-opencode:ses_b",
+      "desktop-opencode:ses_c",
+    ]);
   });
 
-  it("shows one stale root when the folder has no current work", () => {
+  it("shows one newest root when the whole folder is stale", () => {
     const nodes = ["a", "b", "c"].map((ref) =>
       node({
         ref: `desktop-opencode:ses_${ref}`,
@@ -123,38 +63,40 @@ describe("previewFolderNodes", () => {
       }),
     );
 
-    expect(previewFolderNodes(nodes, "", now)).toHaveLength(1);
+    expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_a",
+    ]);
   });
 
-  it("puts active roots ahead of settled ones", () => {
+  it("does not lift an old running root above newer settled roots", () => {
     const nodes = [
+      node({ ref: "desktop-opencode:ses_new", updatedAt: now }),
+      node({ ref: "desktop-opencode:ses_mid", updatedAt: now - 1000 }),
+      node({ ref: "desktop-opencode:ses_recent", updatedAt: now - 2000 }),
       node({
-        ref: "desktop-opencode:ses_settled",
+        ref: "desktop-opencode:ses_old_running",
+        status: "running",
         updatedAt: now - STALE_AFTER_MS - 1000,
       }),
-      node({ ref: "desktop-opencode:ses_active", unread: true }),
     ];
 
-    expect(previewFolderNodes(nodes, "", now).map((n) => n.session.ref)).toEqual(
-      ["desktop-opencode:ses_active"],
-    );
+    expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_new",
+      "desktop-opencode:ses_mid",
+      "desktop-opencode:ses_recent",
+    ]);
   });
 
-  it("keeps the open session in the preview", () => {
+  it("never adds an open session that is outside the chronological preview", () => {
     const nodes = ["a", "b", "c", "open"].map((ref) =>
       node({ ref: `desktop-opencode:ses_${ref}`, updatedAt: now }),
     );
 
-    const preview = previewFolderNodes(
-      nodes,
-      "desktop-opencode:ses_open",
-      now,
-    );
-
-    expect(preview.map((n) => n.session.ref)).toContain(
-      "desktop-opencode:ses_open",
-    );
-    expect(preview).toHaveLength(3);
+    expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_a",
+      "desktop-opencode:ses_b",
+      "desktop-opencode:ses_c",
+    ]);
   });
 });
 

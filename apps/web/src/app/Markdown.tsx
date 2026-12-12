@@ -7,15 +7,94 @@ import {
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
+import { highlightCodeBlocks } from "./highlight";
 import { renderMarkdown } from "./markdown";
+import { formatBytes, lineCount } from "./payload";
+import { openPayload } from "./payload-store";
 import {
   getMermaidTheme,
   renderMermaidIn,
   subscribeMermaidTheme,
 } from "./mermaid";
 import type { ResourceContext } from "./urls";
+import { openViewer } from "./viewer-store";
 
 const codeCopyTimers = new WeakMap<HTMLButtonElement, number>();
+
+const PAYLOAD_EXTENSIONS: Record<string, string> = {
+  ts: "ts",
+  tsx: "tsx",
+  js: "js",
+  jsx: "jsx",
+  json: "json",
+  sh: "sh",
+  bash: "sh",
+  py: "py",
+  go: "go",
+  rust: "rs",
+  sql: "sql",
+  yaml: "yaml",
+  yml: "yaml",
+  html: "html",
+  css: "css",
+};
+
+function stubPayload(stub: HTMLElement, source: string): string {
+  const start = Number(stub.dataset.payloadStart ?? 0);
+  const end = Number(stub.dataset.payloadEnd ?? 0);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return "";
+  return source.slice(start, end);
+}
+
+function decodeBase64(value: string): ArrayBuffer {
+  const binary = atob(value.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+}
+
+function payloadDownload(
+  stub: HTMLElement,
+  payload: string,
+): { blob: Blob; name: string } {
+  const kind = stub.dataset.payloadKind;
+  if (kind === "base64") {
+    try {
+      return {
+        blob: new Blob([decodeBase64(payload)]),
+        name: "payload.bin",
+      };
+    } catch {
+      return {
+        blob: new Blob([payload], { type: "text/plain" }),
+        name: "payload.txt",
+      };
+    }
+  }
+  if (kind === "image") {
+    const comma = payload.indexOf(",");
+    const mime = stub.dataset.payloadMime || "application/octet-stream";
+    const extension = mime.split("/")[1]?.split("+")[0] ?? "bin";
+    try {
+      return {
+        blob: new Blob([decodeBase64(payload.slice(comma + 1))], { type: mime }),
+        name: `payload.${extension}`,
+      };
+    } catch {
+      return {
+        blob: new Blob([payload], { type: "text/plain" }),
+        name: "payload.txt",
+      };
+    }
+  }
+  const language = stub.dataset.payloadLanguage?.toLowerCase() ?? "";
+  return {
+    blob: new Blob([payload], { type: "text/plain" }),
+    name: `payload.${PAYLOAD_EXTENSIONS[language] ?? "txt"}`,
+  };
+}
 
 function dropEmptyMediaToggle(node: Element): void {
   const figure = node.closest<HTMLElement>(".output-media");
@@ -67,6 +146,10 @@ export function Markdown(props: {
       props.resource.directory,
       props.resource.sessionRef,
       props.resource.fileRead,
+      // File links only become previewable once the roots and artifacts
+      // arrive, so a late list must re-render the markup.
+      props.resource.previewRoots,
+      props.resource.artifactPaths,
     ],
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -76,6 +159,18 @@ export function Markdown(props: {
     getMermaidTheme,
     () => "dark" as const,
   );
+
+  const openImage = (image: HTMLImageElement) => {
+    if (!image.complete || image.naturalWidth === 0) return;
+    const source = image.currentSrc || image.src;
+    if (!source) return;
+    openViewer({
+      kind: "image",
+      title: image.alt?.trim() || "Image",
+      src: source,
+      alt: image.alt,
+    });
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -91,6 +186,49 @@ export function Markdown(props: {
       window.clearTimeout(timer);
     };
   }, [html, theme]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let cancelled = false;
+    // A fence that is still streaming should stay plain until it settles.
+    const timer = window.setTimeout(() => {
+      void highlightCodeBlocks(container, () => cancelled);
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [html]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const scrollers = Array.from(
+      container.querySelectorAll<HTMLElement>(".table-block .table-scroll"),
+    );
+    if (scrollers.length === 0) return;
+    const update = () => {
+      for (const scroller of scrollers) {
+        if (!scroller.isConnected) continue;
+        const block = scroller.closest<HTMLElement>(".table-block");
+        if (!block) continue;
+        if (scroller.scrollWidth > scroller.clientWidth + 4) {
+          block.dataset.overflow = "true";
+        } else {
+          delete block.dataset.overflow;
+        }
+      }
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const observer = new ResizeObserver(update);
+    for (const scroller of scrollers) observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [html]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -216,6 +354,56 @@ export function Markdown(props: {
       className="message-markdown"
       ref={containerRef}
       onClick={(event) => {
+        const diagramExpand = (event.target as HTMLElement).closest(
+          "button[data-mermaid-expand]",
+        );
+        if (diagramExpand instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const block = diagramExpand.closest(".mermaid-block");
+          const svg =
+            block?.querySelector<HTMLElement>(".mermaid-diagram")?.innerHTML
+              .trim() ?? "";
+          if (svg) {
+            openViewer({ kind: "diagram", title: "Mermaid diagram", svg });
+          }
+          return;
+        }
+
+        const tableExpand = (event.target as HTMLElement).closest(
+          "button[data-table-expand]",
+        );
+        if (tableExpand instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const table = tableExpand
+            .closest(".table-block")
+            ?.querySelector("table");
+          if (table) {
+            openViewer({ kind: "table", title: "Table", html: table.outerHTML });
+          }
+          return;
+        }
+
+        const diagram = (event.target as HTMLElement).closest(
+          ".mermaid-diagram",
+        );
+        if (diagram) {
+          const svg = diagram.querySelector("svg")?.outerHTML ?? "";
+          if (svg) {
+            event.preventDefault();
+            openViewer({ kind: "diagram", title: "Mermaid diagram", svg });
+          }
+          return;
+        }
+
+        const image = (event.target as HTMLElement).closest(
+          "img.media-openable",
+        );
+        if (image instanceof HTMLImageElement) {
+          event.preventDefault();
+          openImage(image);
+          return;
+        }
+
         const mediaToggle = (event.target as HTMLElement).closest(
           "button[data-media-toggle]",
         );
@@ -231,6 +419,78 @@ export function Markdown(props: {
           return;
         }
 
+        const payloadCopy = (event.target as HTMLElement).closest(
+          "button[data-payload-copy]",
+        );
+        if (payloadCopy instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const stub = payloadCopy.closest<HTMLElement>(".payload-stub");
+          if (!stub) return;
+          const status = stub.querySelector<HTMLElement>("[data-payload-status]");
+          void copyTextToClipboard(stubPayload(stub, props.text)).then((copied) => {
+            payloadCopy.textContent = copied ? "Copied" : "Copy failed";
+            if (status) {
+              status.textContent = copied
+                ? "Payload copied to clipboard"
+                : "Could not copy the payload";
+            }
+            window.setTimeout(() => {
+              payloadCopy.textContent = "Copy raw";
+              if (status) status.textContent = "";
+            }, 2_000);
+          });
+          return;
+        }
+
+        const payloadDownloadButton = (event.target as HTMLElement).closest(
+          "button[data-payload-download]",
+        );
+        if (payloadDownloadButton instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const stub = payloadDownloadButton.closest<HTMLElement>(".payload-stub");
+          if (!stub) return;
+          const payload = stubPayload(stub, props.text);
+          const file = payloadDownload(stub, payload);
+          saveBlob(file.blob, file.name);
+          return;
+        }
+
+        const payloadOpen = (event.target as HTMLElement).closest(
+          "button[data-payload-open]",
+        );
+        if (payloadOpen instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const stub = payloadOpen.closest<HTMLElement>(".payload-stub");
+          if (!stub) return;
+          const payload = stubPayload(stub, props.text);
+          openPayload({
+            title: stub.dataset.payloadTitle || "Payload",
+            meta: `${formatBytes(Number(stub.dataset.payloadBytes ?? payload.length))} · ${lineCount(
+              payload.replace(/\n$/, ""),
+            ).toLocaleString()} lines`,
+            text: payload,
+            language: stub.dataset.payloadLanguage || undefined,
+          });
+          return;
+        }
+
+        const payloadPreview = (event.target as HTMLElement).closest(
+          "button[data-payload-preview]",
+        );
+        if (payloadPreview instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const stub = payloadPreview.closest<HTMLElement>(".payload-stub");
+          if (!stub) return;
+          const payload = stubPayload(stub, props.text);
+          openViewer({
+            kind: "image",
+            title: stub.dataset.payloadTitle || "Image",
+            src: payload,
+            alt: stub.dataset.payloadTitle || "Image",
+          });
+          return;
+        }
+
         const copyButton = (event.target as HTMLElement).closest(
           "button[data-code-copy]",
         );
@@ -242,7 +502,9 @@ export function Markdown(props: {
           const previous = codeCopyTimers.get(copyButton);
           if (previous) window.clearTimeout(previous);
           const status = block?.querySelector("[data-code-status]");
-          void copyTextToClipboard(code.textContent ?? "").then((copied) => {
+          const rawMessage = block?.querySelector("[data-copy-whole-message]");
+          const text = rawMessage ? props.text.trim() : (code.textContent ?? "");
+          void copyTextToClipboard(text).then((copied) => {
             if (!copyButton.isConnected) return;
             copyButton.textContent = copied ? "Copied" : "Copy failed";
             copyButton.dataset.copied = copied ? "true" : "false";
@@ -251,7 +513,7 @@ export function Markdown(props: {
             }
             const timer = window.setTimeout(() => {
               if (!copyButton.isConnected) return;
-              copyButton.textContent = "Copy";
+              copyButton.textContent = copyButton.dataset.copyLabel ?? "Copy";
               delete copyButton.dataset.copied;
               if (status instanceof HTMLElement) status.textContent = "";
             }, 2_000);
@@ -306,6 +568,15 @@ export function Markdown(props: {
           const href = anchor.getAttribute("href");
           if (href) window.open(href, "_blank", "noopener,noreferrer");
         });
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const image = (event.target as HTMLElement).closest(
+          "img.media-openable",
+        );
+        if (!(image instanceof HTMLImageElement)) return;
+        event.preventDefault();
+        openImage(image);
       }}
       dangerouslySetInnerHTML={{ __html: html }}
     />

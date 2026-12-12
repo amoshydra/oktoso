@@ -38,6 +38,22 @@ Open <http://127.0.0.1:4174>.
 - [Compact text blocks](compact-tool-output.html) — independent output and
   code-block compactness iterations (C1–C4 × K1–K3), defaulting to the
   shipped tight surface and slim code header.
+- [Contained result blocks](compact-contained.html) — the corrected set where
+  every output keeps a border/surface even when collapsed, and code keeps its
+  border but drops the filled top bar.
+- [Syntax highlighting](syntax-highlighting.html) — off, restrained, and
+  contrast token palettes for code fences and optional tool output, with live
+  per-token contrast ratios in both themes.
+- [Large payloads](large-payloads.html) — the inline budgets and the stub /
+  full-screen reader grammar for whole-message JSON, code, tool output,
+  data URLs, and raw base64. Includes the JSON formatted/raw comparison.
+- [Result blocks](polish-oc-kd.html) — one anatomy for tool output and code:
+  a language header with Copy, a clamped raw preview that always includes the
+  first line, and a full-width footer that owns the only expand control. The
+  surface tone carries provenance; no category labels. Includes a forced
+  header/footer state reference.
+- [Compact chat ideas](compact-ideas.html) — a wider brainstorm of output and
+  code treatments, kept for reference.
 - [Background work redesign](background-work.html) — compare an inline
   workbench, a split inspector, and action-first cards for running shells and
   subagents. The page includes the intent model and self-audit.
@@ -76,6 +92,17 @@ Open <http://127.0.0.1:4174>.
   folder hover/focus, collapse and expand, inline `+N`, nested subagents,
   activity-order versus stable-order, and simulated new-session/reorder events
   with synthetic data.
+- [C sidebar selection prototype](sidebar-c-selection.html) — compare the
+  current active-first preview with strict chronological selection, then test
+  deeplinks to an old root, a stale root, and a nested subagent. The proposed
+  mode opens and reveals the target without changing the sort order.
+- [C sidebar positioned canvas](sidebar-c-positioned.html) — the same compact
+  folder list in two layout modes. Flow lays groups out in document order;
+  positioned pins each group to a measured canvas and animates coordinates.
+  Reorder while scrolled and compare the recorded scroll position, frame range,
+  and `scrollHeight` for each action. Both modes held `scrollTop` through a
+  reorder; the live jerk came from FLIP transforms growing the scrollable
+  overflow, not from flow layout, and is fixed by clipping the group box.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.

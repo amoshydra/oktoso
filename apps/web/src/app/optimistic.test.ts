@@ -16,9 +16,13 @@ const attachment: Attachment = {
   createdAt: 1,
 };
 
-function realUser(text: string, createdAt: number): Message {
+function realUser(
+  text: string,
+  createdAt: number,
+  id = "provider:message-1",
+): Message {
   return {
-    id: "provider:message-1",
+    id,
     sessionRef: "opencode:ses_a",
     role: "user",
     parts: [
@@ -94,6 +98,64 @@ describe("optimistic sending", () => {
 
     expect(reconcileOptimistic([optimistic], [different])).toEqual([optimistic]);
     expect(reconcileOptimistic([optimistic], [old])).toEqual([optimistic]);
+  });
+
+  it("removes one optimistic row per echo for identical prompts", () => {
+    const first = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "Hello",
+      attachments: [attachment],
+      idempotencyKey: "key-1",
+    });
+    const second = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "Hello",
+      attachments: [attachment],
+      idempotencyKey: "key-2",
+    });
+    const at = Math.max(first.createdAt, second.createdAt) + 1_000;
+
+    const afterFirst = reconcileOptimistic(
+      [first, second],
+      [realUser("Hello", at, "provider:message-1")],
+    );
+    expect(afterFirst).toHaveLength(1);
+
+    const afterSecond = reconcileOptimistic(
+      [first, second],
+      [
+        realUser("Hello", at, "provider:message-1"),
+        realUser("Hello", at + 1_000, "provider:message-2"),
+      ],
+    );
+    expect(afterSecond).toEqual([]);
+  });
+
+  it("never matches a real echo older than the optimistic row", () => {
+    const optimistic = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "Hello",
+      attachments: [attachment],
+      idempotencyKey: "key-1",
+    });
+    // Inside the five-minute window, so only the ordering guard rejects it.
+    const olderEcho = realUser("Hello", optimistic.createdAt - 60_000);
+
+    expect(reconcileOptimistic([optimistic], [olderEcho])).toEqual([
+      optimistic,
+    ]);
+  });
+
+  it("tolerates a small clock skew between browser and provider", () => {
+    const optimistic = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "Hello",
+      attachments: [attachment],
+      idempotencyKey: "key-1",
+    });
+    const skewedEcho = realUser("Hello", optimistic.createdAt - 4_000);
+
+    expect(reconcileOptimistic([optimistic], [skewedEcho])).toEqual([]);
   });
 
   it("ignores ordinary provider messages", () => {

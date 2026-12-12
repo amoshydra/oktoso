@@ -1,0 +1,1850 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compact result and code blocks — Oktoso</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./app-styles.css" />
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 400;
+        src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        background: var(--bg);
+      }
+
+      .review-page {
+        width: min(1000px, 100%);
+        margin: 0 auto;
+        padding: 24px 24px 56px;
+      }
+
+      .review-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .review-kicker {
+        margin: 0 0 4px;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .review-head h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+      }
+
+      .review-lede {
+        max-width: 620px;
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.6;
+      }
+
+      .review-theme {
+        flex: none;
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+      }
+
+      .review-theme:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .review-controls {
+        display: grid;
+        gap: 8px;
+        margin-top: 16px;
+        padding: 12px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .review-control-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .review-control-label {
+        flex: none;
+        width: 52px;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .seg {
+        min-height: 32px;
+        padding: 0 9px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .seg:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .seg[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--surface-3);
+        box-shadow: inset 2px 0 0 var(--accent);
+        color: var(--text);
+      }
+
+      .review-reset {
+        margin-left: auto;
+        min-height: 32px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .review-reset:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .review-stage {
+        width: min(672px, 100%);
+        margin: 0 auto;
+      }
+
+      .review-meters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin: 12px 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .meter {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 6px;
+        padding: 3px 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-xs);
+        background: var(--surface);
+        white-space: nowrap;
+      }
+
+      .meter strong {
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .meter-delta {
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .meter-state {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .meter-state:not(:empty)::before {
+        content: "·";
+        margin-right: 4px;
+      }
+
+      .review-default {
+        color: var(--muted);
+      }
+
+      .review-default strong {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .review-shell {
+        height: clamp(520px, 70vh, 760px);
+        margin-top: 2px;
+      }
+
+      .review-shell .chat-panel {
+        padding: 16px 16px 8px;
+      }
+
+      .review-notes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px 24px;
+        margin-top: 24px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .review-notes h2 {
+        grid-column: 1 / -1;
+        margin: 0 0 4px;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .concept {
+        display: flex;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: var(--radius-sm);
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.55;
+      }
+
+      .concept[data-selected="true"] {
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+        color: var(--text);
+      }
+
+      .concept-code {
+        flex: none;
+        width: 24px;
+        padding-top: 1px;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .concept-rec {
+        color: var(--success);
+        font-weight: 600;
+      }
+
+      .review-foot {
+        margin: 24px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.6;
+      }
+
+      /* ------------------------------------------------------------------
+         Shared grammar for the proposed blocks. Everything below is scoped
+         to .cx- so it cannot touch the app styles.
+         ------------------------------------------------------------------ */
+      .cx-variant {
+        min-width: 0;
+        margin: 0.6em 0;
+      }
+
+      /* The shipped blocks own their margins; the wrapper owns the rhythm. */
+      .cx-variant .output-block,
+      .cx-variant .code-block {
+        margin: 0;
+      }
+
+      .cx-variant[hidden] {
+        display: none !important;
+      }
+
+      .cx-lines {
+        min-width: 0;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .cx-line {
+        display: block;
+        min-height: 1.45em;
+      }
+
+      .cx-line[hidden] {
+        display: none !important;
+      }
+
+      .cx-lines.has-more:not(.is-expanded) {
+        max-height: var(--cx-preview-max, 64px);
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          #000 calc(100% - var(--cx-fade, 14px)),
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          #000 calc(100% - var(--cx-fade, 8px)),
+          transparent 100%
+        );
+      }
+
+      .cx-lines.is-expanded {
+        max-height: 160px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+
+      .cx-meta {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        min-height: 22px;
+      }
+
+      .cx-spacer {
+        flex: 1;
+        min-width: 4px;
+      }
+
+      .cx-glyph {
+        flex: none;
+        width: 12px;
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1;
+        text-align: center;
+      }
+
+      .cx-name {
+        flex: none;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .cx-tag {
+        flex: none;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .cx-count {
+        flex: none;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .cx-chev {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        color: var(--faint);
+        transition: transform 140ms ease;
+      }
+
+      [aria-expanded="true"] > .cx-chev {
+        transform: rotate(90deg);
+      }
+
+      .cx-copy {
+        flex: none;
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cx-copy[data-copied="true"] {
+        color: var(--success);
+      }
+
+      .cx-copy[data-copied="false"] {
+        color: var(--danger);
+      }
+
+      .cx-show {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .cx-show:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .cx-show[hidden] {
+        display: none !important;
+      }
+
+      /* O1 — one-line ledger row. */
+      .cx-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .cx-row-toggle {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 28px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .cx-row-toggle:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .cx-row-body {
+        padding: 6px 2px 2px 18px;
+        max-height: 140px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+
+      /* O2 — hairline figure. */
+      .cx-figure {
+        padding-top: 2px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .cx-figure .cx-meta {
+        min-height: 24px;
+      }
+
+      /* O3 — gutter label. */
+      .cx-gutter {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr);
+        gap: 8px;
+        padding: 2px 0;
+      }
+
+      .cx-gutter-side {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding-top: 4px;
+      }
+
+      .cx-gutter-side .cx-glyph {
+        width: auto;
+        text-align: left;
+      }
+
+      .cx-gutter-main {
+        min-width: 0;
+      }
+
+      /* O4 — chip disclosure. */
+      .cx-chipblock {
+        padding: 2px 0;
+      }
+
+      .cx-chip-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .cx-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 28px;
+        padding: 0 6px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-xs);
+        background: var(--surface-2);
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .cx-chip:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .cx-chip .cx-chev {
+        width: 10px;
+        height: 10px;
+      }
+
+      .cx-chip-lines {
+        padding: 3px 0 0 2px;
+      }
+
+      .cx-copy-hover {
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+
+      .cx-chipblock:hover .cx-copy-hover,
+      .cx-chipblock:focus-within .cx-copy-hover {
+        opacity: 1;
+      }
+
+      @media (hover: none) {
+        .cx-copy-hover {
+          opacity: 1;
+        }
+      }
+
+      /* O5 / K4 — marker lane. */
+      .cx-lane {
+        padding: 2px 0;
+      }
+
+      .cx-lane-meta {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        min-height: 22px;
+      }
+
+      .cx-lane-meta .cx-glyph {
+        width: 16px;
+      }
+
+      .cx-lane-name {
+        flex: none;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        letter-spacing: 0.04em;
+      }
+
+      .cx-lane-body {
+        min-width: 0;
+        margin-left: 20px;
+      }
+
+      /* O6 — artifact row. */
+      .cx-file-row {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        min-height: 30px;
+        padding-right: 2px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .cx-file-toggle {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 28px;
+        padding: 0 4px 0 6px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .cx-file-toggle:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .cx-file-name {
+        flex: none;
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .cx-file-body {
+        margin-top: 4px;
+        padding: 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        max-height: 140px;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+
+      /* Code variants. */
+      .cx-code {
+        position: relative;
+        margin: 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+      }
+
+      .cx-code-meta {
+        position: absolute;
+        z-index: 1;
+        top: 3px;
+        right: 4px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 18px;
+        padding: 0 2px 0 6px;
+        border-radius: var(--radius-xs);
+        background: var(--bg);
+      }
+
+      .cx-code-body {
+        max-height: 220px;
+        padding: 22px 8px 8px;
+        overflow: auto;
+        scrollbar-width: thin;
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+
+      .cx-code-body .cx-line {
+        min-height: 0;
+      }
+
+      .cx-code-clamp .cx-code-body {
+        max-height: none;
+        padding-bottom: 2px;
+        overflow: hidden;
+      }
+
+      .cx-code-clamp .cx-code-body.is-expanded {
+        max-height: 160px;
+        overflow: auto;
+      }
+
+      .cx-code-show {
+        width: calc(100% - 16px);
+        min-height: 22px;
+        margin: 2px 8px 0;
+        padding: 2px 0 6px;
+      }
+
+      .cx-code-chip .cx-code-body {
+        margin-top: 4px;
+        padding: 8px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+      }
+
+      .cx-lane-code .cx-code-body {
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: transparent;
+      }
+
+      .cx-lane-code .cx-code-body.is-expanded {
+        max-height: 160px;
+      }
+
+      /* Measurement rig: the shipped blocks, off-screen, same content. */
+      .measure-rig {
+        position: fixed;
+        top: 0;
+        left: -10000px;
+        width: 640px;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      @media (max-width: 760px) {
+        .review-page {
+          padding: 16px 16px 40px;
+        }
+
+        .review-controls {
+          padding: 8px;
+        }
+
+        .seg {
+          min-height: 44px;
+        }
+
+        .review-reset {
+          min-height: 44px;
+        }
+
+        .review-notes {
+          grid-template-columns: 1fr;
+        }
+
+        .review-theme {
+          min-height: 44px;
+        }
+
+        .review-shell {
+          height: clamp(480px, 70vh, 640px);
+        }
+
+        .review-shell .chat-panel {
+          padding: 12px 12px 8px;
+        }
+
+        .cx-row-toggle,
+        .cx-file-toggle,
+        .cx-chip,
+        .cx-show {
+          min-height: 44px;
+        }
+
+        .cx-chip .cx-chev,
+        .cx-row-toggle .cx-chev {
+          width: 14px;
+          height: 14px;
+        }
+
+        .cx-code-show {
+          min-height: 44px;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .cx-gutter {
+          grid-template-columns: 40px minmax(0, 1fr);
+          gap: 4px;
+        }
+
+        .cx-lane-body {
+          margin-left: 16px;
+        }
+
+        .cx-file-size {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="review-page">
+      <header class="review-head">
+        <div>
+          <p class="review-kicker">Prototype · not shipped</p>
+          <h1>Compact result and code blocks</h1>
+          <p class="review-lede">
+            Six tool-output treatments crossed with four code treatments, using
+            the app's real chat shell and type tokens. The message rows below are
+            the production classes; only the two block grammars are proposed.
+            Synthetic content only.
+          </p>
+        </div>
+        <button class="review-theme" id="theme-toggle" type="button">
+          Light theme
+        </button>
+      </header>
+
+      <section class="review-controls" aria-label="Treatment switchers">
+        <div class="review-control-row" role="group" aria-label="Output treatment">
+          <span class="review-control-label">Output</span>
+          <button class="seg" type="button" data-output-choice="o1" aria-pressed="true">O1 · row</button>
+          <button class="seg" type="button" data-output-choice="o2" aria-pressed="false">O2 · hairline</button>
+          <button class="seg" type="button" data-output-choice="o3" aria-pressed="false">O3 · gutter</button>
+          <button class="seg" type="button" data-output-choice="o4" aria-pressed="false">O4 · chip</button>
+          <button class="seg" type="button" data-output-choice="o5" aria-pressed="false">O5 · lane</button>
+          <button class="seg" type="button" data-output-choice="o6" aria-pressed="false">O6 · file</button>
+          <button class="seg" type="button" data-output-choice="o0" aria-pressed="false">O0 · shipped</button>
+        </div>
+        <div class="review-control-row" role="group" aria-label="Code treatment">
+          <span class="review-control-label">Code</span>
+          <button class="seg" type="button" data-code-choice="k2" aria-pressed="true">K2 · clamp</button>
+          <button class="seg" type="button" data-code-choice="k1" aria-pressed="false">K1 · micro</button>
+          <button class="seg" type="button" data-code-choice="k3" aria-pressed="false">K3 · one-line</button>
+          <button class="seg" type="button" data-code-choice="k4" aria-pressed="false">K4 · lane</button>
+          <button class="seg" type="button" data-code-choice="k0" aria-pressed="false">K0 · shipped</button>
+          <button class="review-reset" type="button" id="reset-choice">Reset</button>
+        </div>
+      </section>
+
+      <div class="review-stage">
+        <div class="review-meters" aria-label="Rendered heights">
+          <span class="meter">
+            <span>Output</span>
+            <strong id="output-height">—</strong>
+            <span class="meter-state" id="output-state"></span>
+            <span class="meter-delta" id="output-delta"></span>
+          </span>
+          <span class="meter">
+            <span>Code</span>
+            <strong id="code-height">—</strong>
+            <span class="meter-state" id="code-state"></span>
+            <span class="meter-delta" id="code-delta"></span>
+          </span>
+          <span class="review-default">
+            Default proposal: <strong>O1</strong> for tool output,
+            <strong>K2</strong> for code.
+          </span>
+        </div>
+
+        <section
+          class="chat-transcript review-shell"
+          aria-label="Synthetic session transcript"
+        >
+          <div
+            class="chat-panel"
+            role="region"
+            aria-label="Transcript"
+            tabindex="0"
+          >
+            <div class="chat-date-separator">Today</div>
+
+            <article class="chat-message user">
+              <div class="chat-message-role">
+                <span>You</span>
+                <time>12:41</time>
+              </div>
+              <div class="chat-message-parts">
+                <div class="message-markdown">
+                  <p>Check the collector health and show me the loader guard.</p>
+                </div>
+              </div>
+              <div class="chat-message-actions">
+                <div class="chat-message-actions-left"></div>
+                <div class="chat-message-actions-right">
+                  <button class="message-action" type="button">Edit &amp; fork</button>
+                  <button class="message-action" type="button">View source</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="chat-message assistant">
+              <div class="chat-message-role">
+                <span>Agent</span>
+                <time>12:41</time>
+              </div>
+              <div class="chat-message-parts">
+                <div class="message-markdown">
+                  <p>The collector is healthy. The raw result:</p>
+
+                  <!-- O0: the shipped card, kept for comparison. -->
+                  <div class="cx-variant" data-output-variant="o0" hidden>
+                    <div class="output-block">
+                      <div class="output-head">
+                        <span class="output-label">Tool output</span>
+                        <span class="output-lang">· xml</span>
+                        <button
+                          class="output-copy"
+                          type="button"
+                          data-copy="#o0-body"
+                          aria-label="Copy XML output"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <pre class="output-body" id="o0-body"></pre>
+                    </div>
+                  </div>
+
+                  <!-- O1 -->
+                  <div
+                    class="cx-variant"
+                    data-output-variant="o1"
+                    data-disclosure
+                    data-mode="whole"
+                  >
+                    <div class="cx-row">
+                      <button
+                        class="cx-row-toggle"
+                        type="button"
+                        data-toggle
+                        aria-expanded="false"
+                        aria-controls="o1-body"
+                      >
+                        <svg class="cx-chev" viewBox="0 0 12 12" aria-hidden="true">
+                          <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <span class="cx-glyph" aria-hidden="true">↳</span>
+                        <span class="cx-name">Tool output</span>
+                        <span class="cx-tag">xml</span>
+                        <span class="cx-count" data-count-for="output"></span>
+                      </button>
+                      <button
+                        class="message-action cx-copy"
+                        type="button"
+                        data-copy="#o1-body"
+                        aria-label="Copy XML output"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <div
+                      class="cx-lines cx-row-body"
+                      id="o1-body"
+                      data-body
+                      hidden
+                    ></div>
+                  </div>
+
+                  <!-- O2 -->
+                  <div class="cx-variant" data-output-variant="o2" hidden>
+                    <div class="cx-figure" data-disclosure data-mode="preview">
+                      <div class="cx-meta">
+                        <span class="cx-name">Tool output</span>
+                        <span class="cx-tag">xml</span>
+                        <span class="cx-count" data-count-for="output"></span>
+                        <span class="cx-spacer"></span>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#o2-body"
+                          aria-label="Copy XML output"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines"
+                        id="o2-body"
+                        data-body
+                        data-preview="4"
+                        style="--cx-preview-max: 64px"
+                      ></div>
+                      <button
+                        class="cx-show"
+                        type="button"
+                        data-toggle
+                        aria-expanded="false"
+                        aria-controls="o2-body"
+                      ></button>
+                    </div>
+                  </div>
+
+                  <!-- O3 -->
+                  <div class="cx-variant" data-output-variant="o3" hidden>
+                    <div class="cx-gutter" data-disclosure data-mode="preview">
+                      <div class="cx-gutter-side" aria-hidden="true">
+                        <span class="cx-glyph">↳</span>
+                        <span class="cx-tag">xml</span>
+                      </div>
+                      <div class="cx-gutter-main">
+                        <div class="cx-meta">
+                          <span class="cx-name">Output</span>
+                          <span class="cx-count" data-count-for="output"></span>
+                          <span class="cx-spacer"></span>
+                          <button
+                            class="message-action cx-copy"
+                            type="button"
+                            data-copy="#o3-body"
+                            aria-label="Copy XML output"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                        <div
+                          class="cx-lines"
+                          id="o3-body"
+                          data-body
+                          data-preview="3"
+                          style="--cx-preview-max: 48px"
+                        ></div>
+                        <button
+                          class="cx-show"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="o3-body"
+                        ></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- O4 -->
+                  <div class="cx-variant" data-output-variant="o4" hidden>
+                    <div class="cx-chipblock" data-disclosure data-mode="preview">
+                      <div class="cx-chip-row">
+                        <button
+                          class="cx-chip"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="o4-body"
+                        >
+                          <span class="sr-only">Tool output </span>
+                          <span class="cx-glyph" aria-hidden="true">↳</span>
+                          <span class="cx-tag">xml</span>
+                          <span class="cx-count" data-count-for="output"></span>
+                          <svg class="cx-chev" viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                        <span class="cx-spacer"></span>
+                        <button
+                          class="message-action cx-copy cx-copy-hover"
+                          type="button"
+                          data-copy="#o4-body"
+                          aria-label="Copy XML output"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines cx-chip-lines"
+                        id="o4-body"
+                        data-body
+                        data-preview="2"
+                        style="--cx-preview-max: 32px; --cx-fade: 6px"
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- O5 -->
+                  <div class="cx-variant" data-output-variant="o5" hidden>
+                    <div class="cx-lane" data-disclosure data-mode="preview">
+                      <div class="cx-lane-meta">
+                        <span class="cx-glyph" aria-hidden="true">↳</span>
+                        <span class="cx-lane-name">output</span>
+                        <span class="cx-tag">xml</span>
+                        <span class="cx-count" data-count-for="output"></span>
+                        <span class="cx-spacer"></span>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#o5-body"
+                          aria-label="Copy XML output"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div class="cx-lane-body">
+                        <div
+                          class="cx-lines"
+                          id="o5-body"
+                          data-body
+                          data-preview="3"
+                          style="--cx-preview-max: 48px"
+                        ></div>
+                        <button
+                          class="cx-show"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="o5-body"
+                        ></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- O6 -->
+                  <div class="cx-variant" data-output-variant="o6" hidden>
+                    <div class="cx-file" data-disclosure data-mode="whole">
+                      <div class="cx-file-row">
+                        <button
+                          class="cx-file-toggle"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="o6-body"
+                        >
+                          <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
+                            <path d="M2 1h5l3 3v9H2z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                            <path d="M7 1v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                          </svg>
+                          <span class="cx-file-name">output.xml</span>
+                          <span class="cx-count">
+                            <span data-count-for="output"></span>
+                            <span class="cx-file-size" data-size-for="output"></span>
+                          </span>
+                          <span class="cx-spacer"></span>
+                          <svg class="cx-chev" viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#o6-body"
+                          aria-label="Copy XML output"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines cx-file-body"
+                        id="o6-body"
+                        data-body
+                        hidden
+                      ></div>
+                    </div>
+                  </div>
+
+                  <p>All six checks passed and the queue is empty.</p>
+                </div>
+              </div>
+              <div class="chat-message-actions">
+                <div class="chat-message-actions-left"></div>
+                <div class="chat-message-actions-right">
+                  <button class="message-action" type="button">Retry</button>
+                  <button class="message-action" type="button">View source</button>
+                  <button class="message-action" type="button">Copy</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="chat-message assistant">
+              <div class="chat-message-role">
+                <span>Agent</span>
+                <time>12:42</time>
+              </div>
+              <div class="chat-message-parts">
+                <div class="message-markdown">
+                  <p>
+                    The loader should swallow only a missing index, not a parse
+                    failure:
+                  </p>
+
+                  <!-- K0: the shipped code block. -->
+                  <div class="cx-variant" data-code-variant="k0" hidden>
+                    <div class="code-block">
+                      <div class="code-block-head">
+                        <span class="code-block-lang">ts</span>
+                        <button
+                          class="code-block-copy message-action"
+                          type="button"
+                          data-copy="#k0-body"
+                          aria-label="Copy TypeScript code"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <pre><code class="language-ts" id="k0-body"></code></pre>
+                    </div>
+                  </div>
+
+                  <!-- K1 -->
+                  <div class="cx-variant" data-code-variant="k1" hidden>
+                    <div class="cx-code">
+                      <div class="cx-code-meta">
+                        <span class="cx-tag">ts</span>
+                        <span class="cx-count" data-count-for="code"></span>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#k1-body"
+                          aria-label="Copy TypeScript code"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines cx-code-body"
+                        id="k1-body"
+                        data-body
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- K2 -->
+                  <div class="cx-variant" data-code-variant="k2">
+                    <div
+                      class="cx-code cx-code-clamp"
+                      data-disclosure
+                      data-mode="preview"
+                    >
+                      <div class="cx-code-meta">
+                        <span class="cx-tag">ts</span>
+                        <span class="cx-count" data-count-for="code"></span>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#k2-body"
+                          aria-label="Copy TypeScript code"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines cx-code-body"
+                        id="k2-body"
+                        data-body
+                        data-preview="5"
+                        data-clamp-threshold="8"
+                        style="--cx-preview-max: 80px; --cx-fade: 8px"
+                      ></div>
+                      <button
+                        class="cx-show cx-code-show"
+                        type="button"
+                        data-toggle
+                        aria-expanded="false"
+                        aria-controls="k2-body"
+                      ></button>
+                    </div>
+                  </div>
+
+                  <!-- K3 -->
+                  <div class="cx-variant" data-code-variant="k3" hidden>
+                    <div class="cx-code-chip" data-disclosure data-mode="whole">
+                      <div class="cx-chip-row">
+                        <button
+                          class="cx-row-toggle"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="k3-body"
+                        >
+                          <svg class="cx-chev" viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                          <span class="cx-glyph" aria-hidden="true">&lt;/&gt;</span>
+                          <span class="cx-name">Code</span>
+                          <span class="cx-tag">ts</span>
+                          <span class="cx-count" data-count-for="code"></span>
+                        </button>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#k3-body"
+                          aria-label="Copy TypeScript code"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div
+                        class="cx-lines cx-code-body"
+                        id="k3-body"
+                        data-body
+                        hidden
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- K4 -->
+                  <div class="cx-variant" data-code-variant="k4" hidden>
+                    <div
+                      class="cx-lane cx-lane-code"
+                      data-disclosure
+                      data-mode="preview"
+                    >
+                      <div class="cx-lane-meta">
+                        <span class="cx-glyph" aria-hidden="true">&lt;/&gt;</span>
+                        <span class="cx-lane-name">code</span>
+                        <span class="cx-tag">ts</span>
+                        <span class="cx-count" data-count-for="code"></span>
+                        <span class="cx-spacer"></span>
+                        <button
+                          class="message-action cx-copy"
+                          type="button"
+                          data-copy="#k4-body"
+                          aria-label="Copy TypeScript code"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <div class="cx-lane-body">
+                        <div
+                          class="cx-lines cx-code-body"
+                          id="k4-body"
+                          data-body
+                          data-preview="6"
+                          style="--cx-preview-max: 96px"
+                        ></div>
+                        <button
+                          class="cx-show"
+                          type="button"
+                          data-toggle
+                          aria-expanded="false"
+                          aria-controls="k4-body"
+                        ></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p>Missing-file errors are the only case it swallows.</p>
+                </div>
+              </div>
+              <div class="chat-message-actions">
+                <div class="chat-message-actions-left"></div>
+                <div class="chat-message-actions-right">
+                  <button class="message-action" type="button">Retry</button>
+                  <button class="message-action" type="button">Listen</button>
+                  <button class="message-action" type="button">View source</button>
+                  <button class="message-action" type="button">Copy</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+
+      <section class="review-notes" aria-labelledby="notes-heading">
+        <h2 id="notes-heading">Treatment notes</h2>
+
+        <div class="concept" data-concept="o1">
+          <span class="concept-code">O1</span>
+          <span>
+            <strong>One-line ledger.</strong> Collapsed to a 28px row, expands
+            inline to a 140px scroll. Densest sane default for noisy payloads;
+            <span class="concept-rec">recommended</span>.
+          </span>
+        </div>
+        <div class="concept" data-concept="k1">
+          <span class="concept-code">K1</span>
+          <span>
+            <strong>Micro meta.</strong> No header band; language and Copy float
+            in the code's top-right. Full code to 220px, then scroll. Saves the
+            band, not the block.
+          </span>
+        </div>
+        <div class="concept" data-concept="o2">
+          <span class="concept-code">O2</span>
+          <span>
+            <strong>Hairline figure.</strong> One rule, four-line scent, fade,
+            Show all. Softer than a card, but still spends four lines on output.
+          </span>
+        </div>
+        <div class="concept" data-concept="k2">
+          <span class="concept-code">K2</span>
+          <span>
+            <strong>Scent clamp.</strong> Micro meta, five lines, fade, Show all
+            only above eight lines. Truncation is explicit;
+            <span class="concept-rec">recommended</span>.
+          </span>
+        </div>
+        <div class="concept" data-concept="o3">
+          <span class="concept-code">O3</span>
+          <span>
+            <strong>Gutter label.</strong> XML sits in a 48px left lane; body
+            gets the width. Trades horizontal room for a lower block.
+          </span>
+        </div>
+        <div class="concept" data-concept="k3">
+          <span class="concept-code">K3</span>
+          <span>
+            <strong>One-line code.</strong> A 30px chip, expand for all. Ultra
+            density, but it hides the payload; not a safe default.
+          </span>
+        </div>
+        <div class="concept" data-concept="o4">
+          <span class="concept-code">O4</span>
+          <span>
+            <strong>Chip disclosure.</strong> 28px chip, two-line scent, Copy on
+            hover or focus, always visible on touch. Hover-only Copy is the weak
+            point on desktop.
+          </span>
+        </div>
+        <div class="concept" data-concept="k4">
+          <span class="concept-code">K4</span>
+          <span>
+            <strong>Marker lane.</strong> <code>&lt;/&gt; code</code> shares
+            the output lane's grammar; six lines and a fade. Coherent pair, more
+            visual voice.
+          </span>
+        </div>
+        <div class="concept" data-concept="o5">
+          <span class="concept-code">O5</span>
+          <span>
+            <strong>Marker lane.</strong> <code>↳ output</code> in a 20px lane,
+            three lines, fade. The unified-grammar candidate with K4.
+          </span>
+        </div>
+        <div class="concept" data-concept="o6">
+          <span class="concept-code">O6</span>
+          <span>
+            <strong>Artifact row.</strong> File name, line count, byte size.
+            Good when the output has a real artifact name; odd for anonymous
+            payloads.
+          </span>
+        </div>
+      </section>
+
+      <p class="review-foot">
+        Synthetic transcript. Tool output is inserted with
+        <code>textContent</code>; no markup executes and no remote media loads.
+        Review at dark and light themes, 1440px and 390px. The shipped card and
+        code block stay selectable as O0 and K0. Density presets map to
+        treatments rather than a global slider: comfortable O2/K1, compact
+        O1/K2, ultra O4/K3. Rejected: Result/Source tabs (untrusted XML has no
+        safe separate view), line numbers, icon-only Copy, and a global density
+        slider.
+      </p>
+    </main>
+
+    <!-- Off-screen reference blocks, measured with the real shipped CSS. -->
+    <div class="measure-rig" aria-hidden="true">
+      <div class="message-markdown">
+        <div class="output-block">
+          <div class="output-head">
+            <span class="output-label">Tool output</span>
+            <span class="output-lang">· xml</span>
+          </div>
+          <pre class="output-body" id="rig-output"></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-block-head">
+            <span class="code-block-lang">ts</span>
+          </div>
+          <pre><code class="language-ts" id="rig-code"></code></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="sr-only" id="copy-announcer" role="status" aria-live="polite"></div>
+
+    <script>
+      // Synthetic payloads. They are inserted with textContent, never as HTML.
+      const OUTPUT_TEXT = `<untrusted_tool_result>
+{"service":"collector","status":"ok","queue":0,
+ "uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+</untrusted_tool_result>`;
+
+      const CODE_TEXT = `export async function loadIndex(dir: string) {
+  const file = join(dir, "index.json");
+  try {
+    const raw = await readFile(file, "utf8");
+    return parseIndex(raw);
+  } catch (error) {
+    if (isMissing(error)) return emptyIndex();
+    throw error;
+  }
+}
+// A missing index is empty; a bad index is not.`;
+
+      const OUTPUT_LINES = OUTPUT_TEXT.split("\n");
+      const CODE_LINES = CODE_TEXT.split("\n");
+      const SAMPLE = {
+        output: { text: OUTPUT_TEXT, lines: OUTPUT_LINES },
+        code: { text: CODE_TEXT, lines: CODE_LINES },
+      };
+
+      const announcer = document.getElementById("copy-announcer");
+      const outputChoices = [...document.querySelectorAll("[data-output-choice]")];
+      const codeChoices = [...document.querySelectorAll("[data-code-choice]")];
+      const outputVariants = [...document.querySelectorAll("[data-output-variant]")];
+      const codeVariants = [...document.querySelectorAll("[data-code-variant]")];
+      const conceptRows = [...document.querySelectorAll("[data-concept]")];
+
+      function bytesLabel(text) {
+        const bytes = new TextEncoder().encode(text).length;
+        return bytes >= 1024
+          ? `${(bytes / 1024).toFixed(1)} KB`
+          : `${bytes} B`;
+      }
+
+      function formatCount(count) {
+        return `${count} lines`;
+      }
+
+      function fillStatic() {
+        document.getElementById("rig-output").textContent = OUTPUT_TEXT;
+        document.getElementById("rig-code").textContent = CODE_TEXT;
+        document.getElementById("o0-body").textContent = OUTPUT_TEXT;
+        document.getElementById("k0-body").textContent = CODE_TEXT;
+
+        for (const node of document.querySelectorAll('[data-count-for="output"]')) {
+          node.textContent = formatCount(OUTPUT_LINES.length);
+        }
+        for (const node of document.querySelectorAll('[data-count-for="code"]')) {
+          node.textContent = formatCount(CODE_LINES.length);
+        }
+        for (const node of document.querySelectorAll('[data-size-for="output"]')) {
+          node.textContent = ` · ${bytesLabel(OUTPUT_TEXT)}`;
+        }
+      }
+
+      function buildLines(body, lines, preview) {
+        body.textContent = "";
+        lines.forEach((line, index) => {
+          const span = document.createElement("span");
+          span.className = "cx-line";
+          span.textContent = line;
+          if (preview > 0 && index >= preview) span.hidden = true;
+          body.append(span);
+        });
+        body.dataset.total = String(lines.length);
+        body.dataset.effectivePreview = String(preview);
+      }
+
+      function initLineBodies() {
+        for (const body of document.querySelectorAll("[data-body]")) {
+          const variant = body.closest("[data-output-variant], [data-code-variant]");
+          if (!variant) continue;
+          const kind = variant.hasAttribute("data-output-variant")
+            ? "output"
+            : "code";
+          const lines = SAMPLE[kind].lines;
+          let preview = Number(body.dataset.preview || 0);
+          const threshold = Number(body.dataset.clampThreshold || 0);
+
+          if (threshold > 0) {
+            preview = lines.length > threshold ? preview : lines.length;
+          }
+
+          buildLines(body, lines, preview);
+
+          const total = lines.length;
+          const visible = preview > 0 ? Math.min(preview, total) : total;
+          if (preview > 0 && total > visible) {
+            body.classList.add("has-more");
+          }
+          body.dataset.preview = String(preview);
+        }
+      }
+
+      function updateDisclosure(block) {
+        const expanded = block.dataset.expanded === "true";
+        const body = block.querySelector("[data-body]");
+        const mode = block.dataset.mode;
+        if (!body) return;
+
+        const total = Number(body.dataset.total || 0);
+        const preview = Number(body.dataset.preview || 0);
+        const limit = Number(body.dataset.clampThreshold || 0) > 0
+          ? Math.min(preview, total)
+          : preview;
+
+        if (mode === "whole") {
+          body.hidden = !expanded;
+        } else {
+          [...body.children].forEach((line, index) => {
+            line.hidden = !expanded && index >= limit;
+          });
+          body.classList.toggle("is-expanded", expanded);
+          body.classList.toggle("has-more", total > limit);
+        }
+
+        for (const toggle of block.querySelectorAll("[data-toggle]")) {
+          toggle.setAttribute("aria-expanded", String(expanded));
+          if (toggle.classList.contains("cx-show")) {
+            if (total <= limit) {
+              toggle.hidden = true;
+            } else {
+              toggle.hidden = false;
+              toggle.textContent = expanded
+                ? "Show less"
+                : `Show all ${total} lines`;
+            }
+          }
+        }
+        measure();
+      }
+
+      function initDisclosures() {
+        for (const block of document.querySelectorAll("[data-disclosure]")) {
+          block.dataset.expanded = "false";
+          const body = block.querySelector("[data-body]");
+          const mode = block.dataset.mode;
+
+          if (body && mode === "whole") body.hidden = true;
+
+          for (const toggle of block.querySelectorAll("[data-toggle]")) {
+            toggle.addEventListener("click", () => {
+              const next = block.dataset.expanded !== "true";
+              block.dataset.expanded = String(next);
+              updateDisclosure(block);
+            });
+          }
+
+          // The Show all control is hidden when the block is short enough
+          // that a clamp would never trigger. K2's threshold lives here.
+          if (body && body.dataset.clampThreshold) {
+            const total = Number(body.dataset.total || 0);
+            const threshold = Number(body.dataset.clampThreshold || 0);
+            if (total <= threshold) {
+              const show = block.querySelector(".cx-show");
+              if (show) show.hidden = true;
+            }
+          }
+
+          updateDisclosure(block);
+        }
+      }
+
+      function readSource(element) {
+        if (!element) return "";
+        if (element.children.length > 0) {
+          return [...element.children]
+            .map((line) => line.textContent)
+            .join("\n");
+        }
+        return element.textContent || "";
+      }
+
+      const copyTimers = new WeakMap();
+
+      function setCopyState(button, ok) {
+        const previous = copyTimers.get(button);
+        if (previous) clearTimeout(previous);
+        button.textContent = ok ? "Copied" : "Copy failed";
+        button.dataset.copied = String(ok);
+        announcer.textContent = ok ? "Copied to clipboard" : "Copy failed";
+        const timer = setTimeout(() => {
+          button.textContent = "Copy";
+          delete button.dataset.copied;
+          announcer.textContent = "";
+        }, 2000);
+        copyTimers.set(button, timer);
+      }
+
+      async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.left = "-9999px";
+        document.body.append(field);
+        field.select();
+        const ok = document.execCommand("copy");
+        field.remove();
+        if (!ok) throw new Error("copy failed");
+      }
+
+      function initCopy() {
+        for (const button of document.querySelectorAll("[data-copy]")) {
+          button.addEventListener("click", async () => {
+            const target = document.querySelector(button.dataset.copy);
+            try {
+              await copyText(readSource(target));
+              setCopyState(button, true);
+            } catch {
+              setCopyState(button, false);
+            }
+          });
+        }
+      }
+
+      function selectVariant(group, value) {
+        const variants = group === "output" ? outputVariants : codeVariants;
+        const choices = group === "output" ? outputChoices : codeChoices;
+        for (const variant of variants) {
+          const key = variant.dataset[`${group}Variant`];
+          variant.hidden = key !== value;
+        }
+        for (const choice of choices) {
+          choice.setAttribute(
+            "aria-pressed",
+            String(choice.dataset[`${group}Choice`] === value),
+          );
+        }
+        for (const row of conceptRows) {
+          if (row.dataset.concept.startsWith(group === "output" ? "o" : "k")) {
+            row.dataset.selected = String(row.dataset.concept === value);
+          }
+        }
+        measure();
+      }
+
+      function initSwitchers() {
+        for (const choice of outputChoices) {
+          choice.addEventListener("click", () =>
+            selectVariant("output", choice.dataset.outputChoice),
+          );
+        }
+        for (const choice of codeChoices) {
+          choice.addEventListener("click", () =>
+            selectVariant("code", choice.dataset.codeChoice),
+          );
+        }
+        document.getElementById("reset-choice").addEventListener("click", () => {
+          for (const block of document.querySelectorAll("[data-disclosure]")) {
+            block.dataset.expanded = "false";
+            updateDisclosure(block);
+          }
+          for (const button of document.querySelectorAll("[data-copied]")) {
+            const timer = copyTimers.get(button);
+            if (timer) clearTimeout(timer);
+            button.textContent = "Copy";
+            delete button.dataset.copied;
+          }
+          announcer.textContent = "";
+          selectVariant("output", "o1");
+          selectVariant("code", "k2");
+        });
+      }
+
+      let measureFrame = 0;
+
+      function scheduleMeasure() {
+        if (measureFrame) cancelAnimationFrame(measureFrame);
+        measureFrame = requestAnimationFrame(() => {
+          measureFrame = 0;
+          measure();
+        });
+      }
+
+      function measure() {
+        const rig = document.querySelector(".measure-rig");
+        const panel = document.querySelector(".review-shell .chat-panel");
+        if (rig && panel) {
+          const style = getComputedStyle(panel);
+          const width =
+            panel.clientWidth -
+            parseFloat(style.paddingLeft || "0") -
+            parseFloat(style.paddingRight || "0");
+          rig.style.width = `${Math.max(240, Math.min(640, width))}px`;
+        }
+
+        const rigOutput = document.querySelector(".measure-rig .output-block");
+        const rigCode = document.querySelector(".measure-rig .code-block");
+        const outputVariant = outputVariants.find((node) => !node.hidden);
+        const codeVariant = codeVariants.find((node) => !node.hidden);
+        const outputHeight = outputVariant
+          ? outputVariant.getBoundingClientRect().height
+          : 0;
+        const codeHeight = codeVariant
+          ? codeVariant.getBoundingClientRect().height
+          : 0;
+        const baseOutput = rigOutput.getBoundingClientRect().height;
+        const baseCode = rigCode.getBoundingClientRect().height;
+
+        const outputNode = document.getElementById("output-height");
+        const codeNode = document.getElementById("code-height");
+        outputNode.textContent = `${Math.round(outputHeight)}px`;
+        codeNode.textContent = `${Math.round(codeHeight)}px`;
+
+        const outputDelta = document.getElementById("output-delta");
+        const codeDelta = document.getElementById("code-delta");
+        const outputState = document.getElementById("output-state");
+        const codeState = document.getElementById("code-state");
+        const isExpanded = (variant) =>
+          Boolean(
+            variant?.querySelector('[data-toggle][aria-expanded="true"]'),
+          );
+        const stateOf = (variant) => {
+          const key = variant?.dataset.outputVariant ?? variant?.dataset.codeVariant;
+          if (key === "o0" || key === "k0") return "";
+          return isExpanded(variant) ? "expanded" : "collapsed";
+        };
+
+        outputState.textContent = stateOf(outputVariant);
+        codeState.textContent = stateOf(codeVariant);
+        outputDelta.textContent =
+          outputVariant?.dataset.outputVariant === "o0"
+            ? "shipped"
+            : baseOutput > 0
+              ? `${Math.round((outputHeight / baseOutput) * 100)}% of shipped`
+              : "";
+        codeDelta.textContent =
+          codeVariant?.dataset.codeVariant === "k0"
+            ? "shipped"
+            : baseCode > 0
+              ? `${Math.round((codeHeight / baseCode) * 100)}% of shipped`
+              : "";
+      }
+
+      function initTheme() {
+        const button = document.getElementById("theme-toggle");
+        button.addEventListener("click", () => {
+          const light = document.documentElement.dataset.theme === "light";
+          if (light) {
+            delete document.documentElement.dataset.theme;
+          } else {
+            document.documentElement.dataset.theme = "light";
+          }
+          button.textContent = light ? "Light theme" : "Dark theme";
+        });
+      }
+
+      fillStatic();
+      initLineBodies();
+      initDisclosures();
+      initCopy();
+      initSwitchers();
+      initTheme();
+      selectVariant("output", "o1");
+      selectVariant("code", "k2");
+
+      window.addEventListener("resize", scheduleMeasure);
+      if (document.fonts?.ready) {
+        document.fonts.ready.then(scheduleMeasure);
+      }
+      scheduleMeasure();
+
+      const panel = document.querySelector(".review-shell .chat-panel");
+      if (panel) panel.scrollTop = 0;
+    </script>
+  </body>
+</html>

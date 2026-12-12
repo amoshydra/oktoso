@@ -1,11 +1,21 @@
 import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
 import {
+  FORMATTED_LIMIT,
+  formatJsonSource,
+  lineCount,
+  payloadStubHtml,
+  planPayload,
+  type PayloadStub,
+} from "./payload";
+import {
   attachmentProxyPath,
   previewableFilePath,
   resolveSessionResource,
   type ResourceContext,
 } from "./urls";
+
+export { isJsonDocument } from "./payload";
 
 const TRANSPARENT_PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -111,6 +121,53 @@ function outputSourceHtml(text: string): string {
   return `<pre class="output-source" data-output-lang="${language}"><code>${escapeHtml(
     value,
   )}</code></pre>\n`;
+}
+
+function jsonSourceHtml(text: string): string {
+  const source = text.trim();
+  const formatted = formatJsonSource(source);
+  const display = formatted.length <= FORMATTED_LIMIT ? formatted : source;
+  return `<pre data-copy-whole-message="true"><code class="language-json">${escapeHtml(
+    display,
+  )}</code></pre>\n`;
+}
+
+interface PayloadToken {
+  token: string;
+  stub: PayloadStub;
+}
+
+function insertPayloadStubs(root: ParentNode, tokens: PayloadToken[]): void {
+  for (const { token, stub } of tokens) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const value = node.textContent ?? "";
+      const index = value.indexOf(token);
+      if (index >= 0) {
+        const parent = node.parentElement;
+        if (!parent) break;
+        if (parent.textContent?.trim() === token) {
+          const template = document.createElement("template");
+          template.innerHTML = payloadStubHtml(stub);
+          const element = template.content.firstElementChild;
+          if (element) parent.replaceWith(element);
+        } else {
+          node.textContent =
+            value.slice(0, index) + "…" + value.slice(index + token.length);
+          const block =
+            parent.closest("p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6") ??
+            parent;
+          const template = document.createElement("template");
+          template.innerHTML = payloadStubHtml(stub);
+          const element = template.content.firstElementChild;
+          if (element) block.after(element);
+        }
+        break;
+      }
+      node = walker.nextNode();
+    }
+  }
 }
 
 function markupRenderer(): Renderer {
@@ -296,12 +353,48 @@ export function renderMarkdown(
   context?: ResourceContext,
   options: MarkdownOptions = {},
 ): string {
-  const html = isMarkupDominant(text)
-    ? outputSourceHtml(text)
-    : (marked.parse(text, {
-        async: false,
-        renderer: markupRenderer(),
-      }) as string);
+  const plan = planPayload(text);
+  if (plan.whole) {
+    // App-controlled markup only: sizes, language labels, and offsets.
+    return payloadStubHtml(plan.whole);
+  }
+
+  const markup = isMarkupDominant(text);
+  if (markup && plan.runs.length > 0) {
+    // Detected markup is evidence; never edit inside it. Stub the whole message.
+    return payloadStubHtml({
+      start: 0,
+      end: text.length,
+      kind: "message",
+      title: "Message",
+      lines: lineCount(text),
+      bytes: text.length,
+    });
+  }
+  const tokens: PayloadToken[] = [];
+  let markedText = text;
+  if (plan.runs.length > 0) {
+    let cursor = 0;
+    let replaced = "";
+    plan.runs.forEach((run, index) => {
+      const token = `OKTOSO-PAYLOAD-${index}`;
+      const replaceStart = run.replaceStart ?? run.start;
+      const replaceEnd = run.replaceEnd ?? run.end;
+      replaced += text.slice(cursor, replaceStart) + token;
+      cursor = replaceEnd;
+      tokens.push({ token, stub: run });
+    });
+    markedText = replaced + text.slice(cursor);
+  }
+
+  const html = plan.json
+    ? jsonSourceHtml(text)
+    : markup
+      ? outputSourceHtml(markedText)
+      : (marked.parse(markedText, {
+          async: false,
+          renderer: markupRenderer(),
+        }) as string);
   const sanitized = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ["style", "script", "iframe", "object", "embed", "form", "input", "button"],
@@ -366,11 +459,17 @@ export function renderMarkdown(
     button.type = "button";
     button.className = "code-block-copy message-action";
     button.dataset.codeCopy = "";
+    const wholeMessage = pre.hasAttribute("data-copy-whole-message");
     button.setAttribute(
       "aria-label",
-      language ? `Copy ${language} code` : "Copy code",
+      wholeMessage
+        ? "Copy raw JSON"
+        : language
+          ? `Copy ${language} code`
+          : "Copy code",
     );
-    button.textContent = "Copy";
+    button.dataset.copyLabel = wholeMessage ? "Copy raw" : "Copy";
+    button.textContent = button.dataset.copyLabel;
     const status = document.createElement("span");
     status.className = "sr-only";
     status.setAttribute("role", "status");
@@ -397,13 +496,50 @@ export function renderMarkdown(
     block.className = "mermaid-block";
     const diagram = document.createElement("div");
     diagram.className = "mermaid-diagram";
-    const hint = document.createElement("div");
-    hint.className = "mermaid-hint";
-    hint.textContent = "Scroll to see the full diagram";
+    const foot = document.createElement("div");
+    foot.className = "mermaid-foot";
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "mermaid-expand";
+    expand.dataset.mermaidExpand = "";
+    expand.setAttribute("aria-label", "Expand diagram");
+    expand.textContent = "Expand";
+    foot.append(expand);
     pre.classList.add("mermaid-source");
     if (source !== pre) source.classList.add("mermaid-source-block");
     source.before(block);
-    block.append(diagram, hint, source);
+    block.append(diagram, foot, source);
+  }
+
+  // A table scrolls sideways instead of squeezing every column into the reading
+  // measure. The scroll region is focusable for keyboard readers, and a wide
+  // table can open full-screen where the viewer can pan and zoom it.
+  if (tokens.length > 0) insertPayloadStubs(template.content, tokens);
+
+  const tables = [...template.content.querySelectorAll("table")];
+  for (const table of tables) {
+    const block = document.createElement("div");
+    block.className = "table-block";
+    const scroller = document.createElement("div");
+    scroller.className = "table-scroll";
+    scroller.tabIndex = 0;
+    scroller.setAttribute("role", "region");
+    scroller.setAttribute("aria-label", "Table");
+    const foot = document.createElement("div");
+    foot.className = "table-foot";
+    const hint = document.createElement("span");
+    hint.className = "table-hint";
+    hint.textContent = "Scroll to see all columns";
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "table-expand";
+    expand.dataset.tableExpand = "";
+    expand.setAttribute("aria-label", "Expand table");
+    expand.textContent = "Expand";
+    foot.append(hint, expand);
+    table.before(block);
+    block.append(scroller, foot);
+    scroller.append(table);
   }
 
   if (context?.fileRead && context.sessionRef) {
@@ -545,6 +681,15 @@ export function renderMarkdown(
     }
     image.setAttribute("loading", "lazy");
     image.setAttribute("decoding", "async");
+    if (!image.closest("a") && !image.closest("button")) {
+      image.classList.add("media-openable");
+      image.setAttribute("tabindex", "0");
+      image.setAttribute("role", "button");
+      image.setAttribute(
+        "aria-label",
+        `Open ${image.getAttribute("alt")?.trim() || "image"} full screen`,
+      );
+    }
   }
 
   return template.innerHTML;

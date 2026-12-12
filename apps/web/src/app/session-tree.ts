@@ -134,3 +134,20 @@ export function countTreeSessions(nodes: SessionTreeNode[]): number {
     0,
   );
 }
+
+/**
+ * The disclosure refs above a session, from the root down. Undefined when the
+ * session is not in this tree. Used by deeplinks so the target can be revealed
+ * without changing the order.
+ */
+export function ancestorRefs(
+  nodes: SessionTreeNode[],
+  ref: string,
+): string[] | undefined {
+  for (const node of nodes) {
+    if (node.session.ref === ref) return [];
+    const childPath = ancestorRefs(node.children, ref);
+    if (childPath) return [node.session.ref, ...childPath];
+  }
+  return undefined;
+}

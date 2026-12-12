@@ -95,8 +95,20 @@ export function updateOptimisticStatus(
 }
 
 /**
+ * The longest gap between the local send and the provider echo. Kept for the
+ * upper bound only; a real message older than the send never matches.
+ */
+const ECHO_WINDOW_MS = 5 * 60_000;
+/** Browser and provider clocks disagree; tolerate a few seconds of drift. */
+const CLOCK_SKEW_MS = 5_000;
+
+/**
  * Remove optimistic user messages once the provider echoes the real message.
  * Match on role, text, and file names to avoid removing a different send.
+ *
+ * The echo must be at least as new as the optimistic row (minus a small clock
+ * skew), so re-reading an older identical prompt cannot swallow a fresh send.
+ * Each real message reconciles at most one optimistic row.
  */
 export function reconcileOptimistic(
   current: readonly Message[],
@@ -113,7 +125,8 @@ export function reconcileOptimistic(
     const candidate = optimistic.find(
       (message) =>
         !matched.has(message.id) &&
-        Math.abs(real.createdAt - message.createdAt) <= 5 * 60_000 &&
+        real.createdAt >= message.createdAt - CLOCK_SKEW_MS &&
+        real.createdAt - message.createdAt <= ECHO_WINDOW_MS &&
         sameContent(message, real),
     );
     if (candidate) matched.add(candidate.id);

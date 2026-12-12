@@ -11,6 +11,7 @@ import {
   type PreviewKind,
 } from "./file-preview";
 import { trapTabKey } from "./focus";
+import { openViewer } from "./viewer-store";
 import type { ResourceContext } from "./urls";
 
 /**
@@ -183,7 +184,32 @@ export function FilePreview(props: {
               <pre>{state.text}</pre>
             )
           ) : kind === "image" ? (
-            <img className="file-preview-image" src={state.url} alt={name} />
+            <img
+              className="file-preview-image media-openable"
+              src={state.url}
+              alt={name}
+              tabIndex={0}
+              role="button"
+              aria-label={`Zoom ${name}`}
+              onClick={() =>
+                openViewer({
+                  kind: "image",
+                  title: name,
+                  src: state.url,
+                  alt: name,
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                openViewer({
+                  kind: "image",
+                  title: name,
+                  src: state.url,
+                  alt: name,
+                });
+              }}
+            />
           ) : kind === "video" ? (
             sessionRef ? (
               <TicketMedia

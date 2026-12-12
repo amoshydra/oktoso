@@ -119,6 +119,24 @@ export function rowTitle(
 }
 
 /**
+ * Merge the live active session into the settled list without letting its
+ * newer updatedAt reorder the list on selection. The list keeps its timestamp
+ * as the sort key until the next settled refresh; title, status, unread, and
+ * attention still come from the live session.
+ */
+export function mergeActiveSession(
+  sessions: Session[],
+  active?: Session,
+): Session[] {
+  if (!active) return [...sessions];
+  const index = sessions.findIndex((session) => session.ref === active.ref);
+  if (index === -1) return [...sessions, active];
+  const next = sessions.slice();
+  next[index] = { ...active, updatedAt: sessions[index]!.updatedAt };
+  return next;
+}
+
+/**
  * Group sessions by their displayed folder path and provider. Groups are
  * newest-first, and rows inside a group are newest-first.
  */

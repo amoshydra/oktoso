@@ -36,7 +36,12 @@ export type IconName =
   | "mic"
   | "undo"
   | "copy"
+  | "download"
   | "check"
+  | "plus"
+  | "minus"
+  | "expand"
+  | "fit"
   | "stop"
   | "play"
   | "pause"
@@ -212,6 +217,7 @@ const PATHS: Record<IconName, ReactNode> = {
   stop: (
     <rect x="6" y="6" width="12" height="12" rx="2" />
   ),
+  download: <path d="M12 4v10m-4-4 4 4 4-4M4 19h16" />,
   copy: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2" />
@@ -219,6 +225,24 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12 4 4L19 6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  expand: (
+    <>
+      <path d="M9 4H4v5" />
+      <path d="M15 4h5v5" />
+      <path d="M15 20h5v-5" />
+      <path d="M9 20H4v-5" />
+    </>
+  ),
+  fit: (
+    <>
+      <path d="M9 4v5H4" />
+      <path d="M15 4v5h5" />
+      <path d="M15 20v-5h5" />
+      <path d="M9 20v-5H4" />
+    </>
+  ),
   play: <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />,
   pause: (
     <>

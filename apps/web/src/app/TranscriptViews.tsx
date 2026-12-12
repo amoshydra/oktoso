@@ -50,6 +50,9 @@ import { formatBytes, formatChars, formatDuration } from "./metrics";
 import { optimisticSend } from "./optimistic";
 import { answeredQuestions } from "./question-answer";
 import { TicketMedia } from "./TicketMedia";
+import { INLINE_LIMIT, lineCount, READER_LIMIT } from "./payload";
+import { openPayload } from "./payload-store";
+import { openViewer } from "./viewer-store";
 import {
   collectToolImages,
   sanitizeToolOutput,
@@ -666,7 +669,7 @@ export function TranscriptMessage(props: {
   suppressError?: boolean;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
-  onStepOpenChange?: (open: boolean) => void;
+  onStepOpenChange?: (ownerID: string, open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   speechEnabled?: boolean;
 }) {
@@ -689,6 +692,9 @@ export function TranscriptMessage(props: {
     props.canEdit && editCopy && !send && !props.editing,
   );
   const sourceText = message.role === "assistant" ? copyText : editCopy;
+  const largeSource = Boolean(
+    sourceText && sourceText.length > INLINE_LIMIT && sourceText.length <= READER_LIMIT,
+  );
   const [showSource, setShowSource] = useState(false);
   return (
     <article
@@ -929,14 +935,33 @@ export function TranscriptMessage(props: {
                 text={copyText}
               />
             ) : null}
-            {sourceText ? (
+            {sourceText && sourceText.length <= READER_LIMIT ? (
               <button
                 className="message-action"
                 type="button"
-                aria-pressed={showSource}
-                onClick={() => setShowSource((value) => !value)}
+                aria-pressed={largeSource ? undefined : showSource}
+                onClick={() => {
+                  if (sourceText.length > INLINE_LIMIT) {
+                    openPayload({
+                      title:
+                        message.role === "assistant"
+                          ? "Raw message source"
+                          : "Raw prompt source",
+                      meta: `${formatBytes(sourceText.length)} · ${lineCount(
+                        sourceText,
+                      ).toLocaleString()} lines`,
+                      text: sourceText,
+                    });
+                    return;
+                  }
+                  setShowSource((value) => !value);
+                }}
               >
-                {showSource ? "View rendered" : "View source"}
+                {largeSource
+                  ? "View source"
+                  : showSource
+                    ? "View rendered"
+                    : "View source"}
               </button>
             ) : null}
             {copyText ? <CopyMessageButton text={copyText} /> : null}
@@ -1009,7 +1034,7 @@ export function ActivityTiles(props: {
   resource: ResourceContext;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
-  onStepOpenChange?: (open: boolean) => void;
+  onStepOpenChange?: (ownerID: string, open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   header?: { label: string; at?: number; endAt?: number };
 }) {
@@ -1585,7 +1610,11 @@ export function ShellRow(props: {
 }) {
   const part = shellPart(props.message);
   const [open, setOpen] = useState(false);
-  const [fetched, setFetched] = useState<string>();
+  // A fetched page is only preferred while the live part has not moved on.
+  const [fetched, setFetched] = useState<{
+    output: string;
+    liveOutput: string | undefined;
+  }>();
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState<string>();
   if (!part) return null;
@@ -1605,7 +1634,9 @@ export function ShellRow(props: {
             part.startedAt,
         )
       : undefined;
-  const output = fetched ?? part.output ?? "";
+  const liveOutput = part.output ?? "";
+  const output =
+    fetched && fetched.liveOutput === part.output ? fetched.output : liveOutput;
   const canFetch = Boolean(props.client && props.providerID && part.id);
 
   const loadOutput = async () => {
@@ -1620,7 +1651,7 @@ export function ShellRow(props: {
           limit: 1_048_576,
         },
       );
-      setFetched(page.output);
+      setFetched({ output: page.output, liveOutput: part.output });
     } catch (reason) {
       setFetchError(
         reason instanceof Error ? reason.message : "Unable to load output",
@@ -3005,12 +3036,31 @@ export function AttachmentImage(props: {
   if (!source) {
     return <span className="message-image-loading">Loading image…</span>;
   }
+  const open = () => {
+    openViewer({
+      kind: "image",
+      title: props.name,
+      src: source,
+      alt: props.name,
+    });
+  };
+
   return (
     <img
+      className="media-openable"
       src={source}
       alt={props.name}
       loading="lazy"
       decoding="async"
+      tabIndex={0}
+      role="button"
+      aria-label={`Open ${props.name} full screen`}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        open();
+      }}
       onError={() => setFailed(true)}
     />
   );

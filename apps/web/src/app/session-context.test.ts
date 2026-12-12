@@ -3,6 +3,7 @@ import type { Session } from "@amoshydra/oktoso-contracts";
 import {
   groupSessionTreesByFolder,
   groupSessionsByFolder,
+  mergeActiveSession,
   rowTitle,
   sessionFolderContext,
 } from "./session-context";
@@ -243,5 +244,36 @@ describe("rowTitle", () => {
   it("lifts the prefix only for the A and B experiments", () => {
     expect(rowTitle(value, "a")).toBe("china trip - privacy (fork #1)");
     expect(rowTitle(value, "b")).toBe("china trip - privacy (fork #1)");
+  });
+});
+
+describe("mergeActiveSession", () => {
+  it("keeps the settled position while taking live content", () => {
+    const settled = [
+      session({ ref: "a:old", updatedAt: 10, title: "Old title" }),
+      session({ ref: "a:new", updatedAt: 20 }),
+    ];
+    const merged = mergeActiveSession(settled, {
+      ...settled[0]!,
+      title: "Live title",
+      status: "running",
+      updatedAt: 100,
+    });
+
+    expect(merged[0]).toMatchObject({
+      ref: "a:old",
+      title: "Live title",
+      status: "running",
+      updatedAt: 10,
+    });
+    expect([...merged].sort((left, right) => right.updatedAt - left.updatedAt))
+      .toMatchObject([{ ref: "a:new" }, { ref: "a:old" }]);
+  });
+
+  it("appends an active session that is not in the settled list", () => {
+    const settled = [session({ ref: "a:new", updatedAt: 20 })];
+    const merged = mergeActiveSession(settled, session({ ref: "a:old", updatedAt: 10 }));
+
+    expect(merged.map((item) => item.ref)).toEqual(["a:new", "a:old"]);
   });
 });

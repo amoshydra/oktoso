@@ -7,6 +7,8 @@ import "@amoshydra/oktoso-ui/tokens.css";
 import "@amoshydra/oktoso-ui/base.css";
 import "./styles.css";
 import { App } from "./app/App";
+import { MediaViewer } from "./app/MediaViewer";
+import { PayloadReader } from "./app/PayloadReader";
 import {
   bootstrapBrowserHistory,
   HistoryProvider,
@@ -24,5 +26,7 @@ if (!root) throw new Error("Missing #app root");
 createRoot(root).render(
   <HistoryProvider>
     <App />
+    <MediaViewer />
+    <PayloadReader />
   </HistoryProvider>,
 );

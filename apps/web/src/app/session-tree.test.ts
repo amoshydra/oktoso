@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@amoshydra/oktoso-contracts";
 import {
+  ancestorRefs,
   branchChildLabel,
   buildSessionTree,
   countTreeSessions,
@@ -147,5 +148,29 @@ describe("filterSessionTree", () => {
   it("drops a branch with no matching session", () => {
     const tree = buildSessionTree([session("root", 10), session("child", 20, "root")]);
     expect(filterSessionTree(tree.nodes, () => false)).toEqual([]);
+  });
+});
+
+describe("ancestorRefs", () => {
+  const tree = buildSessionTree([
+    session("root-a", 10),
+    session("child-a1", 30, "root-a"),
+    session("grandchild-a1", 40, "child-a1"),
+    session("root-b", 20),
+  ]);
+
+  it("returns the root-to-parent path for a nested session", () => {
+    expect(ancestorRefs(tree.nodes, "grandchild-a1")).toEqual([
+      "root-a",
+      "child-a1",
+    ]);
+  });
+
+  it("returns an empty path for a root", () => {
+    expect(ancestorRefs(tree.nodes, "root-b")).toEqual([]);
+  });
+
+  it("returns undefined when the session is not in the tree", () => {
+    expect(ancestorRefs(tree.nodes, "missing")).toBeUndefined();
   });
 });

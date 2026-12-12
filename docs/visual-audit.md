@@ -242,7 +242,7 @@ The production chat now follows the design-v1 shell instead of the Phase 2 page-
 
 Verification: dark and light themes at 1440, 1024, 390, and 320px. No horizontal page overflow; code blocks and tables scroll inside their containers. The browser console is clean. Lighthouse accessibility is 100. Keyboard Escape and focus return were checked for the details overlay.
 
-Remaining: the desktop session sidebar from the prototype, message editing as a tree operation, syntax highlighting, Open WebUI attachment sending, a full session-family tree, and a final message-measure pass once the sidebar narrows the chat column.
+Remaining: the desktop session sidebar from the prototype, message editing as a tree operation, Open WebUI attachment sending, a full session-family tree, and a final message-measure pass once the sidebar narrows the chat column.
 
 ## Session selection picker (2026-11-02)
 
@@ -1000,6 +1000,10 @@ tap on a common action. This revision supersedes the mobile bar.
   `tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`.
 
 ## Diagram rendering (2026-11-15)
+
+> Superseded 2026-12-12: diagrams now fit the message column and open in the
+> full-screen viewer. The natural-size scroll described below is historical.
+> See [Media, diagrams, and tables](#media-diagrams-and-tables-2026-12-12).
 
 Assistant answers sometimes include Mermaid flowcharts. They now render as diagrams
 instead of raw fences, without changing the transcript hierarchy.
@@ -1896,12 +1900,47 @@ competing history buttons.
 - Verified through the adapter tests, the service tests, and a browser e2e that
   stages an undo, shows the file list, restores the files, and redoes the turn.
 
-## Code block copy (2026-11-24)
+## Code block copy and highlighting (2026-11-24, revised 2026-12-12)
 
-- Every fenced code block gets a 28px header above the code: the language in
-  10px uppercase mono (`--muted`) and a quiet `Copy` action. The header is
-  `--surface-2` with a `--border-subtle` divider; the code panel keeps the
-  existing `--bg`, 8px radius, and horizontal scroll.
+- Every fenced code block gets a 22px header above the code on desktop and a
+  44px header on mobile: the language in 10px uppercase mono (`--muted`) and a
+  quiet `Copy` action. The header is `--surface-2` with a `--border-subtle`
+  divider; the code panel keeps the existing `--bg`, 8px radius, and
+  horizontal scroll.
+- Fenced code is highlighted lazily by Shiki. Only three roles take color:
+  keywords use `--accent`, string literals use the one new `--syn-string`
+  token, and comments use `--faint` in italic. Everything else keeps the code
+  body. Contrast is 10.8:1 dark / 5.9:1 light for keywords, 12.4:1 / 5.7:1 for
+  strings, and 6.8:1 / 4.8:1 for comments. The highlighter is asked for tokens,
+  never HTML, and the spans are built after DOMPurify on the sanitized text.
+  Tool output, Mermaid, unknown languages, and blocks over 64 KB stay plain.
+  The web build keeps Shiki in lazy chunks, so it stays out of the first
+  payload.
+- A message whose entire body is a JSON object or array is pretty-printed with
+  a whitespace-only formatter and rendered as one `json` code block with the
+  same header, Copy, and highlighting. **Copy raw** copies the source; message
+  level View source stays raw. Scalars stay prose.
+
+## Large payloads (2026-12-12)
+
+- One 64 KB inline budget covers message text, fenced code, tool output,
+  whole-message JSON, and base64. Above it, a payload becomes a stub row with
+  kind, size, line or decoded count, and Open / Copy raw / Download. A large
+  fence or an inline base64 run is replaced by the stub while the surrounding
+  prose stays; a whole message becomes one stub.
+- The stub's Open action mounts the existing full-output dialog grammar as a
+  code/text reader: pinned head, scrolling body, Copy and Download. The reader
+  is capped at 1 MB; above that, only Download is offered. This is deliberately
+  not the Mermaid pan-and-zoom surface: code is read linearly, geometry is
+  inspected.
+- A base64 run of 4 KB or more is never rendered. A data URL image over 64 KB
+  is a stub with Preview, decoded on request and capped at 8 MB. Unknown base64
+  stays bytes and decodes only for Copy raw or Download.
+- Whole-message JSON is formatted for display only when the source is at most
+  64 KB and the formatted result at most 256 KB. Copy raw is unchanged.
+- Message-level View source opens the reader for a message over 64 KB rather
+  than mounting the raw text inline. The syntax highlighter cap is aligned at
+  64 KB.
 - Copy copies the code text only, never the fences or the language label.
   Success reads `Copied` in the existing success tone, and a polite live region
   announces "Copied to clipboard"; failure reads `Copy failed` in the danger
@@ -3786,3 +3825,172 @@ idle queue and the running-session conflict, and the chat e2e opens Details,
 presses `Compact context`, and waits for `Compaction queued.`. The brand
 screenshots were regenerated because the shared prototype source changed; no
 new token was added.
+
+## Media, diagrams, and tables (2026-12-12)
+
+**Trigger.** A wide Mermaid flowchart could only be read by scrolling a
+1976px SVG through the reading column, with no zoom and no way to expand it.
+The same limitation applied to generated chart images and to wide tables, and
+an inline image had no larger view.
+
+**One viewer for three kinds.** A diagram, an image, and a wide table now open
+in the same full-screen surface, so the pan and zoom model, focus handling, and
+Escape behavior cannot drift between them. The pinned 52px bar carries the
+title, a tabular zoom percentage, Zoom out, Zoom in, Fit to screen, and Close.
+The stage pans by drag or arrow keys, zooms by wheel, pinch, double-tap, or the
+buttons, and locks the page behind it. Controls are 36px on desktop and 44px on
+mobile; Escape closes and returns focus to the opener. No new type, spacing,
+radius, or colour token was added; the surface reuses `--bg`, `--surface`,
+`--border-subtle`, `--accent`, and the existing radii and shadow.
+
+**Two starting scales.** Diagrams and images open fitted so their whole shape is
+visible: a 1500x700 diagram fits at 91% on a 1440px viewport and 22% on a 390px
+one, where the user pinches or double-taps in. Tables open at 100% on a phone,
+even though the whole table does not fit, because a fitted five-column table
+renders 7–8px text and is no more readable than the inline copy. The Fit action
+is still one tap away. Fit never upscales past natural size, so a small PNG is
+not stretched and blurred.
+
+**Inline fit, not natural size.** The first pass kept the SVG at its natural
+size with a horizontal scroll, which repeated the original failure: a 1608x1442
+diagram in a 638px column painted a huge cropped top-left slice and made the
+message mostly empty box. The inline render is now contained by both width and
+height (`max-width: 100%`, `max-height: min(56vh, 560px)`), so the same diagram
+renders at 614x550 and the whole shape is visible. The Expand action is where
+detail lives; the transcript is not a replacement for the viewer.
+
+**Inline affordances.** A rendered diagram gains a quiet `Expand` action under
+the panel; the panel no longer scrolls sideways. Clicking the diagram opens the
+viewer too. Message images and tool-output strip images are `role="button"`
+targets with a `zoom-in` cursor, Enter/Space support, and an accessible name;
+image attachments and the file-preview image do the same. Tables are wrapped in
+a focusable horizontal scroll region, and a `Scroll to see all columns` hint
+plus `Expand` appear only while the table overflows, so a table that fits adds
+no chrome. Overflow is re-measured with a `ResizeObserver`, so opening Details
+or rotating a phone updates the foot.
+
+**Rejected alternatives.** Inline wheel zoom and drag panning were rejected:
+they hijack page scroll and text selection in a long transcript. Browser pinch
+was rejected because it zooms the whole app rather than the artifact. A
+diagram-only modal was rejected because the other two reading failures are a
+PNG chart and an HTML table, and one surface covers all three. An always-visible
+table Expand was rejected as permanent chrome on ordinary tables.
+
+**Verification.** A temporary harness rendered the viewer with a 1500x700
+diagram, an image, and a five-column table at 1440, 1024, 390, and 320px; both
+themes were inspected at 1440 and 390px. The document reported zero horizontal
+overflow, there were no console errors, wheel and keyboard zoom held the cursor
+point, double-click toggled fit and 201%, Escape closed and restored the body
+scroll lock, and the table opened at 100% on a 390px viewport. The inline
+harness proved the diagram foot, the table foot, and both `Expand` actions at
+1440 and 390px, including a table clone with all 15 cells; a second inline pass
+contained a 1608x1442 flowchart to 562x504 in a 638px column at 1440px, and to
+270x242 at 390px and 230x206 at 320px, with no sideways scroll and both themes
+clean. Zoom math is covered by ten unit tests for fit, zoom-around-point,
+clamping, and pan bounds.
+
+**Room for improvement.** The review left these gaps rather than growing this
+change:
+
+- A message with several images has no next/previous within the viewer, and
+  the viewer has no download, rotate, or original-size toggle.
+- The viewer holds a clone of the SVG. Switching theme while it is open keeps
+  the old theme until it is reopened; a future pass could re-render in place.
+- Tables still lack a sticky header or first column, sorting, and copy-as-CSV.
+  Very wide tables intentionally start at 100%, so the rightmost columns need a
+  pan.
+- Charts are handled as images. A chart with dense axis labels still needs a
+  manual zoom; there is no chart-aware default scale.
+- Code blocks keep their 200px scroll and Copy action. They do not open in this
+  viewer because text reads better as selectable text than as a scaled surface.
+- PDF preview still relies on the browser frame, with no zoom toolbar of its own.
+
+## Chronological sidebar selection (2026-12-12)
+
+**Files.** `apps/web/src/app/session-preview.ts`,
+`apps/web/src/app/SessionsView.tsx`, `apps/web/src/app/session-context.ts`,
+`apps/web/src/app/session-tree.ts`,
+`apps/web/src/app/SessionFolderGroups.tsx`, the related tests,
+`docs/ui-ia.md`, `docs/prototypes/sidebar-c-selection.html`.
+
+**What changed.** The folder preview is the three newest roots in the existing
+newest-first order, or one root for a folder where every root is stale. There is
+no active-first exception. The settled active session is merged for live title,
+status, unread, and attention, but keeps the list’s `updatedAt` as its sort key,
+so opening it cannot move the row or its folder. On an `activeRef` change, a
+deeplink resolves the folder, opens it, switches it to full only when the root
+is outside the preview, expands the subagent disclosures above the target,
+clears sidebar filters only when they hide it, and scrolls after the fold
+transition. A normal click only changes the highlight.
+
+**Design rationale.** Selection is navigation, not freshness. Treating the open
+session as active made a row jump simply because it was opened. Strict
+chronology removes the running, unread, and attention pin inside the preview,
+so the order is predictable; the deeplink path handles visibility separately.
+The scroll waits for the 200ms grid fold because the first frame still has the
+pre-transition geometry.
+
+**Measured.** Preview: 3 roots, or 1 when stale. Folder and row order unchanged
+after selecting a root from the extra list. Deeplink to an old root: folder full,
+`Less` shown, the row stayed at its chronological position and scrolled into the
+766px sidebar viewport. Deeplink to a subagent: one parent disclosure expanded
+and the child visible. Deeplink with a filter hiding the target: filter cleared,
+folder opened, target revealed. Deeplink to a collapsed folder: folder opened.
+No token changed; status dots stayed at 0.0px from the first title line.
+
+**Scroll stability.** The sidebar list, the Sessions panel, and the folder
+group container set `overflow-anchor: none`, and the FLIP layout effect saves
+the list `scrollTop` and only writes it back if layout moved it. The sidebar
+has no intentional scroll command. An active change reveals the target
+structurally — opening a folder, showing `+N`, expanding a subagent, or clearing
+a hiding filter — but leaves the scroll exactly where it is. A lower-folder
+target opened from the Sessions page and a target outside the preview both stay
+where the list was; the user scrolls to them. The reveal scroll uses its own 8px row margin instead of
+`scrollIntoView`, so it cannot move the page.
+
+Measured with the list at `scrollTop: 500`: selecting visible rows in two
+folders, selecting an extra `+N` row, and reordering folders all left it at
+500.  Opening two lower-folder sessions from the Sessions
+page left the sidebar at 0 both times. The Sessions page at `scrollTop: 600`
+likewise stayed at 600 after a folder reorder and an inserted group. A deeplink
+to a root far below the fold revealed it with `Less`, scrolled the sidebar to
+446, and placed the row 12px above the list bottom. No console errors.
+
+**Verification.** Reviewed live with the sidebar at 1440px, in dark mode. The
+prototype compares Current and Proposed with synthetic data, including old,
+stale, and nested targets. Typecheck, 1,355 tests, `brand:check`, and
+`privacy:check` pass.
+
+## Sidebar reorder scroll extent (2026-12-12)
+
+**Files.** `apps/web/src/styles.css`, `docs/visual-audit.md`.
+
+**Symptom.** A live reorder left `scrollTop` unchanged but still jerked: the
+scrollbar thumb moved and snapped back. The list appeared to scroll and
+restore even though no code wrote a scroll position.
+
+**Cause.** The FLIP animation starts a moved row at its old position with
+`transform: translateY(dy)`. When a row moves upward, the inverted transform
+extends past the bottom of the folder group. Transformed boxes count toward
+scrollable overflow, so the list `scrollHeight` grew during the animation and
+shrank again when the transition ended. At `scrollTop: 500` the measured
+`scrollHeight` went `2139 → 2627 → 2139` over about 150ms while `scrollTop`
+stayed at 500 the whole time. This only looked like a scroll because the
+scrollbar thumb is sized from `scrollHeight`.
+
+**Fix.** The shared folder group container (`.session-folder-groups`) now uses
+`overflow: clip` with an 8px `overflow-clip-margin` for the folder rail and
+focus rings. Clipping the group box keeps animated descendants out of the
+scrollable overflow, so the animation cannot change the scroll extent.
+`overflow-anchor: none` and the FLIP `scrollTop` check remain as guards.
+
+**Measured.** Live event with a reversed timestamp payload, sidebar at
+`scrollTop: 500` and at the bottom (`1373`): every sampled frame reported the
+same `scrollHeight` and the same `scrollTop` through the 240ms animation.
+Before the fix the same run reported the `2139 → 2627 → 2139` spike. A genuine
+visible-set change from the refresh (a folder preview moving between 1 and 3
+rows) still changes total height once, without bouncing back.
+
+**Verification.** Reviewed live at 1440px in dark mode; the folder rail and
+hover/focus states remain visible at the clip margin. Typecheck, 1,355 tests,
+`brand:check`, and `privacy:check` pass.

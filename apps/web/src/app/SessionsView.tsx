@@ -26,6 +26,7 @@ import { readRouteCacheEntry, writeRouteCache } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
 import { SessionRow, sessionKindTag } from "./SessionRow";
 import { SessionFolderGroups } from "./SessionFolderGroups";
+import { nodeContainsRef, previewFolderNodes } from "./session-preview";
 import { SessionNeedsStrip, SessionRail } from "./SessionRail";
 import { SessionTree, type SessionTreeLabels } from "./SessionTree";
 import { SessionUnreadGroup } from "./SessionUnreadGroup";
@@ -35,13 +36,16 @@ import {
 } from "./experimental-sidebar";
 import {
   groupSessionTreesByFolder,
+  mergeActiveSession,
   rowTitle,
   sessionFolderContext,
 } from "./session-context";
 import { isSessionUnread } from "./session-unread";
 import { useSettledSessionRefresh } from "./session-refresh";
+import { mergeSessionPage } from "./session-page";
 import { attentionPreview, attentionTotal } from "./attention-preview";
 import {
+  ancestorRefs,
   branchChildLabel,
   buildSessionTree,
   countTreeSessions,
@@ -58,6 +62,9 @@ import {
   sidebarGroupLabel,
   useInlinePanelFocus,
 } from "./app-helpers";
+
+/** Sessions requested per page; pages are merged by ref, newest first. */
+const PAGE_SIZE = 50;
 
 export function ChatSidebar(props: {
   client: HubClient;
@@ -87,6 +94,7 @@ export function ChatSidebar(props: {
   const skipMotion = useRef(false);
   const motionLockTimer = useRef<number | undefined>(undefined);
   const motionLockToken = useRef(0);
+  const revealStateRef = useRef<string | undefined>(undefined);
 
   const loadSeq = useRef(0);
   const load = async () => {
@@ -118,29 +126,11 @@ export function ChatSidebar(props: {
     void load();
   });
 
-  const all = sessions.map((session) =>
-    props.activeSession && session.ref === props.activeSession.ref
-      ? props.activeSession
-      : session,
-  );
-  if (
-    props.activeSession &&
-    !all.some((session) => session.ref === props.activeSession!.ref)
-  ) {
-    all.push(props.activeSession);
-  }
+  const all = mergeActiveSession(sessions, props.activeSession);
   all.sort((left, right) => right.updatedAt - left.updatedAt);
 
   const tree = buildSessionTree(all);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    const parentRef = props.activeSession?.parentRef;
-    if (!parentRef) return;
-    setExpanded((current) =>
-      current.has(parentRef) ? current : new Set(current).add(parentRef),
-    );
-  }, [props.activeSession?.parentRef]);
 
   const needle = query.trim().toLowerCase();
   const matches = (session: Session) => {
@@ -224,6 +214,103 @@ export function ChatSidebar(props: {
     });
   };
 
+  // Re-run the reveal when the experiment changes the list structure.
+  useEffect(() => {
+    revealStateRef.current = undefined;
+  }, [experiment]);
+
+  // A deeplink may open a session that is outside the chronological preview,
+  // inside a collapsed folder, under a collapsed subagent, or filtered out.
+  // Reveal it in place: open, show the extra roots, expand ancestors, or clear
+  // filters. Never change the sorted order.
+  useEffect(() => {
+    const active = props.activeRef;
+    if (!active) {
+      revealStateRef.current = undefined;
+      return;
+    }
+    if (revealStateRef.current === active) return;
+
+    const filtersActive =
+      query.trim().length > 0 || provider !== "all" || status !== "all";
+    const group =
+      experiment === "c"
+        ? folderGroups.find((candidate) =>
+            candidate.nodes.some((node) => nodeContainsRef(node, active)),
+          )
+        : undefined;
+    const inTree =
+      tree.nodes.some((node) => nodeContainsRef(node, active)) ||
+      tree.orphans.some((session) => session.ref === active);
+
+    if (!group) {
+      if (!inTree) return;
+      if (filtersActive) {
+        skipMotion.current = true;
+        setQuery("");
+        setProvider("all");
+        setStatus("all");
+        return;
+      }
+    }
+
+    const root = group?.nodes.find((node) => nodeContainsRef(node, active));
+    const base = group ? previewFolderNodes(group.nodes, Date.now()) : [];
+    const needsOpen = Boolean(group && collapsedFolders.has(group.key));
+    const needsFull = Boolean(
+      group &&
+        root &&
+        !base.includes(root) &&
+        !fullFolders.has(group.key),
+    );
+    const ancestors = ancestorRefs(tree.nodes, active) ?? [];
+    const missingAncestors = ancestors.filter((ref) => !expanded.has(ref));
+
+    if (needsOpen || needsFull || missingAncestors.length > 0) {
+      skipMotion.current = true;
+      if (needsOpen && group) {
+        setCollapsedFolders((current) => {
+          if (!current.has(group.key)) return current;
+          const next = new Set(current);
+          next.delete(group.key);
+          return next;
+        });
+      }
+      if (needsFull && group) {
+        setFullFolders((current) => {
+          if (current.has(group.key)) return current;
+          const next = new Set(current);
+          next.add(group.key);
+          return next;
+        });
+      }
+      if (missingAncestors.length > 0) {
+        setExpanded((current) => {
+          let next: Set<string> | undefined;
+          for (const ref of missingAncestors) {
+            if (current.has(ref)) continue;
+            next ??= new Set(current);
+            next.add(ref);
+          }
+          return next ?? current;
+        });
+      }
+    }
+    revealStateRef.current = active;
+  }, [
+    props.activeRef,
+    sessions,
+    experiment,
+    folderGroups,
+    tree,
+    collapsedFolders,
+    expanded,
+    fullFolders,
+    query,
+    provider,
+    status,
+  ]);
+
   useEffect(
     () => () => {
       if (motionLockTimer.current) {
@@ -246,137 +333,144 @@ export function ChatSidebar(props: {
     }
     if (!list) return;
 
-    const folders = new Map<string, number>();
-    const rows = new Map<string, { top: number; folder: string }>();
-    list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
-      folders.set(el.dataset.folderKey!, el.getBoundingClientRect().top);
-    });
-    list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
-      const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
-      const folder =
-        el.closest<HTMLElement>("[data-folder-key]")?.dataset.folderKey ?? "";
-      rows.set(el.dataset.sessionRef!, {
-        top: target.getBoundingClientRect().top,
-        folder,
+    // A reorder is a layout change, not a scroll command. Keep the list
+    // exactly where the user left it even if the browser tries to anchor.
+    const scrollTop = list.scrollTop;
+    try {
+      const folders = new Map<string, number>();
+      const rows = new Map<string, { top: number; folder: string }>();
+      list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
+        folders.set(el.dataset.folderKey!, el.getBoundingClientRect().top);
       });
-    });
-
-    if (rows.size === 0) {
-      motionPositions.current = null;
-      skipMotion.current = false;
-      return;
-    }
-
-    const previous = motionPositions.current;
-    const skip = skipMotion.current;
-    skipMotion.current = false;
-    motionPositions.current = { folders, rows };
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!previous || skip || reduced) return;
-
-    const lock = (pending: Promise<void>[]) => {
-      const token = ++motionLockToken.current;
-      list.classList.add("is-animating");
-      list.setAttribute("aria-busy", "true");
-      if (motionLockTimer.current) {
-        window.clearTimeout(motionLockTimer.current);
-      }
-      const release = () => {
-        if (token !== motionLockToken.current) return;
-        list.classList.remove("is-animating");
-        list.removeAttribute("aria-busy");
-        if (motionLockTimer.current) {
-          window.clearTimeout(motionLockTimer.current);
-          motionLockTimer.current = undefined;
-        }
-      };
-      motionLockTimer.current = window.setTimeout(release, 280);
-      void Promise.allSettled(pending).then(() => {
-        if (token !== motionLockToken.current) return;
-        window.setTimeout(release, 32);
-      });
-    };
-
-    const animations: Promise<void>[] = [];
-    const moves: { el: HTMLElement; dy: number }[] = [];
-    const queueMove = (el: HTMLElement, dy: number) => {
-      if (Math.abs(dy) < 1) return false;
-      moves.push({ el, dy });
-      return true;
-    };
-
-    let animated = false;
-    const movedFolders = new Set<string>();
-    list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
-      const oldTop = previous.folders.get(el.dataset.folderKey!);
-      if (oldTop === undefined) return;
-      const dy = oldTop - el.getBoundingClientRect().top;
-      if (queueMove(el, dy)) {
-        movedFolders.add(el.dataset.folderKey!);
-        animated = true;
-      }
-    });
-
-    list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
-      const old = previous.rows.get(el.dataset.sessionRef!);
-      if (!old) {
+      list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
         const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
-        target.classList.add("session-row-enter");
-        animations.push(
-          new Promise<void>((resolve) => {
-            window.setTimeout(() => {
-              target.classList.remove("session-row-enter");
-              resolve();
-            }, 220);
-          }),
-        );
-        animated = true;
+        const folder =
+          el.closest<HTMLElement>("[data-folder-key]")?.dataset.folderKey ?? "";
+        rows.set(el.dataset.sessionRef!, {
+          top: target.getBoundingClientRect().top,
+          folder,
+        });
+      });
+
+      if (rows.size === 0) {
+        motionPositions.current = null;
+        skipMotion.current = false;
         return;
       }
-      if (movedFolders.has(old.folder)) return;
-      const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
-      const dy = old.top - target.getBoundingClientRect().top;
-      if (queueMove(target, dy)) animated = true;
-    });
 
-    if (moves.length > 0) {
-      // Batch the inverted positions, force one reflow, then start every
-      // transition in the same frame so the lock matches the motion.
-      for (const { el, dy } of moves) {
-        el.style.transition = "none";
-        el.style.transform = `translateY(${dy}px)`;
-      }
-      void list.offsetHeight;
-      for (const { el } of moves) {
-        const done = new Promise<void>((resolve) => {
-          let finished = false;
-          const finish = () => {
-            if (finished) return;
-            finished = true;
-            el.style.transition = "";
-            el.style.transform = "";
-            resolve();
-          };
-          const onEnd = (event: TransitionEvent) => {
-            if (event.target === el && event.propertyName === "transform") {
+      const previous = motionPositions.current;
+      const skip = skipMotion.current;
+      skipMotion.current = false;
+      motionPositions.current = { folders, rows };
+
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!previous || skip || reduced) return;
+
+      const lock = (pending: Promise<void>[]) => {
+        const token = ++motionLockToken.current;
+        list.classList.add("is-animating");
+        list.setAttribute("aria-busy", "true");
+        if (motionLockTimer.current) {
+          window.clearTimeout(motionLockTimer.current);
+        }
+        const release = () => {
+          if (token !== motionLockToken.current) return;
+          list.classList.remove("is-animating");
+          list.removeAttribute("aria-busy");
+          if (motionLockTimer.current) {
+            window.clearTimeout(motionLockTimer.current);
+            motionLockTimer.current = undefined;
+          }
+        };
+        motionLockTimer.current = window.setTimeout(release, 280);
+        void Promise.allSettled(pending).then(() => {
+          if (token !== motionLockToken.current) return;
+          window.setTimeout(release, 32);
+        });
+      };
+
+      const animations: Promise<void>[] = [];
+      const moves: { el: HTMLElement; dy: number }[] = [];
+      const queueMove = (el: HTMLElement, dy: number) => {
+        if (Math.abs(dy) < 1) return false;
+        moves.push({ el, dy });
+        return true;
+      };
+
+      let animated = false;
+      const movedFolders = new Set<string>();
+      list.querySelectorAll<HTMLElement>("[data-folder-key]").forEach((el) => {
+        const oldTop = previous.folders.get(el.dataset.folderKey!);
+        if (oldTop === undefined) return;
+        const dy = oldTop - el.getBoundingClientRect().top;
+        if (queueMove(el, dy)) {
+          movedFolders.add(el.dataset.folderKey!);
+          animated = true;
+        }
+      });
+
+      list.querySelectorAll<HTMLElement>("[data-session-ref]").forEach((el) => {
+        const old = previous.rows.get(el.dataset.sessionRef!);
+        if (!old) {
+          const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
+          target.classList.add("session-row-enter");
+          animations.push(
+            new Promise<void>((resolve) => {
+              window.setTimeout(() => {
+                target.classList.remove("session-row-enter");
+                resolve();
+              }, 220);
+            }),
+          );
+          animated = true;
+          return;
+        }
+        if (movedFolders.has(old.folder)) return;
+        const target = el.closest<HTMLElement>(".session-tree-row") ?? el;
+        const dy = old.top - target.getBoundingClientRect().top;
+        if (queueMove(target, dy)) animated = true;
+      });
+
+      if (moves.length > 0) {
+        // Batch the inverted positions, force one reflow, then start every
+        // transition in the same frame so the lock matches the motion.
+        for (const { el, dy } of moves) {
+          el.style.transition = "none";
+          el.style.transform = `translateY(${dy}px)`;
+        }
+        void list.offsetHeight;
+        for (const { el } of moves) {
+          const done = new Promise<void>((resolve) => {
+            let finished = false;
+            const finish = () => {
+              if (finished) return;
+              finished = true;
+              el.style.transition = "";
+              el.style.transform = "";
+              resolve();
+            };
+            const onEnd = (event: TransitionEvent) => {
+              if (event.target === el && event.propertyName === "transform") {
+                el.removeEventListener("transitionend", onEnd);
+                finish();
+              }
+            };
+            el.addEventListener("transitionend", onEnd);
+            window.setTimeout(() => {
               el.removeEventListener("transitionend", onEnd);
               finish();
-            }
-          };
-          el.addEventListener("transitionend", onEnd);
-          window.setTimeout(() => {
-            el.removeEventListener("transitionend", onEnd);
-            finish();
-          }, 280);
-        });
-        el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
-        el.style.transform = "";
-        animations.push(done);
+            }, 280);
+          });
+          el.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+          el.style.transform = "";
+          animations.push(done);
+        }
       }
-    }
 
-    if (animated) lock(animations);
+      if (animated) lock(animations);
+    } finally {
+      if (list.scrollTop !== scrollTop) list.scrollTop = scrollTop;
+    }
   });
 
   const labels: SessionTreeLabels = {
@@ -592,6 +686,13 @@ export function SessionsView(props: {
   const [checking, setChecking] = useState(Boolean(cached));
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string>();
+  // Page 1 feeds both the first paint and every revalidation, so the rows and
+  // the cursor are committed together through a ref instead of a replace.
+  const listRef = useRef<{ sessions: Session[]; cursor: string | null }>({
+    sessions: cached?.sessions ?? [],
+    cursor: cached?.cursor ?? null,
+  });
+  const loadSeq = useRef(0);
   const [scope, setScope] = useState<"all" | "root" | "subagent">("all");
   const experiment = useSidebarExperiment();
   useRevalidationIndicator(checking);
@@ -743,36 +844,63 @@ export function SessionsView(props: {
 
   const load = async (
     next?: string,
-    mode: "initial" | "revalidate" | "silent" = "initial",
+    mode: "initial" | "refresh" | "revalidate" | "silent" = "initial",
   ) => {
+    const seq = ++loadSeq.current;
     if (next) setLoadingMore(true);
     else if (mode === "initial") setLoading(true);
-    else if (mode === "revalidate") setChecking(true);
+    else if (mode === "revalidate" || mode === "refresh") setChecking(true);
     if (mode !== "silent") setError(undefined);
     try {
-      const page = await props.client.sessions({ limit: 50, cursor: next });
-      setSessions((current) => {
-        if (!next) return page.data;
-        const seen = new Set(current.map((session) => session.ref));
-        return [
-          ...current,
-          ...page.data.filter((session) => !seen.has(session.ref)),
-        ];
+      const page = await props.client.sessions({
+        limit: PAGE_SIZE,
+        cursor: next,
       });
-      setCursor(page.cursor.next);
+      if (seq !== loadSeq.current) return;
+      const previous = listRef.current;
+      let committed: { sessions: Session[]; cursor: string | null };
+      if (next) {
+        const seen = new Set(previous.sessions.map((session) => session.ref));
+        committed = {
+          sessions: [
+            ...previous.sessions,
+            ...page.data.filter((session) => !seen.has(session.ref)),
+          ],
+          cursor: page.cursor.next,
+        };
+      } else if (mode === "initial" || mode === "refresh") {
+        committed = { sessions: page.data, cursor: page.cursor.next };
+      } else {
+        // A revalidation refreshes page 1 in place instead of replacing the
+        // rows the reader already loaded deeper.
+        committed = mergeSessionPage(previous, {
+          sessions: page.data,
+          cursor: page.cursor.next,
+        });
+      }
+      listRef.current = committed;
+      setSessions(committed.sessions);
+      setCursor(committed.cursor);
       setError(undefined);
       if (!next) {
-        writeSessionsCache({ sessions: page.data, cursor: page.cursor.next });
+        // The offline cache is a contiguous prefix; a deeper merged list is
+        // covered by the route cache instead.
+        if (committed.sessions.length <= PAGE_SIZE) {
+          writeSessionsCache(committed);
+        }
         setSyncedAt(Date.now());
       }
     } catch (reason) {
+      if (seq !== loadSeq.current) return;
       setError(
         reason instanceof Error ? reason.message : "Unable to load sessions",
       );
     } finally {
-      if (!next) setLoading(false);
-      setLoadingMore(false);
-      if (mode === "revalidate") setChecking(false);
+      if (seq === loadSeq.current) {
+        setLoading(false);
+        setLoadingMore(false);
+        setChecking(false);
+      }
     }
   };
 
@@ -896,7 +1024,7 @@ export function SessionsView(props: {
             onClick={() =>
               void load(
                 undefined,
-                cached || sessions.length > 0 ? "revalidate" : "initial",
+                cached || sessions.length > 0 ? "refresh" : "initial",
               )
             }
           >

@@ -1,0 +1,1154 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · C sidebar selection prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .sel-page {
+        width: min(1080px, 100%);
+        margin: 0 auto;
+        padding: 28px 24px 64px;
+      }
+
+      .sel-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .sel-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-header h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .sel-header p {
+        max-width: 650px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .sel-modes {
+        display: inline-flex;
+        flex: none;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .sel-modes button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .sel-modes button[aria-pressed="true"] {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .sel-modes button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sel-stage {
+        display: grid;
+        grid-template-columns: 360px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      .sel-sidebar {
+        display: flex;
+        width: 360px;
+        height: 640px;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+      }
+
+      .sel-sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 16px 10px;
+      }
+
+      .sel-sidebar-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-sidebar-count {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-list {
+        min-height: 0;
+        flex: 1;
+        overflow-y: auto;
+        padding: 0 12px 14px;
+      }
+
+      .sel-list::-webkit-scrollbar {
+        width: 10px;
+      }
+
+      .sel-list::-webkit-scrollbar-thumb {
+        border: 3px solid transparent;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--faint) 32%, transparent);
+        background-clip: content-box;
+      }
+
+      .sel-folder {
+        position: relative;
+        margin-top: 6px;
+      }
+
+      .sel-folder:first-child {
+        margin-top: 0;
+      }
+
+      .sel-folder::before {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -4px;
+        width: 2px;
+        border-radius: 999px;
+        background: var(--border-strong);
+        content: "";
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      .sel-folder:has(.sel-folder-toggle:focus-visible)::before,
+      .sel-folder:has(.sel-folder-toggle:hover)::before {
+        opacity: 1;
+      }
+
+      .sel-folder-head {
+        display: flex;
+        align-items: center;
+        min-height: 24px;
+        margin-bottom: 2px;
+        border-radius: var(--radius-sm);
+      }
+
+      .sel-folder:has(.sel-folder-toggle:focus-visible) .sel-folder-head,
+      .sel-folder:has(.sel-folder-toggle:hover) .sel-folder-head {
+        background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+      }
+
+      .sel-folder-toggle {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 2px 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        text-align: left;
+      }
+
+      .sel-folder-toggle:focus-visible,
+      .sel-more:focus-visible,
+      .sel-row:focus-visible,
+      .sel-disclosure:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
+
+      .sel-chevron {
+        flex: none;
+        color: var(--faint);
+        font-size: 10px;
+        line-height: 1;
+      }
+
+      .sel-chevron::before {
+        content: "›";
+      }
+
+      .sel-folder[data-open="true"] .sel-chevron {
+        transform: rotate(90deg);
+      }
+
+      .sel-path {
+        min-width: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sel-sep,
+      .sel-provider {
+        flex: none;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .sel-actions {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+        padding-right: 4px;
+      }
+
+      .sel-more {
+        min-width: 28px;
+        min-height: 24px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-more:hover {
+        color: var(--accent);
+      }
+
+      .sel-count {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-folder-body {
+        display: grid;
+        grid-template-rows: 1fr;
+        margin: 2px 0 4px;
+      }
+
+      .sel-folder[data-open="false"] .sel-folder-body {
+        display: none;
+      }
+
+      .sel-folder-body-inner {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .sel-node {
+        min-width: 0;
+      }
+
+      .sel-row-wrap {
+        display: flex;
+        align-items: stretch;
+        min-width: 0;
+      }
+
+      .sel-row {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 5px 4px 5px 6px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+      }
+
+      .sel-row:hover {
+        background: var(--surface-2);
+      }
+
+      .sel-row[aria-current="page"] {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        box-shadow: inset 2px 0 0 var(--accent);
+      }
+
+      .sel-row.ix-pulse {
+        animation: selPulse 720ms ease;
+      }
+
+      .sel-dot {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        /* 14px title over a 1.35 line, 6px dot. */
+        margin-top: calc((var(--text-base) * 1.35 - 6px) / 2);
+        border-radius: 999px;
+        background: var(--faint);
+      }
+
+      .sel-dot.running {
+        background: var(--success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .sel-dot.error {
+        background: var(--danger);
+      }
+
+      .sel-dot.idle {
+        opacity: 0;
+      }
+
+      .sel-title {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        font-size: var(--text-base);
+        font-weight: 400;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sel-time {
+        flex: none;
+        margin-top: 2px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-disclosure {
+        flex: none;
+        width: 22px;
+        min-height: 30px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        color: var(--faint);
+        font-size: 14px;
+        line-height: 1;
+      }
+
+      .sel-disclosure::before {
+        content: "›";
+      }
+
+      .sel-disclosure.open::before {
+        display: inline-block;
+        transform: rotate(90deg);
+      }
+
+      .sel-disclosure:hover {
+        color: var(--text);
+        background: var(--surface-3);
+      }
+
+      .sel-children {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-left: 18px;
+        padding-left: 6px;
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .sel-children .sel-row {
+        padding-left: 4px;
+      }
+
+      .sel-sidebar-foot {
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .sel-sidebar-foot button {
+        min-height: 28px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .sel-console {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .sel-card {
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .sel-label {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sel-card > p:not(.sel-label) {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .sel-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .sel-buttons button {
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-xs);
+      }
+
+      .sel-buttons button:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .sel-buttons button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sel-buttons button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .sel-buttons button.quiet {
+        background: transparent;
+      }
+
+      .sel-log {
+        display: flex;
+        max-height: 330px;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 10px;
+        overflow-y: auto;
+      }
+
+      .sel-entry {
+        padding: 9px 10px;
+        border-left: 2px solid var(--border-strong);
+        border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+        background: var(--surface-2);
+      }
+
+      .sel-entry[data-mode="proposed"] {
+        border-left-color: var(--accent);
+      }
+
+      .sel-entry[data-mode="current"] {
+        border-left-color: var(--warning);
+      }
+
+      .sel-entry-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text);
+        font-size: var(--text-xs);
+        font-weight: 500;
+      }
+
+      .sel-entry-badge {
+        flex: none;
+        padding: 1px 5px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        color: var(--muted);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .sel-entry p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .sel-empty {
+        margin: 10px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .sel-footnote {
+        margin: 14px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      @keyframes selPulse {
+        0% {
+          background: color-mix(in srgb, var(--accent) 18%, transparent);
+        }
+        100% {
+          background: transparent;
+        }
+      }
+
+      @media (max-width: 900px) {
+        .sel-page {
+          padding: 20px 16px 48px;
+        }
+
+        .sel-header {
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .sel-stage {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 20px;
+        }
+
+        .sel-sidebar {
+          width: 100%;
+          max-width: 360px;
+          height: 560px;
+          margin: 0 auto;
+        }
+
+        .sel-modes button,
+        .sel-buttons button,
+        .sel-folder-toggle,
+        .sel-more,
+        .sel-disclosure {
+          min-height: 44px;
+        }
+
+        .sel-more {
+          min-width: 44px;
+        }
+
+        .sel-row {
+          min-height: 44px;
+          align-items: center;
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+
+        .sel-dot,
+        .sel-time {
+          margin-top: 0;
+        }
+
+        .sel-sidebar-foot button {
+          min-height: 44px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sel-folder::before,
+        .sel-folder-head {
+          transition: none;
+        }
+
+        .sel-row.ix-pulse {
+          animation: none;
+        }
+      }
+
+      /* Positioned-canvas prototype additions */
+      .sel-list {
+        overflow-anchor: none;
+      }
+
+      .sel-canvas-flow {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .sel-canvas-flow .sel-folder {
+        position: relative;
+        margin: 0;
+      }
+
+      .sel-canvas-positioned {
+        position: relative;
+      }
+
+      .sel-canvas-positioned .sel-folder {
+        position: absolute;
+        left: 0;
+        right: 0;
+        margin: 0;
+      }
+
+      .sel-folder[data-full="false"] .sel-row.extra {
+        display: none;
+      }
+
+      .sel-row.extra .sel-title {
+        color: var(--muted);
+      }
+
+      .sel-row .sel-time {
+        margin-top: 2px;
+      }
+
+      .sel-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .sel-metric {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .sel-metric span {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .sel-metric strong {
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sel-status {
+        margin: 10px 0 0;
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .sel-status[data-state="stable"] {
+        color: var(--success);
+      }
+
+      .sel-status[data-state="moved"] {
+        color: var(--warning);
+      }
+
+      .sel-status[data-state="height"] {
+        color: var(--muted);
+      }
+</style>
+  </head>
+  <body>
+    <main class="sel-page">
+      <header class="sel-header">
+        <div>
+          <p class="sel-eyebrow">Oktoso · C sidebar layout</p>
+          <h1>Same list, fixed canvas</h1>
+          <p>
+            The compact folder list is the same in both modes. Flow lays groups
+            out in document order. Positioned pins each group to a measured
+            canvas and animates coordinates. Reorder while scrolled and compare
+            the scroll metrics.
+          </p>
+        </div>
+        <div class="sel-modes" role="group" aria-label="Layout mode">
+          <button type="button" data-layout="flow" aria-pressed="false">Flow</button>
+          <button type="button" data-layout="positioned" aria-pressed="true">Positioned</button>
+        </div>
+      </header>
+
+      <section class="sel-stage">
+        <section class="sel-sidebar" aria-label="Folder sidebar prototype">
+          <div class="sel-sidebar-head">
+            <span class="sel-sidebar-label">Sessions</span>
+            <span class="sel-sidebar-count" id="layout-total">0</span>
+          </div>
+          <div class="sel-list" id="layout-list">
+            <div class="sel-canvas-positioned" id="layout-canvas"></div>
+          </div>
+          <div class="sel-sidebar-foot">
+            <button type="button">All sessions</button>
+          </div>
+        </section>
+
+        <aside class="sel-console">
+          <section class="sel-card">
+            <p class="sel-label">Try it</p>
+            <div class="sel-buttons">
+              <button type="button" class="primary" data-action="folders">Reorder folders</button>
+              <button type="button" data-action="rows">Reorder rows</button>
+              <button type="button" data-action="more">Toggle +N</button>
+              <button type="button" data-action="scroll">Scroll to 500</button>
+              <button type="button" class="quiet" data-action="reset">Reset</button>
+            </div>
+            <p class="sel-footnote">
+              Both modes render the same folder headers and rows. Positioned
+              groups are absolutely placed from measured heights; a reorder
+              changes coordinates, not the scroll flow.
+            </p>
+          </section>
+
+          <section class="sel-card">
+            <p class="sel-label">Metrics</p>
+            <div class="sel-metrics">
+              <div class="sel-metric"><span>Scroll top</span><strong id="metric-top">—</strong></div>
+              <div class="sel-metric"><span>Scroll height</span><strong id="metric-height">—</strong></div>
+              <div class="sel-metric"><span>Frame range</span><strong id="metric-range">—</strong></div>
+              <div class="sel-metric"><span>After action</span><strong id="metric-after">—</strong></div>
+            </div>
+            <p class="sel-status" id="metric-status"></p>
+          </section>
+
+          <section class="sel-card">
+            <p class="sel-label">What happened</p>
+            <div class="sel-log" id="layout-log" aria-live="polite"></div>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const GROUPS = [
+        {
+          id: "beacon",
+          path: "beacon / relay-ui",
+          provider: "OpenCode",
+          preview: 3,
+          rows: [
+            ["Release checklist", "2m", "running"],
+            ["Permission card copy", "18m", "idle"],
+            ["Keyboard navigation", "1h", "idle"],
+            ["Focus ring audit", "3h", "idle"],
+            ["Old spike", "2d", "idle"],
+          ],
+        },
+        {
+          id: "harbor",
+          path: "harbor / notes",
+          provider: "Open WebUI",
+          preview: 2,
+          rows: [
+            ["Q3 planning notes", "27m", "idle"],
+            ["Import cleanup", "4h", "idle"],
+          ],
+        },
+        {
+          id: "northstar",
+          path: "northstar / mapper",
+          provider: "OpenCode",
+          preview: 3,
+          rows: [
+            ["Map tile prefetch", "1h", "idle"],
+            ["Search ranking", "5h", "idle"],
+            ["Tile cache", "1d", "idle"],
+            ["Old mapper spike", "3d", "idle"],
+          ],
+        },
+        {
+          id: "cinder",
+          path: "cinder / etl",
+          provider: "OpenCode",
+          preview: 1,
+          rows: [
+            ["Backfill plan", "3d", "error"],
+            ["Pipe rename", "5d", "idle"],
+          ],
+        },
+        {
+          id: "lumen",
+          path: "lumen / studio",
+          provider: "OpenCode",
+          preview: 3,
+          rows: [
+            ["Draft release notes", "12m", "idle"],
+            ["Icon audit", "2h", "idle"],
+            ["Review queue", "6h", "idle"],
+            ["Palette pass", "2d", "idle"],
+          ],
+        },
+        {
+          id: "orchard",
+          path: "orchard / notes",
+          provider: "Open WebUI",
+          preview: 2,
+          rows: [
+            ["Meeting follow-up", "35m", "idle"],
+            ["Source list", "1d", "idle"],
+          ],
+        },
+        {
+          id: "quarry",
+          path: "quarry / docs",
+          provider: "OpenCode",
+          preview: 3,
+          rows: [
+            ["Reference pass", "3h", "idle"],
+            ["Link check", "9h", "idle"],
+            ["Old revision", "4d", "idle"],
+          ],
+        },
+        {
+          id: "river",
+          path: "river / build",
+          provider: "Hermes",
+          preview: 2,
+          rows: [
+            ["Pipeline retry", "48m", "error"],
+            ["Cache warm", "3d", "idle"],
+          ],
+        },
+        {
+          id: "solar",
+          path: "solar / lab",
+          provider: "OpenCode",
+          preview: 3,
+          rows: [
+            ["Experiment log", "1h", "idle"],
+            ["Sample notes", "7h", "idle"],
+            ["Earlier run", "5d", "idle"],
+          ],
+        },
+        {
+          id: "terra",
+          path: "terra / map",
+          provider: "OpenCode",
+          preview: 2,
+          rows: [
+            ["Marker cleanup", "4h", "idle"],
+            ["Boundary check", "2d", "idle"],
+          ],
+        },
+        {
+          id: "umber",
+          path: "umber / data",
+          provider: "Open WebUI",
+          preview: 1,
+          rows: [
+            ["Old import", "6d", "idle"],
+            ["Export sample", "9d", "idle"],
+          ],
+        },
+        {
+          id: "verde",
+          path: "verde / deploy",
+          provider: "Hermes",
+          preview: 2,
+          rows: [
+            ["Release gate", "5h", "idle"],
+            ["Rollback plan", "3d", "idle"],
+          ],
+        },
+      ];
+
+      const list = document.getElementById("layout-list");
+      const canvas = document.getElementById("layout-canvas");
+      const total = document.getElementById("layout-total");
+      const log = document.getElementById("layout-log");
+      const metricTop = document.getElementById("metric-top");
+      const metricHeight = document.getElementById("metric-height");
+      const metricRange = document.getElementById("metric-range");
+      const metricAfter = document.getElementById("metric-after");
+      const metricStatus = document.getElementById("metric-status");
+
+      let mode = "positioned";
+      let activeId = "beacon:0";
+      let logs = [];
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char]));
+      }
+
+      function groupHtml(group, groupIndex) {
+        const extra = group.rows.length - group.preview;
+        const rows = group.rows
+          .map(([title, age, status], rowIndex) => {
+            const id = `${group.id}:${rowIndex}`;
+            const isExtra = rowIndex >= group.preview;
+            return `
+              <div class="sel-row-wrap">
+                <button
+                  class="sel-row${isExtra ? " extra" : ""}"
+                  type="button"
+                  data-row-id="${id}"
+                  ${activeId === id ? 'aria-current="page"' : ""}
+                >
+                  <span class="sel-dot ${status}" aria-hidden="true"></span>
+                  <span class="sel-title">${escapeHtml(title)}</span>
+                  <span class="sel-time">${escapeHtml(age)}</span>
+                </button>
+              </div>
+            `;
+          })
+          .join("");
+        return `
+          <section class="sel-folder" data-group-id="${group.id}" data-full="false" data-top="0">
+            <div class="sel-folder-head">
+              <button class="sel-folder-toggle" type="button" aria-expanded="true">
+                <span class="sel-chevron" aria-hidden="true"></span>
+                <span class="sel-path">${escapeHtml(group.path)}</span>
+                <span class="sel-sep" aria-hidden="true">·</span>
+                <span class="sel-provider">${escapeHtml(group.provider)}</span>
+              </button>
+              <div class="sel-actions">
+                ${extra > 0 ? `<button class="sel-more" type="button" data-more="${group.id}" aria-expanded="false">+${extra}</button>` : ""}
+              </div>
+            </div>
+            <div class="sel-folder-body">
+              <div class="sel-folder-body-inner">${rows}</div>
+            </div>
+          </section>
+        `;
+      }
+
+      function render() {
+        canvas.className = mode === "positioned" ? "sel-canvas-positioned" : "sel-canvas-flow";
+        canvas.innerHTML = GROUPS.map(groupHtml).join("");
+        total.textContent = String(GROUPS.reduce((sum, group) => sum + group.rows.length, 0));
+        if (mode === "positioned") layout(false);
+      }
+
+      function layout(animate) {
+        const groups = [...canvas.querySelectorAll(".sel-folder")];
+        if (mode !== "positioned") {
+          groups.forEach((group) => {
+            group.style.position = "";
+            group.style.left = "";
+            group.style.right = "";
+            group.style.top = "";
+            group.style.transform = "";
+            group.style.transition = "";
+          });
+          canvas.style.height = "";
+          return;
+        }
+
+        const oldTops = groups.map((group) => parseFloat(group.dataset.top || "0"));
+        groups.forEach((group) => {
+          group.style.position = "absolute";
+          group.style.left = "0";
+          group.style.right = "0";
+          group.style.margin = "0";
+        });
+        const heights = groups.map((group) => group.offsetHeight);
+        let y = 0;
+        groups.forEach((group, index) => {
+          group.dataset.top = String(y);
+          group.style.top = `${y}px`;
+          y += heights[index] + 6;
+        });
+        canvas.style.height = `${y}px`;
+
+        if (animate) {
+          groups.forEach((group, index) => {
+            const old = oldTops[index];
+            const next = parseFloat(group.dataset.top || "0");
+            const dy = old - next;
+            if (Math.abs(dy) < 1) return;
+            group.style.transition = "none";
+            group.style.transform = `translateY(${dy}px)`;
+            requestAnimationFrame(() => {
+              group.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+              group.style.transform = "";
+            });
+          });
+        }
+      }
+
+      function snapshot() {
+        return { top: list.scrollTop, height: list.scrollHeight };
+      }
+
+      function addLog(action, detail) {
+        logs = [{ action, detail }, ...logs].slice(0, 6);
+        log.innerHTML = logs
+          .map(
+            (entry) => `
+              <div class="sel-entry" data-mode="proposed">
+                <div class="sel-entry-head"><span>${escapeHtml(entry.action)}</span></div>
+                <p>${escapeHtml(entry.detail)}</p>
+              </div>
+            `,
+          )
+          .join("");
+      }
+
+      function metric(label, before, after, range, heightChanged, action) {
+        metricTop.textContent = `${before.top} → ${after.top}`;
+        metricHeight.textContent = `${before.height} → ${after.height}`;
+        metricRange.textContent = range;
+        metricAfter.textContent = heightChanged ? "height changed" : "height fixed";
+        const stable = before.top === after.top && range === `${before.top}..${before.top}` && !heightChanged;
+        metricStatus.dataset.state = stable ? "stable" : heightChanged ? "height" : "moved";
+        metricStatus.textContent = stable
+          ? "Scroll position stayed fixed through the action."
+          : heightChanged
+            ? "The visible row count changed; this is a layout change, not a reorder."
+            : "The scroll position changed during the action.";
+        addLog(action, `${mode === "positioned" ? "Positioned" : "Flow"} · scrollTop ${before.top} → ${after.top}, range ${range}, scrollHeight ${before.height} → ${after.height}.`);
+      }
+
+      function measure(action, mutation) {
+        const before = snapshot();
+        mutation();
+        if (mode === "positioned") layout(true);
+        const frames = [];
+        const start = performance.now();
+        const sample = () => {
+          frames.push(snapshot());
+          if (performance.now() - start < 420) {
+            requestAnimationFrame(sample);
+          } else {
+            const after = snapshot();
+            const tops = frames.map((frame) => frame.top);
+            const heights = frames.map((frame) => frame.height);
+            const min = Math.min(before.top, after.top, ...tops);
+            const max = Math.max(before.top, after.top, ...tops);
+            const heightChanged = heights.some((height) => height !== before.height) || after.height !== before.height;
+            metric(`${action}`, before, after, `${min}..${max}`, heightChanged, action);
+          }
+        };
+        requestAnimationFrame(sample);
+      }
+
+      function reorderGroups() {
+        const groups = [...canvas.querySelectorAll(".sel-folder")];
+        if (groups.length < 3) return;
+        canvas.insertBefore(groups[2], groups[0]);
+      }
+
+      function reorderRows() {
+        const group = canvas.querySelector(".sel-folder[data-group-id='beacon']");
+        const rows = group ? [...group.querySelectorAll(".sel-row-wrap")] : [];
+        if (rows.length < 2) return;
+        group.querySelector(".sel-folder-body-inner").insertBefore(rows[1], rows[0]);
+      }
+
+      function toggleMore() {
+        const group = canvas.querySelector(".sel-folder[data-group-id='beacon']");
+        if (!group) return;
+        const full = group.dataset.full === "true";
+        group.dataset.full = String(!full);
+        const more = group.querySelector("[data-more]");
+        if (more) {
+          more.textContent = full ? "+2" : "Less";
+          more.setAttribute("aria-expanded", String(!full));
+        }
+      }
+
+      document.querySelector(".sel-modes").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-layout]");
+        if (!button) return;
+        mode = button.dataset.layout;
+        document.querySelectorAll(".sel-modes button").forEach((item) => {
+          item.setAttribute("aria-pressed", String(item.dataset.layout === mode));
+        });
+        render();
+        list.scrollTop = 0;
+        addLog(`Layout: ${mode}`, mode === "positioned" ? "Groups pinned to a measured canvas." : "Groups in normal document flow.");
+      });
+
+      document.querySelector(".sel-buttons").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-action]");
+        if (!button) return;
+        const action = button.dataset.action;
+        if (action === "folders") measure("Reorder folders", reorderGroups);
+        if (action === "rows") measure("Reorder rows", reorderRows);
+        if (action === "more") measure("Toggle +N", toggleMore);
+        if (action === "scroll") {
+          list.scrollTop = 500;
+          addLog("Scroll", "Set scrollTop to 500.");
+        }
+        if (action === "reset") {
+          render();
+          list.scrollTop = 0;
+          metricTop.textContent = "—";
+          metricHeight.textContent = "—";
+          metricRange.textContent = "—";
+          metricAfter.textContent = "—";
+          metricStatus.dataset.state = "";
+          metricStatus.textContent = "";
+          logs = [];
+          addLog("Reset", "Back to the initial compact list.");
+        }
+      });
+
+      render();
+      addLog("Prototype loaded", "Positioned mode. Scroll to 500, then reorder folders or rows.");
+    </script>
+  </body>
+</html>

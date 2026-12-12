@@ -1,6 +1,7 @@
 import {
   Fragment,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -31,7 +32,12 @@ export interface ActivityTilesProps<T> {
   label: string;
   /** Pre-formatted, because the chat and dock use different clocks. */
   time?: string;
-  onStepOpenChange?: (open: boolean) => void;
+  /**
+   * Reports whether a step panel is open, keyed by this panel's stable owner
+   * id. Several panels can be mounted at once, and one closing or unmounting
+   * must only release its own ownership.
+   */
+  onStepOpenChange?: (ownerID: string, open: boolean) => void;
   renderDetail: (context: ActivityDetailContext<T>) => ReactNode;
 }
 
@@ -51,6 +57,9 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
   const [openId, setOpenId] = useState<string>();
   const [perRow, setPerRow] = useState(Math.max(1, props.items.length));
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const ownerID = useId();
+  const onStepOpenChangeRef = useRef(props.onStepOpenChange);
+  onStepOpenChangeRef.current = props.onStepOpenChange;
   const flat = useMemo(() => flattenActivity(props.items), [props.items]);
   const openIndex = flat.findIndex((entry) => entry.item.id === openId);
   const errors = flat.filter((entry) => entry.item.status === "error").length;
@@ -79,7 +88,16 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
   }, [flat.length, expanded]);
 
   useEffect(() => {
-    props.onStepOpenChange?.(openId !== undefined);
+    onStepOpenChangeRef.current?.(ownerID, openId !== undefined);
+  }, [openId, ownerID]);
+
+  useEffect(() => {
+    // Release this panel's ownership when it unmounts; otherwise a transcript
+    // row that lazily renders away keeps the chat pinned out of bottom-follow.
+    return () => onStepOpenChangeRef.current?.(ownerID, false);
+  }, [ownerID]);
+
+  useEffect(() => {
     if (openId === undefined) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpenId(undefined);

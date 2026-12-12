@@ -1,4 +1,4 @@
-const CACHE = "oktoso-shell-v1";
+const CACHE = "oktoso-shell-v2";
 const SHELL = ["/", "/site.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -55,10 +55,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   // The app shell is network-first so a deploy is picked up, with the cached
-  // shell as the offline fallback.
+  // shell as the offline fallback. Bypass the HTTP cache as well: a reload
+  // must see the new index and its hashed assets.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request, { cache: "no-store" }).catch(async () => {
         const cached = await caches.match("/");
         return cached ?? Response.error();
       }),

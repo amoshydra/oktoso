@@ -22,7 +22,7 @@ const VARIANTS: Array<{
   {
     id: "c",
     label: "C · Folder groups",
-    note: "All folders stay open. Each shows up to three relevant roots — or one when the folder only has stale sessions — with an inline +N in its header. Folders never collapse automatically. C also groups the Sessions page this way.",
+    note: "All folders stay open. Each shows the newest three roots in chronological order — or one when the folder only has stale sessions — with an inline +N in its header. Selecting a session never reorders; a deeplink opens and reveals it. Folders never collapse automatically. C also groups the Sessions page this way.",
   },
 ];
 

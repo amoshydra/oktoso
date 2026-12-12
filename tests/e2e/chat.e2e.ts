@@ -1940,6 +1940,11 @@ const value = 1;
         )
         .toBeGreaterThan(0);
       expect(await message.locator(".code-block").count()).toBe(1);
+      await expect
+        .poll(() => message.locator(".code-block .tok-k").count(), {
+          timeout: 20_000,
+        })
+        .toBeGreaterThan(0);
       expect(
         await message.getByText("<b>bold</b>", { exact: false }).count(),
       ).toBe(1);
@@ -1953,6 +1958,155 @@ const value = 1;
 
       await message.getByRole("button", { name: "View rendered" }).click();
       await output.waitFor({ timeout: 10_000 });
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
+describe("json message rendering", () => {
+  it("renders a whole-message JSON document as a highlighted code block", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_json",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "text",
+            text: '{"service":"collector","checks":[{"name":"disk","status":"ok"}],"ok":true}',
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const message = page!
+        .locator(".chat-message")
+        .filter({ hasText: "collector" })
+        .last();
+      const block = message.locator(".code-block");
+      await block.waitFor({ timeout: 15_000 });
+
+      expect(await block.locator(".code-block-lang").textContent()).toBe("json");
+      expect(await block.locator("pre").innerText()).toContain(
+        '"service": "collector"',
+      );
+      expect(await block.locator("pre").innerText()).toContain("\n");
+      expect(await block.locator(".code-block-copy").textContent()).toBe(
+        "Copy raw",
+      );
+      await expect
+        .poll(() => block.locator(".tok-s").count(), { timeout: 20_000 })
+        .toBeGreaterThan(0);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
+describe("large payload rendering", () => {
+  it("stubs a code payload above the inline budget and opens the reader", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_large_code",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "text",
+            text: `Here is the generated file:\n\n\`\`\`ts\n${"const value = 1;\n".repeat(
+              5000,
+            )}\`\`\``,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const stub = page!.locator(".payload-stub").first();
+      await stub.waitFor({ timeout: 15_000 });
+
+      expect(await stub.locator(".payload-stub-kind").textContent()).toBe(
+        "TypeScript",
+      );
+      expect(await page!.locator(".chat-message .code-block").count()).toBe(0);
+      await stub.getByRole("button", { name: "Open" }).click();
+      const reader = page!.locator("dialog.payload-reader");
+      await reader.waitFor({ timeout: 10_000 });
+      expect(await reader.locator("pre").innerText()).toContain(
+        "const value = 1;",
+      );
+      await reader.getByRole("button", { name: "Close reader" }).click();
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
+  it("stubs a base64 run without rendering it", async () => {
+    const now = Date.now();
+    const blob = "A".repeat(6_000);
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_base64",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "text",
+            text: `The tool returned ${blob} as a blob.`,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const message = page!
+        .locator(".chat-message")
+        .filter({ hasText: "The tool returned" })
+        .last();
+      const stub = message.locator(".payload-stub");
+      await stub.waitFor({ timeout: 15_000 });
+
+      expect(await stub.locator(".payload-stub-kind").textContent()).toBe(
+        "Base64 data",
+      );
+      expect(await message.innerText()).not.toContain(blob.slice(0, 100));
     } finally {
       await page!.unroute(messagesRoute);
     }
