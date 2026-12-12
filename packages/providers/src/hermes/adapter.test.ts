@@ -363,6 +363,39 @@ describe("HermesAdapter", () => {
     expect(offset).toBe("1");
   });
 
+  it("returns a desc page newest-first", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions/api-1/messages") {
+        json(response, 200, {
+          object: "list",
+          session_id: "api-1",
+          data: [
+            { id: 1, role: "user", content: "one", timestamp: 1_700_000_001, finish_reason: "stop" },
+            { id: 2, role: "assistant", content: "two", timestamp: 1_700_000_002, finish_reason: "stop" },
+            { id: 3, role: "user", content: "three", timestamp: 1_700_000_003, finish_reason: "stop" },
+          ],
+          pagination: { limit: 3, offset: 0, order: "oldest", returned: 3 },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const desc = await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 3, order: "desc" },
+      AbortSignal.timeout(1_000),
+    );
+    expect(desc.data.map((message) => message.id)).toEqual(["3", "2", "1"]);
+
+    const asc = await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 3, order: "asc" },
+      AbortSignal.timeout(1_000),
+    );
+    expect(asc.data.map((message) => message.id)).toEqual(["1", "2", "3"]);
+  });
+
   it("creates a run, streams the events, and resolves before completion", async () => {
     const events: Array<{ type: string; message?: { parts: unknown[]; streaming?: boolean } }> = [];
     let runCreated = false;

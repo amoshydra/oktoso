@@ -2371,8 +2371,15 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     const rows = [...(HERMES_MESSAGES[sessionID] ?? [])].sort(
       (left, right) => left.id - right.id,
     );
-    if (order === "latest") rows.reverse();
-    const data = rows.slice(offset, offset + limit);
+    // `latest` selects the newest window but returns it chronologically, like
+    // the real API. The adapter reverses it for a `desc` hub page.
+    const data =
+      order === "latest"
+        ? rows.slice(
+            Math.max(0, rows.length - offset - limit),
+            Math.max(0, rows.length - offset),
+          )
+        : rows.slice(offset, offset + limit);
     sendJson(response, 200, {
       object: "list",
       session_id: sessionID,

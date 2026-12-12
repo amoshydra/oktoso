@@ -304,9 +304,12 @@ export class HermesAdapter implements ProviderAdapter {
     const rows = (payload?.data ?? []).filter(
       (row) => row?.role !== "session_meta",
     );
+    // Hermes returns the `latest` window in chronological order; the hub
+    // contract wants a `desc` page newest-first, so reverse it here.
+    const ordered = query.order === "desc" ? [...rows].reverse() : rows;
     const returned = payload?.pagination?.returned ?? rows.length;
     return {
-      data: rows.map((row) => this.toMessage(ref, row)),
+      data: ordered.map((row) => this.toMessage(ref, row)),
       cursor: {
         next: returned >= limit ? encodeCursor(offset + returned) : null,
         previous: offset > 0 ? encodeCursor(Math.max(0, offset - limit)) : null,
