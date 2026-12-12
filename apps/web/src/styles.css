@@ -5310,7 +5310,7 @@
 }
 
 .code-block {
-  margin: 0.8em 0;
+  margin: 0.6em 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -5321,8 +5321,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 var(--space-2) 0 var(--space-3);
+  min-height: 22px;
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-2);
 }
@@ -5339,6 +5339,12 @@
   margin-left: auto;
 }
 
+.message-markdown .code-block pre {
+  max-height: 200px;
+  padding: var(--space-2);
+  overflow: auto;
+}
+
 .code-block-copy:hover {
   background: var(--surface-3);
 }
@@ -5351,18 +5357,18 @@
    distinct from the bordered, language-headed block a model-written code
    fence gets. */
 .output-block {
-  margin: 0.8em 0;
+  margin: 0.6em 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  padding: 8px 12px 10px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
 }
 
 .output-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
+  gap: var(--space-1);
+  margin-bottom: 0;
   color: var(--faint);
   font-size: var(--text-2xs);
   font-weight: 600;
@@ -5400,12 +5406,12 @@
 
 .output-body {
   margin: 0;
-  max-height: 240px;
+  max-height: 200px;
   overflow: auto;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

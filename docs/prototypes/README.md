@@ -35,6 +35,9 @@ Open <http://127.0.0.1:4174>.
 - [Tool output variants](markup-variants.html) — four treatments for detected
   markup, using the app's actual chat CSS and message classes. Switcher at the
   top; the code fence stays bordered in every variant.
+- [Compact text blocks](compact-tool-output.html) — independent output and
+  code-block compactness iterations (C1–C4 × K1–K3), defaulting to the
+  shipped tight surface and slim code header.
 - [Background work redesign](background-work.html) — compare an inline
   workbench, a split inspector, and action-first cards for running shells and
   subagents. The page includes the intent model and self-audit.
