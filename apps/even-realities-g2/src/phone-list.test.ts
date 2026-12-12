@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MIRROR_LINES, phoneListBody, phoneListWindow } from "./phone-list";
+import {
+  MIRROR_LINES,
+  phoneListBody,
+  phoneListWindow,
+  stripActionPrefix,
+} from "./phone-list";
 
 describe("phoneListWindow", () => {
   it("keeps the window fixed while the cursor moves inside it", () => {
@@ -36,9 +41,10 @@ describe("phoneListBody", () => {
     expect(view.body.split("\n")[1]).toBe("  Row 2");
   });
 
-  it("uses the marker instead of doubling an action chevron", () => {
-    const view = phoneListBody("", ["› Type answer", "1 Yes"], 0, 0);
-    expect(view.body.split("\n")).toEqual(["› Type answer", "  1 Yes"]);
+  it("strips only action-row prefixes for the glass", () => {
+    expect(stripActionPrefix("› Speak answer")).toBe("Speak answer");
+    expect(stripActionPrefix("›? Child question")).toBe("›? Child question");
+    expect(stripActionPrefix("1 Yes")).toBe("1 Yes");
   });
 
   it("never grows past the body height with a summary", () => {

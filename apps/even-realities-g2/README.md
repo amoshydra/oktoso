@@ -135,8 +135,12 @@ longer replies, and phone-side question forms.
   send. A provider choice that only means "Other" is not shown; type the answer
   on the phone. The answer screen also offers `Speak answer` when transcription
   is configured, 2–3 `Suggested answers` from the local reply model, and
-  `Read question…` when it wraps. Provider-native `question` tool calls use the
-  same chat answer flow; the Inbox form remains the formal alternative.
+  `Read question…` whenever the rendered summary is clipped (including the `Q`
+  prefix and context). Moving the marker onto `Suggested answers` starts the
+  fetch; the result is cached per question revision, so a click is immediate and
+  moving away and back does not fetch again. Provider-native `question` tool
+  calls use the same chat answer flow; the Inbox form remains the formal
+  alternative.
 - **Batch answers** — a multi-question turn opens `ANSWER` with `› Answer N
   questions`. The glass path answers one question per screen
   (`ANSWER · Q1/N`), then `REVIEW · N answers`, and `Send all` sends the same
@@ -212,14 +216,12 @@ Chat
 │                   Read question… / Failure
 ├─ Batch            one question at a time, then review, or the phone form
 ├─ Review           numbered answers, tap to edit, Send all
-├─ Suggested        model answers for the open question, tap to send
-├─ Type             phone keyboard handoff
-├─ Reply            answer / opposite (`Alt`) / ask, plus canned
+├─ Suggested        model answers for the open question, tap to review
+├─ Reply            answer / opposite (`Alt`) / ask, plus canned; voice first
 ├─ Voice            listen / transcribe / Send, hidden without hub STT
 ├─ Read from here   phone playback from the visible reply, then newer replies
 ├─ Stop agent       confirmation, from the chat menu
-├─ Turn failed      provider error + Retry / Back
-└─ Phone keyboard   longer text fallback
+└─ Turn failed      provider error + Retry / Back
 
 Failure
 └─ Auth / offline / provider / timeout   Retry or Pair this phone, Back

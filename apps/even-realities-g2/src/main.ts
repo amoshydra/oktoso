@@ -66,6 +66,7 @@ import {
   composeBatchAnswer,
   firstMissingBatchAnswer,
   isFreeAnswerSentinel,
+  questionReaderText,
   replyModelConfigured,
   suggestionQuestionId,
   textOverflows,
@@ -75,7 +76,7 @@ import {
   type SuggestionTarget,
 } from "./answer-model";
 import { glassInput, type GlassInput } from "./input";
-import { phoneListBody } from "./phone-list";
+import { phoneListBody, stripActionPrefix } from "./phone-list";
 import { LiveBatcher } from "./live-batch";
 import {
   hasPendingQuestionTool,
@@ -365,6 +366,10 @@ let eventSeqTimer: ReturnType<typeof setTimeout> | undefined;
 let scanController: AbortController | undefined;
 let replyRequest = 0;
 let suggestionRequest = 0;
+/** Generated candidates keyed by session + question revision + question. */
+const suggestionCache = new Map<string, ReplyOption[]>();
+const suggestionInflight = new Map<string, Promise<ReplyOption[]>>();
+const SUGGESTION_CACHE_MAX = 12;
 let replyPrefetchTimer: ReturnType<typeof setTimeout> | undefined;
 let replyPrefetchKey = "";
 let inputCount = 0;
@@ -1413,7 +1418,7 @@ async function performBatchRow(index: number): Promise<void> {
   if (row.kind !== "action") return;
 
   if (row.action === "question") {
-    openReader("QUESTION", question.text, "batch");
+    openReader("QUESTION", questionReaderText(question), "batch");
   } else if (row.action === "voice") {
     state.voicePurpose = "batch";
     state.voiceQuestionId = question.id;
@@ -2524,6 +2529,8 @@ async function openChat(
     replyPrefetchTimer = undefined;
   }
   replyPrefetchKey = "";
+  suggestionCache.clear();
+  suggestionInflight.clear();
   state.sessionRef = ref;
   state.sessionTitle = title;
   state.sessionProject = undefined;
@@ -3047,7 +3054,7 @@ async function performAnswerRow(index: number): Promise<void> {
 
   if (row.action === "question") {
     const question = activeQuestion();
-    if (question) openReader("QUESTION", question.text, "answer");
+    if (question) openReader("QUESTION", questionReaderText(question), "answer");
   } else if (row.action === "batch") {
     startBatch();
   } else if (row.action === "back") {
@@ -3071,6 +3078,55 @@ async function performAnswerRow(index: number): Promise<void> {
   }
 }
 
+function suggestionKey(target: SuggestionTarget): string | undefined {
+  const ref = state.sessionRef;
+  const revision = state.question?.revision;
+  if (!ref || !revision) return undefined;
+  return `${ref}\0${revision}\0${suggestionQuestionId(target) ?? "answer"}`;
+}
+
+/** One fetch per question revision; prefetch and the door share it. */
+function fetchAnswerSuggestions(
+  target: SuggestionTarget,
+): Promise<ReplyOption[]> {
+  const key = suggestionKey(target);
+  const ref = state.sessionRef;
+  if (!client || !key || !ref) return Promise.reject(new Error("No question"));
+  const cached = suggestionCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const inflight = suggestionInflight.get(key);
+  if (inflight) return inflight;
+  const promise = client
+    .replyOptions(ref, "answer", "g2", suggestionQuestionId(target))
+    .then((options) => {
+      const data = options.data.slice(0, 3);
+      suggestionCache.delete(key);
+      suggestionCache.set(key, data);
+      while (suggestionCache.size > SUGGESTION_CACHE_MAX) {
+        const oldest = suggestionCache.keys().next().value;
+        if (oldest === undefined) break;
+        suggestionCache.delete(oldest);
+      }
+      return data;
+    })
+    .finally(() => {
+      suggestionInflight.delete(key);
+    });
+  suggestionInflight.set(key, promise);
+  return promise;
+}
+
+/**
+ * Fetch as soon as the marker lands on `Suggested answers`, so the next tap
+ * does not wait. A second move back to the row reuses the cache.
+ */
+function prefetchAnswerSuggestions(target: SuggestionTarget): void {
+  if (!replyAvailable) return;
+  const key = suggestionKey(target);
+  if (!key || suggestionCache.has(key) || suggestionInflight.has(key)) return;
+  void fetchAnswerSuggestions(target).catch(() => undefined);
+}
+
 /** Candidate answers are model text: they send as ordinary free text, or fill
  * the open batch question when the suggestions screen was opened from one. */
 async function openAnswerSuggestions(
@@ -3079,21 +3135,19 @@ async function openAnswerSuggestions(
   if (!client || !state.sessionRef) return;
   const ref = state.sessionRef;
   const request = ++suggestionRequest;
+  const key = suggestionKey(target);
+  const cached = key ? suggestionCache.get(key) : undefined;
   state.suggestionTarget = target;
-  state.suggestions = [];
-  state.suggestionLoading = true;
+  state.suggestions = cached ?? [];
+  state.suggestionLoading = !cached;
   state.suggestionError = undefined;
   state.screen = "answer-suggestions";
   render();
+  if (cached) return;
   try {
-    const options = await client.replyOptions(
-      ref,
-      "answer",
-      "g2",
-      suggestionQuestionId(target),
-    );
+    const suggestions = await fetchAnswerSuggestions(target);
     if (request !== suggestionRequest || state.sessionRef !== ref) return;
-    state.suggestions = options.data.slice(0, 3);
+    state.suggestions = suggestions;
     state.suggestionLoading = false;
     markRequestSuccess();
     render();
@@ -3880,8 +3934,11 @@ function replyView(): {
   suggested: boolean;
 } {
   const voice = state.replyOptions.find((option) => option.action === "voice");
+  // Typing is always the phone surface; the reply list does not hand off to it.
   const ordered = orderReplyOptions(
-    state.replyOptions.filter((option) => option.action !== "voice"),
+    state.replyOptions.filter(
+      (option) => option.action !== "voice" && option.action !== "phone",
+    ),
   );
   const page = pageChoices(ordered, state.replyPage, 3);
   // Voice is a method, not a suggestion: first row of the first page, where
@@ -4237,13 +4294,6 @@ async function executeReply(option: ReplyOption): Promise<void> {
       state.screen = "chat";
       render();
       await loadChat(false);
-      return;
-    }
-    if (option.action === "phone") {
-      phoneText.focus();
-      setPhoneStatus("Type on the phone, then send.");
-      state.screen = "chat";
-      render();
       return;
     }
     if (option.action === "choices") {
@@ -5274,7 +5324,9 @@ function render(): void {
         ? clampLine(state.answerError, 60)
         : "Tap choose · Back ×2";
     if (setPreview(header, body, footer, items)) {
-      void showPage(listPage(header, items, footer, body));
+      void showPage(
+        listPage(header, items.map(stripActionPrefix), footer, body),
+      );
     }
     return;
   }
@@ -5293,7 +5345,7 @@ function render(): void {
         ? clampLine(state.answerError, 60)
         : "Tap edit · Send all";
     if (setPreview(header, items.join("\n"), footer, items)) {
-      void showPage(listPage(header, items, footer));
+      void showPage(listPage(header, items.map(stripActionPrefix), footer));
     }
     return;
   }
@@ -5303,7 +5355,12 @@ function render(): void {
     const items = reviewRows().map((row) => row.label);
     if (setPreview(header, body, "Tap send · Back ×2", items)) {
       void showPage(
-        listPage(header, items, "Tap send · Back ×2", body),
+        listPage(
+          header,
+          items.map(stripActionPrefix),
+          "Tap send · Back ×2",
+          body,
+        ),
       );
     }
     return;
@@ -5360,7 +5417,9 @@ function render(): void {
           ? "Swipe choose · Tap to review · Back ×2"
           : "Tap choose · Back ×2";
     if (setPreview(header, body, footer, items)) {
-      void showPage(listPage(header, items, footer, body));
+      void showPage(
+        listPage(header, items.map(stripActionPrefix), footer, body),
+      );
     }
     return;
   }
@@ -5636,6 +5695,22 @@ function refreshMirrorBody(): void {
     });
 }
 
+function noteSuggestionCursor(): void {
+  if (!state.question) return;
+  if (state.screen !== "answer" && state.screen !== "batch") return;
+  const rows = state.screen === "batch" ? batchQuestionRows() : answerRows();
+  const row = rows[previewCursor];
+  if (!row || row.kind !== "action" || row.action !== "suggested") return;
+  if (state.screen === "batch") {
+    const question = batchQuestion();
+    if (question) {
+      prefetchAnswerSuggestions({ kind: "batch", questionId: question.id });
+    }
+  } else {
+    prefetchAnswerSuggestions({ kind: "answer" });
+  }
+}
+
 function moveMirror(direction: -1 | 1): void {
   if (!previewListItems || previewListItems.length === 0) return;
   previewCursor = Math.min(
@@ -5644,6 +5719,7 @@ function moveMirror(direction: -1 | 1): void {
   );
   updatePreviewSelection();
   refreshMirrorBody();
+  noteSuggestionCursor();
 }
 
 function setMirrorCursor(index: number): void {
@@ -5651,6 +5727,7 @@ function setMirrorCursor(index: number): void {
   previewCursor = Math.min(Math.max(0, index), previewListItems.length - 1);
   updatePreviewSelection();
   refreshMirrorBody();
+  noteSuggestionCursor();
 }
 
 function renderPreviewList(): void {

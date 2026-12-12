@@ -21,6 +21,8 @@ import {
   firstMissingBatchAnswer,
   isFreeAnswerSentinel,
   questionOverflows,
+  questionReaderText,
+  questionSummaryOverflows,
   textOverflows,
   replyModelConfigured,
   suggestionQuestionId,
@@ -445,6 +447,25 @@ describe("G2 answer model", () => {
     expect(labels(buildBatchQuestionRows(longQuestion))[0]).toBe(
       "› Read question…",
     );
+  });
+
+  it("shows Read question when only the prefixed summary overflows", () => {
+    // Two raw lines, but the `Q ` prefix pushes the summary to three.
+    const text = `${"a".repeat(53)} ${"b".repeat(52)}`;
+    const longQuestion = question({ text });
+    expect(questionOverflows(text)).toBe(false);
+    expect(questionSummaryOverflows(longQuestion, "Q  ")).toBe(true);
+    expect(
+      labels(buildAnswerRows(longQuestion, prompt({ questions: [longQuestion] }))),
+    ).toContain("› Read question…");
+  });
+
+  it("shows the reader for a clipped context line and includes the context", () => {
+    const context =
+      "The backfill held a write lock for eleven minutes, and the rollback path was never tested before the deploy.";
+    const withContext = question({ text: "Ship it?", context });
+    expect(questionSummaryOverflows(withContext, "Q  ")).toBe(true);
+    expect(questionReaderText(withContext)).toBe(`Ship it?\n\n${context}`);
   });
 
   it("prefers choice description for review and falls back to full text", () => {

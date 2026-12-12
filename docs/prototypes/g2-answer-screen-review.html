@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G2 answer screen — prototype</title>
+<style>
+  :root { --green:#00ff00; --ink:#dfe8e0; --muted:#98a49a; --line:#2b362d; --panel:#111612; --bg:#0b0d0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px; background:var(--bg); color:var(--ink); font-family:"Inter",ui-sans-serif,system-ui,sans-serif; }
+  header { max-width:980px; margin:0 auto 20px; }
+  h1 { font-size:16px; margin:0 0 6px; }
+  h2 { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:22px 0 6px; }
+  p { margin:0 0 12px; color:var(--muted); font-size:12px; line-height:1.6; }
+  .flow { font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:11px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; max-width:980px; margin:12px auto 0; white-space:pre-wrap; }
+  .wrap { max-width:980px; margin:0 auto; }
+  .shot { width:864px; height:432px; overflow:hidden; border:1px solid #1e2a21; border-radius:10px; background:#020604; margin:8px 0; }
+  .screen { width:576px; height:288px; transform:scale(1.5); transform-origin:top left; color:var(--green); font-family:"Inter","DejaVu Sans",sans-serif; font-size:15px; line-height:27px; letter-spacing:.01em; position:relative; user-select:none; }
+  .h { position:absolute; top:2px; left:8px; right:8px; height:30px; line-height:30px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .b { position:absolute; top:34px; left:8px; right:8px; height:52px; overflow:hidden; white-space:pre; }
+  .l { position:absolute; top:88px; left:8px; right:8px; height:156px; overflow:hidden; }
+  .r { height:37px; line-height:37px; white-space:pre; overflow:hidden; }
+  .f { position:absolute; left:8px; right:8px; bottom:8px; height:28px; line-height:28px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .note { color:var(--muted); font-size:12px; line-height:1.6; max-width:864px; }
+  .tag { color:var(--green); font-weight:600; }
+  @media (max-width:950px) { .shot { width:100%; height:auto; aspect-ratio:2/1; } .screen { transform:scale(1); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>G2 answer screen — prototype</h1>
+  <p>Read question stays first. The answer screen keeps the <b>Suggested answers</b> row; moving the marker onto it prefetches and caches the candidates. The phone owns typing.</p>
+</header>
+
+<div class="flow">CHAT —tap ? Answer→ ANSWER
+  ├─ Read question… ─→ READER ─Back→ ANSWER
+  ├─ choice ─→ REVIEW ─Send→ SENT ─tap/Back→ CHAT
+  ├─ Speak answer ─→ VOICE ─Send→ SENT
+  └─ Suggested answers ─→ SUGGESTED ─candidate→ REVIEW
+        cursor on row ╌ prefetch + cache (no screen)</div>
+
+<div class="wrap">
+  <h2>1 · Free-form</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">› Read question…</div>
+      <div class="r">  Speak answer</div>
+      <div class="r">  Suggested answers</div>
+    </div>
+    <div class="f">Tap choose · Back ×2</div>
+  </div></div>
+  <p class="note"><span class="tag">Keep the row.</span> When the cursor lands on <b>Suggested answers</b>, start the fetch. Cache by session + question revision; moving away and back does not fetch again. The click opens <b>SUGGESTED</b> instantly.</p>
+
+  <h2>2 · Choices — top</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">› Read question…</div>
+      <div class="r">  1 Yes, rerun</div>
+      <div class="r">  2 No, keep current</div>
+      <div class="r">  Speak answer</div>
+    </div>
+    <div class="f">Swipe choose · Tap to review · Back ×2</div>
+  </div></div>
+  <p class="note">Choices lead. <b>Suggested answers</b> is one scroll below. A choice opens <b>REVIEW</b>, never sends from this screen.</p>
+
+  <h2>3 · Choices — scrolled to the door</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">  1 Yes, rerun</div>
+      <div class="r">  2 No, keep current</div>
+      <div class="r">  Speak answer</div>
+      <div class="r">› Suggested answers</div>
+    </div>
+    <div class="f">Swipe choose · Tap to review · Back ×2</div>
+  </div></div>
+  <p class="note">The generated list stays a secondary door. Moving onto it can prefetch.</p>
+
+  <h2>4 · Suggested answers</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">SUGGESTED · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">› Ship it.</div>
+      <div class="r">  Not yet.</div>
+      <div class="r">  Maybe later.</div>
+    </div>
+    <div class="f">Tap review · Back ×2</div>
+  </div></div>
+  <p class="note">A candidate opens <b>REVIEW</b>. The footer says <b>Tap review</b>, not “send”, because the tap does not send yet.</p>
+
+  <h2>5 · Phone, same moment</h2>
+  <div class="shot"><div class="screen" style="color:var(--ink);background:#0c110d;padding:10px;width:576px;height:288px;">
+    <div style="font-size:12px;color:var(--muted);">Question · Update and setup new workflow</div>
+    <div style="font-size:14px;line-height:1.5;margin-top:8px;">Want me to rerun the three with the fixes, and if so — same seeds so you can compare like-for-like?</div>
+    <div style="margin-top:12px;font-size:12px;color:var(--muted);">Type a different answer…</div>
+    <div style="margin-top:6px;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:13px;">Type an answer…</div>
+    <div style="margin-top:8px;display:inline-block;background:#d8ffd7;color:#071008;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:600;">Send answer</div>
+  </div></div>
+  <p class="note">Typing here does not move the glasses. The phone is a parallel surface; the glass keeps its current screen.</p>
+
+  <h2>6 · Marker systems — pick one</h2>
+  <p class="note">Same answer screen and same selected row. The marker is the cursor in the first column; the row text follows. A child row is shown underneath so you can see the collision.</p>
+
+  <h2 style="margin-top:14px;color:var(--ink);font-size:12px;letter-spacing:0;">C · marker only — current</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">› Read question…</div>
+      <div class="r">  Speak answer</div>
+      <div class="r">  Suggested answers</div>
+    </div>
+    <div class="f">Tap choose · Back ×2</div>
+  </div></div>
+  <div class="shot"><div class="screen">
+    <div class="h">ATTENTION 2</div>
+    <div class="l" style="top:34px;">
+      <div class="r">› ›? Fix auth race</div>
+      <div class="r">  ● Other session</div>
+    </div>
+  </div></div>
+  <p class="note">Cleanest, but unselected actions lose their chevron, and a selected child row still doubles: <b>› ›?</b>.</p>
+
+  <h2 style="margin-top:14px;color:var(--ink);font-size:12px;letter-spacing:0;">B · caret cursor + chevron action</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">&gt; › Read question…</div>
+      <div class="r">  › Speak answer</div>
+      <div class="r">  › Suggested answers</div>
+    </div>
+    <div class="f">Tap choose · Back ×2</div>
+  </div></div>
+  <div class="shot"><div class="screen">
+    <div class="h">ATTENTION 2</div>
+    <div class="l" style="top:34px;">
+      <div class="r">&gt; ›? Fix auth race</div>
+      <div class="r">  ● Other session</div>
+    </div>
+  </div></div>
+  <p class="note"><b>Recommended.</b> The cursor is a distinct caret, actions keep their chevron, and a selected child is <b>&gt; ›?</b>. Only the cursor glyph changes.</p>
+
+  <h2 style="margin-top:14px;color:var(--ink);font-size:12px;letter-spacing:0;">A · chevron cursor + arrow action</h2>
+  <div class="shot"><div class="screen">
+    <div class="h">ANSWER · Update and setup new workflow</div>
+    <div class="b">Q  Want me to rerun the three with the fixes,
+   and if so — same seeds (2901–2906) so you can…</div>
+    <div class="l">
+      <div class="r">› → Read question…</div>
+      <div class="r">  → Speak answer</div>
+      <div class="r">  → Suggested answers</div>
+    </div>
+    <div class="f">Tap choose · Back ×2</div>
+  </div></div>
+  <div class="shot"><div class="screen">
+    <div class="h">ATTENTION 2</div>
+    <div class="l" style="top:34px;">
+      <div class="r">› →? Fix auth race</div>
+      <div class="r">  ● Other session</div>
+    </div>
+  </div></div>
+  <p class="note">The action and child glyph becomes <b>→</b>. The cue is always visible, but this is a larger vocabulary change than B.</p>
+</div>
+</body>
+</html>

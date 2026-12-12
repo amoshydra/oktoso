@@ -48,6 +48,15 @@ export function phoneListWindow(
  * so the body never grows past `MIRROR_LINES`. Every row is clamped to 52
  * characters because the two-character marker prefix fills the 54-column line.
  */
+/**
+ * Strip the action-row chevron for the glass marker list. Only answer/review
+ * action labels are passed through this; child rows (`›?`, `›■`) and the
+ * symbol legend keep their prefix.
+ */
+export function stripActionPrefix(label: string): string {
+  return label.startsWith("› ") ? label.slice(2) : label;
+}
+
 export function phoneListBody(
   summary: string,
   items: string[],
@@ -71,12 +80,7 @@ export function phoneListBody(
     .slice(nextStart, nextStart + visible)
     .map((item, offset) => {
       const marker = nextStart + offset === cursor ? "›" : " ";
-      // The marker owns the chevron on the glass. Action rows carry their own
-      // `› ` prefix for the phone list; strip it so the selected row is not
-      // rendered as `› › Action`. Child rows use `›?`/`›■` with no space, so
-      // they keep their prefix.
-      const label = item.startsWith("› ") ? item.slice(2) : item;
-      return `${marker} ${clampLine(label, 52)}`;
+      return `${marker} ${clampLine(item, 52)}`;
     });
 
   return {

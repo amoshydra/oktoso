@@ -138,7 +138,8 @@ Seed or open a session with at least 300 readable lines.
 
 | ID | Action | Expected |
 |---|---|---|
-| Q1 | Open a session whose latest message asks a yes/no question. | Footer shows `? Answer`; tap opens `ANSWER` with Yes/No. |
+| Q1 | Open a session whose latest message asks a yes/no question. | Footer shows `? Answer`; tap opens `ANSWER` with Yes/No. If the summary clips, `Read question…` is the first row. |
+| Q1b | Open a free-form question and move the marker onto `Suggested answers`. | The fetch starts before the click; the list opens instantly and moving away/back does not fetch again. |
 | Q2 | Tap a choice. | `SENT` shows the exact text; the hub accepts it once. |
 | Q3 | Select a destructive choice. | `CONFIRM` appears with Send/Cancel; Cancel returns to the choices. |
 | Q4 | Choose **Type answer**. | The phone keyboard focuses; sending updates the chat. |
@@ -147,8 +148,8 @@ Seed or open a session with at least 300 readable lines.
 | Q7 | Retry a failed send. | The same idempotency key is reused; no duplicate message appears. |
 | Q8 | Answer a question with a provider-native form. | The glasses route to `Answer in Inbox`; the form is authoritative. |
 | Q9 | Trigger a provider-native `question` tool call (not a form). | Footer shows `? Answer`; tap opens `ANSWER` with the tool choices and free-text fallback. |
-| Q10 | Tap Chat while the agent is running with no pending question. | `REPLY` opens with grounded model suggestions, then `Stop` and `Phone keyboard`. |
-| Q11 | Tap Chat after a finished turn with no question or decision. | `REPLY` opens with grounded next/verify/extend/ask suggestions and `Phone keyboard`. |
+| Q10 | Tap Chat while the agent is running with no pending question. | `REPLY` opens with grounded model suggestions and `Stop`; typing stays on the phone card. |
+| Q11 | Tap Chat after a finished turn with no question or decision. | `REPLY` opens with grounded next/verify/extend/ask suggestions; typing stays on the phone card. |
 | Q12 | Tap Chat when the gate says a decision is ready. | `REPLY` opens with model answer / `Alt:` / `Ask:` first. |
 
 ## Multi-question batches

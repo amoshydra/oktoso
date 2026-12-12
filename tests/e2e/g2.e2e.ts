@@ -283,13 +283,17 @@ async function previewIndex(): Promise<number> {
   return match ? Number(match[1]) - 1 : 0;
 }
 
-async function listTap(index: number): Promise<void> {
+async function listScroll(index: number): Promise<void> {
   const current = await previewIndex();
   const delta = index - current;
   const eventType = delta > 0 ? 2 : 1;
   for (let step = 0; step < Math.abs(delta); step += 1) {
     await send({ textEvent: { eventType, eventSource: 0 } });
   }
+}
+
+async function listTap(index: number): Promise<void> {
+  await listScroll(index);
   await send({ textEvent: { eventType: 0, eventSource: 0 } });
 }
 
@@ -1436,12 +1440,14 @@ describe("G2 hosted app", () => {
         }),
       });
     });
+    let answerRequests = 0;
     await target.route("**/reply-options**", async (route) => {
       const url = new URL(route.request().url());
       if (url.searchParams.get("mode") !== "answer") {
         await route.continue();
         return;
       }
+      answerRequests += 1;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -1485,9 +1491,22 @@ describe("G2 hosted app", () => {
     await previewMatches(/\? Answer/);
     await textTap();
     await previewMatches(/ANSWER/);
-    await tapRowMatching(/Suggested answers/);
+
+    const suggested = (await listLabels()).findIndex((label) =>
+      /Suggested answers/.test(label),
+    );
+    expect(suggested).toBeGreaterThanOrEqual(0);
+    // Moving the marker onto the door starts the fetch before the click.
+    await listScroll(suggested);
+    await expect.poll(() => answerRequests).toBe(1);
+    // Moving away and back reuses the cache; no second request.
+    await listScroll(0);
+    await listScroll(suggested);
+    expect(answerRequests).toBe(1);
+    await send({ textEvent: { eventType: 0, eventSource: 0 } });
 
     await previewMatches(/SUGGESTED/);
+    expect(answerRequests).toBe(1);
     expect(await listLabels()).toEqual(["Ship it.", "Not yet."]);
 
     await listTap(0);

@@ -111,6 +111,31 @@ export function questionOverflows(questionText: string): boolean {
 }
 
 /**
+ * Whether the rendered question summary loses text. The single-answer summary
+ * prefixes the question with `Q`, so a question that wraps to two raw lines can
+ * still overflow the two-line summary. The context line has the same issue.
+ */
+export function questionSummaryOverflows(
+  question: PendingQuestion,
+  prefix = "",
+): boolean {
+  const lines = wrapText(`${prefix}${question.text}`, 54, 1000);
+  if (lines.length > 2) return true;
+  return Boolean(
+    question.context &&
+      lines.length < 2 &&
+      wrapText(question.context, 54, 1000).length > 1,
+  );
+}
+
+/** The full text behind `Read question…`, including the context line. */
+export function questionReaderText(question: PendingQuestion): string {
+  return question.context
+    ? `${question.text}\n\n${question.context}`
+    : question.text;
+}
+
+/**
  * The detail text shown on the REVIEW and READ screens for a choice. A tool
  * option's description wins over the short label; otherwise the full answer
  * text is shown.
@@ -186,7 +211,10 @@ export function buildAnswerRows(
     ];
   }
 
-  const questionRow: AnswerRow | undefined = questionOverflows(question.text)
+  const questionRow: AnswerRow | undefined = questionSummaryOverflows(
+    question,
+    "Q  ",
+  )
     ? actionRow("question", "Read question…")
     : undefined;
   const choices: AnswerRow[] = question.choices
@@ -248,7 +276,7 @@ export function buildBatchQuestionRows(
     }));
 
   const rows: AnswerRow[] = [];
-  if (questionOverflows(question.text)) {
+  if (questionSummaryOverflows(question)) {
     rows.push(actionRow("question", "Read question…"));
   }
   rows.push(...choices);

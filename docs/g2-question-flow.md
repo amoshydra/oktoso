@@ -636,9 +636,10 @@ answers follow it when configured.
 └──────────────────────────────────────────────────────────────┘
 ```
 
-No summary container. This screen pages three options at a time (`Stop`,
-`Find choices`, and `Phone keyboard` are on page 2). `Find choices` remains the
-manual escape hatch when detection misses.
+No summary container. This screen pages three options at a time (`Stop` and
+`Find choices` are on page 2). `Find choices` remains the manual escape hatch
+when detection misses. Typing is the phone card/composer; the glass has no
+`Phone keyboard` row.
 
 When the hub's reply model is configured, the reply menu puts the grounded model
 roles first: an **answer**, an **opposite** labelled `Alt: …`, a **next** step
@@ -647,9 +648,9 @@ follow-up labelled `More: …`, and an **ask** labelled `Ask: …`. The canned
 actions follow, starting with `Continue`. The hub still classifies the moment,
 but it calls the model for `reply`, `wait`, and `done`; a running or finished
 turn is still a conversation. A page containing a model suggestion is headed
-`REPLY 1/3 · Suggested`. Model suggestions never replace `Continue`, `Stop`,
-`Find choices`, or `Phone keyboard`; when generation fails or the session has
-no transcript, the canned list is shown alone.
+`REPLY 1/3 · Suggested`. Model suggestions never replace `Continue`, `Stop`, or
+`Find choices`; when generation fails or the session has no transcript, the
+canned list is shown alone. The phone card owns typing.
 
 The same rule applies to `CHOOSE`: choices parsed from the assistant text keep
 the header `CHOOSE n`, while a page containing model-extracted choices reads
@@ -1705,7 +1706,7 @@ prompt may not propagate to the parent UI and can stall the parent turn.
 
 | Case | Behavior | Copy / state |
 |---|---|---|
-| No question | Chat tap opens `reply` for a decision, otherwise `session` actions (`Stop` when running, `Phone keyboard`). | `SESSION` |
+| No question | Chat tap opens `REPLY` for every moment; typing is on the phone card. | `REPLY` |
 | Question is streaming | No prompt; footer keeps `Working`. | `Working` |
 | Multiple questions | Glass batch one question at a time, then `REVIEW` → `Send all`; the phone form is the fallback. | `ANSWER · Q1/2` → `REVIEW · 2 answers` |
 | Question changed while answering | Freeze list; `stale`; no silent swap. | `Question changed. Review before answering.` |

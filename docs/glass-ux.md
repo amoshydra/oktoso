@@ -28,12 +28,10 @@ Attention
 Chat
 ├─ Answer           pending question: choices + Speak answer / Suggested / Read question…
 ├─ Batch            two or more questions: Answer N questions, then review
-├─ Session          reply model off: Stop (running) / Phone keyboard
-├─ More             More replies / Read chat / Stop
-├─ Type             phone keyboard handoff
+├─ Suggested        model answers for the open question; tap to review
 ├─ Reply            answer / opposite (`Alt`) / next (`Next`) / verify
 │                   (`Check`) / extend (`More`) / ask, plus canned
-└─ Phone keyboard   longer text fallback
+└─ Voice            listen / transcribe / Send, hidden without hub STT
 
 Failure (any screen)
 └─ Auth / offline / provider / timeout   Retry or Pair this phone, Back
@@ -94,10 +92,10 @@ does not expose.
   the line is full; it is never cut mid-word. The action affordance and position
   stay first.
 - The header reports `project · session title` so the glass shows which home the session belongs to.
-- Tapping the body opens `ANSWER` when a question is pending. With a reply
-  model configured it opens `REPLY` for every moment, including a running or
-  finished turn. Without one, it opens `SESSION`, a short action list: `Stop`
-  while running and `Phone keyboard`.
+- Tapping the body opens `ANSWER` when a question is pending; otherwise it opens
+  `REPLY`, including for a running or finished turn. The reply list carries the
+  canned actions and is prefetched; the phone card owns typing. There is no
+  glass `Phone keyboard` row.
 - The glasses request `surface=g2`. The hub caps model suggestions at 8 words
   and 46 characters so every label fits the 54-character row, and the reply
   page puts the expected answer first.
