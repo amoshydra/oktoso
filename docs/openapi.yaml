@@ -754,6 +754,10 @@ components:
           type: string
         title:
           type: string
+        origin:
+          type: string
+        readOnly:
+          type: boolean
         project:
           type: string
         directory:
@@ -861,6 +865,10 @@ components:
                 type: string
               title:
                 type: string
+              origin:
+                type: string
+              readOnly:
+                type: boolean
               project:
                 type: string
               directory:

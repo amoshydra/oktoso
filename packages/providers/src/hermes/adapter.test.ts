@@ -212,6 +212,44 @@ describe("HermesAdapter", () => {
     expect(page.data[1]?.parentRef).toBe("pi-hermes:api-1");
   });
 
+  it("marks foreign-owned sessions read-only", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/sessions") {
+        json(response, 200, {
+          object: "list",
+          data: [
+            SESSION_ROW,
+            {
+              ...SESSION_ROW,
+              id: "tg_1",
+              title: "Telegram chat",
+              source: "telegram",
+            },
+          ],
+          has_more: false,
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const page = await adapter.listSessions(
+      { limit: 10 },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(page.data[0]).toMatchObject({
+      nativeID: "api-1",
+      origin: "api_server",
+    });
+    expect(page.data[0]?.readOnly).toBeUndefined();
+    expect(page.data[1]).toMatchObject({
+      nativeID: "tg_1",
+      origin: "telegram",
+      readOnly: true,
+    });
+  });
+
   it("filters the search needle when the server ignores title", async () => {
     const { adapter } = await startServer(({ path, response }) => {
       if (path === "/api/sessions") {

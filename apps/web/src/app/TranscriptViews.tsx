@@ -18,6 +18,7 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
+import { originLabel } from "./session-context";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
 import {
@@ -2298,6 +2299,20 @@ export function SessionDetails(props: {
             value={providerLabel(session.providerID)}
             mono={false}
           />
+          {session.origin ? (
+            <Detail
+              label="Origin"
+              value={originLabel(session.origin) ?? session.origin}
+              mono={false}
+            />
+          ) : null}
+          {session.readOnly ? (
+            <Detail
+              label="Access"
+              value="Read-only · reply in the source surface"
+              mono={false}
+            />
+          ) : null}
           {provider?.baseUrl ? (
             <Detail label="Endpoint" value={provider.baseUrl} />
           ) : null}

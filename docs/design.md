@@ -135,6 +135,8 @@ interface Session {
   providerID: string
   nativeID: string
   title: string
+  origin?: string             // provider surface that owns it (api_server, telegram, cron)
+  readOnly?: boolean          // another surface owns it; the hub cannot write
   project?: string
   directory?: string
   parentRef?: string          // subagent parent

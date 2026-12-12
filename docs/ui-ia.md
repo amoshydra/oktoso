@@ -262,6 +262,14 @@ The sessions view is the full browsing surface.
 └──────────────────────┴────────────────────────────────────────────┘
 ```
 
+### Session origin and read-only
+
+- `origin` is the provider surface that owns the conversation (`api_server`, `telegram`, `cron`, `oneshot`, ...). It is provenance, never a project. Project/directory stays the working context and still drives previews, moves, and new-session prefill.
+- Grouping falls back to the origin label when a session has no project or directory: `Telegram`, `Cron`, `One-shot`, then humanized unknown slugs. `api_server` and a missing origin fall back to `No project`.
+- The `Folder - Task` title convention applies only when a project exists. A Telegram title keeps its dashes instead of being split into a fake folder.
+- A foreign-origin session is read-only. The transcript opens and refreshes on read, but the composer is disabled with a quiet note: `Read-only · this chat is owned by Telegram. Reply there to continue.` The chat header and details read `<Origin> · read-only`; Retry, Continue, Steer, Interrupt, Queue, and approval actions are not offered.
+- Read-only sessions have no live event stream. The hub does not subscribe to another surface's run.
+
 ### Session row
 
 - One status dot: running, idle, error, offline. The row does not repeat the status as a pill; the accessible name carries the status word.
@@ -428,6 +436,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - Drafts autosave shortly after typing and clear after a successful send.
 - Form drafts use the same hub store with namespaced keys: question/attention fields per attention item, and the edit-and-fork textarea per source message. They restore after a route change or reload; answering, Cancel, or Save & fork clears the relevant slot. The tiny status line reads `Saving draft…`, `Draft saved`, or `Draft not saved`.
 - While the agent is running, an interrupt button sits beside send in the composer bar. The same action is available in the details panel.
+- When `session.readOnly` is true the textarea is read-only and Send, Steer, Queue, and Interrupt are disabled, with the ownership note above the composer. No draft is sent and no queue is offered.
 - On OpenCode, Send becomes **Steer** while the agent runs; the buttons carry the state and the bar does not print a shortcut hint. The message lands at the next safe step boundary, running tools finish first, and it stays in the transcript.
 - While OpenCode runs and the provider supports both deliveries, one quiet **Queue** action sits beside Send on desktop and in the `⋯` menu on mobile. It applies to the current draft and queues it for the next idle boundary; it never changes what Send does, so there is no delivery mode to check. The action is absent when the provider cannot steer.
 - Queued messages render as a one-line summary above the composer: `Queued · N · first message…`, with a chevron that expands the list. `Send now`, shown only while the turn is running, promotes an item to steer delivery; Remove cancels it. A delivered item leaves the summary and arrives through the transcript. The count is announced when it changes.

@@ -63,6 +63,9 @@ than optional methods of their own.
   SDK.
 - **Declare failures, not successes.** `sendMessage` resolves once the provider
   accepted the prompt; a turn that fails later arrives as a message or event.
+- **Report origin and read-only.** Set `origin` to the provider's native
+  surface label and `readOnly: true` when another surface owns the session.
+  The hub still lists and reads those sessions, but it must not offer writes.
 - **Do not read provider databases or files.** Everything goes through the
   provider's API.
 

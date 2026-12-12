@@ -1056,6 +1056,8 @@ export class HermesAdapter implements ProviderAdapter {
 
   private toSession(row: HermesSessionRaw): Session {
     const status = this.statusFor(row);
+    const origin = row.source?.trim();
+    const readOnly = Boolean(origin && origin !== "api_server");
     const cost = row.actual_cost_usd ?? row.estimated_cost_usd;
     const tokens =
       row.input_tokens !== undefined || row.output_tokens !== undefined
@@ -1071,6 +1073,8 @@ export class HermesAdapter implements ProviderAdapter {
       providerID: this.id,
       nativeID: row.id,
       title: row.title?.trim() || "Hermes session",
+      ...(origin ? { origin } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
       status,
       unread: false,
       updatedAt: toMillis(row.last_active ?? row.ended_at ?? row.started_at),

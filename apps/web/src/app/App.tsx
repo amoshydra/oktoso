@@ -73,6 +73,7 @@ import {
 } from "./composer-inline";
 import { downloadAttachment, saveBlob } from "./download";
 import { FilePreview } from "./FilePreview";
+import { originLabel } from "./session-context";
 import { trapTabKey } from "./focus";
 import { Icon, type IconName } from "./Icon";
 import { Markdown } from "./Markdown";
@@ -1826,6 +1827,8 @@ function SessionDetail(props: {
   const workspaceMissing = session?.workspace?.state === "missing";
   const workspaceArchived = session?.workspace?.state === "archived";
   const workspaceBlocked = workspaceMissing || workspaceArchived;
+  const readOnly = Boolean(session?.readOnly);
+  const sessionOrigin = originLabel(session?.origin);
   const [previewPath, setPreviewPath] = useState<string | undefined>(
     props.previewPath,
   );
@@ -1984,8 +1987,8 @@ function SessionDetail(props: {
   const [documentVisible, setDocumentVisible] = useState(
     () => document.visibilityState === "visible",
   );
-  const canSteer = Boolean(sessionProvider?.capabilities.steer);
-  const canQueue = Boolean(sessionProvider?.capabilities.queue);
+  const canSteer = Boolean(sessionProvider?.capabilities.steer) && !readOnly;
+  const canQueue = Boolean(sessionProvider?.capabilities.queue) && !readOnly;
   const running = session?.status === "running";
   const queuedItems = useMemo(
     () =>
@@ -3643,6 +3646,14 @@ function SessionDetail(props: {
       );
       return;
     }
+    if (readOnly) {
+      setSendError(
+        `This chat is read-only. It is owned by ${
+          sessionOrigin ?? "another surface"
+        }; reply there to continue.`,
+      );
+      return;
+    }
     if (
       relayTargetStatus &&
       (relayTargetStatus.kind === "incomplete" ||
@@ -5008,6 +5019,15 @@ function SessionDetail(props: {
                       <span className="mono">{session.model}</span>
                     </>
                   ) : null}
+                  {sessionOrigin ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {sessionOrigin}
+                        {session.readOnly ? " · read-only" : ""}
+                      </span>
+                    </>
+                  ) : null}
                   <span className={`status-chip ${session.status}`}>
                     <i />
                     {statusLabel(session.status)}
@@ -5072,11 +5092,15 @@ function SessionDetail(props: {
                       }
                       canRetry={
                         Boolean(sessionProvider?.capabilities.retry) &&
-                        !selectionSaving
+                        !selectionSaving &&
+                        !readOnly
                       }
                       retryBusy={retryBusy === item.message.id}
                       onRetry={(messageId) => void retryMessage(messageId)}
-                      canContinue={Boolean(sessionProvider?.capabilities.send)}
+                      canContinue={
+                        Boolean(sessionProvider?.capabilities.send) &&
+                        !readOnly
+                      }
                       continueBusy={continueBusy === item.message.id}
                       onContinue={(messageId) => void continueTurn(messageId)}
                       onRetryOptimistic={(message) => void retryOptimistic(message)}
@@ -5494,6 +5518,12 @@ function SessionDetail(props: {
               {!online ? (
                 <p className="composer-offline-note" role="status">
                   Offline · sends will be queued.
+                </p>
+              ) : null}
+              {readOnly ? (
+                <p className="composer-offline-note" role="status">
+                  Read-only · this chat is owned by{" "}
+                  {sessionOrigin ?? "another surface"}. Reply there to continue.
                 </p>
               ) : null}
               {queuedItems.length > 0 ? (
@@ -5968,9 +5998,13 @@ function SessionDetail(props: {
                         ? "Restore this session to continue"
                         : workspaceMissing
                           ? "Move this session to continue"
-                          : "Reply…"
+                          : readOnly
+                            ? `Read-only · owned by ${
+                                sessionOrigin ?? "another surface"
+                              }`
+                            : "Reply…"
                     }
-                    readOnly={workspaceBlocked}
+                    readOnly={workspaceBlocked || readOnly}
                     onChange={(event) => {
                       updateDraft(event.currentTarget.value);
                       syncPicker();
@@ -6308,7 +6342,7 @@ function SessionDetail(props: {
                       <button
                         className="btn small composer-interrupt"
                         type="button"
-                        disabled={interrupting}
+                        disabled={interrupting || readOnly}
                         aria-label={
                           interrupting
                             ? "Interrupting"
@@ -6339,6 +6373,7 @@ function SessionDetail(props: {
                         type="button"
                         aria-label="Queue message for the running agent"
                         disabled={
+                          readOnly ||
                           sending ||
                           (!draft.trim() && attachments.length === 0) ||
                           dictationBusy ||
@@ -6366,6 +6401,7 @@ function SessionDetail(props: {
                                 : "Send message"
                       }
                       disabled={
+                        readOnly ||
                         workspaceBlocked ||
                         sending ||
                         (!draft.trim() && attachments.length === 0) ||

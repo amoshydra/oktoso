@@ -70,6 +70,52 @@ describe("sessionFolderContext", () => {
     expect(context.path).toBe("TREK / atlas");
   });
 
+  it("groups a session without a project under its source", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Family - plans",
+        project: undefined,
+        directory: undefined,
+        origin: "telegram",
+      }),
+    );
+
+    expect(context.folder).toBe("Telegram");
+    expect(context.path).toBe("Telegram");
+    expect(context.title).toBe("Family - plans");
+    expect(context.repo).toBeUndefined();
+  });
+
+  it("keeps the hub surface under No project", () => {
+    const context = sessionFolderContext(
+      session({
+        title: "Hello - world",
+        project: undefined,
+        directory: undefined,
+        origin: "api_server",
+      }),
+    );
+
+    expect(context.folder).toBe("No project");
+    expect(context.title).toBe("Hello - world");
+  });
+
+  it("humanizes scheduled and one-shot sources", () => {
+    const oneShot = sessionFolderContext(
+      session({ project: undefined, directory: undefined, origin: "oneshot" }),
+    );
+    const cron = sessionFolderContext(
+      session({ project: undefined, directory: undefined, origin: "cron" }),
+    );
+    const unknown = sessionFolderContext(
+      session({ project: undefined, directory: undefined, origin: "discord" }),
+    );
+
+    expect(oneShot.folder).toBe("One-shot");
+    expect(cron.folder).toBe("Cron");
+    expect(unknown.folder).toBe("Discord");
+  });
+
   it("leaves a title without a prefix alone", () => {
     const context = sessionFolderContext(
       session({

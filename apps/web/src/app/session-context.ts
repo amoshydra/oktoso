@@ -30,6 +30,28 @@ function directoryName(directory: string | undefined): string | undefined {
   return name || undefined;
 }
 
+const ORIGIN_LABELS: Record<string, string> = {
+  telegram: "Telegram",
+  cron: "Cron",
+  oneshot: "One-shot",
+};
+
+/**
+ * Human label for the surface that owns a session. `api_server` is the hub's
+ * own surface and returns undefined so it falls back to "No project".
+ */
+export function originLabel(origin: string | undefined): string | undefined {
+  if (!origin) return undefined;
+  if (origin === "api_server") return undefined;
+  const known = ORIGIN_LABELS[origin];
+  if (known) return known;
+  return origin
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 /**
  * Split a manually prefixed title into a folder label and a task title.
  *
@@ -42,10 +64,9 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
     typeof session.title === "string" && session.title.trim()
       ? session.title.trim()
       : "Untitled session";
-  const project =
-    session.project?.trim() ||
-    directoryName(session.directory) ||
-    "No project";
+  const namedProject =
+    session.project?.trim() || directoryName(session.directory);
+  const project = namedProject || originLabel(session.origin) || "No project";
   const projectSegments = project
     .split("/")
     .map((part) => part.trim())
@@ -54,7 +75,11 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
   const baseSegments =
     projectSegments.length > 0 ? projectSegments : [folder];
 
-  const match = rawTitle.match(/^(.+?)\s*[-–—]\s+(.+)$/);
+  // The `Folder - Task` convention belongs to work sessions. A messaging or
+  // scheduled conversation with no project keeps its title intact.
+  const match = namedProject
+    ? rawTitle.match(/^(.+?)\s*[-–—]\s+(.+)$/)
+    : null;
   const prefix = match?.[1]?.trim();
   const title = match?.[2]?.trim() || rawTitle;
   const repo =

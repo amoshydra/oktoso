@@ -29,6 +29,10 @@ export const zSession = z.object({
   providerID: zProviderID,
   nativeID: z.string(),
   title: z.string(),
+  /** Provider-native surface that owns the conversation (api_server, telegram, cron, ...). */
+  origin: z.string().optional(),
+  /** True when another surface owns the session, so the hub cannot write to it. */
+  readOnly: z.boolean().optional(),
   project: z.string().optional(),
   directory: z.string().optional(),
   parentRef: z.string().optional(),
