@@ -111,3 +111,45 @@ describe("ProviderRegistry health checks", () => {
     expect(registry.adapter("disabled")?.id).toBe("disabled");
   });
 });
+
+describe("ProviderRegistry adapter replacement", () => {
+  it("keeps the adapter for a cosmetic edit", () => {
+    const registry = new ProviderRegistry([config], logger);
+    const before = registry.adapters()[0];
+
+    registry.replace({ ...config, name: "Renamed" });
+
+    expect(registry.adapters()[0]).toBe(before);
+  });
+
+  it("rebuilds the adapter and clears runs when the endpoint changes", () => {
+    const runs = {
+      list: () => [],
+      replace: vi.fn(async () => undefined),
+    };
+    const registry = new ProviderRegistry([config], logger, undefined, runs);
+    const before = registry.adapters()[0];
+
+    registry.replace({ ...config, baseUrl: "http://192.0.2.11:8642" });
+
+    expect(registry.adapters()[0]).not.toBe(before);
+    expect(runs.replace).toHaveBeenCalledWith("pi-hermes", []);
+  });
+
+  it("keeps the run index for a credential change on the same host", () => {
+    const runs = {
+      list: () => [],
+      replace: vi.fn(async () => undefined),
+    };
+    const registry = new ProviderRegistry([config], logger, undefined, runs);
+    const before = registry.adapters()[0];
+
+    registry.replace({
+      ...config,
+      auth: { kind: "bearer", token: "rotated" },
+    });
+
+    expect(registry.adapters()[0]).not.toBe(before);
+    expect(runs.replace).not.toHaveBeenCalledWith("pi-hermes", []);
+  });
+});

@@ -17,6 +17,7 @@ import type {
 import type {
   ProviderAdapter,
   ProviderEvent,
+  ProviderRunStore,
   ProviderSendInput,
 } from "../types";
 import { ProviderError } from "../errors";
@@ -30,6 +31,8 @@ export interface HermesAdapterOptions {
   id: string;
   baseUrl: string;
   token: string;
+  /** Durable run index; Hermes has no endpoint that lists runs. */
+  runs?: ProviderRunStore;
 }
 
 /**
@@ -201,11 +204,29 @@ export class HermesAdapter implements ProviderAdapter {
   /** Runs this adapter started, for prompt/control reconciliation. */
   private readonly knownRuns = new Map<string, string>();
   private readonly clarifications = new Map<string, HermesClarification>();
+  /** Stored transcript id -> the live id clients already hold, per session. */
+  private readonly storedToLive = new Map<string, string>();
+  private readonly runs?: ProviderRunStore;
+  /** Runs loaded from the store; verified against the provider once. */
+  private readonly restoredRuns = new Set<string>();
 
   constructor(options: HermesAdapterOptions) {
     this.id = options.id;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.token = options.token;
+    this.runs = options.runs;
+    const cutoff = Date.now() - 24 * 60 * 60 * 1_000;
+    for (const record of this.runs?.list(this.id) ?? []) {
+      if (record.updatedAt !== undefined && record.updatedAt < cutoff) continue;
+      this.knownRuns.set(record.runID, record.sessionRef);
+      const separator = record.sessionRef.indexOf(":");
+      const nativeID =
+        separator >= 0
+          ? record.sessionRef.slice(separator + 1)
+          : record.sessionRef;
+      this.activeRuns.set(nativeID, record.runID);
+      this.restoredRuns.add(record.runID);
+    }
   }
 
   async subscribe(
@@ -216,8 +237,13 @@ export class HermesAdapter implements ProviderAdapter {
     const clear = () => {
       if (this.eventSink === onEvent) this.eventSink = undefined;
       this.live.clear();
+      // A superseded adapter must stop consuming run streams; the registry
+      // subscribes the new instance, which resumes from the stream itself.
+      for (const controller of this.runStreams.values()) controller.abort();
+      this.runStreams.clear();
     };
     signal.addEventListener("abort", clear, { once: true });
+    this.resumeRuns();
     return () => {
       clear();
       signal.removeEventListener("abort", clear);
@@ -250,6 +276,7 @@ export class HermesAdapter implements ProviderAdapter {
     query: SessionListQuery,
     signal: AbortSignal,
   ): Promise<SessionPage> {
+    await this.verifyRestored(signal);
     const search = query.q?.trim();
     const rows = await this.sessionRows(search, signal);
     // The hub merges provider search results without re-checking the needle,
@@ -271,6 +298,7 @@ export class HermesAdapter implements ProviderAdapter {
   }
 
   async getSession(ref: string, signal: AbortSignal): Promise<Session> {
+    await this.verifyRestored(signal);
     const nativeID = this.nativeID(ref);
     const payload = await this.request<
       HermesSessionRaw | { session?: HermesSessionRaw }
@@ -382,6 +410,7 @@ export class HermesAdapter implements ProviderAdapter {
     }
     this.activeRuns.set(nativeID, runID);
     this.knownRuns.set(runID, ref);
+    this.persistRuns();
     const controller = new AbortController();
     this.runStreams.set(runID, controller);
     void this.followRun(ref, nativeID, runID, controller);
@@ -407,14 +436,14 @@ export class HermesAdapter implements ProviderAdapter {
     );
     this.runStreams.get(runID)?.abort();
     this.runStreams.delete(runID);
-    this.activeRuns.delete(nativeID);
-    this.forgetRun(runID);
+    this.dropRun(runID);
   }
 
   async listAttention(
     _directories: string[],
     signal: AbortSignal,
   ): Promise<Attention[]> {
+    await this.verifyRestored(signal);
     const runIDs = new Set<string>(this.knownRuns.keys());
     for (const item of this.pending.values()) runIDs.add(item.runID);
     for (const item of this.clarifications.values()) runIDs.add(item.runID);
@@ -437,6 +466,10 @@ export class HermesAdapter implements ProviderAdapter {
           ?.sessionRef;
       if (detail === null) {
         this.forgetRun(runID);
+        continue;
+      }
+      if (isTerminalRunStatus(detail.status)) {
+        this.dropRun(runID);
         continue;
       }
 
@@ -684,9 +717,8 @@ export class HermesAdapter implements ProviderAdapter {
       if (this.runStreams.get(runID) === controller) {
         this.runStreams.delete(runID);
       }
-      if (this.activeRuns.get(nativeID) === runID) {
-        this.activeRuns.delete(nativeID);
-      }
+      // A closed stream is not a finished run: keep the run addressable until
+      // the provider reports a terminal status or 404.
     }
   }
 
@@ -744,6 +776,10 @@ export class HermesAdapter implements ProviderAdapter {
         const content =
           typeof payload.content === "string" ? payload.content : undefined;
         this.completeLive(sessionRef, messageID, content);
+        // The live parts and ids are a projection. Once the provider has the
+        // row, emit that projection so a refetch does not look like a second
+        // message.
+        void this.finishFromProvider(sessionRef, messageID, content);
         return;
       }
       case "approval.request": {
@@ -764,9 +800,7 @@ export class HermesAdapter implements ProviderAdapter {
       case "run.failed":
       case "run.cancelled":
       case "run.completed": {
-        this.activeRuns.delete(nativeID);
-        this.knownRuns.delete(runID);
-        this.clearRun(runID);
+        this.dropRun(runID);
         return;
       }
       default:
@@ -803,8 +837,76 @@ export class HermesAdapter implements ProviderAdapter {
   }
 
   private forgetRun(runID: string): void {
+    this.dropRun(runID);
+  }
+
+  /**
+   * A durable run is only trusted until the provider confirms it. Verify once
+   * on the first read so a run that ended while the hub was down cannot leave
+   * the session reporting running and make the next send a Steer.
+   */
+  private async verifyRestored(signal: AbortSignal): Promise<void> {
+    if (this.restoredRuns.size === 0) return;
+    const runIDs = [...this.restoredRuns];
+    this.restoredRuns.clear();
+    await Promise.all(
+      runIDs.map(async (runID) => {
+        const detail = await this.runDetail(runID, signal);
+        if (detail === undefined) {
+          this.restoredRuns.add(runID);
+          return;
+        }
+        if (
+          detail === null ||
+          isTerminalRunStatus(detail.status)
+        ) {
+          this.dropRun(runID, { persist: false });
+        }
+      }),
+    );
+    this.persistRuns();
+  }
+
+  /** Resume the event stream for every run that survived a restart. */
+  private resumeRuns(): void {
+    for (const [runID, sessionRef] of this.knownRuns) {
+      if (this.runStreams.has(runID)) continue;
+      const separator = sessionRef.indexOf(":");
+      const nativeID =
+        separator >= 0 ? sessionRef.slice(separator + 1) : sessionRef;
+      const controller = new AbortController();
+      this.runStreams.set(runID, controller);
+      void this.followRun(sessionRef, nativeID, runID, controller);
+    }
+  }
+
+  private dropRun(
+    runID: string,
+    options: { persist?: boolean } = {},
+  ): void {
     this.knownRuns.delete(runID);
+    for (const [nativeID, active] of this.activeRuns) {
+      if (active === runID) this.activeRuns.delete(nativeID);
+    }
     this.clearRun(runID);
+    if (options.persist !== false) this.persistRuns();
+  }
+
+  /** Write the run index; IDs only, capped so a crash loop cannot grow it. */
+  private persistRuns(): void {
+    if (!this.runs) return;
+    const active = new Set(this.activeRuns.values());
+    const records = [...this.knownRuns]
+      .slice(-50)
+      .map(([runID, sessionRef]) => ({
+        runID,
+        sessionRef,
+        ...(active.has(runID)
+          ? { status: "running" as const }
+          : { status: "idle" as const }),
+        updatedAt: Date.now(),
+      }));
+    void this.runs.replace(this.id, records).catch(() => undefined);
   }
 
   private toClarification(
@@ -968,6 +1070,9 @@ export class HermesAdapter implements ProviderAdapter {
     payload: Record<string, unknown>,
   ): void {
     const name = stringField(payload, "tool_name") ?? "tool";
+    const callID =
+      stringField(payload, "tool_call_id") ??
+      stringField(payload, "call_id");
     const status =
       kind === "tool.started" ? "running" : kind === "tool.failed" ? "failed" : "completed";
     const preview =
@@ -975,7 +1080,9 @@ export class HermesAdapter implements ProviderAdapter {
     const state = this.ensureLive(sessionRef, messageID);
     const running = state.parts.find(
       (part): part is Extract<MessagePart, { type: "tool" }> =>
-        part.type === "tool" && part.name === name && part.status === "running",
+        part.type === "tool" &&
+        (callID ? part.id === callID : part.name === name) &&
+        part.status === "running",
     );
     if (running) {
       running.status = status;
@@ -983,7 +1090,7 @@ export class HermesAdapter implements ProviderAdapter {
     } else {
       state.parts.push({
         type: "tool",
-        id: `${messageID}:${name}:${state.parts.length}`,
+        id: callID ?? `${messageID}:${name}:${state.parts.length}`,
         name,
         status,
         ...(payload.args !== undefined ? { input: payload.args } : {}),
@@ -1001,14 +1108,62 @@ export class HermesAdapter implements ProviderAdapter {
     const key = `${sessionRef}:${messageID}`;
     const state = this.live.get(key) ?? this.ensureLive(sessionRef, messageID);
     if (content !== undefined) {
-      const tools = state.parts.filter((part) => part.type === "tool");
+      // Replace the streamed text but keep tools and any other part kinds.
+      const rest = state.parts.filter((part) => part.type !== "text");
       state.parts = [
         ...(content ? [{ type: "text" as const, text: content }] : []),
-        ...tools,
+        ...rest,
       ];
     }
     this.emitLive(sessionRef, messageID, "message.updated", Date.now());
     this.live.delete(key);
+  }
+
+  /**
+   * The live message is a projection; the stored row is the truth once the run
+   * completes. Emit the stored projection under the live id and remember the
+   * mapping so later transcript reads keep that identity.
+   */
+  private async finishFromProvider(
+    sessionRef: string,
+    liveID: string,
+    content: string | undefined,
+  ): Promise<void> {
+    try {
+      const page = await this.getMessages(
+        sessionRef,
+        { limit: 5, order: "desc" },
+        AbortSignal.timeout(10_000),
+      );
+      const expected = content?.trim();
+      const target = page.data.find(
+        (message) =>
+          message.role === "assistant" &&
+          (expected === undefined || messageText(message) === expected),
+      );
+      if (!target) return;
+      this.storedToLive.set(`${sessionRef}:${target.id}`, liveID);
+      while (this.storedToLive.size > 500) {
+        const oldest = this.storedToLive.keys().next().value;
+        if (oldest === undefined) break;
+        this.storedToLive.delete(oldest);
+      }
+      const completed: Message = {
+        ...target,
+        id: liveID,
+        sessionRef,
+        completedAt: target.completedAt ?? Date.now(),
+      };
+      delete (completed as { streaming?: boolean }).streaming;
+      this.eventSink?.({
+        type: "message.updated",
+        sessionRef,
+        data: { message: completed },
+        at: Date.now(),
+      });
+    } catch {
+      // Completion still shows the live projection; the next read reconciles.
+    }
   }
 
   private emitLive(
@@ -1019,7 +1174,7 @@ export class HermesAdapter implements ProviderAdapter {
   ): void {
     const state = this.live.get(`${sessionRef}:${messageID}`);
     if (!state) return;
-    const message: Message = {
+    const message = buildMessage({
       id: messageID,
       sessionRef,
       role: "assistant",
@@ -1028,7 +1183,7 @@ export class HermesAdapter implements ProviderAdapter {
       ...(completedAt !== undefined
         ? { completedAt }
         : { streaming: true }),
-    };
+    });
     this.eventSink?.({
       type,
       sessionRef,
@@ -1109,8 +1264,9 @@ export class HermesAdapter implements ProviderAdapter {
         : "assistant";
     const metadata: Record<string, unknown> = {};
     if (row.display_kind) metadata.displayKind = row.display_kind;
-    return {
-      id: String(row.id),
+    const storedID = String(row.id);
+    return buildMessage({
+      id: this.storedToLive.get(`${ref}:${storedID}`) ?? storedID,
       sessionRef: ref,
       role,
       parts: [
@@ -1120,8 +1276,8 @@ export class HermesAdapter implements ProviderAdapter {
       ],
       createdAt,
       ...(row.finish_reason ? { completedAt: createdAt } : {}),
-      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
-    };
+      metadata,
+    });
   }
 
   private async sessionRows(
@@ -1460,5 +1616,67 @@ function abortableDelay(signal: AbortSignal, ms: number): Promise<void> {
     }, ms);
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+const TERMINAL_RUN_STATUSES = new Set([
+  "completed",
+  "complete",
+  "succeeded",
+  "success",
+  "done",
+  "failed",
+  "error",
+  "cancelled",
+  "canceled",
+  "stopped",
+  "aborted",
+]);
+
+function isTerminalRunStatus(status: unknown): boolean {
+  return (
+    typeof status === "string" &&
+    TERMINAL_RUN_STATUSES.has(status.toLowerCase())
+  );
+}
+
+/**
+ * One message envelope for the live stream and the stored transcript. Fields
+ * that only one path has stay optional; the identity fields cannot drift.
+ */
+function buildMessage(input: {
+  id: string;
+  sessionRef: string;
+  role: Message["role"];
+  parts: MessagePart[];
+  createdAt: number;
+  completedAt?: number;
+  streaming?: boolean;
+  metadata?: Record<string, unknown>;
+}): Message {
+  return {
+    id: input.id,
+    sessionRef: input.sessionRef,
+    role: input.role,
+    parts: input.parts,
+    createdAt: input.createdAt,
+    ...(input.completedAt !== undefined
+      ? { completedAt: input.completedAt }
+      : {}),
+    ...(input.streaming ? { streaming: true } : {}),
+    ...(input.metadata && Object.keys(input.metadata).length > 0
+      ? { metadata: input.metadata }
+      : {}),
+  };
+}
+
+function messageText(message: Message): string {
+  return message.parts
+    .filter(
+      (part): part is Extract<MessagePart, { type: "text" }> =>
+        part.type === "text",
+    )
+    .map((part) => part.text)
+    .join("")
+    .trim();
 }
 

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { JsonStateStore } from "@amoshydra/oktoso-storage";
+import type { ProviderRunStore } from "@amoshydra/oktoso-providers";
 import { parseArgs, usage, type CliOptions } from "./cli/args";
 import {
   formatHubStatus,
@@ -605,6 +606,15 @@ async function main(): Promise<void> {
     const store = await JsonStateStore.open({ filePath: stateFile });
     const eventBus = new EventBus(store, logger);
     await eventBus.init();
+    const providerRuns: ProviderRunStore = {
+      list: (providerID) => store.getState().providerRuns[providerID] ?? [],
+      replace: async (providerID, records) => {
+        await store.update((state) => {
+          if (records.length > 0) state.providerRuns[providerID] = records;
+          else delete state.providerRuns[providerID];
+        });
+      },
+    };
     registry = new ProviderRegistry(config.providers, logger, (provider) => {
       void eventBus
         .publish("provider.status", { provider })
@@ -615,7 +625,7 @@ async function main(): Promise<void> {
           });
         });
       void providerEvents?.syncSubscriptions();
-    });
+    }, providerRuns);
     const drafts = new DraftService(store);
     const attachments = new AttachmentStore({
       root: join(resolve(config.dataDir), "attachments"),

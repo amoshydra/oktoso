@@ -9,6 +9,7 @@ import type {
   ProviderCapabilities,
   ProviderHealth,
   ProviderOptions,
+  ProviderRunRecord,
   SendInput,
   SendDelivery,
   SendResult,
@@ -164,6 +165,15 @@ export interface ProviderInboxItem {
   delivery: SendDelivery;
   text: string;
   createdAt: number;
+}
+
+/**
+ * Durable run index for providers with no run-list endpoint. The hub owns the
+ * store; the adapter only reads its slice and replaces it on change.
+ */
+export interface ProviderRunStore {
+  list(providerID: string): ProviderRunRecord[];
+  replace(providerID: string, records: ProviderRunRecord[]): Promise<void>;
 }
 
 export interface ProviderAdapter {

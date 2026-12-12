@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { HermesAdapter } from "./adapter";
 import { ProviderError } from "../errors";
+import type { ProviderRunRecord } from "@amoshydra/oktoso-contracts";
+import type { ProviderRunStore } from "../types";
 
 interface RecordedCall {
   method: string;
@@ -81,6 +83,7 @@ interface FakeHandlerContext {
 
 async function startServer(
   handler: (context: FakeHandlerContext) => void | Promise<void>,
+  options: { runs?: ProviderRunStore } = {},
 ): Promise<{ adapter: HermesAdapter; calls: RecordedCall[] }> {
   const calls: RecordedCall[] = [];
   const server = createServer((request, response) => {
@@ -123,6 +126,7 @@ async function startServer(
       id: "pi-hermes",
       baseUrl: `http://127.0.0.1:${port}`,
       token: "secret",
+      ...(options.runs ? { runs: options.runs } : {}),
     }),
     calls,
   };
@@ -1021,5 +1025,278 @@ describe("HermesAdapter", () => {
     await expect(
       adapter.health(AbortSignal.timeout(1_000)),
     ).resolves.toMatchObject({ status: "auth-error" });
+  });
+});
+
+describe("HermesAdapter restored runs", () => {
+  function memoryRuns(initial: ProviderRunRecord[]) {
+    let records = [...initial];
+    const writes: ProviderRunRecord[][] = [];
+    const store: ProviderRunStore = {
+      list: () => records,
+      replace: async (_providerID, next) => {
+        records = next;
+        writes.push(next);
+      },
+    };
+    return { store, records: () => records, writes };
+  }
+
+  function approvalDetail(status: string) {
+    return {
+      object: "hermes.run",
+      run_id: "run_restored",
+      session_id: "api-1",
+      status,
+      pending_controls:
+        status === "waiting_for_approval"
+          ? [
+              {
+                kind: "approval",
+                request_id: "req_1",
+                choices: ["once", "deny"],
+              },
+            ]
+          : [],
+    };
+  }
+
+  it("restores a pending approval and can interrupt the run", async () => {
+    let status = "waiting_for_approval";
+    const runs = memoryRuns([
+      {
+        runID: "run_restored",
+        sessionRef: "pi-hermes:api-1",
+        status: "running",
+        updatedAt: Date.now(),
+      },
+    ]);
+    const { adapter, calls } = await startServer(
+      ({ path, method, response, search }) => {
+        if (path === "/api/sessions") {
+          json(response, 200, { object: "list", data: [SESSION_ROW], has_more: false });
+          return;
+        }
+        if (path === "/v1/runs/run_restored" && method === "GET") {
+          json(response, 200, approvalDetail(status));
+          return;
+        }
+        if (path === "/v1/runs/run_restored/stop" && method === "POST") {
+          status = "cancelled";
+          json(response, 200, { stopped: true });
+          return;
+        }
+        if (path === "/v1/runs/run_restored/events") {
+          response.writeHead(404, { "content-type": "application/json" });
+          response.end("{}");
+          return;
+        }
+        json(response, 404, { error: "not_found" });
+        void search;
+      },
+      { runs: runs.store },
+    );
+
+    const page = await adapter.listSessions({}, AbortSignal.timeout(1_000));
+    expect(page.data.find((session) => session.nativeID === "api-1")?.status).toBe(
+      "running",
+    );
+
+    const items = await adapter.listAttention([], AbortSignal.timeout(1_000));
+    expect(items).toEqual([
+      expect.objectContaining({
+        id: "approval:run_restored:req_1",
+        type: "approval",
+        sessionRef: "pi-hermes:api-1",
+      }),
+    ]);
+
+    await adapter.interrupt("pi-hermes:api-1", AbortSignal.timeout(1_000));
+    expect(calls.some((call) => call.path === "/v1/runs/run_restored/stop")).toBe(
+      true,
+    );
+    expect(runs.records()).toEqual([]);
+    const after = await adapter.listSessions({}, AbortSignal.timeout(1_000));
+    expect(after.data.find((session) => session.nativeID === "api-1")?.status).toBe(
+      "idle",
+    );
+  });
+
+  it("drops a restored run the provider reports terminal", async () => {
+    const runs = memoryRuns([
+      {
+        runID: "run_restored",
+        sessionRef: "pi-hermes:api-1",
+        status: "running",
+        updatedAt: Date.now(),
+      },
+    ]);
+    const { adapter } = await startServer(
+      ({ path, method, response }) => {
+        if (path === "/api/sessions") {
+          json(response, 200, { object: "list", data: [SESSION_ROW], has_more: false });
+          return;
+        }
+        if (path === "/v1/runs/run_restored" && method === "GET") {
+          json(response, 200, approvalDetail("completed"));
+          return;
+        }
+        if (path === "/v1/runs/run_restored/events") {
+          response.writeHead(404).end();
+          return;
+        }
+        json(response, 404, { error: "not_found" });
+      },
+      { runs: runs.store },
+    );
+
+    await expect(
+      adapter.listAttention([], AbortSignal.timeout(1_000)),
+    ).resolves.toEqual([]);
+    expect(runs.records()).toEqual([]);
+    const page = await adapter.listSessions({}, AbortSignal.timeout(1_000));
+    expect(page.data.find((session) => session.nativeID === "api-1")?.status).toBe(
+      "idle",
+    );
+  });
+
+  it("keeps a run active when its event stream drops", async () => {
+    const runs = memoryRuns([
+      {
+        runID: "run_restored",
+        sessionRef: "pi-hermes:api-1",
+        status: "running",
+        updatedAt: Date.now(),
+      },
+    ]);
+    const { adapter, calls } = await startServer(
+      ({ path, method, response }) => {
+        if (path === "/api/sessions") {
+          json(response, 200, { object: "list", data: [SESSION_ROW], has_more: false });
+          return;
+        }
+        if (path === "/v1/runs/run_restored" && method === "GET") {
+          json(response, 200, approvalDetail("running"));
+          return;
+        }
+        if (path === "/v1/runs/run_restored/events") {
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          response.end();
+          return;
+        }
+        json(response, 404, { error: "not_found" });
+      },
+      { runs: runs.store },
+    );
+
+    const unsubscribe = await adapter.subscribe(() => undefined, new AbortController().signal);
+    await waitFor(
+      () => calls.some((call) => call.path === "/v1/runs/run_restored/events"),
+      "resumed stream",
+    );
+    // The stream closed without a terminal event. The run stays addressable.
+    const page = await adapter.listSessions({}, AbortSignal.timeout(1_000));
+    expect(page.data.find((session) => session.nativeID === "api-1")?.status).toBe(
+      "running",
+    );
+    unsubscribe();
+  });
+});
+
+describe("HermesAdapter message identity", () => {
+  it("emits the stored completion under the live id and keeps it on refetch", async () => {
+    const events: Array<{
+      type: string;
+      message?: { id: string; parts: unknown[]; createdAt: number };
+    }> = [];
+    const { adapter } = await startServer(({ path, method, response }) => {
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_live" });
+        return;
+      }
+      if (path === "/v1/runs/run_live/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sseData(
+          response,
+          { event: "message.started", message: { id: "msg_live", role: "assistant" } },
+          1,
+        );
+        sseData(
+          response,
+          { event: "assistant.delta", message_id: "msg_live", delta: "Hello" },
+          2,
+        );
+        sseData(
+          response,
+          {
+            event: "assistant.completed",
+            message_id: "msg_live",
+            content: "Hello there",
+          },
+          3,
+        );
+        sseData(response, { event: "run.completed" }, 4);
+        sseData(response, { event: "done" }, 5);
+        response.end();
+        return;
+      }
+      if (path === "/api/sessions/api-1/messages") {
+        json(response, 200, {
+          object: "list",
+          data: [
+            {
+              id: 42,
+              session_id: "api-1",
+              role: "assistant",
+              content: "Hello there",
+              timestamp: 1_700_000_500,
+              finish_reason: "stop",
+            },
+          ],
+          pagination: { limit: 5, offset: 0, order: "latest", returned: 1 },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.subscribe((event) => {
+      if (event.type === "message.updated") {
+        events.push({
+          type: event.type,
+          message: (event.data as { message: { id: string; parts: unknown[]; createdAt: number } })
+            .message,
+        });
+      }
+    }, new AbortController().signal);
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Say hello" },
+      AbortSignal.timeout(2_000),
+    );
+
+    // The stored row has a different native id; the event must keep the live
+    // identity and the stored timestamp.
+    await waitFor(
+      () =>
+        events.some(
+          (event) =>
+            event.message?.id === "msg_live" &&
+            event.message.createdAt === 1_700_000_500_000,
+        ),
+      "the projected completion",
+    );
+    const projected = events.find(
+      (event) => event.message?.createdAt === 1_700_000_500_000,
+    )?.message;
+    expect(projected?.parts).toEqual([{ type: "text", text: "Hello there" }]);
+
+    const page = await adapter.getMessages(
+      "pi-hermes:api-1",
+      { limit: 5, order: "desc" },
+      AbortSignal.timeout(1_000),
+    );
+    expect(page.data[0]?.id).toBe("msg_live");
   });
 });

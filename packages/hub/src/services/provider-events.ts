@@ -8,7 +8,10 @@ import type { Logger } from "../lib/logger";
 
 export class ProviderEventService {
   private readonly controller = new AbortController();
-  private readonly subscriptions = new Map<string, () => void>();
+  private readonly subscriptions = new Map<
+    string,
+    { adapter: ProviderAdapter; unsubscribe: () => void }
+  >();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly messageTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pendingMessages = new Map<string, ProviderEvent>();
@@ -45,7 +48,11 @@ export class ProviderEventService {
       if (!active.has(id)) this.unsubscribe(id);
     }
     for (const adapter of adapters) {
-      if (!this.subscriptions.has(adapter.id)) await this.subscribe(adapter);
+      const current = this.subscriptions.get(adapter.id);
+      // A provider edit can replace the adapter instance under the same id.
+      // The old subscription belongs to the old instance and must be redone,
+      // or live events stop after any settings change.
+      if (!current || current.adapter !== adapter) await this.subscribe(adapter);
     }
   }
 
@@ -57,7 +64,7 @@ export class ProviderEventService {
         (event) => this.handle(event),
         this.controller.signal,
       );
-      this.subscriptions.set(adapter.id, unsubscribe);
+      this.subscriptions.set(adapter.id, { adapter, unsubscribe });
     } catch (error) {
       this.logger.warn("Provider event subscription failed", {
         providerID: adapter.id,
@@ -67,11 +74,11 @@ export class ProviderEventService {
   }
 
   private unsubscribe(id: string): void {
-    const unsubscribe = this.subscriptions.get(id);
-    if (!unsubscribe) return;
+    const entry = this.subscriptions.get(id);
+    if (!entry) return;
     this.subscriptions.delete(id);
     try {
-      unsubscribe();
+      entry.unsubscribe();
     } catch {
       // Ignore provider shutdown errors.
     }
@@ -79,9 +86,9 @@ export class ProviderEventService {
 
   stop(): void {
     this.controller.abort();
-    for (const unsubscribe of this.subscriptions.values()) {
+    for (const entry of this.subscriptions.values()) {
       try {
-        unsubscribe();
+        entry.unsubscribe();
       } catch {
         // Ignore provider shutdown errors.
       }

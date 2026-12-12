@@ -329,3 +329,55 @@ describe("ProviderEventService shell events", () => {
     service.stop();
   });
 });
+
+describe("ProviderEventService adapter replacement", () => {
+  it("resubscribes when the registry swaps the adapter instance", async () => {
+    const store = new MemoryStateStore();
+    const bus = new EventBus(store, logger);
+    await bus.init();
+
+    let firstSubscribed = 0;
+    let firstUnsubscribed = 0;
+    let secondSubscribed = 0;
+    const first = {
+      id: "fake",
+      subscribe: async () => {
+        firstSubscribed += 1;
+        return () => {
+          firstUnsubscribed += 1;
+        };
+      },
+    } as unknown as ProviderAdapter;
+    const second = {
+      id: "fake",
+      subscribe: async () => {
+        secondSubscribed += 1;
+        return () => undefined;
+      },
+    } as unknown as ProviderAdapter;
+    let current = first;
+    const registry = {
+      adapters: () => [current],
+      get: (id: string) => ({ id, enabled: true, status: "online" }),
+    } as unknown as ProviderRegistry;
+    const sessions = {
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+    const service = new ProviderEventService(
+      registry,
+      bus,
+      sessions,
+      logger,
+    );
+
+    await service.start();
+    expect(firstSubscribed).toBe(1);
+
+    current = second;
+    await service.syncSubscriptions();
+
+    expect(firstUnsubscribed).toBe(1);
+    expect(secondSubscribed).toBe(1);
+    service.stop();
+  });
+});

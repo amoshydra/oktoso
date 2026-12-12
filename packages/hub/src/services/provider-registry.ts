@@ -9,6 +9,7 @@ import {
   OpenCodeAdapter,
   OpenWebUIAdapter,
   type ProviderAdapter,
+  type ProviderRunStore,
 } from "@amoshydra/oktoso-providers";
 import type { ProviderConfig } from "../config/schema";
 import { buildProviderEndpoint } from "../config/load";
@@ -48,6 +49,7 @@ export class ProviderRegistry {
     providers: ProviderConfig[],
     private readonly logger: Logger,
     private readonly onStatusChange?: (provider: Provider) => void,
+    private readonly runs?: ProviderRunStore,
   ) {
     for (const config of providers) {
       this.runtimes.set(config.id, this.createRuntime(config));
@@ -66,9 +68,21 @@ export class ProviderRegistry {
   }
 
   replace(config: ProviderConfig): void {
-    if (!this.runtimes.has(config.id)) {
+    const existing = this.runtimes.get(config.id);
+    if (!existing) {
       throw new Error(`Provider ${config.id} is not configured`);
     }
+    // A cosmetic edit (name or enabled) must not discard live runs and
+    // streams. Credentials can change without touching the host, so a new
+    // adapter rehydrates the same run index; only a new endpoint orphans it.
+    if (sameConnection(existing.config, config)) {
+      existing.config = config;
+      return;
+    }
+    const endpointChanged =
+      existing.config.type !== config.type ||
+      existing.config.baseUrl !== config.baseUrl;
+    if (endpointChanged) void this.runs?.replace(config.id, []).catch(() => undefined);
     this.runtimes.set(config.id, this.createRuntime(config));
   }
 
@@ -101,6 +115,7 @@ export class ProviderRegistry {
                   id: config.id,
                   baseUrl: config.baseUrl,
                   token: config.auth?.kind === "bearer" ? config.auth.token : "",
+                  ...(this.runs ? { runs: this.runs } : {}),
                 }),
               }
             : {}),
@@ -314,4 +329,24 @@ export class ProviderRegistry {
       capabilities: runtime.adapter?.capabilities ?? emptyCapabilities,
     };
   }
+}
+
+/** Everything that changes which endpoint or credentials an adapter uses. */
+function sameConnection(
+  left: ProviderConfig,
+  right: ProviderConfig,
+): boolean {
+  return (
+    left.type === right.type &&
+    left.baseUrl === right.baseUrl &&
+    left.timeoutMs === right.timeoutMs &&
+    authKey(left.auth) === authKey(right.auth)
+  );
+}
+
+function authKey(auth: ProviderConfig["auth"]): string {
+  if (!auth) return "";
+  if (auth.kind === "basic") return `basic:${auth.username}:${auth.password}`;
+  if (auth.kind === "bearer") return `bearer:${auth.token}`;
+  return auth.kind;
 }
