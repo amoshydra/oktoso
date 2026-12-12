@@ -407,7 +407,7 @@ describe("HermesAdapter", () => {
     expect(calls[0]).toMatchObject({
       method: "POST",
       path: "/v1/runs",
-      body: { message: "Say hello", session_id: "api-1" },
+      body: { input: "Say hello", session_id: "api-1" },
     });
 
     await waitFor(
@@ -917,7 +917,26 @@ describe("HermesAdapter", () => {
     });
   });
 
+  it("surfaces a structured provider error message", async () => {
+    const { adapter } = await startServer(({ response }) => {
+      json(response, 400, {
+        error: {
+          message: "Missing 'input' field",
+          type: "invalid_request_error",
+        },
+      });
+    });
+
+    await expect(
+      adapter.listSessions({ limit: 1 }, AbortSignal.timeout(1_000)),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("Missing 'input' field"),
+    });
+  });
+
   it("maps provider errors", async () => {
+
     const { adapter } = await startServer(({ response }) => {
       json(response, 401, { error: "unauthorized" });
     });

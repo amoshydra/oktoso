@@ -370,7 +370,7 @@ export class HermesAdapter implements ProviderAdapter {
       {},
       signal,
       "POST",
-      { message: input.text, session_id: nativeID },
+      { input: input.text, session_id: nativeID },
     );
     const runID = created?.run_id ?? created?.id;
     if (!runID) {
@@ -1192,8 +1192,18 @@ export class HermesAdapter implements ProviderAdapter {
   private httpError(status: number, raw: string): ProviderError {
     let message = raw;
     try {
-      const parsed = JSON.parse(raw) as { detail?: unknown; error?: unknown };
-      message = String(parsed.detail ?? parsed.error ?? raw);
+      const parsed = JSON.parse(raw) as {
+        detail?: unknown;
+        error?: unknown;
+        message?: unknown;
+      };
+      // Hermes returns structured errors: { error: { message, type, ... } }.
+      // Stringifying the object produced "[object Object]" in the UI.
+      message =
+        errorMessage(parsed.message) ??
+        errorMessage(parsed.detail) ??
+        errorMessage(parsed.error) ??
+        raw;
     } catch {
       // Keep the raw body when the provider did not return JSON.
     }
@@ -1263,6 +1273,17 @@ function stringField(
 ): string | undefined {
   const field = value[key];
   return typeof field === "string" && field ? field : undefined;
+}
+
+function errorMessage(value: unknown): string | undefined {
+  if (typeof value === "string" && value.trim()) return value;
+  if (isRecord(value)) {
+    for (const key of ["message", "detail", "error", "type"]) {
+      const nested = errorMessage(value[key]);
+      if (nested) return nested;
+    }
+  }
+  return undefined;
 }
 
 function approvalFromControl(

@@ -45,7 +45,7 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
   const project =
     session.project?.trim() ||
     directoryName(session.directory) ||
-    "Unfiled";
+    "No project";
   const projectSegments = project
     .split("/")
     .map((part) => part.trim())
