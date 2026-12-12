@@ -1775,7 +1775,7 @@ registry.registerPath({
       provider: z.string().min(1).optional(),
       status: z.enum(["running", "idle", "error", "offline"]).optional(),
       cursor: z.string().optional(),
-      limit: z.coerce.number().int().min(1).max(50).optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional(),
     }),
   },
   responses: {

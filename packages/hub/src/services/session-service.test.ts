@@ -1547,3 +1547,153 @@ describe("SessionService lineage", () => {
     expect(lineage.nodes).toHaveLength(100);
   });
 });
+
+describe("SessionService pagination", () => {
+  function setup(sessions: Session[]) {
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: async () => ({
+        data: sessions.map((session) => ({ ...session })),
+        cursor: { next: null, previous: null },
+      }),
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger, {
+      ttlMs: 60 * 60 * 1_000,
+    });
+    return { service, sessions };
+  }
+
+  function page(refs: string[], updatedAt: number) {
+    return refs.map((ref) =>
+      makeSession({
+        ref,
+        title: ref,
+        updatedAt,
+        createdAt: updatedAt - 10,
+      }),
+    );
+  }
+
+  it("does not repeat or skip after a row below the anchor moves up", async () => {
+    const { service } = setup([
+      ...page(["test:ses_a"], 500),
+      ...page(["test:ses_b"], 400),
+      ...page(["test:ses_c"], 300),
+      ...page(["test:ses_d"], 200),
+      ...page(["test:ses_e"], 100),
+    ]);
+    await service.refresh();
+
+    const first = await service.list({ limit: 2 });
+    expect(first.data.map((session) => session.ref)).toEqual([
+      "test:ses_a",
+      "test:ses_b",
+    ]);
+    expect(first.cursor.next).not.toBeNull();
+
+    // A row below the anchor becomes the newest. An offset cursor would now
+    // return ses_b again and drop a row.
+    service.cachedSession("test:ses_c")!.updatedAt = 600;
+
+    const second = await service.list({
+      limit: 2,
+      cursor: first.cursor.next ?? undefined,
+    });
+    expect(second.data.map((session) => session.ref)).toEqual([
+      "test:ses_d",
+      "test:ses_e",
+    ]);
+  });
+
+  it("orders ties by ref and keeps them across the page boundary", async () => {
+    const { service } = setup([
+      ...page(["test:ses_tie_b"], 300),
+      ...page(["test:ses_tie_a"], 300),
+      ...page(["test:ses_low"], 200),
+    ]);
+    await service.refresh();
+
+    const first = await service.list({ limit: 2 });
+    expect(first.data.map((session) => session.ref)).toEqual([
+      "test:ses_tie_a",
+      "test:ses_tie_b",
+    ]);
+    const second = await service.list({
+      limit: 2,
+      cursor: first.cursor.next ?? undefined,
+    });
+    expect(second.data.map((session) => session.ref)).toEqual([
+      "test:ses_low",
+    ]);
+  });
+
+  it("still accepts a legacy offset cursor", async () => {
+    const { service } = setup([
+      ...page(["test:ses_a"], 500),
+      ...page(["test:ses_b"], 400),
+      ...page(["test:ses_c"], 300),
+    ]);
+    await service.refresh();
+
+    const cursor = Buffer.from(
+      JSON.stringify({ v: 1, offset: 1 }),
+      "utf8",
+    ).toString("base64url");
+    const legacy = await service.list({ limit: 2, cursor });
+    expect(legacy.data.map((session) => session.ref)).toEqual([
+      "test:ses_b",
+      "test:ses_c",
+    ]);
+  });
+
+  it("rejects a corrupt cursor", async () => {
+    const { service } = setup(page(["test:ses_a"], 500));
+    await service.refresh();
+    await expect(
+      service.list({ limit: 2, cursor: "not-a-cursor" }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+});
+
+describe("SessionService provider rename", () => {
+  it("reindexes a title change seen on refresh", async () => {
+    let title = "Old title";
+    const session = makeSession({
+      ref: "test:ses_provider_rename",
+      providerID: "test",
+      title,
+      updatedAt: 100,
+    });
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: async () => ({
+        data: [{ ...session, title }],
+        cursor: { next: null, previous: null },
+      }),
+    } as unknown as ProviderAdapter;
+    const transcripts = {
+      retitle: vi.fn(async () => undefined),
+    } as unknown as TranscriptCacheService;
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      transcripts,
+      ttlMs: 60 * 60 * 1_000,
+    });
+
+    await sessions.refresh();
+    expect(transcripts.retitle).not.toHaveBeenCalled();
+
+    title = "New title";
+    await sessions.refresh();
+
+    expect(transcripts.retitle).toHaveBeenCalledWith(
+      "test:ses_provider_rename",
+      "New title",
+      100,
+    );
+    expect(sessions.cachedSession("test:ses_provider_rename")?.title).toBe(
+      "New title",
+    );
+  });
+});

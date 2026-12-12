@@ -93,10 +93,9 @@ export interface SessionServiceOptions {
   previewRoots?: string[];
 }
 
-interface CursorValue {
-  v: 1;
-  offset: number;
-}
+type CursorValue =
+  | { v: 1; offset: number }
+  | { v: 2; updatedAt: number; ref: string };
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -181,6 +180,14 @@ export class SessionService {
             const refs = new Set<string>();
             for (const session of page.data) {
               refs.add(session.ref);
+              const cached = this.sessions.get(session.ref);
+              if (cached && cached.title !== session.title) {
+                // A provider-side rename does not bump the revision. Reindex
+                // before caching so a failure is retried on the next refresh.
+                await this.transcripts
+                  ?.retitle(session.ref, session.title, session.updatedAt)
+                  .catch(() => undefined);
+              }
               this.sessions.set(
                 session.ref,
                 this.applyReadMarker(this.carryWorkspace(session)),
@@ -316,17 +323,48 @@ export class SessionService {
     data: Session[],
     query: SessionListQuery,
   ): SessionPage {
-    const offset = decodeCursor(query.cursor);
+    const cursor = decodeCursor(query.cursor);
     const limit = clampLimit(query.limit);
-    const page = data.slice(offset, offset + limit);
-    const next =
-      offset + limit < data.length ? encodeCursor(offset + limit) : null;
-    const previous =
-      offset > 0 ? encodeCursor(Math.max(0, offset - limit)) : null;
+    if (cursor?.v === 1) {
+      // A cursor from before the keyset format survives in client caches.
+      const page = data.slice(cursor.offset, cursor.offset + limit);
+      const nextOffset = cursor.offset + limit;
+      return {
+        data: page,
+        cursor: {
+          next: nextOffset < data.length ? encodeOffsetCursor(nextOffset) : null,
+          previous:
+            cursor.offset > 0
+              ? encodeOffsetCursor(Math.max(0, cursor.offset - limit))
+              : null,
+        },
+      };
+    }
 
+    // Keyset: the next page starts strictly after the last row, by the same
+    // comparator the list is sorted with. A row that moves while the user pages
+    // can no longer shift every row below it.
+    const anchor = cursor;
+    const start = anchor
+      ? data.findIndex(
+          (session) =>
+            session.updatedAt < anchor.updatedAt ||
+            (session.updatedAt === anchor.updatedAt &&
+              session.ref.localeCompare(anchor.ref) > 0),
+        )
+      : 0;
+    const remaining = start < 0 ? [] : data.slice(start);
+    const page = remaining.slice(0, limit);
+    const last = page.at(-1);
     return {
       data: page,
-      cursor: { next, previous },
+      cursor: {
+        next:
+          remaining.length > limit && last
+            ? encodeCursor(last.updatedAt, last.ref)
+            : null,
+        previous: null,
+      },
     };
   }
 
@@ -532,7 +570,7 @@ export class SessionService {
       title,
       operationSignal(this.registry, adapter.id, 15_000, 5_000),
     );
-    const merged = this.carryWorkspace(session);
+    const merged = this.applyReadMarker(this.carryWorkspace(session));
     this.sessions.set(session.ref, merged);
     await this.transcripts
       ?.retitle(session.ref, session.title, session.updatedAt)
@@ -1552,21 +1590,40 @@ function matchesSearch(session: Session, needle: string): boolean {
     .includes(needle);
 }
 
-function encodeCursor(offset: number): string {
+function encodeCursor(updatedAt: number, ref: string): string {
+  const cursor: CursorValue = { v: 2, updatedAt, ref };
+  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+}
+
+function encodeOffsetCursor(offset: number): string {
   const cursor: CursorValue = { v: 1, offset };
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
-function decodeCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
+function decodeCursor(cursor: string | undefined): CursorValue | undefined {
+  if (!cursor) return undefined;
   try {
     const parsed = JSON.parse(
       Buffer.from(cursor, "base64url").toString("utf8"),
     ) as Partial<CursorValue>;
-    if (parsed.v !== 1 || !Number.isInteger(parsed.offset) || (parsed.offset ?? 0) < 0) {
-      throw new Error("invalid");
+    if (
+      parsed.v === 2 &&
+      typeof parsed.updatedAt === "number" &&
+      Number.isInteger(parsed.updatedAt) &&
+      parsed.updatedAt >= 0 &&
+      typeof parsed.ref === "string" &&
+      parsed.ref.length > 0
+    ) {
+      return { v: 2, updatedAt: parsed.updatedAt, ref: parsed.ref };
     }
-    return parsed.offset ?? 0;
+    if (
+      parsed.v === 1 &&
+      Number.isInteger(parsed.offset) &&
+      (parsed.offset ?? 0) >= 0
+    ) {
+      return { v: 1, offset: parsed.offset ?? 0 };
+    }
+    throw new Error("invalid");
   } catch {
     throw badRequest("Invalid session cursor");
   }

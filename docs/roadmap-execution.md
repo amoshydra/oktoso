@@ -400,10 +400,11 @@ C4.
   `role`, `createdAt`, `score`). The messages scope returns one row per matching
   message; sessions dedupe by ref and keep their best message.
 - [x] Rank title matches above body matches; dedupe sessions. Ordering is
-  score, then session `updatedAt`, then ref, so an offset cursor is stable.
-- [x] Cap result size and paginate. The index ranks at most 500 candidates per
-  query; pages are 20 by default and 50 at most, with opaque cursors and a 400
-  on a corrupt one.
+  score, then session `updatedAt`, then ref. The score is recomputed from live
+  corpus statistics, so results are returned in one page rather than an offset
+  cursor that can skip or repeat a row while transcripts are written.
+- [x] Cap result size. The index ranks at most 500 candidates per query; the
+  limit defaults to 20 and tops out at 200. A legacy cursor is ignored.
 
 ### C4. Search UI
 

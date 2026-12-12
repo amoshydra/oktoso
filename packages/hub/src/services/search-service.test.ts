@@ -131,7 +131,7 @@ describe("SearchService", () => {
     expect(page.data[0]?.messageID).toBeUndefined();
   });
 
-  it("paginates without repeating or dropping rows", async () => {
+  it("returns one page and no next cursor", async () => {
     const { service } = await setup(
       Array.from({ length: 5 }, (_, index) =>
         transcript({
@@ -142,45 +142,29 @@ describe("SearchService", () => {
       ),
     );
 
-    const seen: string[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await service.search({ q: "shared", limit: 2, ...(cursor ? { cursor } : {}) });
-      seen.push(...page.data.map((row) => row.ref));
-      cursor = page.cursor.next ?? undefined;
-    } while (cursor);
+    const page = await service.search({ q: "shared", limit: 2 });
+    expect(page.data).toHaveLength(2);
+    expect(page.cursor).toEqual({ previous: null, next: null });
 
-    expect(seen).toHaveLength(5);
-    expect(new Set(seen).size).toBe(5);
+    const full = await service.search({ q: "shared", limit: 200 });
+    expect(new Set(full.data.map((row) => row.ref)).size).toBe(5);
   });
 
-  it("reports a previous cursor on the second page", async () => {
-    const { service } = await setup(
-      Array.from({ length: 3 }, (_, index) =>
-        transcript({
-          ref: `s:${index}`,
-          messages: [message(`m${index}`, `shared term ${index}`, index)],
-        }),
-      ),
-    );
+  it("ignores a legacy cursor instead of paging on a moving score", async () => {
+    const { service } = await setup([
+      transcript({
+        ref: "s:0",
+        messages: [message("m0", "shared term")],
+      }),
+    ]);
 
-    const first = await service.search({ q: "shared", limit: 2 });
-    expect(first.cursor.previous).toBeNull();
-    expect(first.cursor.next).not.toBeNull();
-
-    const second = await service.search({
+    const page = await service.search({
       q: "shared",
       limit: 2,
-      cursor: first.cursor.next!,
+      cursor: "nonsense",
     });
-    expect(second.cursor.previous).not.toBeNull();
-  });
-
-  it("rejects a corrupt cursor", async () => {
-    const { service } = await setup([]);
-    await expect(service.search({ q: "x", cursor: "nonsense" })).rejects.toThrow(
-      /Invalid search cursor/,
-    );
+    expect(page.data.map((row) => row.ref)).toEqual(["s:0"]);
+    expect(page.cursor).toEqual({ previous: null, next: null });
   });
 
   it("filters by provider and session status", async () => {
@@ -228,5 +212,33 @@ describe("SearchService", () => {
 
     const page = await service.search({ q: "shared" });
     expect(page.data[0]?.directory).toBe("/home/me/oktoso");
+  });
+});
+
+describe("SearchService page filling", () => {
+  it("dedupes message hits without shrinking the session page", async () => {
+    const { service } = await setup([
+      transcript({
+        ref: "s:many",
+        title: "Many",
+        messages: [
+          message("m1", "shared token token token", 3),
+          message("m2", "shared token token token", 2),
+          message("m3", "shared token token token", 1),
+        ],
+      }),
+      transcript({
+        ref: "s:one",
+        title: "One",
+        messages: [message("m4", "shared token", 1)],
+      }),
+    ]);
+
+    const page = await service.search({ q: "shared", scope: "sessions", limit: 2 });
+
+    expect(page.data.map((row) => row.ref).sort()).toEqual([
+      "s:many",
+      "s:one",
+    ]);
   });
 });

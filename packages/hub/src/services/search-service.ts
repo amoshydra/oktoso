@@ -3,7 +3,6 @@ import type {
   SearchQuery,
   SearchResult,
 } from "@amoshydra/oktoso-contracts";
-import { badRequest } from "../domain/errors";
 import { snippetAround, type SearchHit, type SearchIndexService } from "./search-index";
 import type { SessionService } from "./session-service";
 import type { TranscriptCacheService } from "./transcript-cache";
@@ -24,17 +23,21 @@ export interface SearchServiceOptions {
  * Turns index hits into API rows.
  *
  * Sessions dedupe by ref and keep their best-scoring message; the messages
- * scope returns one row per matching message. Ordering is total and stable so
- * an offset cursor cannot skip or repeat a row between pages.
+ * scope returns one row per matching message.
+ *
+ * Results are returned in one page. The ranking score is recomputed from live
+ * corpus statistics, so a cursor over an offset or a score cannot stay stable
+ * while transcripts are written; the limit (up to 200) is the page.
  */
 export class SearchService {
   constructor(private readonly options: SearchServiceOptions) {}
 
   async search(query: SearchQuery): Promise<SearchPage> {
     const limit = query.limit ?? 20;
-    const offset = decodeCursor(query.cursor);
     const scope = query.scope ?? "all";
-    const wanted = Math.min(MAX_CANDIDATES, offset + limit + 1);
+    // Dedupe can collapse many message hits into one session row, so rank the
+    // full candidate set before trimming to the page.
+    const wanted = MAX_CANDIDATES;
 
     const hits = this.options.index.search(query.q, {
       limit: wanted,
@@ -82,14 +85,11 @@ export class SearchService {
         (left.messageID ?? "").localeCompare(right.messageID ?? ""),
     );
 
-    const page = rows.slice(offset, offset + limit);
+    const page = rows.slice(0, limit);
     await this.refreshSnippets(page, query.q);
     return {
       data: page,
-      cursor: {
-        previous: offset > 0 ? encodeCursor(Math.max(0, offset - limit)) : null,
-        next: offset + limit < rows.length ? encodeCursor(offset + limit) : null,
-      },
+      cursor: { previous: null, next: null },
       ready: this.options.index.stats().ready,
       enabled: this.options.enabled ? this.options.enabled() : true,
     };
@@ -115,23 +115,5 @@ export class SearchService {
         if (message) row.snippet = snippetAround(message.text, query);
       }),
     );
-  }
-}
-
-function encodeCursor(offset: number): string {
-  return Buffer.from(JSON.stringify({ v: 1, offset }), "utf8").toString("base64url");
-}
-
-function decodeCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(cursor, "base64url").toString("utf8"),
-    ) as { v?: number; offset?: number };
-    if (parsed.v !== 1 || typeof parsed.offset !== "number") throw new Error("bad cursor");
-    if (!Number.isInteger(parsed.offset) || parsed.offset < 0) throw new Error("bad cursor");
-    return parsed.offset;
-  } catch {
-    throw badRequest("Invalid search cursor");
   }
 }

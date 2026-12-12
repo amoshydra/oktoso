@@ -1855,7 +1855,7 @@ describe("hub app", () => {
     expect(unknown.status).toBe(400);
   });
 
-  it("searches indexed transcripts with pagination", async () => {
+  it("searches indexed transcripts in one page", async () => {
     const { app, searchIndex } = await createTestApp();
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -1899,10 +1899,14 @@ describe("hub app", () => {
     const missing = await app.request("/api/v1/search?q=", { headers });
     expect(missing.status).toBe(400);
 
-    const badCursor = await app.request("/api/v1/search?q=refresh&cursor=nope", {
+    const legacyCursor = await app.request("/api/v1/search?q=refresh&cursor=nope", {
       headers,
     });
-    expect(badCursor.status).toBe(400);
+    expect(legacyCursor.status).toBe(200);
+    expect(
+      ((await legacyCursor.json()) as { cursor: { next: string | null } }).cursor
+        .next,
+    ).toBeNull();
   });
 
   it("exposes the opt-in transcript cache settings", async () => {

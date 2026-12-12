@@ -287,7 +287,9 @@ export class TranscriptCacheService {
       existing &&
       sameRevision &&
       messages.length === existing.messages.length &&
-      complete === existing.complete
+      complete === existing.complete &&
+      (existing.title ?? "") === (session.title ?? "") &&
+      (existing.project ?? "") === (session.project ?? "")
     ) {
       // Nothing new: keep the stored copy and refresh its use time.
       if (entry) entry.lastUsedAt = this.now();

@@ -11,7 +11,7 @@ export const zSearchQuery = z.object({
   provider: z.string().min(1).optional(),
   status: zSessionStatus.optional(),
   cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(50).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
 });
 
 /**

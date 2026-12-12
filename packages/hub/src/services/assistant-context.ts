@@ -49,10 +49,8 @@ export const MAX_TOOL_RESULT_CHARS = 6_000;
 export const MAX_TOOL_RESULTS_TOTAL = 24_000;
 export const TOOL_TRANSCRIPT_LIMIT = 200;
 export const MAX_TOOL_SESSIONS = 3;
-/** Sessions one cross-session search ranks before it stops walking pages. */
+/** Sessions one cross-session search ranks. */
 export const MAX_SEARCH_CANDIDATES = 200;
-/** Index page size; the public search contract tops out at 50. */
-export const SEARCH_PAGE_LIMIT = 50;
 /** Hits listed in the opening SEARCH block; the rest are pageable by tool. */
 export const CONTEXT_SEARCH_HITS = 5;
 /** Deep transcript: five pages, four megabytes, three and a half seconds. */

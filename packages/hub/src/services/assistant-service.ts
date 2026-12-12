@@ -101,7 +101,6 @@ import {
   renderProjectContext,
   renderPrompt,
   RUN_RETENTION_MS,
-  SEARCH_PAGE_LIMIT,
   sessionRefsIn,
   sourceFromSearchHit,
   stamp,
@@ -3269,29 +3268,17 @@ export class AssistantService {
     let capped = false;
     if (this.options.search) {
       try {
-        let cursor: string | undefined;
-        for (;;) {
-          const room = MAX_SEARCH_CANDIDATES - indexed.length;
-          if (room <= 0) {
-            capped = true;
-            break;
-          }
-          const page = await this.options.search.search({
-            q: query,
-            limit: Math.min(SEARCH_PAGE_LIMIT, room),
-            scope: "all",
-            ...(cursor ? { cursor } : {}),
-          });
-          for (const row of page.data) {
-            if (!keep(row) || seen.has(row.ref)) continue;
-            seen.add(row.ref);
-            indexed.push(row);
-          }
-          // A session-scoped index page is one row per session, so `next`
-          // means more sessions matched, not more messages in the same ones.
-          if (!page.cursor.next || page.cursor.next === cursor) break;
-          cursor = page.cursor.next;
+        const page = await this.options.search.search({
+          q: query,
+          limit: MAX_SEARCH_CANDIDATES,
+          scope: "all",
+        });
+        for (const row of page.data) {
+          if (!keep(row) || seen.has(row.ref)) continue;
+          seen.add(row.ref);
+          indexed.push(row);
         }
+        if (page.data.length >= MAX_SEARCH_CANDIDATES) capped = true;
       } catch {
         // The index may be disabled or still reconciling; metadata still works.
       }

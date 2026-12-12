@@ -348,6 +348,25 @@ describe("TranscriptCacheService", () => {
     expect(await service.read("test:ses_1")).toBeUndefined();
   });
 
+  it("reindexes a title change that keeps the provider revision", async () => {
+    const { service } = await setup({ enabled: true });
+    const updated: string[] = [];
+    service.attachSearch({
+      async update(transcript: { ref: string }) {
+        updated.push(transcript.ref);
+      },
+      async remove() {},
+      async clear() {},
+    } as never);
+
+    await service.record(session({ title: "Old title" }), page([message("m1", 1)]));
+    await service.record(session({ title: "New title" }), page([message("m1", 1)]));
+    await service.record(session({ title: "New title" }), page([message("m1", 1)]));
+
+    expect(updated).toEqual(["test:ses_1", "test:ses_1"]);
+    expect((await service.read("test:ses_1"))?.title).toBe("New title");
+  });
+
   it("hands the index a full pass when the cache is enabled", async () => {
     const { service } = await setup();
     let reconciled = 0;
