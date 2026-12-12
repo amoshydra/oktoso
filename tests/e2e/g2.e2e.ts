@@ -1405,6 +1405,29 @@ describe("G2 hosted app", () => {
     expect(await listLabels()).toContain("› Speak answer");
   });
 
+  it("keeps action rows stripped after the cursor moves", async () => {
+    // A cursor move only rewrites the body; it must mirror the host rows, not
+    // the preview labels, or the action chevron comes back as `› ›`.
+    await openAncientSession(/Port hub to Rust/);
+    await previewMatches(/\? Answer/);
+    await textTap();
+    await previewMatches(/ANSWER/);
+    const bodyLines = async (): Promise<string[]> => {
+      const page = await lastPage();
+      const body = (page.textObject ?? []).find(
+        (text: { containerName?: string }) => text.containerName === "body",
+      );
+      return String(body?.content ?? "").split("\n");
+    };
+    expect(await bodyLines()).toContain("› Speak answer");
+
+    await requirePage().locator("#sim-down").click();
+    await requirePage().waitForTimeout(250);
+    const moved = await bodyLines();
+    expect(moved.filter((line) => /^› ›/.test(line))).toEqual([]);
+    expect(moved.some((line) => /^› [^›]/.test(line))).toBe(true);
+  });
+
   it("sends a suggested answer as free text", async () => {
     const target = requirePage();
     await target.route("**/api/v1/sessions/*/question", async (route) => {

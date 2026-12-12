@@ -381,6 +381,13 @@ const CHAT_SCROLL_BURST_MS = 500;
 let eventQueue: any[] = [];
 let eventBusy = false;
 let previewListItems: string[] | undefined;
+/**
+ * The rows exactly as the host page declared them. A cursor move must not rebuild
+ * the page, so it mirrors these instead of the preview labels: answer and review
+ * pages hand the host stripped rows, and the preview labels keep their action
+ * prefix.
+ */
+let mirrorItems: string[] | undefined;
 let previewCursor = 0;
 let phoneListStart = 0;
 let previewHeaderText = "";
@@ -5645,6 +5652,7 @@ function mirrorListPage(page: RebuildPageContainer): MirrorPage | undefined {
   const list = page.listObject?.[0];
   const items = list?.itemContainer?.itemName;
   if (!Array.isArray(items) || items.length === 0) return undefined;
+  mirrorItems = items;
   const container = (name: string): string =>
     page.textObject?.find((text) => text.containerName === name)?.content ?? "";
   const summary = previewSummary(container("summary"), items);
@@ -5659,9 +5667,10 @@ function mirrorListPage(page: RebuildPageContainer): MirrorPage | undefined {
 
 function mirrorBody(): string | undefined {
   if (!previewListItems || previewListItems.length === 0) return undefined;
+  const items = mirrorItems ?? previewListItems;
   const view = phoneListBody(
-    previewSummary(previewBodyText, previewListItems),
-    previewListItems,
+    previewSummary(previewBodyText, items),
+    items,
     previewCursor,
     phoneListStart,
   );
@@ -5949,6 +5958,7 @@ async function showPage(page: RebuildPageContainer): Promise<void> {
     lastMirrorBody = mirrored.body;
   } else {
     mirrorActive = false;
+    mirrorItems = undefined;
     lastMirrorBody = "";
   }
   // The menu is declared with the page: every rebuild must carry it forward or
