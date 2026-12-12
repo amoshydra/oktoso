@@ -32,6 +32,7 @@ import {
 } from "../http/cursor";
 import { openProviderResource, readProviderResource } from "../http/resource";
 import { readSse } from "../http/sse";
+import { isOpenWebUIUnread, openWebUIStatus } from "./status";
 
 export interface OpenWebUIAdapterOptions {
   id: string;
@@ -142,6 +143,11 @@ export class OpenWebUIAdapter implements ProviderAdapter {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly summaries = new Map<string, OpenWebUIChatSummary>();
+  /**
+   * Failures seen on a detail read stay visible on list rows, which carry no
+   * branch and so cannot detect an error themselves.
+   */
+  private readonly statuses = new Map<string, SessionStatus>();
   private folderCache:
     | { at: number; folders: Map<string, OpenWebUIFolder> }
     | undefined;
@@ -248,7 +254,12 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     // The summary endpoint does not expose failures. Check unread/active chats
     // so attention can surface a failed current branch without fetching every
     // chat on every sync.
+    // A remembered error outranks `active`: the list has no branch to inspect,
+    // but attention must keep showing a failure the hub has already seen.
     const candidateIndexes = new Set<number>();
+    sessions.forEach((session, index) => {
+      if (session.status === "error") candidateIndexes.add(index);
+    });
     if (sessions.length > 0) candidateIndexes.add(0);
     sessions.forEach((session, index) => {
       if (session.unread || session.status === "running") candidateIndexes.add(index);
@@ -290,10 +301,17 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     const chat = await this.fetchChat(nativeID, signal);
     const summary = this.summaries.get(nativeID);
     const folders = await this.folders(signal).catch(() => new Map());
-    return {
-      ...this.toSessionFromDetail(chat, folders),
-      unread: summary ? this.isUnread(summary) : false,
+    const session = this.toSessionFromDetail(chat, folders);
+    if (!summary) return { ...session, unread: false };
+    // Keep the detail's title/revision and the list's read marker together:
+    // the summary is the only source of `last_read_at`.
+    const merged = {
+      ...summary,
+      title: session.title,
+      updated_at: Math.max(summary.updated_at, chat.updated_at),
     };
+    this.summaries.set(nativeID, merged);
+    return { ...session, unread: isOpenWebUIUnread(merged) };
   }
 
   async renameSession(
@@ -322,7 +340,9 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       });
     }
     const folders = await this.folders(signal).catch(() => new Map());
-    return this.toSessionFromDetail(response, folders);
+    const session = this.toSessionFromDetail(response, folders);
+    const updated = this.summaries.get(nativeID);
+    return updated ? { ...session, unread: isOpenWebUIUnread(updated) } : session;
   }
 
   async getMessages(
@@ -512,7 +532,7 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     );
 
     await this.waitForCompletion(nativeID, assistantID, signal);
-    this.summaries.delete(nativeID);
+    this.noteRunFinished(nativeID);
     return { accepted: true, messageID: assistantID };
   }
 
@@ -718,7 +738,7 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     );
 
     await this.waitForCompletion(nativeID, assistantID, signal);
-    this.summaries.delete(nativeID);
+    this.noteRunFinished(nativeID);
     return { accepted: true, messageID: assistantID };
   }
 
@@ -861,7 +881,7 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     );
 
     await this.waitForCompletion(nativeID, assistantID, signal);
-    this.summaries.delete(nativeID);
+    this.noteRunFinished(nativeID);
     return { accepted: true, messageID: assistantID };
   }
 
@@ -959,8 +979,11 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       providerID: this.id,
       nativeID: row.id,
       title: row.title?.trim() || "Untitled chat",
-      status: row.active ? "running" : "idle",
-      unread: this.isUnread(row),
+      status:
+        this.statuses.get(row.id) === "error"
+          ? "error"
+          : openWebUIStatus({ active: row.active, updatedAt }),
+      unread: isOpenWebUIUnread(row),
       updatedAt,
       createdAt,
       nativeUrl: `${this.baseUrl}/c/${row.id}`,
@@ -979,12 +1002,18 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       chat.chat.models?.[0] ??
       [...branch].reverse().find((message) => message.model)?.model;
     const project = this.folderPath(folderID ?? chat.folder_id, folders);
+    const status = openWebUIStatus({
+      last,
+      updatedAt: chat.updated_at * 1_000,
+    });
+    if (status === "error") this.statuses.set(chat.id, "error");
+    else this.statuses.delete(chat.id);
     return {
       ref: `${this.id}:${chat.id}`,
       providerID: this.id,
       nativeID: chat.id,
-      title: chat.title || chat.chat.title || "Untitled chat",
-      status: this.statusFor(last, chat),
+      title: chat.title?.trim() || chat.chat.title?.trim() || "Untitled chat",
+      status,
       unread: false,
       updatedAt: chat.updated_at * 1_000,
       createdAt: chat.created_at * 1_000,
@@ -992,15 +1021,6 @@ export class OpenWebUIAdapter implements ProviderAdapter {
       ...(project ? { project } : {}),
       nativeUrl: `${this.baseUrl}/c/${chat.id}`,
     };
-  }
-
-  private statusFor(
-    last: OpenWebUIMessage | undefined,
-    _chat: OpenWebUIChat,
-  ): SessionStatus {
-    if (last?.error) return "error";
-    if (last?.role === "assistant" && last.done === false) return "running";
-    return "idle";
   }
 
   private toMessage(sessionID: string, message: OpenWebUIMessage): Message {
@@ -1205,8 +1225,18 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     return { id: payload.id };
   }
 
-  private isUnread(row: OpenWebUIChatSummary): boolean {
-    return (row.last_read_at ?? 0) < row.updated_at;
+  /**
+   * A completed local run must not erase the list summary: it carries the only
+   * `last_read_at`, so deleting it made the next detail read claim "read".
+   */
+  private noteRunFinished(nativeID: string): void {
+    const summary = this.summaries.get(nativeID);
+    if (!summary) return;
+    this.summaries.set(nativeID, {
+      ...summary,
+      active: false,
+      updated_at: Math.max(summary.updated_at, Math.floor(Date.now() / 1_000)),
+    });
   }
 
   private nativeID(ref: string): string {
