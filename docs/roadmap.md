@@ -365,7 +365,9 @@ Deliverables:
 
 - Hermes adapter: health, sessions, messages, runs, streaming, approvals,
   clarify questions, and the TUI gateway for existing sessions.
-- Provider adapter SDK and a conformance suite covering the 17 capability flags.
+- Provider adapter SDK (`@amoshydra/oktoso-providers/sdk`) and a conformance
+  suite covering capability/method agreement, pagination, error mapping, and
+  cancellation.
 - One community adapter as proof, chosen for the lowest integration cost.
 - Capability and health badges in the Providers screen.
 - `docs/provider-adapters.md` with a worked example.

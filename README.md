@@ -27,6 +27,7 @@ Implementation phase. `v0.2.4` is the latest release. The templates slice on `ma
 ## Documents
 
 - [`docs/design.md`](docs/design.md) - architecture, domain model, provider adapters, API, security, deployment
+- [`docs/provider-adapters.md`](docs/provider-adapters.md) - the adapter contract, SDK, conformance suite, and a worked example
 - [`docs/roadmap.md`](docs/roadmap.md) - product audit, strategy, phases, and acceptance
 - [`docs/roadmap-execution.md`](docs/roadmap-execution.md) - ordered work breakdown, dependencies, and release map
 - [`docs/plan.md`](docs/plan.md) - milestone plan and acceptance criteria

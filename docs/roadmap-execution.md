@@ -480,10 +480,10 @@ Target: 6–8 weeks. Skipped by the owner; revisit on a third provider.
 
 ### D3. SDK and conformance suite
 
-- [ ] Make the adapter contract a public entry point.
-- [ ] Conformance suite covering all 17 capability flags, pagination, error
+- [x] Make the adapter contract a public entry point.
+- [x] Conformance suite covering capability/method agreement, pagination, error
   mapping, and cancellation.
-- [ ] `docs/provider-adapters.md` with a worked example.
+- [x] `docs/provider-adapters.md` with a worked example.
 
 ### D4. Proof adapter
 

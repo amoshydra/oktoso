@@ -16,6 +16,7 @@
     "paths": {
       "@amoshydra/oktoso-contracts": ["packages/contracts/src/index.ts"],
       "@amoshydra/oktoso-providers": ["packages/providers/src/index.ts"],
+      "@amoshydra/oktoso-providers/sdk": ["packages/providers/src/sdk.ts"],
       "@amoshydra/oktoso-storage": ["packages/storage/src/index.ts"],
       "@amoshydra/oktoso-speech": ["packages/speech/src/index.ts"],
       "@amoshydra/oktoso-hub": ["packages/hub/src/index.ts"],

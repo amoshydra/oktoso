@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 export type FakeProviderKind = "opencode" | "openwebui" | "hermes";
 
@@ -8,6 +8,8 @@ export interface FakeProviderServer {
   port: number;
   url: string;
   close(): Promise<void>;
+  /** Force-close keep-alive and streaming sockets before `close()`. */
+  closeAllConnections(): void;
 }
 
 interface FakeServerOptions {
@@ -1257,13 +1259,27 @@ function parseFakeRange(
 
 function page<T>(items: T[], url: URL): { data: T[]; cursor: { previous: string | null; next: string | null } } {
   const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") ?? 50)));
-  const offset = Math.max(0, Number(url.searchParams.get("cursor") ?? 0));
-  const order = url.searchParams.get("order") === "asc" ? "asc" : "desc";
+  // The cursor encodes the offset and the order so a follow-up request that
+  // omits `order` still pages the same list, like a native provider cursor.
+  const raw = url.searchParams.get("cursor");
+  const requested = url.searchParams.get("order");
+  let order: "asc" | "desc" = requested === "asc" ? "asc" : "desc";
+  let offset = 0;
+  if (raw) {
+    const match = /^(asc|desc):(\d+)$/.exec(raw);
+    if (match) {
+      order = match[1] as "asc" | "desc";
+      offset = Number(match[2]);
+    } else {
+      offset = Math.max(0, Number(raw) || 0);
+    }
+  }
   const sorted = [...items];
   if (order === "desc") sorted.reverse();
   const data = sorted.slice(offset, offset + limit);
-  const next = offset + limit < sorted.length ? String(offset + limit) : null;
-  return { data, cursor: { previous: offset > 0 ? String(Math.max(0, offset - limit)) : null, next } };
+  const encode = (value: number) => `${order}:${value}`;
+  const next = offset + limit < sorted.length ? encode(offset + limit) : null;
+  return { data, cursor: { previous: offset > 0 ? encode(Math.max(0, offset - limit)) : null, next } };
 }
 
 async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -2530,6 +2546,17 @@ export async function createFakeProviderServer(
       });
     });
   });
+  // Track sockets ourselves: a socket in a stalled write can outlive
+  // `closeAllConnections` in tests and keep `close` from firing.
+  const sockets = new Set<Socket>();
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  const forceClose = () => {
+    server.closeAllConnections();
+    for (const socket of sockets) socket.destroy();
+  };
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -2546,8 +2573,18 @@ export async function createFakeProviderServer(
     url: `http://${host}:${address.port}`,
     close: () =>
       new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
+        // Stop accepting, then destroy open sockets. Keep sweeping because a
+        // connection attempt already in flight can land after the first pass.
+        let sweep: ReturnType<typeof setInterval> | undefined;
+        server.close((error) => {
+          if (sweep) clearInterval(sweep);
+          error ? reject(error) : resolve();
+        });
+        forceClose();
+        sweep = setInterval(forceClose, 25);
+        sweep.unref?.();
       }),
+    closeAllConnections: forceClose,
   };
 }
 

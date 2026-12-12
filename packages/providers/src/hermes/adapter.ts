@@ -20,6 +20,10 @@ import type {
   ProviderSendInput,
 } from "../types";
 import { ProviderError } from "../errors";
+import {
+  decodeOffsetCursor as decodeCursor,
+  encodeOffsetCursor as encodeCursor,
+} from "../http/cursor";
 import { readSse } from "../http/sse";
 
 export interface HermesAdapterOptions {
@@ -1385,10 +1389,6 @@ function toolParts(calls: HermesToolCallRaw[] | null | undefined): MessagePart[]
     }));
 }
 
-function encodeCursor(offset: number): string {
-  return Buffer.from(JSON.stringify({ v: 1, offset }), "utf8").toString("base64url");
-}
-
 /** Resolve after `ms`, or immediately when the controller aborts. */
 function abortableDelay(signal: AbortSignal, ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -1408,16 +1408,3 @@ function abortableDelay(signal: AbortSignal, ms: number): Promise<void> {
   });
 }
 
-function decodeCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(cursor, "base64url").toString("utf8"),
-    ) as { v?: unknown; offset?: unknown };
-    return parsed.v === 1 && typeof parsed.offset === "number"
-      ? Math.max(0, parsed.offset)
-      : 0;
-  } catch {
-    return 0;
-  }
-}

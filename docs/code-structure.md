@@ -126,8 +126,11 @@ oktoso/
       src/
         types.ts
         errors.ts
+        sdk.ts
+        conformance.ts
         http/
           client.ts
+          cursor.ts
           sse.ts
         opencode/
           adapter.ts

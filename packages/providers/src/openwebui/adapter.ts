@@ -26,6 +26,10 @@ import type {
   ProviderSendInput,
 } from "../types";
 import { ProviderError } from "../errors";
+import {
+  decodeOffsetCursor as decodeCursor,
+  encodeOffsetCursor as encodeCursor,
+} from "../http/cursor";
 import { openProviderResource, readProviderResource } from "../http/resource";
 import { readSse } from "../http/sse";
 
@@ -1594,24 +1598,6 @@ function errorText(error: unknown): string {
     return String((error as { message?: unknown }).message ?? "");
   }
   return JSON.stringify(error);
-}
-
-function encodeCursor(offset: number): string {
-  return Buffer.from(JSON.stringify({ v: 1, offset }), "utf8").toString("base64url");
-}
-
-function decodeCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(cursor, "base64url").toString("utf8"),
-    ) as { v?: unknown; offset?: unknown };
-    return parsed.v === 1 && typeof parsed.offset === "number"
-      ? Math.max(0, parsed.offset)
-      : 0;
-  } catch {
-    return 0;
-  }
 }
 
 async function delay(ms: number, signal: AbortSignal): Promise<void> {
