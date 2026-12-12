@@ -12,8 +12,8 @@ import {
   zSendInput,
   zSessionListQuery,
   zSessionMoveInput,
-  zSessionRenameInput,
   zSessionSelectionInput,
+  zSessionUpdateInput,
   type Message,
   type ReplyAuditQuestion,
 } from "@amoshydra/oktoso-contracts";
@@ -100,13 +100,23 @@ export function registerSessionRoutes(
 
   app.patch("/api/v1/sessions/:ref", async (c) => {
     const body = await c.req.json().catch(() => undefined);
-    const parsed = zSessionRenameInput.safeParse(body);
+    const parsed = zSessionUpdateInput.safeParse(body);
     if (!parsed.success) {
-      throw badRequest("Invalid session rename input", {
+      throw badRequest("Invalid session update input", {
         issues: parsed.error.issues,
       });
     }
-    return c.json(await sessions.rename(c.req.param("ref"), parsed.data.title));
+    let updated =
+      parsed.data.title !== undefined
+        ? await sessions.rename(c.req.param("ref"), parsed.data.title)
+        : undefined;
+    if (parsed.data.archived !== undefined) {
+      updated = await sessions.setArchived(
+        c.req.param("ref"),
+        parsed.data.archived,
+      );
+    }
+    return c.json(updated ?? (await sessions.get(c.req.param("ref"))));
   });
 
   app.post("/api/v1/sessions/:ref/move", async (c) => {

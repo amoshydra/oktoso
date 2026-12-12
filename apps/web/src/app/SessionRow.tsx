@@ -46,7 +46,7 @@ export function sessionKindTag(session: Session) {
       </span>,
     );
   }
-  if (session.workspace?.state === "archived") {
+  if (session.archived || session.workspace?.state === "archived") {
     tags.push(
       <span className="session-archived-tag" key="archived">
         Archived

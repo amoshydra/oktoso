@@ -1952,6 +1952,8 @@ export function SessionDetails(props: {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState<string>();
   const [moving, setMoving] = useState(false);
   const [moveDirectory, setMoveDirectory] = useState(session.directory ?? "");
   const [moveDirectories, setMoveDirectories] = useState<string[]>([]);
@@ -2002,6 +2004,8 @@ export function SessionDetails(props: {
     setDeleteOpen(false);
     setDeleteBusy(false);
     setDeleteError(undefined);
+    setArchiveBusy(false);
+    setArchiveError(undefined);
   }, [session.ref, sessionTitle, session.directory]);
 
   useEffect(() => {
@@ -2253,6 +2257,26 @@ export function SessionDetails(props: {
       );
     } finally {
       setRenameBusy(false);
+    }
+  };
+
+  const setArchived = async (archived: boolean) => {
+    if (archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveError(undefined);
+    try {
+      const updated = await props.client.setSessionArchived(session.ref, archived);
+      props.onSessionUpdated(updated);
+    } catch (reason) {
+      setArchiveError(
+        reason instanceof Error
+          ? reason.message
+          : archived
+            ? "Unable to archive the session."
+            : "Unable to unarchive the session.",
+      );
+    } finally {
+      setArchiveBusy(false);
     }
   };
 
@@ -2677,6 +2701,34 @@ export function SessionDetails(props: {
             ) : null}
           </section>
         ) : null}
+
+        <section className="chat-details-section">
+          <div className="chat-details-label">Lifecycle</div>
+          <div className="session-rename-row">
+            <span className="form-note">
+              {session.archived
+                ? "Hidden from session lists. The provider session and transcript are intact."
+                : "Hide this session from lists. The provider session and transcript stay intact."}
+            </span>
+            <button
+              className="text-button detail-move"
+              type="button"
+              disabled={archiveBusy}
+              onClick={() => void setArchived(!session.archived)}
+            >
+              {archiveBusy
+                ? "Saving…"
+                : session.archived
+                  ? "Unarchive"
+                  : "Archive"}
+            </button>
+          </div>
+          {archiveError ? (
+            <span className="form-error" role="alert">
+              {archiveError}
+            </span>
+          ) : null}
+        </section>
 
         {provider?.capabilities.delete && !session.readOnly ? (
           <section className="chat-details-section">

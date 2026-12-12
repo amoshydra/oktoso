@@ -803,6 +803,11 @@ components:
               type: string
           required:
             - state
+        archived:
+          type: boolean
+        archivedAt:
+          type: integer
+          minimum: 0
         unread:
           type: boolean
         updatedAt:
@@ -914,6 +919,11 @@ components:
                     type: string
                 required:
                   - state
+              archived:
+                type: boolean
+              archivedAt:
+                type: integer
+                minimum: 0
               unread:
                 type: boolean
               updatedAt:
@@ -1023,15 +1033,15 @@ components:
         agent:
           type: string
           minLength: 1
-    SessionRenameInput:
+    SessionUpdateInput:
       type: object
       properties:
         title:
           type: string
           minLength: 1
           maxLength: 200
-      required:
-        - title
+        archived:
+          type: boolean
     SessionMoveInput:
       type: object
       properties:
@@ -7984,7 +7994,8 @@ paths:
     patch:
       tags:
         - sessions
-      summary: Rename a session
+      summary: Rename or archive a session
+      description: "`title` renames at the provider. `archived` is hub-owned: it hides the session from lists, attention, shells, and search while the provider session and transcript stay intact."
       parameters:
         - schema:
             type: string
@@ -7996,16 +8007,16 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SessionRenameInput"
+              $ref: "#/components/schemas/SessionUpdateInput"
       responses:
         "200":
-          description: Renamed session
+          description: Updated session
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Session"
         "400":
-          description: Invalid title
+          description: Invalid title or update
           content:
             application/json:
               schema:

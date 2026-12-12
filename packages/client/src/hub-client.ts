@@ -301,6 +301,7 @@ export class HubClient {
     if (query.scope) params.set("scope", query.scope);
     if (query.status) params.set("status", query.status);
     if (query.q) params.set("q", query.q);
+    if (query.includeArchived) params.set("includeArchived", "true");
     if (query.cursor) params.set("cursor", query.cursor);
     if (query.limit) params.set("limit", String(query.limit));
     const suffix = params.size > 0 ? `?${params.toString()}` : "";
@@ -323,6 +324,14 @@ export class HubClient {
     return this.request<void>(
       `/api/v1/sessions/${encodeURIComponent(ref)}`,
       { method: "DELETE" },
+    );
+  }
+
+  /** Hide from session lists (hub-owned) or restore. The provider is untouched. */
+  async setSessionArchived(ref: string, archived: boolean): Promise<Session> {
+    return this.request<Session>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}`,
+      { method: "PATCH", body: { archived } },
     );
   }
 

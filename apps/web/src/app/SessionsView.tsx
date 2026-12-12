@@ -694,6 +694,7 @@ export function SessionsView(props: {
   });
   const loadSeq = useRef(0);
   const [scope, setScope] = useState<"all" | "root" | "subagent">("all");
+  const [includeArchived, setIncludeArchived] = useState(false);
   const experiment = useSidebarExperiment();
   useRevalidationIndicator(checking);
   const tree = useMemo(() => buildSessionTree(sessions), [sessions]);
@@ -845,6 +846,7 @@ export function SessionsView(props: {
   const load = async (
     next?: string,
     mode: "initial" | "refresh" | "revalidate" | "silent" = "initial",
+    archived = includeArchived,
   ) => {
     const seq = ++loadSeq.current;
     if (next) setLoadingMore(true);
@@ -855,6 +857,7 @@ export function SessionsView(props: {
       const page = await props.client.sessions({
         limit: PAGE_SIZE,
         cursor: next,
+        ...(archived ? { includeArchived: true } : {}),
       });
       if (seq !== loadSeq.current) return;
       const previous = listRef.current;
@@ -882,7 +885,7 @@ export function SessionsView(props: {
       setSessions(committed.sessions);
       setCursor(committed.cursor);
       setError(undefined);
-      if (!next) {
+      if (!next && !archived) {
         // The offline cache is a contiguous prefix; a deeper merged list is
         // covered by the route cache instead.
         if (committed.sessions.length <= PAGE_SIZE) {
@@ -914,13 +917,14 @@ export function SessionsView(props: {
         event.type.startsWith("session.") || event.type === "resync",
     )?.seq ?? 0;
   useSettledSessionRefresh(liveSeq, () => {
-    void load(undefined, "silent");
+    void load(undefined, "silent", includeArchived);
   });
 
   useEffect(() => {
     if (loading || loadingMore || checking || error) return;
+    if (includeArchived) return;
     writeRouteCache(key, "sessions-list", { sessions, cursor });
-  }, [checking, cursor, error, key, loading, loadingMore, sessions]);
+  }, [checking, cursor, error, includeArchived, key, loading, loadingMore, sessions]);
   const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
   const [approvalItems, setApprovalItems] = useState<AutomationApproval[]>([]);
   const [attentionLoading, setAttentionLoading] = useState(true);
@@ -1020,11 +1024,24 @@ export function SessionsView(props: {
           <button
             className="btn small"
             type="button"
+            aria-pressed={includeArchived}
+            onClick={() => {
+              const next = !includeArchived;
+              setIncludeArchived(next);
+              void load(undefined, "refresh", next);
+            }}
+          >
+            {includeArchived ? "Hide archived" : "Show archived"}
+          </button>
+          <button
+            className="btn small"
+            type="button"
             disabled={loading || checking}
             onClick={() =>
               void load(
                 undefined,
                 cached || sessions.length > 0 ? "refresh" : "initial",
+                includeArchived,
               )
             }
           >
@@ -1241,7 +1258,7 @@ export function SessionsView(props: {
               className="btn small load-more"
               type="button"
               disabled={loadingMore}
-              onClick={() => void load(cursor)}
+              onClick={() => void load(cursor, "initial", includeArchived)}
             >
               {loadingMore ? "Loading…" : "Load more"}
             </button>

@@ -130,6 +130,7 @@ function fakeSessions(overrides: Partial<SessionService> = {}): SessionService {
   return {
     get: async () => session,
     peek: () => session,
+    isArchived: () => false,
     // The provider contract is newest first; the builder restores reading
     // order, so the fake must reverse too.
     messages: async (): Promise<MessagePage> => ({

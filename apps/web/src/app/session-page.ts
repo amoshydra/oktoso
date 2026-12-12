@@ -22,6 +22,9 @@ export function mergeSessionPage(
   current: SessionListPage,
   page: SessionListPage,
 ): SessionListPage {
+  // A page with no next cursor is the whole list. It is authoritative: a row
+  // missing from it was archived or deleted, not merely pushed to page two.
+  if (page.cursor === null) return page;
   const seen = new Set(page.sessions.map((session) => session.ref));
   const deeper =
     current.cursor !== null || current.sessions.length > page.sessions.length;

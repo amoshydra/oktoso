@@ -5614,3 +5614,81 @@ describe("delete session from details", () => {
       .toBe(0);
   });
 });
+
+describe("archive session from details", () => {
+  it("hides the session, shows it with archived rows, and restores it", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    const title = "Port hub to Rust";
+    await openSession(title);
+    await current.getByRole("button", { name: "Details", exact: true }).click();
+    const details = current.locator("#session-details");
+    await details.waitFor({ timeout: 10_000 });
+
+    await details.getByRole("button", { name: "Archive", exact: true }).click();
+    await expect
+      .poll(
+        () =>
+          details
+            .getByRole("button", { name: "Unarchive", exact: true })
+            .count(),
+        { timeout: 10_000 },
+      )
+      .toBe(1);
+
+    await details.getByRole("button", { name: "Close details" }).click();
+    await current.getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect
+      .poll(
+        () =>
+          current
+            .locator(".session-list-item", { hasText: title })
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBe(0);
+
+    await current.getByRole("button", { name: "Show archived" }).click();
+    await expect
+      .poll(
+        () =>
+          current
+            .locator(".session-list-item", { hasText: "Archived" })
+            .filter({ hasText: title })
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+
+    await current
+      .locator(".session-list-item", { hasText: title })
+      .first()
+      .click();
+    await current.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
+    await current.getByRole("button", { name: "Details", exact: true }).click();
+    const reopened = current.locator("#session-details");
+    await reopened.waitFor({ timeout: 10_000 });
+    await reopened.getByRole("button", { name: "Unarchive", exact: true }).click();
+    await expect
+      .poll(
+        () =>
+          reopened
+            .getByRole("button", { name: "Archive", exact: true })
+            .count(),
+        { timeout: 10_000 },
+      )
+      .toBe(1);
+
+    await reopened.getByRole("button", { name: "Close details" }).click();
+    await current.getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect
+      .poll(
+        () =>
+          current
+            .locator(".session-list-item", { hasText: title })
+            .count(),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+  });
+});

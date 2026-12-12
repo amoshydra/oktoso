@@ -51,7 +51,10 @@ async function setup(
   );
   const service = new SearchService({
     index,
-    sessions: { peek: (ref: string) => sessions.get(ref) } as unknown as SessionService,
+    sessions: {
+      peek: (ref: string) => sessions.get(ref),
+      isArchived: () => false,
+    } as unknown as SessionService,
   });
   return { service, index };
 }

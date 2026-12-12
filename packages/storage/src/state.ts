@@ -94,11 +94,17 @@ export const zAutomationApprovalState = zAutomationApproval
     shape: zAutomationShape.optional(),
   });
 
+export const zSessionArchive = z.object({
+  archivedAt: z.number().int().nonnegative(),
+});
+
 export const zHubState = z.object({
   schemaVersion: z.literal(1),
   lastSeq: z.number().int().nonnegative(),
   readMarkers: z.record(z.string(), zReadMarker),
   workspaceArchives: z.record(z.string(), zWorkspaceArchive).default({}),
+  /** Hub-owned session archive: hidden from lists, provider session intact. */
+  sessionArchives: z.record(z.string(), zSessionArchive).default({}),
   attention: z.record(z.string(), zAttentionState),
   drafts: z.record(z.string(), zDraftState),
   idempotency: z.record(z.string(), zIdempotencyState),
@@ -156,6 +162,7 @@ export function createInitialState(): HubState {
     lastSeq: 0,
     readMarkers: {},
     workspaceArchives: {},
+    sessionArchives: {},
     attention: {},
     drafts: {},
     idempotency: {},

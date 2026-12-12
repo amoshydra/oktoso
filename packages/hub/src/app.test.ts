@@ -3385,3 +3385,51 @@ describe("hub app session delete", () => {
     expect(missing.status).toBe(404);
   });
 });
+
+describe("hub app session archive", () => {
+  it("hides a session unless archived rows are requested", async () => {
+    const { app } = await createTestApp();
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+    const ref = encodeURIComponent("desktop-opencode:ses_index");
+
+    const archived = await app.request(`/api/v1/sessions/${ref}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ archived: true }),
+    });
+    expect(archived.status).toBe(200);
+    expect((await archived.json()) as { archived?: boolean }).toMatchObject({
+      archived: true,
+    });
+
+    const hidden = await app.request("/api/v1/sessions?limit=200", { headers });
+    expect(
+      ((await hidden.json()) as { data: Array<{ ref: string }> }).data.some(
+        (row) => row.ref === "desktop-opencode:ses_index",
+      ),
+    ).toBe(false);
+
+    const included = await app.request(
+      "/api/v1/sessions?limit=200&includeArchived=true",
+      { headers },
+    );
+    expect(
+      ((await included.json()) as { data: Array<{ ref: string }> }).data.some(
+        (row) => row.ref === "desktop-opencode:ses_index",
+      ),
+    ).toBe(true);
+
+    const restored = await app.request(`/api/v1/sessions/${ref}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ archived: false }),
+    });
+    expect(restored.status).toBe(200);
+    expect(
+      ((await restored.json()) as { archived?: boolean }).archived,
+    ).toBeUndefined();
+  });
+});

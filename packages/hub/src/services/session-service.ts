@@ -157,7 +157,10 @@ export class SessionService {
   }
 
   cached(): Session[] {
-    return [...this.sessions.values()];
+    // Archived sessions stay out of attention, shells, and metrics.
+    return [...this.sessions.values()].filter(
+      (session) => !this.sessionArchiveRecord(session.ref),
+    );
   }
 
   async refresh(): Promise<void> {
@@ -247,7 +250,9 @@ export class SessionService {
     }
     return this.paginate(
       this.filterSessions(
-        [...this.sessions.values()].map((session) => this.withArchive(session)),
+        [...this.sessions.values()].map((session) =>
+          this.withSessionArchive(this.withArchive(session)),
+        ),
         query,
       ),
       query,
@@ -256,6 +261,24 @@ export class SessionService {
 
   private archiveRecord(ref: string): WorkspaceArchive | undefined {
     return this.store?.getState().workspaceArchives[ref];
+  }
+
+  private sessionArchiveRecord(ref: string) {
+    return this.store?.getState().sessionArchives[ref];
+  }
+
+  /** Overlay the hub-owned session archive; the provider session is untouched. */
+  private withSessionArchive(session: Session): Session {
+    const archive = this.sessionArchiveRecord(session.ref);
+    return archive
+      ? {
+          ...session,
+          archived: true,
+          archivedAt: archive.archivedAt,
+          unread: false,
+          attention: undefined,
+        }
+      : session;
   }
 
   /**
@@ -294,6 +317,11 @@ export class SessionService {
     query: SessionListQuery,
   ): Session[] {
     let filtered = data;
+    if (!query.includeArchived) {
+      filtered = filtered.filter(
+        (session) => !this.sessionArchiveRecord(session.ref),
+      );
+    }
     if (query.scope === "root") {
       filtered = filtered.filter((session) => !session.parentRef);
     }
@@ -379,7 +407,10 @@ export class SessionService {
     // Start with recent cache matches, then let provider results replace them.
     for (const session of this.sessions.values()) {
       if (matchesSearch(session, needle)) {
-        merged.set(session.ref, this.withArchive(session));
+        merged.set(
+          session.ref,
+          this.withSessionArchive(this.withArchive(session)),
+        );
       }
     }
 
@@ -418,7 +449,9 @@ export class SessionService {
       for (const session of result.page.data) {
         merged.set(
           session.ref,
-          this.withArchive(this.applyReadMarker(session)),
+          this.withSessionArchive(
+            this.withArchive(this.applyReadMarker(session)),
+          ),
         );
       }
     }
@@ -434,6 +467,11 @@ export class SessionService {
   /** Cached session metadata; never asks the provider. */
   peek(ref: string): Session | undefined {
     return this.sessions.get(ref);
+  }
+
+  /** Hub-owned archive flag, for services that read the cache directly. */
+  isArchived(ref: string): boolean {
+    return Boolean(this.sessionArchiveRecord(ref));
   }
 
   /** Provider metadata for callers that only need capabilities. */
@@ -459,13 +497,13 @@ export class SessionService {
     if (!adapter) {
       const cached = this.sessions.get(ref);
       if (!cached) throw notFound("Session not found");
-      return cached;
+      return this.withSessionArchive(cached);
     }
 
     const unavailable = providerUnavailableReason(this.registry, adapter.id);
     if (unavailable) {
       const cached = this.sessions.get(ref);
-      if (cached) return this.withArchive(cached);
+      if (cached) return this.withSessionArchive(this.withArchive(cached));
       throw providerOfflineError(adapter.id, unavailable);
     }
 
@@ -491,7 +529,7 @@ export class SessionService {
         }
       }
       this.sessions.set(session.ref, session);
-      return session;
+      return this.withSessionArchive(session);
     } catch (error) {
       if (error instanceof ProviderError && error.code === "not_found") {
         // The provider deleted the session. Do not keep a cached zombie that
@@ -501,7 +539,7 @@ export class SessionService {
         throw error;
       }
       const cached = this.sessions.get(ref);
-      if (cached) return this.withArchive(cached);
+      if (cached) return this.withSessionArchive(this.withArchive(cached));
       throw error;
     }
   }
@@ -558,6 +596,23 @@ export class SessionService {
     return this.get(ref);
   }
 
+  /**
+   * Hub-owned session archive. It hides the session from lists, attention,
+   * shells, and search; the provider session and transcript stay intact.
+   */
+  async setArchived(ref: string, archived: boolean): Promise<Session> {
+    if (!this.store) throw notImplemented("Session archive requires hub state");
+    await this.get(ref);
+    await this.store.update((state) => {
+      if (archived) {
+        state.sessionArchives[ref] = { archivedAt: this.now() };
+      } else {
+        delete state.sessionArchives[ref];
+      }
+    });
+    return this.get(ref);
+  }
+
   async delete(ref: string): Promise<void> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) throw notFound("Session not found");
@@ -586,6 +641,7 @@ export class SessionService {
         delete state.readMarkers[ref];
         delete state.drafts[ref];
         delete state.workspaceArchives[ref];
+        delete state.sessionArchives[ref];
         for (const [id, ack] of Object.entries(state.attention)) {
           if (ack.sessionRef === ref) delete state.attention[id];
         }

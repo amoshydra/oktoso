@@ -1777,3 +1777,49 @@ describe("SessionService delete", () => {
     });
   });
 });
+
+describe("SessionService session archive", () => {
+  it("hides the session from lists but keeps it addressable", async () => {
+    const session = makeSession({
+      ref: "test:ses_hidden",
+      title: "Hidden session",
+      unread: true,
+      status: "error",
+    });
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: async () => ({
+        data: [{ ...session }],
+        cursor: { next: null, previous: null },
+      }),
+      getSession: async () => ({ ...session }),
+    } as unknown as ProviderAdapter;
+    const store = new MemoryStateStore();
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      store,
+      ttlMs: 60 * 60 * 1_000,
+    });
+    await sessions.refresh();
+
+    const archived = await sessions.setArchived(session.ref, true);
+
+    expect(archived).toMatchObject({ archived: true, unread: false });
+    expect((await sessions.list({})).data).toEqual([]);
+    expect(sessions.cached()).toEqual([]);
+    const included = await sessions.list({ includeArchived: true });
+    expect(included.data.map((row) => row.ref)).toEqual([session.ref]);
+    expect((await sessions.get(session.ref)).archived).toBe(true);
+    expect(store.getState().sessionArchives[session.ref]?.archivedAt).toBeTypeOf(
+      "number",
+    );
+
+    await sessions.setArchived(session.ref, false);
+
+    expect((await sessions.list({})).data.map((row) => row.ref)).toEqual([
+      session.ref,
+    ]);
+    expect((await sessions.get(session.ref)).archived).toBeUndefined();
+    expect(store.getState().sessionArchives[session.ref]).toBeUndefined();
+  });
+});

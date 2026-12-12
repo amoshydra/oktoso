@@ -45,7 +45,7 @@ import {
   zPairingExchange,
   zPairingSession,
   zSessionRefresh,
-  zSessionRenameInput,
+  zSessionUpdateInput,
   zProvider,
   zProviderCapabilities,
   zProviderInput,
@@ -180,9 +180,9 @@ const SessionSelectionInputSchema = registry.register(
   "SessionSelectionInput",
   zSessionSelectionInput,
 );
-const SessionRenameInputSchema = registry.register(
-  "SessionRenameInput",
-  zSessionRenameInput,
+const SessionUpdateInputSchema = registry.register(
+  "SessionUpdateInput",
+  zSessionUpdateInput,
 );
 const SessionMoveInputSchema = registry.register(
   "SessionMoveInput",
@@ -720,14 +720,16 @@ registry.registerPath({
   method: "patch",
   path: "/api/v1/sessions/{ref}",
   tags: ["sessions"],
-  summary: "Rename a session",
+  summary: "Rename or archive a session",
+  description:
+    "`title` renames at the provider. `archived` is hub-owned: it hides the session from lists, attention, shells, and search while the provider session and transcript stay intact.",
   request: {
     params,
-    body: { content: json(SessionRenameInputSchema), required: true },
+    body: { content: json(SessionUpdateInputSchema), required: true },
   },
   responses: {
-    200: { description: "Renamed session", content: json(SessionSchema) },
-    400: errorResponse("Invalid title"),
+    200: { description: "Updated session", content: json(SessionSchema) },
+    400: errorResponse("Invalid title or update"),
     404: errorResponse("Session not found"),
     501: errorResponse("Provider does not support renaming sessions"),
     502: errorResponse("Provider failure"),

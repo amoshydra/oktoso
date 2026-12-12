@@ -844,3 +844,44 @@ describe("HubClient.deleteSession", () => {
     });
   });
 });
+
+describe("HubClient.setSessionArchived", () => {
+  it("patches the hub-owned archive flag", async () => {
+    let captured: { url: string; method: string | undefined; body?: unknown } | undefined;
+    const session = {
+      ref: "desktop-opencode:ses_auth",
+      providerID: "desktop-opencode",
+      nativeID: "ses_auth",
+      title: "Fix auth race",
+      status: "idle",
+      unread: false,
+      archived: true,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = {
+        url: String(input),
+        method: init?.method,
+        ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
+      };
+      return new Response(JSON.stringify(session), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    await hub.setSessionArchived("desktop-opencode:ses_auth", true);
+
+    expect(captured).toEqual({
+      url: "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth",
+      method: "PATCH",
+      body: { archived: true },
+    });
+  });
+});

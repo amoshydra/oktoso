@@ -101,4 +101,17 @@ describe("mergeSessionPage", () => {
 
     expect(mergeSessionPage({ sessions: [], cursor: null }, page)).toEqual(page);
   });
+
+  it("treats a complete page as authoritative", () => {
+    const current = {
+      sessions: [session("p:ses_1"), session("p:ses_2")],
+      cursor: null,
+    };
+    const page = {
+      sessions: [session("p:ses_1")],
+      cursor: null,
+    };
+
+    expect(mergeSessionPage(current, page)).toEqual(page);
+  });
 });
