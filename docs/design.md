@@ -106,13 +106,23 @@ interface ProviderCapabilities {
   permissions: boolean
   forms: boolean
   attachments: boolean
+  attach: boolean
   files: boolean
+  branches: boolean
+  fork: boolean
+  retry: boolean
   undo: boolean
   redo: boolean
+  branchEdit: boolean
+  move: boolean
   restoreFiles: boolean
   shells: boolean
   search: boolean
+  options: boolean
+  directory: boolean       // accepts a working directory on create
+  markRead: boolean
   rename: boolean
+  workspace?: boolean
 }
 ```
 

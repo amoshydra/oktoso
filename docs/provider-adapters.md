@@ -39,6 +39,7 @@ allowed — a provider may implement a method the hub does not advertise yet.
 | `options` | `getOptions`, `setSessionOptions` |
 | `markRead` | `markRead` |
 | `rename` | `renameSession` |
+| `directory` | — (gates the new-session working-directory field) |
 | `permissions` | `listAttention`, `actOnAttention` |
 | `forms` | `actOnAttention` (question fields) |
 

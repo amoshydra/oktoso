@@ -176,6 +176,7 @@ const hermesCapabilities: ProviderCapabilities = {
   shells: false,
   search: false,
   options: false,
+  directory: false,
   markRead: false,
   rename: false,
 };

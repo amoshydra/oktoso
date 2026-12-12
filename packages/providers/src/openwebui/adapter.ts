@@ -129,6 +129,7 @@ const openWebUICapabilities: ProviderCapabilities = {
   shells: false,
   search: false,
   options: true,
+  directory: false,
   markRead: false,
   rename: true,
 };

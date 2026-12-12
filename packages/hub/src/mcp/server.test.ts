@@ -54,6 +54,7 @@ const provider: Provider = {
     shells: true,
     search: false,
     options: true,
+    directory: true,
     markRead: true,
     rename: true,
   },

@@ -1564,6 +1564,12 @@ export function NewSessionForm(props: {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   useInlinePanelFocus(panelRef, headingRef, props.initialFocusSelector);
 
+  const selectedProvider = creatable.find(
+    (provider) => provider.id === providerID,
+  );
+  const supportsOptions = Boolean(selectedProvider?.capabilities.options);
+  const supportsDirectory = Boolean(selectedProvider?.capabilities.directory);
+
   const contextAgent =
     options?.agents.find((item) => item.id === agent)?.label ??
     props.context?.agent;
@@ -1585,7 +1591,21 @@ export function NewSessionForm(props: {
   }, [props.providers, providerID]);
 
   useEffect(() => {
-    if (!providerID) return;
+    const defaults =
+      providerID === props.defaults?.providerID ? props.defaults : undefined;
+    // Never carry a previous provider's directory, agent, or model into the
+    // new provider's form.
+    setAgent("");
+    setModel("");
+    setDirectory(supportsDirectory ? (defaults?.directory ?? "") : "");
+
+    if (!providerID || !supportsOptions) {
+      setOptions(undefined);
+      setLoading(false);
+      setError(undefined);
+      return;
+    }
+
     let cancelled = false;
     setLoading(true);
     setError(undefined);
@@ -1595,20 +1615,20 @@ export function NewSessionForm(props: {
       .then((next) => {
         if (cancelled) return;
         setOptions(next);
-        const defaults =
-          providerID === props.defaults?.providerID ? props.defaults : undefined;
         const agent = defaults?.agent
           ? next.agents.find((item) => item.id === defaults.agent)?.id
           : undefined;
         const model = defaults?.model
           ? next.models.find((item) => item.id === defaults.model)?.id
           : undefined;
-        setDirectory(
-          defaults?.directory ??
-            next.defaults?.directory ??
-            next.directories[0] ??
-            "",
-        );
+        if (supportsDirectory) {
+          setDirectory(
+            defaults?.directory ??
+              next.defaults?.directory ??
+              next.directories[0] ??
+              "",
+          );
+        }
         setAgent(agent ?? next.defaults?.agent ?? next.agents[0]?.id ?? "");
         setModel(model ?? next.defaults?.model ?? next.models[0]?.id ?? "");
       })
@@ -1627,7 +1647,7 @@ export function NewSessionForm(props: {
     return () => {
       cancelled = true;
     };
-  }, [props.client, providerID]);
+  }, [props.client, providerID, supportsOptions, supportsDirectory]);
 
   const sendFirstPrompt = async (ref: string) => {
     setSubmitting(true);
@@ -1665,7 +1685,7 @@ export function NewSessionForm(props: {
       session = await props.client.createSession({
         providerID,
         title: title.trim(),
-        ...(directory ? { directory } : {}),
+        ...(supportsDirectory && directory ? { directory } : {}),
         ...(agent ? { agent } : {}),
         ...(model ? { model } : {}),
       });
@@ -1697,7 +1717,7 @@ export function NewSessionForm(props: {
           <p>
             {props.variant === "dialog"
               ? "A fresh chat. History and lineage stay with the current session."
-              : "Create an OpenCode session and optionally send the first prompt."}
+              : "Create a session and optionally send the first prompt."}
           </p>
         </div>
         <button
@@ -1775,50 +1795,63 @@ export function NewSessionForm(props: {
                 }
               />
             </label>
-            <label className="form-field span-2">
-              <span>Project directory</span>
-              <input
-                value={directory}
-                list="new-session-directories"
-                placeholder="/home/me/oktoso"
-                onChange={(event) =>
-                  setDirectory((event.currentTarget as HTMLInputElement).value)
-                }
-              />
-              <datalist id="new-session-directories">
-                {(options?.directories ?? []).map((item) => (
-                  <option value={item} key={item} />
-                ))}
-              </datalist>
-            </label>
-            <label className="form-field">
-              <span>Agent</span>
-              <select
-                value={agent}
-                disabled={loading}
-                onChange={(event) =>
-                  setAgent((event.currentTarget as HTMLSelectElement).value)
-                }
-              >
-                {(options?.agents ?? []).map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Model</span>
-              <select
-                value={model}
-                disabled={loading}
-                onChange={(event) =>
-                  setModel((event.currentTarget as HTMLSelectElement).value)
-                }
-              >
-                <ModelSelectOptions models={options?.models ?? []} />
-              </select>
-            </label>
+            {supportsDirectory ? (
+              <label className="form-field span-2">
+                <span>Project directory</span>
+                <input
+                  value={directory}
+                  list="new-session-directories"
+                  placeholder="/home/me/oktoso"
+                  onChange={(event) =>
+                    setDirectory(
+                      (event.currentTarget as HTMLInputElement).value,
+                    )
+                  }
+                />
+                <datalist id="new-session-directories">
+                  {(options?.directories ?? []).map((item) => (
+                    <option value={item} key={item} />
+                  ))}
+                </datalist>
+              </label>
+            ) : null}
+            {(options?.agents.length ?? 0) > 0 ? (
+              <label className="form-field">
+                <span>Agent</span>
+                <select
+                  value={agent}
+                  disabled={loading}
+                  onChange={(event) =>
+                    setAgent((event.currentTarget as HTMLSelectElement).value)
+                  }
+                >
+                  {options?.agents.map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {(options?.models.length ?? 0) > 0 ? (
+              <label className="form-field">
+                <span>Model</span>
+                <select
+                  value={model}
+                  disabled={loading}
+                  onChange={(event) =>
+                    setModel((event.currentTarget as HTMLSelectElement).value)
+                  }
+                >
+                  <ModelSelectOptions models={options?.models ?? []} />
+                </select>
+              </label>
+            ) : null}
+            {!supportsOptions ? (
+              <p className="form-note span-2">
+                This provider manages its own model and working directory.
+              </p>
+            ) : null}
             <label className="form-field span-2">
               <span>First prompt</span>
               <textarea

@@ -328,6 +328,8 @@ components:
           type: boolean
         options:
           type: boolean
+        directory:
+          type: boolean
         markRead:
           type: boolean
         rename:
@@ -359,6 +361,7 @@ components:
         - shells
         - search
         - options
+        - directory
         - markRead
         - rename
     Provider:
@@ -445,6 +448,8 @@ components:
               type: boolean
             options:
               type: boolean
+            directory:
+              type: boolean
             markRead:
               type: boolean
             rename:
@@ -476,6 +481,7 @@ components:
             - shells
             - search
             - options
+            - directory
             - markRead
             - rename
       required:

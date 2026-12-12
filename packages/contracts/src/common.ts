@@ -106,6 +106,8 @@ export const zProviderCapabilities = z.object({
   shells: z.boolean(),
   search: z.boolean(),
   options: z.boolean(),
+  /** Accepts a working directory when creating a session. */
+  directory: z.boolean(),
   markRead: z.boolean(),
   rename: z.boolean(),
   /** Report whether a session's working directory still resolves. */
