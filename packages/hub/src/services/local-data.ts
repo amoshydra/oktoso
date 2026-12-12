@@ -73,6 +73,7 @@ export class LocalDataService {
     await this.options.store.update((state) => {
       state.drafts = {};
       state.readMarkers = {};
+      state.sessionArchives = {};
     });
     await this.options.feedback.clear();
     await this.options.transcripts?.clear();

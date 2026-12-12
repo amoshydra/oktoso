@@ -32,6 +32,7 @@ import {
 } from "@amoshydra/oktoso-providers";
 import { AppError, badRequest, conflict, notFound, notImplemented } from "../domain/errors";
 import { mediaMaxBytes, openBufferedResource } from "../http/resource-response";
+import type { EventBus } from "./event-bus";
 import type { Logger } from "../lib/logger";
 import type { StateStore, WorkspaceArchive } from "@amoshydra/oktoso-storage";
 import type { AttachmentStore } from "./attachment-store";
@@ -91,6 +92,8 @@ export interface SessionServiceOptions {
   coldStartWaitMs?: number;
   /** Provider-host directories allowed in addition to session/project roots. */
   previewRoots?: string[];
+  /** Bus for hub-owned changes that no provider event will announce. */
+  events?: Pick<EventBus, "publish">;
 }
 
 type CursorValue =
@@ -115,6 +118,7 @@ export class SessionService {
   private readonly store?: StateStore;
   private readonly attachments?: AttachmentStore;
   private readonly transcripts?: TranscriptCacheService;
+  private readonly events?: Pick<EventBus, "publish">;
   private readonly syncTimeoutMs: number;
   private readonly coldStartWaitMs: number;
   private readonly previewRoots: string[];
@@ -140,6 +144,7 @@ export class SessionService {
     this.store = options.store;
     this.attachments = options.attachments;
     this.transcripts = options.transcripts;
+    this.events = options.events;
     this.previewRoots = (options.previewRoots ?? [])
       .map(absoluteRoot)
       .filter((root): root is string => Boolean(root));
@@ -173,6 +178,7 @@ export class SessionService {
           (adapter) =>
             !providerUnavailableReason(this.registry, adapter.id),
         );
+      const gone = new Set<string>();
       await Promise.allSettled(
         adapters.map(async (adapter) => {
           try {
@@ -202,6 +208,7 @@ export class SessionService {
             for (const [ref, session] of this.sessions) {
               if (session.providerID === adapter.id && !refs.has(ref)) {
                 this.sessions.delete(ref);
+                gone.add(ref);
               }
             }
             this.synced = true;
@@ -214,6 +221,24 @@ export class SessionService {
         }),
       );
 
+      if (gone.size > 0) {
+        for (const ref of gone) {
+          this.rootCache.delete(ref);
+          this.artifactCache.delete(ref);
+          void this.transcripts?.forget(ref).catch(() => undefined);
+        }
+        if (this.store) {
+          await this.store.update((state) => {
+            for (const ref of gone) {
+              delete state.sessionArchives[ref];
+              delete state.workspaceArchives[ref];
+              for (const [id, ack] of Object.entries(state.attention)) {
+                if (ack.sessionRef === ref) delete state.attention[id];
+              }
+            }
+          });
+        }
+      }
       this.lastSyncAt = this.now();
       this.synced = true;
     })();
@@ -536,6 +561,15 @@ export class SessionService {
         // still reports its last status or appears in search forever.
         this.sessions.delete(ref);
         await this.transcripts?.forget(ref).catch(() => undefined);
+        if (this.store) {
+          await this.store.update((state) => {
+            delete state.sessionArchives[ref];
+            delete state.workspaceArchives[ref];
+            for (const [id, ack] of Object.entries(state.attention)) {
+              if (ack.sessionRef === ref) delete state.attention[id];
+            }
+          });
+        }
         throw error;
       }
       const cached = this.sessions.get(ref);
@@ -577,6 +611,7 @@ export class SessionService {
     session.unread = false;
     session.attention = undefined;
     this.sessions.set(session.ref, session);
+    this.publishSessionEvent("session.updated", session.ref, session);
     return session;
   }
 
@@ -593,7 +628,9 @@ export class SessionService {
       };
       this.sessions.set(ref, cached);
     }
-    return this.get(ref);
+    const session = await this.get(ref);
+    this.publishSessionEvent("session.updated", ref, session);
+    return session;
   }
 
   /**
@@ -610,7 +647,28 @@ export class SessionService {
         delete state.sessionArchives[ref];
       }
     });
-    return this.get(ref);
+    const session = await this.get(ref);
+    this.publishSessionEvent("session.updated", ref, session);
+    return session;
+  }
+
+  /** Announce a hub-owned change that no provider event will publish. */
+  private publishSessionEvent(
+    type: "session.updated" | "session.deleted",
+    ref: string,
+    session?: Session,
+  ): void {
+    if (!this.events) return;
+    void this.events
+      .publish(
+        type,
+        {
+          eventType: type,
+          ...(session ? { session } : {}),
+        },
+        { sessionRef: ref },
+      )
+      .catch(() => undefined);
   }
 
   async delete(ref: string): Promise<void> {
@@ -647,6 +705,7 @@ export class SessionService {
         }
       });
     }
+    this.publishSessionEvent("session.deleted", ref);
   }
 
   /** Remove a session and every cached child, so the list cannot show a zombie. */

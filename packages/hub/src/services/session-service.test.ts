@@ -6,7 +6,10 @@ import { createLogger } from "../lib/logger";
 import { notImplemented } from "../domain/errors";
 import type { ProviderRegistry } from "./provider-registry";
 import type { TranscriptCacheService } from "./transcript-cache";
-import { SessionService } from "./session-service";
+import {
+  SessionService,
+  type SessionServiceOptions,
+} from "./session-service";
 
 const logger = createLogger({ level: "silent" });
 
@@ -1730,15 +1733,18 @@ describe("SessionService delete", () => {
         state: "archived",
         archivedAt: 1,
       };
+      state.sessionArchives[parent.ref] = { archivedAt: 1 };
       state.attention["test:unread:ses_parent"] = {
         acknowledgedAt: 1,
         sessionRef: parent.ref,
       };
     });
+    const publish = vi.fn(async () => ({}));
     const sessions = new SessionService(makeRegistry([adapter]), logger, {
       transcripts,
       store,
       ttlMs: 60 * 60 * 1_000,
+      events: { publish } as unknown as SessionServiceOptions["events"],
     });
     await sessions.refresh();
 
@@ -1754,7 +1760,13 @@ describe("SessionService delete", () => {
     expect(store.getState().drafts[parent.ref]).toBeUndefined();
     expect(store.getState().readMarkers[parent.ref]).toBeUndefined();
     expect(store.getState().workspaceArchives[parent.ref]).toBeUndefined();
+    expect(store.getState().sessionArchives[parent.ref]).toBeUndefined();
     expect(store.getState().attention["test:unread:ses_parent"]).toBeUndefined();
+    expect(publish).toHaveBeenCalledWith(
+      "session.deleted",
+      expect.objectContaining({ eventType: "session.deleted" }),
+      { sessionRef: parent.ref },
+    );
   });
 
   it("refuses a provider without delete", async () => {
@@ -1796,9 +1808,11 @@ describe("SessionService session archive", () => {
       getSession: async () => ({ ...session }),
     } as unknown as ProviderAdapter;
     const store = new MemoryStateStore();
+    const publish = vi.fn(async () => ({}));
     const sessions = new SessionService(makeRegistry([adapter]), logger, {
       store,
       ttlMs: 60 * 60 * 1_000,
+      events: { publish } as unknown as SessionServiceOptions["events"],
     });
     await sessions.refresh();
 
@@ -1820,6 +1834,41 @@ describe("SessionService session archive", () => {
       session.ref,
     ]);
     expect((await sessions.get(session.ref)).archived).toBeUndefined();
+    expect(store.getState().sessionArchives[session.ref]).toBeUndefined();
+    expect(publish).toHaveBeenCalledWith(
+      "session.updated",
+      expect.objectContaining({ eventType: "session.updated" }),
+      { sessionRef: session.ref },
+    );
+  });
+
+  it("drops a hub archive when the provider no longer reports the session", async () => {
+    const session = makeSession({
+      ref: "test:ses_gone",
+      title: "Gone session",
+    });
+    let rows = [{ ...session }];
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: async () => ({
+        data: rows,
+        cursor: { next: null, previous: null },
+      }),
+      getSession: async () => ({ ...session }),
+    } as unknown as ProviderAdapter;
+    const store = new MemoryStateStore();
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      store,
+      ttlMs: 60 * 60 * 1_000,
+    });
+    await sessions.refresh();
+    await sessions.setArchived(session.ref, true);
+    expect(store.getState().sessionArchives[session.ref]).toBeDefined();
+
+    rows = [];
+    await sessions.refresh();
+
     expect(store.getState().sessionArchives[session.ref]).toBeUndefined();
   });
 });

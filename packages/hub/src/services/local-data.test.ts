@@ -92,6 +92,7 @@ describe("LocalDataService", () => {
     await store.update((state) => {
       state.drafts["a:1"] = { text: "draft", updatedAt: 10 };
       state.readMarkers["a:1"] = { readAt: 10, updatedAt: 10 };
+      state.sessionArchives["a:1"] = { archivedAt: 10 };
     });
     await feedback.append({
       sessionRef: "a:1",
@@ -102,6 +103,7 @@ describe("LocalDataService", () => {
     await service.clearAll();
 
     expect(await service.view()).toMatchObject({ drafts: 0, markers: 0, feedback: 0 });
+    expect(store.getState().sessionArchives).toEqual({});
     expect(cleared()).toBe(1);
   });
 

@@ -885,7 +885,7 @@ Use SQLite when Node's `node:sqlite` is available. Fall back to a JSON file for 
   The authenticated owner/session UI writes additions and edits back to that
   file and hot-loads the adapter; credentials are write-only in API responses.
 - `read_markers`: session ref, last viewed event or timestamp, updatedAt.
-- `session_archives`: session ref and archivedAt. Hub-owned and reversible; it hides the session from lists, attention, shells, and search without touching the provider.
+- `session_archives`: session ref and archivedAt. Hub-owned and reversible; it hides the session from lists, attention, shells, and search without touching the provider. Archive/unarchive and delete publish `session.updated`/`session.deleted`, the record is pruned when the provider stops reporting the session, and clearing local data restores every archived session.
 - `drafts`: session ref, client device ID, text, updatedAt.
 - `attention_state`: attention ID, acknowledgedAt, the acknowledged revision, session ref, snoozedUntil. Hub-owned error/unread ids are stable across revisions; an error acknowledgement lasts while the status is `error`, an unread one until a newer revision, and both are pruned when the condition clears or the session disappears.
 - `devices`: optional client device records for sync.

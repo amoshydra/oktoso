@@ -153,3 +153,73 @@ describe("ProviderRegistry adapter replacement", () => {
     expect(runs.replace).not.toHaveBeenCalledWith("pi-hermes", []);
   });
 });
+
+describe("ProviderRegistry durable runs", () => {
+  it("hands the persisted run index to a restarted Hermes adapter", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((request, response) => {
+      if (request.url === "/v1/runs/run_1") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            run_id: "run_1",
+            session_id: "api-1",
+            status: "waiting_for_approval",
+            pending_controls: [
+              {
+                kind: "approval",
+                request_id: "req_1",
+                execution_choices: ["once", "deny"],
+                choices: ["once", "deny"],
+              },
+            ],
+          }),
+        );
+        return;
+      }
+      response.writeHead(404, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const records = [
+      {
+        runID: "run_1",
+        sessionRef: "pi-hermes:api-1",
+        status: "running" as const,
+        updatedAt: Date.now(),
+      },
+    ];
+    const runs = {
+      list: () => records,
+      replace: async () => undefined,
+    };
+    const hermes = {
+      id: "pi-hermes",
+      type: "hermes",
+      baseUrl: `http://127.0.0.1:${port}`,
+      enabled: true,
+      timeoutMs: 20_000,
+    };
+
+    try {
+      for (const attempt of [1, 2]) {
+        const registry = new ProviderRegistry([hermes], logger, undefined, runs);
+        const items = await registry.adapters()[0]!.listAttention!(
+          [],
+          AbortSignal.timeout(2_000),
+        );
+        expect(items, `restart ${attempt}`).toEqual([
+          expect.objectContaining({
+            id: "approval:run_1:req_1",
+            type: "approval",
+            sessionRef: "pi-hermes:api-1",
+          }),
+        ]);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});

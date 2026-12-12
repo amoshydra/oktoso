@@ -961,7 +961,7 @@ registry.registerPath({
   tags: ["settings"],
   summary: "Clear all local data",
   description:
-    "Clears drafts, read markers, reply feedback, the transcript cache, and its search index. Providers are untouched.",
+    "Clears drafts, read markers, session archives, reply feedback, the transcript cache, and its search index. Providers are untouched.",
   responses: {
     200: {
       description: "Cleared local data view",

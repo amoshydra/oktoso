@@ -667,6 +667,7 @@ async function main(): Promise<void> {
       store,
       attachments,
       transcripts,
+      events: eventBus,
       previewRoots: config.files?.previewRoots ?? [],
     });
     const search = new SearchService({
