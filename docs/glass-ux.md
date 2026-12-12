@@ -176,9 +176,10 @@ expands the list. The home screen shows the total count. Unread sessions are
 still capped by the attention policy; blocking items are never hidden behind the
 cap.
 
-Tapping an unread row opens the chat directly; opening marks it read, so there
-is no separate Mark read / Open chooser. Blocking items and errors keep their
-action screen, where approving, denying, answering, or dismissing happens.
+Tapping an unread or error row opens the chat directly; unread is marked read,
+and an error is dismissed from the chat menu (`Dismiss failure`) rather than a
+chooser. Permission, approval, and question rows keep their action screen,
+where approving, denying, or answering happens.
 
 ### Subagents
 

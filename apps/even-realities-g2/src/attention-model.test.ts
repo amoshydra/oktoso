@@ -73,20 +73,17 @@ describe("G2 attention model", () => {
 });
 
 describe("opensChatDirectly", () => {
-  it("opens an unread row without the action chooser", () => {
+  it("opens unread and error rows without the action chooser", () => {
     expect(opensChatDirectly(item("unread", "normal"))).toBe(true);
-  });
-
-  it("keeps the action screen for blocking rows", () => {
-    expect(opensChatDirectly(item("permission", "blocking"))).toBe(false);
-  });
-
-  it("keeps the action screen for errors", () => {
     expect(
       opensChatDirectly({
         ...item("error", "high"),
         type: "error",
       }),
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  it("keeps the action screen for blocking rows", () => {
+    expect(opensChatDirectly(item("permission", "blocking"))).toBe(false);
   });
 });

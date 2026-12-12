@@ -87,8 +87,9 @@ longer replies, and phone-side question forms.
   `/api/v1/automation/approvals`. Child sessions do not add unread noise. Error
   rows name the provider (`! desktop-opencode · …`) so a failure is
   attributable. All blocking items are shown; the Inbox adds a `More` row when
-  the list is capped. Tapping an unread row opens the chat directly and marks it
-  read; blocking and error rows keep their action screen.
+  the list is capped. Tapping an unread or error row opens the chat directly;
+  unread is marked read, and an error's `Dismiss failure` is in the chat menu.
+  Permission, approval, and question rows keep their action screen.
   A blocking item that arrives while Home is open opens the Inbox by itself.
   With nothing active the screen is a single top-aligned line — the glyph and
   title of the session you were last in — and one tap resumes it. With no
@@ -129,14 +130,15 @@ longer replies, and phone-side question forms.
   answer, an opposite labelled `Alt:`, and an ask labelled `Ask:`, grounded in a
   compact MOMENT block with pending, done, and constraint state.
 - **Contextual menu** — tap then long press on the chat: `Stop agent`,
-  `Scroll to the bottom`, and `Read from here` when the hub has a speech
-  endpoint. Stop opens a confirmation screen and is idempotent: the provider
-  answers `{"interrupted":false}` when nothing is running, so the menu never
-  depends on guessing the turn state. Read from here selects the assistant
-  reply at the bottom of the visible 6-line window, then reads every newer
-  assistant reply in order. The phone's audio element plays it; the menu
-  becomes `Stop reading` on every screen while it plays. Reply and voice keep
-  their own first-class entry points, so the menu does not repeat them.
+  `Scroll to the bottom`, `Dismiss failure` when the open session has an error
+  attention item, and `Read from here` when the hub has a speech endpoint. Stop
+  opens a confirmation screen and is idempotent: the provider answers
+  `{"interrupted":false}` when nothing is running, so the menu never depends on
+  guessing the turn state. Read from here selects the assistant reply at the
+  bottom of the visible 6-line window, then reads every newer assistant reply
+  in order. The phone's audio element plays it; the menu becomes `Stop reading`
+  on every screen while it plays. Reply and voice keep their own first-class
+  entry points, so the menu does not repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" is not shown; type the answer

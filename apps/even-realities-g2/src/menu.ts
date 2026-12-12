@@ -4,6 +4,7 @@ export const MENU_ID = {
   bottom: 2,
   read: 3,
   retry: 4,
+  dismiss: 5,
 } as const;
 
 export interface MenuEntry {
@@ -18,6 +19,8 @@ export interface MenuOptions {
   reading?: boolean;
   /** The last read used the formatter fallback. */
   retry?: boolean;
+  /** The open session has an error attention item to dismiss. */
+  dismissError?: boolean;
 }
 
 /**
@@ -44,6 +47,9 @@ export function menuForScreen(
     { id: MENU_ID.stop, label: "Stop agent" },
     { id: MENU_ID.bottom, label: "Scroll to the bottom" },
   ];
+  if (options.dismissError) {
+    entries.push({ id: MENU_ID.dismiss, label: "Dismiss failure" });
+  }
   if (options.speech) {
     entries.push({ id: MENU_ID.read, label: "Read from here" });
     if (options.retry) {

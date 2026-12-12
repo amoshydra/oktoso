@@ -65,3 +65,13 @@ describe("G2 contextual menu", () => {
     }
   });
 });
+
+describe("G2 contextual menu dismiss", () => {
+  it("offers Dismiss failure when the open session has an error", () => {
+    expect(menuForScreen("chat", { dismissError: true })).toEqual([
+      { id: MENU_ID.stop, label: "Stop agent" },
+      { id: MENU_ID.bottom, label: "Scroll to the bottom" },
+      { id: MENU_ID.dismiss, label: "Dismiss failure" },
+    ]);
+  });
+});

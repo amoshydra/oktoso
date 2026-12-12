@@ -31,10 +31,11 @@ export function visibleAttention(
 /**
  * Which Inbox rows skip the action screen.
  *
- * An unread row has one meaningful next step: open the chat. Opening already
- * marks it read, so a Mark read / Open chooser only adds a tap. Blocking items
- * keep their screen because approving, denying, or answering is the point.
+ * An unread or error row has one meaningful next step: open the chat. Opening
+ * already marks unread read, and an error's Dismiss lives in the chat menu. A
+ * Mark read / Open chooser only adds a tap. Permission, approval, and question
+ * rows keep their screen because approving, denying, or answering is the point.
  */
 export function opensChatDirectly(item: Attention): boolean {
-  return item.type === "unread";
+  return item.type === "unread" || item.type === "error";
 }

@@ -4469,11 +4469,35 @@ async function performChoice(index: number): Promise<void> {
 function handleMenuAction(itemID: number): void {
   if (itemID === MENU_ID.stop) openInterruptConfirm();
   else if (itemID === MENU_ID.bottom) scrollChatToBottom();
+  else if (itemID === MENU_ID.dismiss) void dismissCurrentError();
   else if (itemID === MENU_ID.read) {
     if (speechState === "idle") void startReading();
     else stopReading();
   } else if (itemID === MENU_ID.retry) {
     retryReading();
+  }
+}
+
+function currentErrorAttention(): Attention | undefined {
+  if (!state.sessionRef) return undefined;
+  return state.attention.find(
+    (item) => item.type === "error" && item.sessionRef === state.sessionRef,
+  );
+}
+
+async function dismissCurrentError(): Promise<void> {
+  const item = currentErrorAttention();
+  if (!client || !item) return;
+  try {
+    await client.actOnAttention(item.id, "dismiss", {});
+    await refreshInbox();
+    setPhoneStatus("Failure dismissed.");
+  } catch (error) {
+    showFailure(error, {
+      returnScreen: state.screen,
+      retry: () => dismissCurrentError(),
+    });
+    log(`Dismiss failed: ${failureMessage(error)}`);
   }
 }
 
@@ -5965,6 +5989,7 @@ function menuEntries(): MenuEntry[] {
     speech: speechAvailable,
     reading: speechState !== "idle",
     retry: Boolean(speechFallbackItem && speechAvailable),
+    dismissError: Boolean(currentErrorAttention()),
   });
 }
 
