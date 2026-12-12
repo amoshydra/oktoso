@@ -5347,19 +5347,22 @@
   color: var(--danger);
 }
 
-/* Markup the renderer detected and fenced. Quiet by design: a left rule and a
-   caption, not the bordered block a model-written code fence gets. */
+/* Markup the renderer detected and fenced. An inset surface with a caption,
+   distinct from the bordered, language-headed block a model-written code
+   fence gets. */
 .output-block {
   margin: 0.8em 0;
-  border-left: 2px solid var(--border);
-  padding-left: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 8px 12px 10px;
 }
 
 .output-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   color: var(--faint);
   font-size: var(--text-2xs);
   font-weight: 600;

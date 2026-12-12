@@ -243,17 +243,20 @@
         line-height: 1.5;
       }
 
-      /* Markup the renderer detected and fenced: quiet, no block chrome. */
+      /* Markup the renderer detected and fenced: inset surface, no language
+         header, distinct from a model-written code fence. */
       .output-block {
         margin: 0.8em 0;
-        border-left: 2px solid var(--border);
-        padding-left: var(--space-3);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        padding: 8px 12px 10px;
       }
       .output-head {
         display: flex;
         align-items: center;
         gap: 6px;
-        margin-bottom: 4px;
+        margin-bottom: 6px;
         color: var(--faint);
         font-size: var(--text-2xs);
         font-weight: 600;
@@ -441,9 +444,9 @@
 
       <p class="hint">
         Two block styles, deliberately different. A bordered block with a
-        language header is a <strong>code fence the model wrote</strong>. A left
-        rule with <strong>Tool output</strong> is markup the renderer detected
-        and escaped; it never becomes HTML. <strong>View source</strong> is per
+        language header is a <strong>code fence the model wrote</strong>. An
+        inset surface with <strong>Tool output</strong> is markup the renderer
+        detected and escaped; it never becomes HTML. <strong>View source</strong> is per
         message; <strong>Retry</strong>, <strong>Listen</strong>, and
         <strong>Copy</strong> match the session chat. Copy always copies raw
         text.

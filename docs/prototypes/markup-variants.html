@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tool output variants — Oktoso</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./app-styles.css" />
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 400;
+        src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      .review-bar {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 24px 24px 8px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        justify-content: space-between;
+      }
+      .review-bar h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        line-height: 1.3;
+      }
+      .review-bar p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .switcher {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .switcher button {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        padding: 6px 10px;
+        color: var(--muted);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .switcher button[aria-pressed="true"] {
+        border-color: var(--accent);
+        box-shadow: inset 2px 0 0 var(--accent);
+        color: var(--text);
+      }
+
+      .review-shell {
+        width: min(760px, calc(100vw - 32px));
+        height: 780px;
+        margin: 0 auto 32px;
+        display: flex;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .review-shell .chat-transcript {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      .review-shell .chat-panel {
+        padding: 0 24px 48px;
+      }
+      .review-note {
+        max-width: 760px;
+        margin: 8px auto 0;
+        padding: 0 24px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.6;
+      }
+
+      /* The four treatments share the same content. */
+      .variant-block {
+        display: none;
+      }
+      .review-shell[data-variant="a"] .variant-a,
+      .review-shell[data-variant="b"] .variant-b,
+      .review-shell[data-variant="c"] .variant-c,
+      .review-shell[data-variant="d"] .variant-d {
+        display: block;
+      }
+
+      .output-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .output-meta {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        letter-spacing: 0;
+        text-transform: none;
+      }
+      .output-copy {
+        margin-left: auto;
+        border: 0;
+        border-radius: var(--radius-xs);
+        background: transparent;
+        padding: 2px 6px;
+        color: var(--faint);
+        cursor: pointer;
+        font-size: var(--text-xs);
+      }
+      .output-copy:hover {
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .output-pre {
+        margin: 0;
+        max-height: 220px;
+        overflow: auto;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      /* A — the current quiet rule. */
+      .variant-a {
+        margin: 0.8em 0;
+        border-left: 2px solid var(--border);
+        padding-left: 12px;
+      }
+      .variant-a .output-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+      }
+
+      /* B — compact disclosure, closed by default. */
+      .variant-b {
+        margin: 0.8em 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .variant-b summary {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 32px;
+        padding: 0 10px 0 12px;
+        cursor: pointer;
+        list-style: none;
+      }
+      .variant-b summary::-webkit-details-marker {
+        display: none;
+      }
+      .variant-b .chevron {
+        color: var(--faint);
+        font-size: var(--text-xs);
+        transition: transform 0.15s ease;
+      }
+      .variant-b[open] .chevron {
+        transform: rotate(90deg);
+      }
+      .variant-b .output-pre {
+        border-top: 1px solid var(--border-subtle);
+        padding: 10px 12px;
+      }
+      .variant-b[open] .output-pre {
+        display: block;
+      }
+
+      /* C — inset terminal surface. */
+      .variant-c {
+        margin: 0.8em 0;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        padding: 8px 12px 10px;
+      }
+      .variant-c .output-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+
+      /* D — label only, no rule or surface. */
+      .variant-d {
+        margin: 0.8em 0;
+      }
+      .variant-d .output-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+
+      .code-block {
+        margin: 0.8em 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="review-bar">
+      <div>
+        <h1>Tool output treatments</h1>
+        <p>Same app chat CSS and message classes; the shell is omitted.</p>
+      </div>
+      <div class="switcher" role="group" aria-label="Treatment">
+        <button type="button" data-variant="a" aria-pressed="false">A · quiet rule</button>
+        <button type="button" data-variant="b" aria-pressed="false">B · disclosure</button>
+        <button type="button" data-variant="c" aria-pressed="true">C · surface</button>
+        <button type="button" data-variant="d" aria-pressed="false">D · label only</button>
+      </div>
+    </div>
+
+    <section class="review-shell" data-variant="c" id="review">
+      <div class="chat-transcript">
+        <div class="chat-panel">
+          <div class="chat-date-separator">Today</div>
+
+          <article class="chat-message user">
+            <div class="chat-message-role">
+              <span>You</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>Fetch the generated page and show me what came back.</p>
+              </div>
+            </div>
+            <div class="chat-message-actions">
+              <div class="chat-message-actions-left"></div>
+              <div class="chat-message-actions-right">
+                <button class="message-action" type="button">Edit &amp; fork</button>
+                <button class="message-action" type="button">View source</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="chat-message assistant">
+            <div class="chat-message-role">
+              <span>Agent</span>
+              <time>12:41</time>
+            </div>
+            <div class="chat-message-parts">
+              <div class="message-markdown">
+                <p>The tool returned:</p>
+
+                <!-- A: quiet rule -->
+                <div class="variant-block variant-a">
+                  <div class="output-head">
+                    <span class="output-label">Tool output</span>
+                    <span class="output-meta">· xml</span>
+                    <button class="output-copy" type="button">Copy</button>
+                  </div>
+                  <pre class="output-pre">&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <!-- B: disclosure -->
+                <details class="variant-block variant-b">
+                  <summary>
+                    <span class="chevron" aria-hidden="true">›</span>
+                    <span class="output-label">Tool output</span>
+                    <span class="output-meta">· xml · 11 lines</span>
+                    <button class="output-copy" type="button">Copy</button>
+                  </summary>
+                  <pre class="output-pre">&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </details>
+
+                <!-- C: surface -->
+                <div class="variant-block variant-c">
+                  <div class="output-head">
+                    <span class="output-label">Tool output</span>
+                    <span class="output-meta">· xml</span>
+                    <button class="output-copy" type="button">Copy</button>
+                  </div>
+                  <pre class="output-pre">&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <!-- D: label only -->
+                <div class="variant-block variant-d">
+                  <div class="output-head">
+                    <span class="output-label">Tool output</span>
+                    <span class="output-meta">· xml</span>
+                    <button class="output-copy" type="button">Copy</button>
+                  </div>
+                  <pre class="output-pre">&lt;untrusted_tool_result&gt;
+{"service":"collector","status":"ok","queue":0,"uptime_s":48213,"checks":[
+  {"name":"disk","status":"ok"},
+  {"name":"memory","status":"ok"},
+  {"name":"sockets","status":"ok"},
+  {"name":"queue","status":"ok"},
+  {"name":"clock","status":"ok"},
+  {"name":"telemetry","status":"ok"}
+]}
+&lt;/untrusted_tool_result&gt;</pre>
+                </div>
+
+                <p>All checks passed.</p>
+                <p>The handler is a normal code fence, so it keeps the block chrome:</p>
+                <div class="code-block">
+                  <div class="code-block-head">
+                    <span class="code-block-lang">ts</span>
+                    <button class="code-block-copy message-action" type="button">Copy</button>
+                  </div>
+                  <pre><code>export async function renderStatus() {
+  const page = await fetch("/status");
+  return page.text();
+}</code></pre>
+                </div>
+              </div>
+            </div>
+            <div class="chat-message-actions">
+              <div class="chat-message-actions-left"></div>
+              <div class="chat-message-actions-right">
+                <button class="message-action" type="button">Retry</button>
+                <button class="message-action" type="button">Listen</button>
+                <button class="message-action" type="button">View source</button>
+                <button class="message-action" type="button">Copy</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <p class="review-note">
+      A code fence is always the bordered block with a language header. The four
+      treatments only change how detected markup is shown. A and C keep the
+      content visible; B is compact by default; D is the quietest and relies on
+      the small label to separate it from prose.
+    </p>
+
+    <script>
+      const shell = document.getElementById("review");
+      const buttons = [...document.querySelectorAll("[data-variant]")];
+      for (const button of buttons) {
+        button.addEventListener("click", () => {
+          const variant = button.dataset.variant;
+          shell.dataset.variant = variant;
+          for (const candidate of buttons) {
+            candidate.setAttribute(
+              "aria-pressed",
+              String(candidate === button),
+            );
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
