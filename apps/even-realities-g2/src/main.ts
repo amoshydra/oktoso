@@ -65,6 +65,7 @@ import {
   choiceReviewText,
   composeBatchAnswer,
   firstMissingBatchAnswer,
+  isFreeAnswerSentinel,
   replyModelConfigured,
   suggestionQuestionId,
   textOverflows,
@@ -151,7 +152,6 @@ type Screen =
   | "chat"
   | "pending"
   | "answer"
-  | "answer-type"
   | "answer-sent"
   | "answer-confirm"
   | "answer-stale"
@@ -209,9 +209,6 @@ interface AppState {
   /** The question the batch entries belong to; a revision change resets them. */
   batchRevision?: string;
   batchIndex: number;
-  /** The phone composer is editing one batch question, not a normal reply. */
-  batchType: boolean;
-  batchQuestionId?: string;
   voicePurpose: "reply" | "batch";
   voiceQuestionId?: string;
   answerText?: string;
@@ -286,8 +283,6 @@ const state: AppState = {
   batchAnswers: {},
   batchRevision: undefined,
   batchIndex: 0,
-  batchType: false,
-  batchQuestionId: undefined,
   voicePurpose: "reply",
   voiceQuestionId: undefined,
   answerText: undefined,
@@ -1123,11 +1118,7 @@ function selectPhoneCompose(ref: string): void {
     phoneComposeTitle = state.sessionTitle ?? "";
   }
   // The question card belongs to the glasses' current session.
-  if (phoneComposeRef !== state.sessionRef) {
-    state.answerMode = false;
-    state.batchType = false;
-    state.batchQuestionId = undefined;
-  }
+  if (phoneComposeRef !== state.sessionRef) state.answerMode = false;
   updatePhoneQuestion();
   syncPhoneSession();
   renderPhoneSessionSelect();
@@ -1145,11 +1136,7 @@ function syncPhoneSession(): void {
         48,
       )
     : "No session open";
-  phoneSend.textContent = state.batchType
-    ? "Save answer"
-    : state.answerMode
-      ? "Send answer"
-      : "Send to session";
+  phoneSend.textContent = state.answerMode ? "Send answer" : "Send to session";
   phoneSend.disabled =
     !ref || !phoneText.value.trim() || state.answerBusy || state.messageBusy;
   phoneText.disabled = !ref;
@@ -1208,8 +1195,6 @@ function resetBatchAnswers(): void {
   state.batchAnswers = next;
   state.batchRevision = state.question?.revision;
   state.batchIndex = 0;
-  state.batchType = false;
-  state.batchQuestionId = undefined;
 }
 
 function summaryFromPrompt(prompt: QuestionPrompt): PendingQuestionSummary {
@@ -1399,8 +1384,6 @@ function startBatch(): void {
 function advanceBatch(): void {
   const total = state.question?.questions.length ?? 0;
   const step = batchStepAfter(state.batchIndex, total);
-  state.batchType = false;
-  state.batchQuestionId = undefined;
   state.answerMode = false;
   state.answerError = undefined;
   state.screen = step.screen;
@@ -1431,8 +1414,6 @@ async function performBatchRow(index: number): Promise<void> {
 
   if (row.action === "question") {
     openReader("QUESTION", question.text, "batch");
-  } else if (row.action === "type") {
-    openTypeAnswer();
   } else if (row.action === "voice") {
     state.voicePurpose = "batch";
     state.voiceQuestionId = question.id;
@@ -2762,7 +2743,6 @@ function inAnswerFlow(screen: Screen): boolean {
     screen === "answer-confirm" ||
     screen === "answer-review" ||
     screen === "answer-review-text" ||
-    screen === "answer-type" ||
     screen === "answer-sent" ||
     screen === "answer-stale" ||
     screen === "batch" ||
@@ -2862,28 +2842,13 @@ function focusPhoneAnswer(): void {
   setPhoneStatus("Type your answer, then send.");
 }
 
-function openTypeAnswer(source: "glass" | "phone" = "glass"): void {
-  if (state.screen === "batch") {
-    const question = batchQuestion();
-    state.batchType = Boolean(question);
-    state.batchQuestionId = question?.id;
-    if (question) {
-      phoneText.value = state.batchAnswers[question.id]?.text ?? "";
-      syncPhoneSession();
-    }
-  } else {
-    state.batchType = false;
-    state.batchQuestionId = undefined;
-  }
-  // The composer only owns the answer when it is replying to the glasses'
-  // current session; otherwise it belongs to another reply target.
-  const phoneOwnsAnswer = phoneTargetRef() === state.sessionRef;
-  state.answerMode = phoneOwnsAnswer;
-  // A phone tap focuses its own composer; it does not move the glasses.
-  if (source === "glass") state.screen = "answer-type";
+/** The phone card's typing action is phone-local; it never moves the glasses. */
+function focusPhoneAnswerMode(): void {
+  if (!state.question || phoneTargetRef() !== state.sessionRef) return;
+  state.answerMode = true;
   updatePhoneQuestion();
-  if (phoneOwnsAnswer) focusPhoneAnswer();
-  render();
+  focusPhoneAnswer();
+  syncPhoneSession();
 }
 
 async function openAttentionByID(id: string | undefined): Promise<void> {
@@ -3087,8 +3052,6 @@ async function performAnswerRow(index: number): Promise<void> {
     startBatch();
   } else if (row.action === "back") {
     back();
-  } else if (row.action === "type") {
-    openTypeAnswer();
   } else if (row.action === "voice") {
     state.voiceReturnScreen = "answer";
     void startVoice();
@@ -3211,6 +3174,9 @@ function updatePhoneQuestion(): void {
 
   const formal = Boolean(state.question?.attentionID);
   const batch = isBatchQuestion();
+  const freeText =
+    Boolean(question.allowsFreeText) ||
+    question.choices.some(isFreeAnswerSentinel);
   phoneQuestionSession.textContent = clampLine(
     `${sessionMarker(state.sessionParentRef, false)}${state.sessionTitle ?? state.sessionRef ?? ""}`,
     48,
@@ -3224,7 +3190,7 @@ function updatePhoneQuestion(): void {
         : question.text;
 
   phoneBatchSend.hidden = !batch || formal;
-  phoneQuestionType.hidden = formal || batch || !question.allowsFreeText;
+  phoneQuestionType.hidden = formal || batch || !freeText;
   phoneQuestionType.disabled = state.answerBusy;
 
   if (batch && !formal) {
@@ -3233,7 +3199,10 @@ function updatePhoneQuestion(): void {
   } else {
     phoneQuestionKey = "";
     phoneQuestionChoices.replaceChildren();
-    for (const choice of formal ? [] : question.choices.slice(0, 6)) {
+    const choices = question.choices
+      .filter((choice) => !isFreeAnswerSentinel(choice))
+      .slice(0, 6);
+    for (const choice of formal ? [] : choices) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = choice.text;
@@ -3278,10 +3247,13 @@ function renderBatchAnswers(): void {
       block.append(context);
     }
 
-    if (question.choices.length > 0) {
+    const answerChoices = question.choices.filter(
+      (choice) => !isFreeAnswerSentinel(choice),
+    );
+    if (answerChoices.length > 0) {
       const choices = document.createElement("div");
       choices.className = "question-choices";
-      for (const choice of question.choices) {
+      for (const choice of answerChoices) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = choice.text;
@@ -3304,11 +3276,11 @@ function renderBatchAnswers(): void {
       block.append(choices);
     }
 
-    if (question.allowsFreeText) {
+    if (question.allowsFreeText || answerChoices.length !== question.choices.length) {
       const textarea = document.createElement("textarea");
       textarea.rows = 2;
       textarea.placeholder =
-        question.choices.length > 0
+        answerChoices.length > 0
           ? "Or type a different answer…"
           : "Type an answer…";
       textarea.value = state.batchAnswers[question.id]?.text ?? "";
@@ -4628,8 +4600,6 @@ function back(): void {
     return;
   }
   if (state.screen === "batch") {
-    state.batchType = false;
-    state.batchQuestionId = undefined;
     state.answerMode = false;
     state.answerError = undefined;
     if (state.batchIndex > 0) {
@@ -4697,28 +4667,12 @@ function back(): void {
       // The batch index never moved while the list was open, so the same
       // question is still on screen.
       state.screen = "batch";
-      state.batchType = false;
-      state.batchQuestionId = undefined;
       state.answerMode = false;
       phoneQuestionKey = "";
       updatePhoneQuestion();
     } else {
       state.screen = "answer";
     }
-    render();
-    return;
-  }
-  if (state.screen === "answer-type") {
-    if (state.batchType) {
-      state.batchType = false;
-      state.batchQuestionId = undefined;
-      state.answerMode = false;
-      state.screen = "batch";
-    } else {
-      state.screen = "answer";
-      state.answerMode = false;
-    }
-    updatePhoneQuestion();
     render();
     return;
   }
@@ -5006,10 +4960,6 @@ function handleTextClick(): void {
     return;
   }
   if (state.screen === "answer-review-text") {
-    return;
-  }
-  if (state.screen === "answer-type") {
-    focusPhoneAnswer();
     return;
   }
   if (state.screen === "answer-sent") {
@@ -5390,6 +5340,16 @@ function render(): void {
     const header = answerHeader();
     const body = answerSummary();
     const rows = answerRows();
+    if (rows.length === 0) {
+      // Free-form with no glass method (no voice, no suggestions). Typing is a
+      // phone surface, so the glass points at the phone instead of a dead list.
+      const footer = "Answer on the phone · Back ×2";
+      const phoneBody = `${body}\n\nAnswer on the phone.`;
+      if (setPreview(header, phoneBody, footer)) {
+        void showPage(textPage(phoneBody, footer, header));
+      }
+      return;
+    }
     const items = rows.map((row) => row.label);
     const hasChoices = rows.some((row) => row.kind === "choice");
     const footer = state.answerBusy
@@ -5440,17 +5400,7 @@ function render(): void {
     }
     return;
   }
-  if (state.screen === "answer-type" || state.screen === "answer-sent") {
-    if (state.screen === "answer-type") {
-      const header = answerHeader("TYPE");
-      const body = "Type on the phone.\nThe answer sends from there.";
-      const footer = "Tap to focus phone · Back ×2";
-      if (setPreview(header, body, footer)) {
-        void showPage(textPage(body, footer, header));
-      }
-      return;
-    }
-
+  if (state.screen === "answer-sent") {
     const header = answerHeader("SENT");
     const text = state.answerText ?? "";
     const answerCount = text.split("\n").filter(Boolean).length;
@@ -5872,7 +5822,7 @@ function simulate(action: "up" | "down" | "click" | "double"): void {
     else if (action === "down") moveReaderLine(1);
     return;
   }
-  if (state.screen === "answer-type" || state.screen === "answer-sent") {
+  if (state.screen === "answer-sent") {
     if (action === "click") handleTextClick();
     return;
   }
@@ -5994,7 +5944,7 @@ function setupPhone(): void {
   phoneFormSubmit.addEventListener("click", () => void submitPhoneForm());
   phoneFormCancel.addEventListener("click", () => cancelPhoneForm());
   phoneBatchSend.addEventListener("click", () => void sendBatchAnswers());
-  phoneQuestionType.addEventListener("click", () => openTypeAnswer("phone"));
+  phoneQuestionType.addEventListener("click", () => focusPhoneAnswerMode());
   byId<HTMLButtonElement>("sim-up").addEventListener("click", () => simulate("up"));
   byId<HTMLButtonElement>("sim-down").addEventListener("click", () => simulate("down"));
   byId<HTMLButtonElement>("sim-click").addEventListener("click", () => simulate("click"));
@@ -6038,19 +5988,6 @@ async function sendPhone(): Promise<void> {
   if (!text || !client || !target || state.messageBusy) return;
   const targetIsCurrent = target === state.sessionRef;
   phoneSend.disabled = true;
-
-  if (state.batchType && targetIsCurrent) {
-    const id = state.batchQuestionId;
-    if (!id) return;
-    // Batch typing edits one entry and advances; it never sends an answer.
-    state.batchAnswers[id] = { text };
-    state.answerError = undefined;
-    phoneText.value = "";
-    syncPhoneSession();
-    setPhoneStatus("Answer saved.");
-    advanceBatch();
-    return;
-  }
 
   if (state.answerMode && state.question && targetIsCurrent) {
     await sendAnswer(text, "phone");

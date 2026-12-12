@@ -98,10 +98,10 @@ longer replies, and phone-side question forms.
   glasses are in the case or off the face, polling pauses (the event stream
   keeps data fresh); painting never does, so a reload or a wake is never
   swallowed by a wear-sensor reading. Battery and charging show in Settings.
-- **Answer row grammar** — numbered rows (`1 Yes`) are answers; `›` rows
-  open a page or an action (`› Type answer`, `› Speak answer`). The host
-  renders every row with the same chrome, so the prefix is the whole
-  distinction. Options are numbers; actions are chevrons.
+- **Answer row grammar** — numbered rows (`1 Yes`) are answers; unnumbered rows
+  are actions (`Speak answer`, `Suggested answers`, `Read question…`). The
+  selected row carries the single `›` marker; the host renders every row with the
+  same chrome. Typing is never a glass row: the phone card owns free text.
 - **Single choice review** — choosing a numbered answer opens `REVIEW`, never
   sends it. `REVIEW` shows the choice's description (or full answer text) in a
   two-line summary; `› Send` is the only send gesture; `› Read full text…`
@@ -132,18 +132,17 @@ longer replies, and phone-side question forms.
   their own first-class entry points, so the menu does not repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
-  send. A provider choice that only means "Other" becomes `Type your own
-  answer`, so the sentinel itself is never sent. The answer screen also offers
-  `Speak answer` when transcription is configured, 2–3 `Suggested answers`
-  from the local reply model, `Read chat`, and a confirmed `Stop agent`.
-  Provider-native `question` tool calls use the same chat answer flow as
-  text questions; the Inbox form remains the formal alternative.
+  send. A provider choice that only means "Other" is not shown; type the answer
+  on the phone. The answer screen also offers `Speak answer` when transcription
+  is configured, 2–3 `Suggested answers` from the local reply model, and
+  `Read question…` when it wraps. Provider-native `question` tool calls use the
+  same chat answer flow; the Inbox form remains the formal alternative.
 - **Batch answers** — a multi-question turn opens `ANSWER` with `› Answer N
   questions`. The glass path answers one question per screen
   (`ANSWER · Q1/N`), then `REVIEW · N answers`, and `Send all` sends the same
   one numbered message with per-question metadata. Each question keeps
-  `Type answer` / `Speak answer` / `Back`; the phone batch card is already on
-  the phone surface and shares the same entries.
+  `Speak answer` / `Back`; the phone batch card is already on the phone surface
+  and owns the text fields.
 - **Question discovery** — Home, Recent, and Inbox mark pending questions before
   the chat is opened, including provider-native questions.
 - **Current session** — the last opened session is stored locally and restored
@@ -209,8 +208,8 @@ Inbox
 └─ More             additional items beyond the glass cap
 
 Chat
-├─ Answer           choices / Type your own answer / Speak answer /
-│                   Suggested answers / Failure
+├─ Answer           choices / Speak answer / Suggested answers /
+│                   Read question… / Failure
 ├─ Batch            one question at a time, then review, or the phone form
 ├─ Review           numbered answers, tap to edit, Send all
 ├─ Suggested        model answers for the open question, tap to send
@@ -301,7 +300,7 @@ The simulator verified these glyphs. They are single-cell characters, not emoji.
 | `▼` | Offline |
 | `◇` | Idle |
 | `◆` | Generic attention |
-| `›` | Subagent prefix |
+| `›` | Selected row / subagent prefix |
 | `›?` | Child question |
 | `›■` | Child permission |
 

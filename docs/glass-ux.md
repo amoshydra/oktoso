@@ -26,7 +26,7 @@ Attention
 └─ Open chat        read the transcript
 
 Chat
-├─ Answer           pending question: choices + Type answer / Read chat
+├─ Answer           pending question: choices + Speak answer / Suggested / Read question…
 ├─ Batch            two or more questions: Answer N questions, then review
 ├─ Session          reply model off: Stop (running) / Phone keyboard
 ├─ More             More replies / Read chat / Stop
@@ -116,15 +116,17 @@ alternative for complex fields.
   zones. On a marker list, a one-line capture container owns the gestures and
   the visible body does not capture, because the firmware natively scrolls a
   capturing text container that overflows.
-- The marker list contains the agent's choices, then `Type answer`, `More`, and
-  `Read chat`. Up to six rows are visible; the window shifts one row only when
-  the marker crosses its edge.
-- A choice sends in one tap. Destructive choices open `CONFIRM` with `Send` /
-  `Cancel`.
-- `Type answer` opens `TYPE` and focuses the phone keyboard. The phone question
-  card shows the full question and choice buttons above the existing composer.
-- `More` opens `More replies`, `Read chat`, and `Stop` (when interruptible).
-- `SENT` shows the exact text sent; tap it or wait to return to chat.
+- The marker list contains the agent's choices, then `Speak answer` and
+  `Suggested answers` when configured, plus `Read question…` when the text
+  wraps. Typing is not a glass row; the phone card and composer own it. Up to
+  six rows are visible; the window shifts one row only when the marker crosses
+  its edge.
+- A choice opens `REVIEW`; `Send` sends. Destructive choices open `CONFIRM`
+  with `Send` / `Cancel`.
+- The phone question card shows the full question and choice buttons above the
+  existing composer; `Type a different answer…` focuses that composer without
+  moving the glasses.
+- `SENT` shows the exact text sent; tap it to return to chat.
 - Every answer carries the question ID, message ID, and revision. The hub returns
   `409` if the question changed or was already answered. The glasses show
   `ANSWER · changed` with `Review` / `Read chat`; the old choice list is never
@@ -221,7 +223,7 @@ The G2 font was checked in the simulator. These single-cell glyphs render:
 | `▼` | offline |
 | `◇` | idle |
 | `◆` | generic attention |
-| `›` | subagent / child session |
+| `›` | selected row / subagent child |
 
 `⚿`, `✓`, `↳`, `✕`, `✖`, and `✔` do not render and must not be used. The row
 prefix is `glyph + space` for a primary session and `› + glyph` for a child.

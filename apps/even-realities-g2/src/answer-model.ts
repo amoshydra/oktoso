@@ -9,7 +9,6 @@ import { clampLine, wrapText } from "@amoshydra/oktoso-wearable-core";
 
 export type AnswerAction =
   | "question"
-  | "type"
   | "voice"
   | "suggested"
   | "failure"
@@ -199,15 +198,8 @@ export function buildAnswerRows(
       choice,
     }));
 
-  // A sentinel is a free-text escape, not a choice. When it is the only choice
-  // the question is effectively free-form.
-  const freeRow: AnswerRow | undefined = question.choices.some(
-    isFreeAnswerSentinel,
-  )
-    ? actionRow("type", "Type your own answer")
-    : question.allowsFreeText
-      ? actionRow("type", "Type answer")
-      : undefined;
+  // Typing is a phone surface: the phone card and composer own free text, so
+  // the glass never grows a Type row.
   const voiceRow: AnswerRow | undefined = options.voice
     ? actionRow("voice", "Speak answer")
     : undefined;
@@ -219,13 +211,11 @@ export function buildAnswerRows(
   if (questionRow) rows.push(questionRow);
   rows.push(...choices);
   if (choices.length === 0) {
-    // Free-form: voice is the fastest path, and no choice sits under the first
-    // tap, so it is safe to lead with it.
+    // Free-form: voice is the fastest glass path, and no choice sits under the
+    // first tap, so it is safe to lead with it.
     if (voiceRow) rows.push(voiceRow);
-    if (freeRow) rows.push(freeRow);
   } else {
     // With choices present the first tap must never open the microphone.
-    if (freeRow) rows.push(freeRow);
     if (voiceRow) rows.push(voiceRow);
   }
   if (suggestedRow) rows.push(suggestedRow);
@@ -262,10 +252,7 @@ export function buildBatchQuestionRows(
     rows.push(actionRow("question", "Read question…"));
   }
   rows.push(...choices);
-  const sentinel = question.choices.some(isFreeAnswerSentinel);
-  if (question.allowsFreeText || sentinel) {
-    rows.push(actionRow("type", "Type answer"));
-  }
+  // Free text is typed on the phone; the glass batch has no Type row.
   if (options.voice) rows.push(actionRow("voice", "Speak answer"));
   if (options.suggested) {
     rows.push(actionRow("suggested", "Suggested answers"));

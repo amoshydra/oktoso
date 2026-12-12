@@ -103,7 +103,7 @@ describe("G2 labels", () => {
       "▼  Offline",
       "◇  Idle",
       "◆  Attention",
-      "›  Opens / child",
+      "›  Selected / child",
       "›?  Child question",
       "›■  Child permission",
     ]);

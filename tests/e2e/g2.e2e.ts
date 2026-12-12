@@ -1397,7 +1397,8 @@ describe("G2 hosted app", () => {
 
     await doubleTap();
     await previewMatches(/ANSWER/);
-    expect(await listLabels()).toContain("› Type answer");
+    // Back acknowledges the turn failure, so the Failure row is gone.
+    expect(await listLabels()).toContain("› Speak answer");
   });
 
   it("sends a suggested answer as free text", async () => {
@@ -1497,7 +1498,7 @@ describe("G2 hosted app", () => {
     expect(sentText).toBe("Ship it.");
   });
 
-  it("turns an Other sentinel into Type your own answer", async () => {
+  it("drops an Other sentinel and types on the phone instead", async () => {
     await requirePage().route(
       "**/api/v1/sessions/*/question",
       async (route) => {
@@ -1557,11 +1558,19 @@ describe("G2 hosted app", () => {
 
     const labels = await listLabels();
     expect(labels).toContain("1 main");
-    expect(labels).toContain("› Type your own answer");
+    expect(labels.some((label) => /Type/.test(label))).toBe(false);
     expect(labels).not.toContain("Other");
 
-    await tapRowMatching(/Type your own answer/);
-    await previewMatches(/TYPE/);
+    // Typing is a phone surface: the glass has no Type row and no TYPE screen.
+    const glass = await preview();
+    expect(glass).not.toContain("TYPE");
+    await requirePage().locator("#phone-question-type").click();
+    await expect
+      .poll(() =>
+        requirePage().evaluate(() => document.activeElement?.id ?? ""),
+      )
+      .toBe("phone-text");
+    expect(await preview()).not.toContain("TYPE");
   });
 
   it("fills a batch question from its own suggested answers", async () => {
@@ -1911,6 +1920,13 @@ describe("G2 hosted app", () => {
       "1 MetaHuman spike",
       "2 In-house pass",
     ]);
+    const answerPage = await lastPage();
+    const answerBody =
+      (answerPage.textObject ?? []).find(
+        (text: { containerName?: string }) => text.containerName === "body",
+      )?.content ?? "";
+    expect(answerBody).toContain("› Read question…");
+    expect(answerBody).not.toContain("› ›");
 
     await tapRowMatching(/^› Read question…$/);
     const questionReader = await previewMatches(/QUESTION/);

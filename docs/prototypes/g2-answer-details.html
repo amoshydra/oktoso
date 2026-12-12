@@ -186,7 +186,7 @@
   <div class="below">
     <div class="card">
       <h2>Phone companion</h2>
-      <p>Used by <b>Type your own answer</b> and the voice edit path.</p>
+      <p>Free text lives here; the glass has no Type row.</p>
       <textarea id="phoneInput">Let's use Postgres and add an index on email.</textarea>
       <div class="actions">
         <button class="ctrl" id="phoneSend">Send answer</button>
@@ -320,14 +320,8 @@ function answerRows() {
     option += 1;
     rows.push({ kind: "choice", choice, label: `${option} ${choice.label}` });
   });
-  if (s.choices.some((c) => c.free)) {
-    rows.push({ kind: "type", label: act("Type your own answer") });
-  } else if (s.choices.length > 0) {
-    rows.push({ kind: "type", label: act("Type answer") });
-  }
   if (s.choices.length === 0) {
     rows.unshift({ kind: "voice", label: act("Speak answer") });
-    rows.push({ kind: "type", label: act("Type your own answer") });
   } else {
     rows.push({ kind: "voice", label: act("Speak answer") });
   }
@@ -517,11 +511,6 @@ function activateRow(row, prefix) {
     state.scroll = 0;
     log(`review: ${row.choice.label}`);
     render();
-    return;
-  }
-  if (row.kind === "type") {
-    phoneInput.focus();
-    log("phone: type your own answer");
     return;
   }
   if (row.kind === "voice") {

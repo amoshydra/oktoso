@@ -36,6 +36,11 @@ describe("phoneListBody", () => {
     expect(view.body.split("\n")[1]).toBe("  Row 2");
   });
 
+  it("uses the marker instead of doubling an action chevron", () => {
+    const view = phoneListBody("", ["› Type answer", "1 Yes"], 0, 0);
+    expect(view.body.split("\n")).toEqual(["› Type answer", "  1 Yes"]);
+  });
+
   it("never grows past the body height with a summary", () => {
     const view = phoneListBody("one\ntwo", items, 0, 0);
     const lines = view.body.split("\n");

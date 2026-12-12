@@ -71,20 +71,21 @@ function labels(rows: ReturnType<typeof buildAnswerRows>): string[] {
 }
 
 describe("G2 answer model", () => {
-  it("puts choices before the action rows", () => {
+  it("renders choices without a glass Type row", () => {
     expect(labels(buildAnswerRows(question(), prompt()))).toEqual([
       "1 Yes",
       "2 No",
-      "› Type answer",
     ]);
   });
 
-  it("omits Type answer when free text is disabled", () => {
-    const rows = buildAnswerRows(
-      question({ allowsFreeText: false }),
-      prompt(),
-    );
-    expect(labels(rows)).toEqual(["1 Yes", "2 No"]);
+  it("never renders a Type row, whether or not free text is allowed", () => {
+    for (const allowsFreeText of [true, false]) {
+      const rows = buildAnswerRows(
+        question({ allowsFreeText }),
+        prompt(),
+      );
+      expect(labels(rows).some((label) => /Type/.test(label))).toBe(false);
+    }
   });
 
   it("routes provider-native questions to the inbox form", () => {
@@ -129,7 +130,7 @@ describe("G2 answer model", () => {
     }
   });
 
-  it("maps a sentinel to Type your own answer, never to a literal choice", () => {
+  it("maps a sentinel away from the glass without a literal choice", () => {
     const rows = buildAnswerRows(
       question({
         kind: "choice",
@@ -137,10 +138,7 @@ describe("G2 answer model", () => {
       }),
       prompt(),
     );
-    expect(labels(rows)).toEqual([
-      "1 Use the mirror",
-      "› Type your own answer",
-    ]);
+    expect(labels(rows)).toEqual(["1 Use the mirror"]);
     expect(
       rows.some((row) => row.kind === "choice" && row.choice.id === "c1"),
     ).toBe(false);
@@ -161,7 +159,6 @@ describe("G2 answer model", () => {
     // No real choice sits under the first tap, so voice may lead.
     expect(labels(rows)).toEqual([
       "› Speak answer",
-      "› Type your own answer",
       "› Suggested answers",
     ]);
   });
@@ -175,7 +172,6 @@ describe("G2 answer model", () => {
     expect(labels(rows)).toEqual([
       "1 Yes",
       "2 No",
-      "› Type answer",
       "› Speak answer",
       "› Suggested answers",
       "› Failure",
@@ -191,7 +187,6 @@ describe("G2 answer model", () => {
     );
     expect(labels(rows)).toEqual([
       "› Speak answer",
-      "› Type answer",
       "› Suggested answers",
     ]);
   });
@@ -217,19 +212,17 @@ describe("G2 answer model", () => {
     expect(labels(rows)).toEqual([
       "1 Yes",
       "2 No",
-      "› Type answer",
       "› Speak answer",
       "› Back",
     ]);
     expect(rows[0]?.kind).toBe("choice");
     expect(rows.filter((row) => row.kind === "action").map((row) => row.action)).toEqual([
-      "type",
       "voice",
       "back",
     ]);
   });
 
-  it("turns a batch sentinel into a free-text row and never numbers it", () => {
+  it("drops a batch sentinel and leaves typing to the phone", () => {
     const rows = buildBatchQuestionRows(
       question({
         kind: "choice",
@@ -237,17 +230,13 @@ describe("G2 answer model", () => {
         choices: [choice("c0", "Use the mirror"), choice("c1", "Other")],
       }),
     );
-    expect(labels(rows)).toEqual([
-      "1 Use the mirror",
-      "› Type answer",
-      "› Back",
-    ]);
+    expect(labels(rows)).toEqual(["1 Use the mirror", "› Back"]);
     expect(
       rows.some((row) => row.kind === "choice" && row.choice.id === "c1"),
     ).toBe(false);
   });
 
-  it("omits the type row when a batch question forbids free text", () => {
+  it("keeps only Back when no glass batch method applies", () => {
     expect(
       labels(
         buildBatchQuestionRows(question({ allowsFreeText: false })),
@@ -263,7 +252,6 @@ describe("G2 answer model", () => {
     expect(labels(rows)).toEqual([
       "1 Yes",
       "2 No",
-      "› Type answer",
       "› Speak answer",
       "› Suggested answers",
       "› Back",
@@ -272,7 +260,7 @@ describe("G2 answer model", () => {
       rows
         .filter((row) => row.kind === "action")
         .map((row) => row.action),
-    ).toEqual(["type", "voice", "suggested", "back"]);
+    ).toEqual(["voice", "suggested", "back"]);
   });
 
   it("targets no question for a single answer and the id for a batch", () => {
@@ -453,7 +441,6 @@ describe("G2 answer model", () => {
       "› Read question…",
       "1 Yes",
       "2 No",
-      "› Type answer",
     ]);
     expect(labels(buildBatchQuestionRows(longQuestion))[0]).toBe(
       "› Read question…",

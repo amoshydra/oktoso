@@ -19,6 +19,13 @@ time; the phone remains the keyboard and the batch fallback.
 > does not capture input; a one-line capture container owns the gestures, so the
 > firmware never scrolls the text. Read "four rows" and "the list scrolls" below
 > as the older native-list layout.
+>
+> **2026-12-12 amendment.** Typing is phone-only. The glass has no `Type answer`
+> or `Type your own answer` row and no `TYPE` screen; the phone question card and
+> composer handle free text. The selected row carries the only `›`; action rows
+> lose their own prefix when rendered on the glass, so the marker never doubles.
+> Sections below that describe `TYPE` or a glass Type row are historical design
+> notes where they conflict with the current row plan.
 
 ---
 
@@ -33,7 +40,7 @@ advertises `? Answer`. Tapping opens a single-purpose screen containing:
 
 - the question in a two-line summary,
 - **one event-capturing list** containing the agent's choices followed by the
-  action rows (`› Type answer`, `› Speak answer`, `› Suggested answers`, and
+  action rows (`› Speak answer`, `› Suggested answers`, and
   `› Failure` when the chat has one),
 - a non-interactive footer hint.
 
@@ -52,7 +59,7 @@ Destructive choices open a `CONFIRM` screen first;
 sensitive questions add a text warning but still send normally. Free text hands
 off to the phone card, which puts the existing composer into answer mode. A
 multi-question prompt opens the same screen with `› Answer N questions` (one
-question per glass screen, then review). A sentinel choice such as `Other` becomes `Type your own answer`
+question per glass screen, then review). A sentinel choice such as `Other` is not shown; the answer is typed on the phone
 instead of a row that would send the literal word. When transcription or the
 reply model is configured, the same screen offers `Speak answer` and 2–3
 `Suggested answers`; both reuse the normal message path. Every send carries the
@@ -82,7 +89,7 @@ This is better than the draft because it:
 3. Swipe to a choice and tap. Destructive choices open `CONFIRM`.
 4. `SENT` shows the exact text sent. Tap the body, or wait 1.2 s, to return to
    chat.
-5. Scroll if needed to `Type answer`, `Speak answer`, `Suggested answers`, or
+5. Scroll if needed to `Speak answer`, `Suggested answers`, or
    `Read chat` and tap. Typing hands off to the phone, voice opens the
    microphone, suggestions list candidate answers, and `Read chat` returns to
    the transcript.
@@ -90,7 +97,7 @@ This is better than the draft because it:
 | Action from an open chat | Taps | Scroll |
 |---|---:|---|
 | Common choice / yes/no | 2 (chat, choice) | none for the first four rows |
-| Typing | 2 (chat, `Type answer`) + phone send | only if the row is below the fold |
+| Typing | 0 on the glasses; type on the phone card | the phone card is already present |
 | Voice | 2 (chat, `Speak answer`) + stop | follows the choices |
 | Suggested answer | 2 (chat, `Suggested answers`, candidate) | none for three candidates |
 | `Read chat` | 2 (chat, `Read chat`) | only if the row is below the fold |
@@ -243,7 +250,7 @@ was.
    `? Answer · L456-461/461 · M30/30`. Tap anywhere in the body.
 2. **`ANSWER`.** Header `ANSWER · oktoso`. Summary `Q  <question>` plus one
    context line. The only capture is the list: choices in the agent's order,
-   then `Type answer` (when free text is allowed), `Speak answer`,
+   then `Speak answer`,
    `Suggested answers`, and `Read chat`. Four rows are visible; the rest are
    below the fold. Footer hint:
    `Swipe choose · Tap to review · Back ×2` when there are choice rows, otherwise
@@ -267,9 +274,9 @@ was.
    choices), 2–3 `Suggested answers` from the local reply model, `Failure ›`
    when the chat has a recoverable failure, `Read chat`, and a confirmed
    `Stop agent`. Footer hint `Tap choose · Back ×2`. Back → `ANSWER`.
-9. **`TYPE`.** Summary question. Body `Type on the phone.` / `The answer sends
-   from there.` The text body is the only capture; tapping it re-focuses the
-   phone handoff. Footer hint `Tap to focus phone · Back ×2`. Back → `ANSWER`.
+9. **Phone typing.** There is no glass `TYPE` screen. The phone card's
+   `Type a different answer…` focuses the phone composer; the glasses stay on
+   `ANSWER`.
 10. **Phone send.** The glasses move to `SENT`; the phone card shows `Sent` and
     keeps the text until dismissed. Back on the glasses → `ANSWER`.
 
@@ -304,11 +311,11 @@ was.
 | `answer` | Choose or start a free-form answer. | Header, summary, one list (optional `› Read question…` + choices + action rows), footer hint. List is the only capture. |
 | `answer-review` | Review a single choice or suggestion before sending. | Header `REVIEW · <label>`, two-line summary of the choice description or full text, list `› Send`, optional `› Read full text…`, `› Back`. |
 | `answer-review-text` | Read an overflowing question or choice description. | Header `QUESTION` or `READ · <label>`, seven-line scrollable read-only text body, footer `Swipe read · Back ×2 · 1-7/N`. Taps never send. |
-| `batch` | Answer one question of a multi-question prompt. | Same layout as `answer`; header `ANSWER · Q1/N`, question summary, optional `› Read question…`, numbered choices + `Type answer` / `Speak answer` / `Suggested answers` / `Back`. |
+| `batch` | Answer one question of a multi-question prompt. | Same layout as `answer`; header `ANSWER · Q1/N`, question summary, optional `› Read question…`, numbered choices + `Speak answer` / `Suggested answers` / `Back`. Free text is typed on the phone batch card. |
 | `batch-review` | Review every batch answer and send them together. | Header `REVIEW · N answers`, one numbered answer row per question, `Send all` / `Back`. |
 | `suggested` | Pick a model-written candidate answer. | Header, question summary, one list of 2–3 suggestions, footer hint. Back → `ANSWER`. |
 | `confirm` | Review a destructive answer. | Header, summary, list `Send`/`Cancel`, footer hint. |
-| `type` | Wait for the phone keyboard. | Header, summary, text body (only capture), footer hint. |
+| `type` (removed) | Historical glass handoff. | Typing is now phone-only; no glass Type row or TYPE screen exists. |
 | `sending` | Lock input until the hub accepts or fails. | Header, status summary, text body (capture ignores input), footer hint. |
 | `sent` | Confirm the exact text went to the hub. | Header, summary, text body (tap returns), footer hint. |
 | `error` | Preserve the answer and offer retry/rechoose. | Header, error summary, list `Retry`/`Choose again`/`Read chat`, footer hint. |
@@ -317,7 +324,7 @@ was.
 | `choices` | Existing manually extracted choices. | Unchanged. |
 
 State identifiers are lower-case; screen headers use the corresponding
-upper-case label (`ANSWER`, `SUGGESTED`, `CONFIRM`, `TYPE`, `SENT`, `SESSION`).
+upper-case label (`ANSWER`, `SUGGESTED`, `CONFIRM`, `SENT`, `SESSION`).
 `sending` keeps the `ANSWER` header as a status state; `sent` uses `SENT`.
 
 Every state has **exactly one event-capturing container**. `answer`,
@@ -344,10 +351,8 @@ They are entered from chat and always return to chat or `answer`.
 | `answer-review-text` | Scroll | `answer-review-text` | Scrolls the seven-line reader window; taps never send. |
 | `answer-review-text` | Double tap / back | `answer-review` / `answer` / `batch` | Returns to the screen that opened the reader. |
 | `answer` | Tap confirm choice row | `confirm` | Exact text + consequence shown. |
-| `answer` | Tap `Type answer` row | `type` | Focus phone composer. |
 | `answer` | Tap `Answer N questions` row | `batch` | Multiple questions; opens Q1 on the glass. |
 | `batch` | Tap numbered choice | `batch` / `batch-review` | Stores `{choice, text}` and advances; review after the last question. |
-| `batch` | Tap `Type answer` row | `type` | Batch mode: the phone save stores the entry and advances. |
 | `batch` | Tap `Speak answer` row | `voice` | Batch mode: `Send` stores the transcript and advances, never a reply. |
 | `batch` | Double tap / back | `batch` / `answer` | Previous question, or `ANSWER` at Q1. |
 | `batch-review` | Tap a numbered answer | `batch` | Jumps to that question to edit it. |
@@ -394,23 +399,23 @@ hard-coded footer index.
 |---|---|
 | Provider-native question (`attentionID`) | `Answer in Inbox`, then optional `Failure ›`, then `Read chat`, `Stop agent` |
 | Multiple questions (`answer`) | `Answer N questions`; optional `Failure ›` |
-| Each batch question (`batch`) | choices numbered from 1; `Type answer` when free text or a sentinel; `Speak answer` when configured; `Suggested answers` when configured; `Back` |
+| Each batch question (`batch`) | choices numbered from 1; `Speak answer` when configured; `Suggested answers` when configured; `Back`. Free text is on the phone batch card. |
 | Batch review (`batch-review`) | one numbered answer row per question; `Send all`; `Back` |
-| Free-form, no choices | optional `Speak answer` first, then `Type answer` (or `Type your own answer` for a sentinel), optional `Suggested answers`, optional `Failure ›`, `Read chat`, `Stop agent` |
-| Choices, free text allowed | choices; `Type answer` (or `Type your own answer`); `Speak answer`; `Suggested answers`; `Failure ›`; `Read chat`; `Stop agent` |
-| Choices, no free text | choices; `Speak answer`; `Suggested answers`; `Failure ›`; `Read chat`; `Stop agent` |
+| Free-form, no choices | optional `Speak answer` first, optional `Suggested answers`, optional `Failure ›`; free text is typed on the phone |
+| Choices, free text allowed | choices; `Speak answer`; `Suggested answers`; `Failure ›` |
+| Choices, no free text | choices; `Speak answer`; `Suggested answers`; `Failure ›` |
 | More than six choices | first six choices, then the same action rows; the phone shows all |
 
-`C = min(primary.choices.length, 6)`. A choice row sends; an action row performs
-its labelled action. A free-answer sentinel (`Other`, `Something else`, `Custom`,
-`Type your own…`) is never a choice row: it becomes `Type your own answer`, and
-the literal sentinel is never sent. Voice follows the choices so a stray first
-tap cannot open the microphone; it may lead only when the question has no
-choices. Suggested answers are model text and always send as free text. The
-`Failure ›` row is present only when the chat has a recoverable failure, and the
-`Stop agent` row keeps the same confirmation screen as the chat menu. In the
-batch, every question renumbers from 1, a sentinel becomes `Type answer`, and
-the review rows are edit targets rather than send targets.
+`C = min(primary.choices.length, 6)`. A choice row opens REVIEW; an action row
+performs its labelled action. A free-answer sentinel (`Other`, `Something else`,
+`Custom`, `Type your own…`) is never a choice row and is never rendered on the
+glass; the answer is typed on the phone and the literal sentinel is never sent.
+Voice follows the choices so a stray first tap cannot open the microphone; it
+may lead only when the question has no choices. Suggested answers are model text
+and always send as free text. The `Failure ›` row is present only when the chat
+has a recoverable failure, and the `Stop agent` row keeps the same confirmation
+screen as the chat menu. In the batch, every question renumbers from 1 and the
+review rows are edit targets rather than send targets.
 
 If a future variant adds a row, append it before `Read chat` and `Stop agent`,
 and do not renumber existing rows without updating the routing and tests.
@@ -913,21 +918,19 @@ a click when the user taps it.
 
 ### 5.2 Primary and secondary
 
-- `answer`: the selected choice is primary. `Type answer`, `Speak answer`,
-  `Suggested answers`, `Read chat`, and `Stop agent` are secondary action rows;
-  they may require one scroll. The list is the only place to act. For a batch,
-  `Answer N questions` is primary.
-- `batch`: the selected choice is primary; `Type answer`, `Speak answer`, and
-  `Back` are secondary. The question itself is the decision, so only one
-  question is on the screen at a time.
+- `answer`: the selected choice is primary. `Speak answer` and `Suggested
+  answers` are secondary action rows; they may require one scroll. The list is
+  the only place to act. For a batch, `Answer N questions` is primary.
+- `batch`: the selected choice is primary; `Speak answer` and `Back` are
+  secondary. The question itself is the decision, so only one question is on the
+  screen at a time.
 - `batch-review`: `Send all` is primary; a numbered answer row edits one entry,
   and `Back` returns to the last question.
 - `confirm`: `Send` is row 1 and primary; `Cancel` is row 2 and secondary. The
   confirmation screen itself is the safety gate; the choice that opened it was
   already deliberate.
 - `suggested`: every row is an equally weighted send; Back is the safe exit.
-- `type`: the phone composer is primary. The glass body is a retry target for the
-  handoff, not a second input.
+- `type` (removed): typing is on the phone; there is no glass handoff state.
 - `phone`: `Send answer` is primary only when the composer has text; otherwise
   the choice buttons are the primary path. Never two accent-filled primaries.
 
@@ -936,8 +939,8 @@ a click when the user taps it.
 1. **Opening the answer screen is not a send.** A stray tap only changes screens.
 2. **Scrolling never sends.** Selection changes; activation requires a tap.
 3. **One row is selected and bordered.** The list uses the existing
-   tap-to-activate grammar. Action rows are labelled (`Type answer`,
-   `Speak answer`, `Suggested answers`, `Read chat`, `Stop agent`), not
+   tap-to-activate grammar. Action rows are labelled (`Speak answer`,
+   `Suggested answers`, `Read question…`), not
    icon-only. If hardware testing shows first-time confusion, add a row count or
    a scroll cue to the footer hint when the list overflows, not a new action.
 4. **Footer taps do nothing.** The footer is a hint. Do not move actions there;
@@ -1060,13 +1063,11 @@ The answer text is exactly `Yes` or `No`; do not embellish.
 ### 6.4 Free-form
 
 `kind: "freeform"`, no choices, `allowsFreeText: true`. The glass list is
-`Speak answer` (when transcription is configured and there are no choices),
-`Type answer`, `Suggested answers` (when the reply model is configured),
-`Read chat`, `Stop agent`. The phone card shows the full question and focuses
-the composer. A provider sentinel choice (`Other`, `Something else`, `Custom`,
-`Type your own…`) is not a choice; it becomes `Type your own answer` and the
-sentinel text is never sent. There is no separate `More` list; free text,
-suggestions, and Stop are first-class rows.
+`Speak answer` (when transcription is configured) and `Suggested answers` (when
+the reply model is configured). Typing is on the phone card/composer. A provider
+sentinel choice (`Other`, `Something else`, `Custom`, `Type your own…`) is not a
+choice and is not sent; type the answer on the phone. There is no separate `More`
+list.
 
 ### 6.5 Multiple questions
 
@@ -1077,11 +1078,10 @@ detected in the latest message:
   `Answer N questions`, with `Failure ›` when the chat has a recoverable
   failure.
 - Glass batch: `ANSWER · Q1/N` shows one question with its numbered choices,
-  `Type answer` (when free text or a sentinel applies), `Speak answer` (when
-  configured), `Suggested answers` (when configured), and `Back`. Choosing,
-  typing, speaking, or picking a suggested candidate stores that question's
-  entry and advances. The last answer opens
-  `REVIEW · N answers`.
+  `Speak answer` (when configured), `Suggested answers` (when configured), and
+  `Back`. Choosing, speaking, or picking a suggested candidate stores that
+  question's entry and advances; typing happens in the phone batch card. The
+  last answer opens `REVIEW · N answers`.
 - Review: one numbered row per answer (tap to edit), `Send all`, and `Back`. A
   missing entry blocks the send with `Answer question N first.`; the hub rejects
   a partial batch with `question_incomplete` as a second guard.
@@ -1136,7 +1136,7 @@ detected in the latest message:
 | Confidence | Conditions | Behavior |
 |---|---|---|
 | `high` | Explicit adjacent list; clean yes/no; no plan/task ambiguity. | Show choices. |
-| `medium` | Inline alternatives; list before question; model-extracted after a deterministic miss. | Show choices; summary adds `Suggested`; `Type answer` remains first-class. |
+| `medium` | Inline alternatives; list before question; model-extracted after a deterministic miss. | Show choices; summary adds `Suggested`; free text stays on the phone. |
 | `low` | Question found but no reliable options, or irregular structure. | Free-form only. |
 
 Question detection confidence is separate. If the question itself is low
@@ -1337,8 +1337,8 @@ ignores input.
 |---|---|---|---|---|
 | Choice | `choices[]` | `{ choiceId, text }` | List row; tap sends | Choice button |
 | Yes/no | synthesized choices | `{ choiceId: "yes", text: "Yes" }` | Two list rows | Two buttons |
-| Free text | `allowsFreeText` | `{ text: composer }` | `Type answer` list row → `type` | Composer answer mode |
-| Sentinel | choice label `Other` etc. | `{ text: composer }` | `Type your own answer` row → `type` | Composer answer mode |
+| Free text | `allowsFreeText` | `{ text: composer }` | No glass row; type on the phone | Composer answer mode |
+| Sentinel | choice label `Other` etc. | `{ text: composer }` | No glass row; type on the phone | Composer answer mode |
 | Voice | configured transcription | `{ text: transcript }` | `Speak answer` → voice → Send | Transcript into the composer |
 | Suggestion | reply model (`mode=answer`) | `{ text: candidate }` | `Suggested answers` → candidate | Chips above composer |
 | Multiple | `questions.length > 1` | `AnswerBatch` | `batch` per question → `batch-review` → `Send all` | Form of all questions |
@@ -1545,8 +1545,8 @@ one itself; a form is answered on the phone when:
 - a batch is easier to fill in one form (the phone batch card is already there);
 - the answer needs more than ~200 characters (the user chooses to type);
 - the glasses cannot show the question safely (sensitive data, very long);
-- the user explicitly taps the `Type answer` list row
-  (possibly after one scroll).
+- the user wants to type; the phone card and composer are already the free-text
+  surface, with no glass row.
 
 Do not hand off automatically for ordinary choices. The glasses must be
 self-sufficient for yes/no and short choice lists.
@@ -1564,8 +1564,7 @@ self-sufficient for yes/no and short choice lists.
 - `Type a different answer…` calls `scrollIntoView` + `focus` on the composer and
   sets answer mode. The glasses do not move; a phone tap focuses the phone's own
   composer. If the app is backgrounded or the phone is locked, focus does not
-  land; after 1.5 s the glass body changes to `Unlock phone to type.` only when
-  the glasses opened `TYPE` themselves.
+  land; there is no glass `TYPE` state to show.
 - Choice buttons send immediately, except `requiresConfirmation` choices, which
   show an inline `Send this answer?` row with `Send` / `Cancel`.
 - `Hide` collapses the card to a one-line `Question · Show` bar above the
@@ -1586,9 +1585,8 @@ For a **single question**, the card has no textarea; the existing composer is th
 only input. For **multiple questions**, the card becomes a compact form with one
 choice set or one text field per question and a single `Send answers` button.
 That is a deliberate exception: a batch must be composed and reviewed as a unit,
-and the generic composer cannot represent two fields. The glass batch/type flow
-uses the same entries and sends the same batch from `REVIEW`; the phone form is
-the fallback for the whole batch.
+and the generic composer cannot represent two fields. The glass batch flow sends
+the same batch from `REVIEW`; the phone form owns the text fields.
 
 The single-question composer modes are:
 
@@ -1608,8 +1606,8 @@ attaching `replyTo` to unrelated messages.
 - The phone and glasses share the same app state because the G2 app runs in the
   Even Hub webview on the phone. No cross-device sync is required for v1.
 - A second paired browser is a separate client. It shares messages, read state,
-  and drafts through the hub, but the glasses cannot focus its keyboard. The
-  `Type answer` action there shows `Open Oktoso on your phone`.
+  and drafts through the hub, but the glasses cannot focus its keyboard. Free
+  text is typed in that client's own composer.
 - When the phone sends, the glasses go to `SENT` only if they are already in the
   answer flow. On any other screen they stay put and the question marker clears
   on the next summary refresh. Phone form submits and `Type a different answer…`
@@ -1723,10 +1721,10 @@ prompt may not propagate to the parent UI and can stall the parent turn.
 | Long choice label | 52-char label; full text sent. | `…` |
 | More than six choices | First six; the phone shows all. | Normal action rows follow |
 | Long free text | Phone only; max length validated on phone. | `Too long (N/4000)` |
-| Question with no options | Free-form list. | `Speak answer` / `Type answer` / `Suggested answers` / `Read chat` |
+| Question with no options | Free-form list. | `Speak answer` / `Suggested answers`; type on the phone |
 | Plan/task list next to a binary question | Not choices; yes/no synthesized. | `Yes` / `No` |
 | Quoted/courtesy question | No prompt. | Chat only |
-| Open `Why`/`How` question | Free-form, not yes/no. | `Speak answer` / `Type answer` / `Suggested answers` |
+| Open `Why`/`How` question | Free-form, not yes/no. | `Speak answer` / `Suggested answers`; type on the phone |
 | Question in code block | No prompt. | Chat only |
 | Provider-native question exists | Attention form wins. | `Answer in Inbox` |
 | Session deleted / 404 | Back to inbox; short error. | `Session not found.` |
@@ -1787,9 +1785,9 @@ the only reminder that an answer is owed.
 - State is conveyed by position, text, and border: `ANSWER`, `CONFIRM`, `Sent`,
   `Question changed`.
 - No color is required to understand any glass state.
-- All actions are labeled list rows, not icons. `Type answer`, `Speak answer`,
-  `Suggested answers`, `Failure ›`, `Read chat`, and `Stop agent` follow the
-  choices in a stable order; the footer is a hint and is not tappable.
+- All actions are labeled list rows, not icons. `Speak answer`, `Suggested
+  answers`, and `Failure ›` follow the choices in a stable order; the footer is
+  a hint and is not tappable. Typing is on the phone.
 - The `!` warning is text plus a sentence (`This cannot be undone.`), not a
   color-only signal.
 
@@ -2025,7 +2023,7 @@ activation, double-tap timing, scroll feel, refresh latency, and glyph coverage.
 
 | # | Question | Why it matters | How to resolve |
 |---:|---|---|---|
-| 1 | Can users find `Type answer` / `Speak answer` / `Read chat` below the fourth row without a cue? | The action rows may be one scroll away; poor discoverability costs taps. | User test; consider a row count or scroll cue in the footer hint. |
+| 1 | Can users find `Speak answer` / `Suggested answers` below the fourth row without a cue? | The action rows may be one scroll away; poor discoverability costs taps. | User test; consider a row count or scroll cue in the footer hint. |
 | 2 | How many choices before deferring to the phone? | Six is the current cap; a long scroll may be worse than the phone. | User test with real questions; keep six unless data says otherwise. |
 | 3 | Does a ring tap activate a list row, or only temple tap? | The ring is a primary hands-free input. | Hardware test; document limitation. |
 | 4 | How reliable is tap vs double-tap timing while walking? | Accidental back or send. | Scripted hardware checklist. |
@@ -2060,12 +2058,12 @@ activation, double-tap timing, scroll feel, refresh latency, and glyph coverage.
 | Suggested header | `SUGGESTED · <session>` |
 | Confirm header | `CONFIRM · <session>` |
 | Type header | `TYPE · <session>` |
-| List rows, yes/no | `Yes`, `No`, `Type answer`, `Speak answer`, `Suggested answers`, `Read chat`, `Stop agent` |
-| List rows, choice + free text | choices, `Type answer`, `Speak answer`, `Suggested answers`, `Failure ›`, `Read chat`, `Stop agent` |
-| List rows, free-form | `Speak answer`, `Type answer`, `Suggested answers`, `Failure ›`, `Read chat`, `Stop agent` |
-| List rows, sentinel | choices without the sentinel, `Type your own answer`, `Speak answer`, `Suggested answers`, `Read chat`, `Stop agent` |
+| List rows, yes/no | `Yes`, `No`, `Speak answer`, `Suggested answers` |
+| List rows, choice + free text | choices, `Speak answer`, `Suggested answers`, `Failure ›` |
+| List rows, free-form | `Speak answer`, `Suggested answers`, `Failure ›` |
+| List rows, sentinel | choices without the sentinel, `Speak answer`, `Suggested answers` |
 | List rows, multiple | `Answer 2 questions`, `Failure ›` |
-| List rows, batch question | choices, `Type answer`, `Speak answer`, `Suggested answers`, `Back` |
+| List rows, batch question | choices, `Speak answer`, `Suggested answers`, `Back` |
 | List rows, batch review | `1 <answer>`, `2 <answer>`, `Send all`, `Back` |
 | List rows, no free text | choices, `Speak answer`, `Suggested answers`, `Read chat`, `Stop agent` |
 | List rows, >6 choices | first six, then the normal action rows |

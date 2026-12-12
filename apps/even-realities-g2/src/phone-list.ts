@@ -71,7 +71,12 @@ export function phoneListBody(
     .slice(nextStart, nextStart + visible)
     .map((item, offset) => {
       const marker = nextStart + offset === cursor ? "›" : " ";
-      return `${marker} ${clampLine(item, 52)}`;
+      // The marker owns the chevron on the glass. Action rows carry their own
+      // `› ` prefix for the phone list; strip it so the selected row is not
+      // rendered as `› › Action`. Child rows use `›?`/`›■` with no space, so
+      // they keep their prefix.
+      const label = item.startsWith("› ") ? item.slice(2) : item;
+      return `${marker} ${clampLine(label, 52)}`;
     });
 
   return {
