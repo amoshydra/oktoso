@@ -1879,6 +1879,86 @@ describe("answered questions", () => {
   });
 });
 
+describe("markup rendering", () => {
+  it("fences tool markup, keeps code fences, and toggles raw source", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_markup",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "text",
+            text: `Here is the tool output:
+
+<untrusted_tool_result>
+{"ok":true}
+<video src="clip.mp4"></video>
+</untrusted_tool_result>
+
+Inline <b>bold</b> stays literal.
+
+\`\`\`ts
+const value = 1;
+\`\`\``,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const message = page!
+        .locator(".chat-message")
+        .filter({ hasText: "Here is the tool output:" })
+        .last();
+      const output = message.locator(".output-block");
+      await output.waitFor({ timeout: 15_000 });
+
+      expect(await output.locator(".output-head").textContent()).toContain(
+        "Tool output",
+      );
+      expect(await output.locator("pre").innerText()).toContain(
+        "untrusted_tool_result",
+      );
+      expect(await output.locator("h1, h2").count()).toBe(0);
+      await expect
+        .poll(
+          () => output.locator(".output-media video, .media-missing").count(),
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
+      expect(await message.locator(".code-block").count()).toBe(1);
+      expect(
+        await message.getByText("<b>bold</b>", { exact: false }).count(),
+      ).toBe(1);
+      expect(await message.locator("b").count()).toBe(0);
+
+      await message.getByRole("button", { name: "View source" }).click();
+      const source = message.locator(".message-source pre");
+      await source.waitFor({ timeout: 10_000 });
+      expect(await source.innerText()).toContain("<untrusted_tool_result>");
+      expect(await source.innerText()).toContain("```ts");
+
+      await message.getByRole("button", { name: "View rendered" }).click();
+      await output.waitFor({ timeout: 10_000 });
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("inbox new session", () => {
   it("opens the inline panel from the mobile inbox", async () => {
     await page!.setViewportSize({ width: 390, height: 844 });

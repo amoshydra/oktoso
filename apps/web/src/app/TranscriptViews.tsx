@@ -688,6 +688,8 @@ export function TranscriptMessage(props: {
   const showEdit = Boolean(
     props.canEdit && editCopy && !send && !props.editing,
   );
+  const sourceText = message.role === "assistant" ? copyText : editCopy;
+  const [showSource, setShowSource] = useState(false);
   return (
     <article
       id={`message-${message.id}`}
@@ -754,6 +756,11 @@ export function TranscriptMessage(props: {
                     : "Save & fork"}
               </button>
             </div>
+          </div>
+        ) : showSource && sourceText ? (
+          <div className="message-source">
+            <div className="message-source-head">Raw source</div>
+            <pre>{sourceText}</pre>
           </div>
         ) : (
           <>
@@ -871,7 +878,11 @@ export function TranscriptMessage(props: {
         </div>
       ) : null}
       {!props.editing &&
-      (copyText || props.branchPoint || props.canRetry || showEdit) ? (
+      (copyText ||
+        props.branchPoint ||
+        props.canRetry ||
+        showEdit ||
+        sourceText) ? (
         <div className="chat-message-actions">
           <div className="chat-message-actions-left">
             {props.branchPoint && props.onSwitchBranch ? (
@@ -917,6 +928,16 @@ export function TranscriptMessage(props: {
                 messageId={message.id}
                 text={copyText}
               />
+            ) : null}
+            {sourceText ? (
+              <button
+                className="message-action"
+                type="button"
+                aria-pressed={showSource}
+                onClick={() => setShowSource((value) => !value)}
+              >
+                {showSource ? "View rendered" : "View source"}
+              </button>
             ) : null}
             {copyText ? <CopyMessageButton text={copyText} /> : null}
           </div>

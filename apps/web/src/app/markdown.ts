@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { marked, Renderer } from "marked";
 import {
   attachmentProxyPath,
   previewableFilePath,
@@ -14,6 +14,114 @@ marked.setOptions({
   gfm: true,
   breaks: true,
 });
+
+const BLOCK_MARKUP_TAGS = new Set([
+  "html",
+  "head",
+  "body",
+  "div",
+  "p",
+  "table",
+  "pre",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "section",
+  "article",
+  "main",
+  "header",
+  "footer",
+  "form",
+  "video",
+  "audio",
+  "img",
+  "source",
+  "picture",
+  "iframe",
+  "script",
+  "style",
+  "meta",
+  "link",
+  "title",
+  "tool_call",
+  "untrusted_tool_result",
+  "module",
+  "cell",
+]);
+
+const HTML_MARKUP_TAGS = new Set([
+  "html",
+  "head",
+  "body",
+  "div",
+  "p",
+  "table",
+  "pre",
+  "video",
+  "audio",
+  "img",
+  "source",
+  "picture",
+  "meta",
+  "link",
+  "title",
+  "style",
+  "script",
+]);
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/**
+ * A message that is mostly markup, rather than prose with an embedded block.
+ * Those are fenced as one output block before Markdown parsing so an unclosed
+ * tag cannot split or swallow what follows.
+ */
+export function isMarkupDominant(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("<")) return false;
+  if (/^<(!doctype|\?xml|!--)/i.test(trimmed)) return true;
+  const tags = trimmed.match(/<([A-Za-z][\w:.-]*)\b[^<>]*>/g) ?? [];
+  if (tags.length === 0) return false;
+  const first =
+    /^<([A-Za-z][\w:.-]*)/.exec(trimmed)?.[1]?.toLowerCase() ?? "";
+  if (BLOCK_MARKUP_TAGS.has(first)) return true;
+  const lines = trimmed.split("\n").filter((line) => line.trim());
+  const prose = lines.filter((line) => !/[<>]/.test(line)).length;
+  return (tags.length >= 2 && lines.length > 1) || (prose === 0 && lines.length > 1);
+}
+
+export function markupLanguage(text: string): "html" | "xml" {
+  const head = text.trimStart().slice(0, 200).toLowerCase();
+  if (/^<!doctype html/.test(head) || /^<html/.test(head)) return "html";
+  const tag = /^<([a-z][\w:.-]*)/.exec(head)?.[1];
+  return tag && HTML_MARKUP_TAGS.has(tag) ? "html" : "xml";
+}
+
+function outputSourceHtml(text: string): string {
+  const value = text.replace(/\n$/, "");
+  const language = markupLanguage(value);
+  return `<pre class="output-source" data-output-lang="${language}"><code>${escapeHtml(
+    value,
+  )}</code></pre>\n`;
+}
+
+function markupRenderer(): Renderer {
+  const renderer = new Renderer();
+  renderer.html = ({ text, block }) => {
+    if (!block) return escapeHtml(text);
+    if (/^<!--/.test(text.trim())) return "";
+    return outputSourceHtml(text);
+  };
+  return renderer;
+}
 
 export interface MarkdownOptions {
   /**
@@ -35,15 +143,169 @@ function isRelativeMediaPath(value: string | undefined): value is string {
   );
 }
 
+interface MediaCandidate {
+  kind: "img" | "video" | "audio";
+  src: string;
+  alt?: string;
+}
+
+function attrValue(attributes: string, name: string): string | undefined {
+  const match = new RegExp(
+    `\\b${name}\\s*=\\s*["']([^"']*)["']`,
+    "i",
+  ).exec(attributes);
+  return match?.[1];
+}
+
+/** Only paths the session file route can resolve; no remote or data media. */
+function isSafeMediaSource(
+  src: string,
+  context: ResourceContext | undefined,
+): boolean {
+  const value = src.trim();
+  if (!value) return false;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith("//")) return false;
+  return Boolean(resolveSessionResource(value, context ?? {}, "link").sessionPath);
+}
+
+function mediaCandidates(
+  raw: string,
+  context: ResourceContext | undefined,
+): MediaCandidate[] {
+  const found: MediaCandidate[] = [];
+  const seen = new Set<string>();
+  const add = (kind: MediaCandidate["kind"], src: string, alt?: string) => {
+    if (found.length >= 4 || !isSafeMediaSource(src, context)) return;
+    const key = `${kind}:${src}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    found.push({ kind, src, ...(alt ? { alt } : {}) });
+  };
+
+  for (const match of raw.matchAll(/<img\b([^>]*)>/gi)) {
+    const src = attrValue(match[1] ?? "", "src");
+    if (src) add("img", src, attrValue(match[1] ?? "", "alt"));
+  }
+
+  for (const match of raw.matchAll(/<(video|audio)\b([^>]*)>/gi)) {
+    const kind = (match[1] ?? "").toLowerCase() as "video" | "audio";
+    const src = attrValue(match[2] ?? "", "src");
+    if (src) {
+      add(kind, src);
+      continue;
+    }
+    const rest = raw.slice((match.index ?? 0) + match[0].length);
+    const end = rest.search(new RegExp(`</${kind}\\s*>`, "i"));
+    const scope = end >= 0 ? rest.slice(0, end) : rest;
+    const source = /<source\b([^>]*)>/i.exec(scope);
+    const sourceSrc = source ? attrValue(source[1] ?? "", "src") : undefined;
+    if (sourceSrc) add(kind, sourceSrc);
+  }
+
+  return found;
+}
+
+/**
+ * Marked treats an unknown wrapper such as `<untrusted_tool_result>` as inline
+ * HTML inside a paragraph. After escaping it, the paragraph is markup text;
+ * promote it to the same output block a block-level tag would get.
+ */
+function promoteMarkupParagraphs(root: DocumentFragment): void {
+  for (const paragraph of [...root.querySelectorAll("p")]) {
+    // Do not promote prose that merely contains inline code or formatting; a
+    // single `<div>` in backticks is an example, not tool output.
+    if (paragraph.querySelector("code, pre, a, strong, em, img")) continue;
+    const text = paragraph.textContent ?? "";
+    if (!isMarkupDominant(text)) continue;
+    const pre = document.createElement("pre");
+    pre.className = "output-source";
+    pre.setAttribute("data-output-lang", markupLanguage(text));
+    const code = document.createElement("code");
+    code.textContent = text;
+    pre.append(code);
+    paragraph.replaceWith(pre);
+  }
+}
+
+function decorateOutputBlock(
+  pre: HTMLPreElement,
+  context: ResourceContext | undefined,
+): void {
+  const code = pre.querySelector("code");
+  const raw = code?.textContent ?? pre.textContent ?? "";
+  const language = pre.getAttribute("data-output-lang") ?? markupLanguage(raw);
+  const wrapper = document.createElement("div");
+  wrapper.className = "output-block";
+
+  const head = document.createElement("div");
+  head.className = "output-head";
+  const label = document.createElement("span");
+  label.className = "output-label";
+  label.textContent = "Tool output";
+  const languageLabel = document.createElement("span");
+  languageLabel.className = "output-lang";
+  languageLabel.textContent = `· ${language}`;
+  head.append(label, languageLabel);
+
+  const candidates = mediaCandidates(raw, context);
+  let media: HTMLElement | undefined;
+  if (candidates.length > 0) {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "output-media-toggle";
+    toggle.dataset.mediaToggle = "";
+    toggle.textContent = "Hide media";
+    head.append(toggle);
+
+    media = document.createElement("figure");
+    media.className = "output-media";
+    for (const candidate of candidates) {
+      const element = document.createElement(candidate.kind);
+      if (candidate.kind === "img") {
+        element.setAttribute("alt", candidate.alt?.trim() || "Tool output");
+      }
+      element.setAttribute("src", candidate.src);
+      media.append(element);
+    }
+  }
+
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "output-copy";
+  copy.dataset.codeCopy = "";
+  copy.setAttribute("aria-label", `Copy ${language} output`);
+  copy.textContent = "Copy";
+  const status = document.createElement("span");
+  status.className = "sr-only";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.dataset.codeStatus = "";
+  head.append(copy, status);
+
+  pre.before(wrapper);
+  wrapper.append(head);
+  if (media) wrapper.append(media);
+  pre.classList.remove("output-source");
+  pre.classList.add("output-body");
+  pre.removeAttribute("data-output-lang");
+  wrapper.append(pre);
+}
+
 export function renderMarkdown(
   text: string,
   context?: ResourceContext,
   options: MarkdownOptions = {},
 ): string {
-  const html = marked.parse(text, { async: false }) as string;
+  const html = isMarkupDominant(text)
+    ? outputSourceHtml(text)
+    : (marked.parse(text, {
+        async: false,
+        renderer: markupRenderer(),
+      }) as string);
   const sanitized = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ["style", "script", "iframe", "object", "embed", "form", "input", "button"],
+    ADD_ATTR: ["data-output-lang"],
   });
 
   if (typeof document === "undefined") return sanitized;
@@ -69,11 +331,22 @@ export function renderMarkdown(
     }
   }
 
+  promoteMarkupParagraphs(template.content);
+
+  // Detected markup becomes a quiet output block; code fences the model wrote
+  // keep the bordered block below. Both controls are added after sanitization
+  // so the sanitizer never sees a control it would strip.
+  const outputBlocks = [
+    ...template.content.querySelectorAll<HTMLPreElement>("pre.output-source"),
+  ];
+  for (const pre of outputBlocks) {
+    decorateOutputBlock(pre, context);
+  }
+
   // Every fenced block gets a quiet header with its language and a Copy action.
-  // The button is handled by delegation in Markdown.tsx; it is added after
-  // sanitization so the sanitizer never sees a control it would strip.
   const codeBlocks = [...template.content.querySelectorAll("pre")];
   for (const pre of codeBlocks) {
+    if (pre.classList.contains("output-body")) continue;
     const code = pre.querySelector("code");
     if (!code) continue;
     const language = [...code.classList]
@@ -223,6 +496,8 @@ export function renderMarkdown(
           : resolved.url,
       );
     }
+    media.removeAttribute("autoplay");
+    media.removeAttribute("loop");
     media.setAttribute("controls", "");
     media.setAttribute("preload", "metadata");
     media.setAttribute("playsinline", "");

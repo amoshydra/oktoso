@@ -17,6 +17,35 @@ import type { ResourceContext } from "./urls";
 
 const codeCopyTimers = new WeakMap<HTMLButtonElement, number>();
 
+function dropEmptyMediaToggle(node: Element): void {
+  const figure = node.closest<HTMLElement>(".output-media");
+  if (!figure || figure.querySelector("img, video, audio")) return;
+  const block = figure.closest(".output-block");
+  const toggle = block?.querySelector<HTMLButtonElement>("[data-media-toggle]");
+  if (toggle) toggle.hidden = true;
+}
+
+function replaceUnavailableMedia(element: HTMLElement): void {
+  if (!element.isConnected) return;
+  if (element.tagName === "SOURCE") {
+    const parent = element.parentElement;
+    element.remove();
+    if (
+      parent?.tagName === "VIDEO" &&
+      !parent.querySelector("source") &&
+      !parent.getAttribute("src")
+    ) {
+      replaceUnavailableMedia(parent as HTMLElement);
+    }
+    return;
+  }
+  const fallback = document.createElement("span");
+  fallback.className = "media-missing";
+  fallback.textContent = "Media unavailable";
+  element.replaceWith(fallback);
+  dropEmptyMediaToggle(fallback);
+}
+
 export function Markdown(props: {
   text: string;
   client: HubClient;
@@ -76,6 +105,13 @@ export function Markdown(props: {
     for (const element of elements) {
       const path = element.getAttribute("data-preview-path");
       if (!path || element.getAttribute("src")) continue;
+      element.addEventListener(
+        "error",
+        () => {
+          if (!cancelled) replaceUnavailableMedia(element);
+        },
+        { once: true },
+      );
       void props.client
         .previewTicket(sessionRef, path)
         .then((ticket) => {
@@ -83,7 +119,9 @@ export function Markdown(props: {
             element.setAttribute("src", ticket.url);
           }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) replaceUnavailableMedia(element);
+        });
     }
     return () => {
       cancelled = true;
@@ -117,6 +155,7 @@ export function Markdown(props: {
           fallback.className = "message-image-missing";
           fallback.textContent = image.alt?.trim() || "Image unavailable";
           image.replaceWith(fallback);
+          dropEmptyMediaToggle(fallback);
         });
     }
     return () => {
@@ -177,12 +216,27 @@ export function Markdown(props: {
       className="message-markdown"
       ref={containerRef}
       onClick={(event) => {
+        const mediaToggle = (event.target as HTMLElement).closest(
+          "button[data-media-toggle]",
+        );
+        if (mediaToggle instanceof HTMLButtonElement) {
+          event.preventDefault();
+          const block = mediaToggle.closest(".output-block");
+          const figure = block?.querySelector<HTMLElement>(".output-media");
+          if (figure) {
+            const hidden = figure.hidden;
+            figure.hidden = !hidden;
+            mediaToggle.textContent = hidden ? "Hide media" : "Show media";
+          }
+          return;
+        }
+
         const copyButton = (event.target as HTMLElement).closest(
           "button[data-code-copy]",
         );
         if (copyButton instanceof HTMLButtonElement) {
           event.preventDefault();
-          const block = copyButton.closest(".code-block");
+          const block = copyButton.closest(".code-block, .output-block");
           const code = block?.querySelector("pre code");
           if (!code) return;
           const previous = codeCopyTimers.get(copyButton);

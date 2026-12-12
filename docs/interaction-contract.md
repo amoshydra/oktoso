@@ -309,6 +309,7 @@ constraint, not a product toggle. The Settings screen explains the requirement.
 
 - Available on completed assistant messages that contain at least one text
   part.
+- Message text is Markdown, never HTML. Inline tags stay literal; block markup becomes an escaped tool-output block. Media tags render only through the session file route, without autoplay or remote auto-load. **View source** shows the raw message text per message and **View rendered** restores it.
 - Copies the raw text parts joined by a blank line. Markdown fences are
   preserved; reasoning and tool payloads are excluded.
 - The button is a quiet secondary action. It is 11px, uses the existing control

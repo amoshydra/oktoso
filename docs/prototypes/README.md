@@ -27,6 +27,11 @@ Open <http://127.0.0.1:4174>.
 
 ## Demo pages
 
+- [Markup in messages](markup-rendering.html) — side-by-side “today” vs
+  “proposed” rendering for tool-result XML, full HTML documents, unclosed
+  tags, inline HTML, escaped entities, Markdown, and already-fenced code.
+- [Session markup](session-markup-chat.html) — the proposed rendering inside a
+  real conversation layout, with the per-message **View source** toggle.
 - [Background work redesign](background-work.html) — compare an inline
   workbench, a split inspector, and action-first cards for running shells and
   subagents. The page includes the intent model and self-audit.
