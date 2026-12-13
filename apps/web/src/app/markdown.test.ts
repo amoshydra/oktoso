@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractWrapperBlocks,
   isJsonDocument,
   isMarkupDominant,
   markupLanguage,
@@ -57,5 +58,31 @@ describe("json documents", () => {
 
   it("rejects an oversized document", () => {
     expect(isJsonDocument(`{"value":"${"x".repeat(512_001)}"}`)).toBe(false);
+  });
+});
+
+describe("paired wrapper extraction", () => {
+  it("keeps a relay reply spanning blank lines and lists together", () => {
+    const text = `Committed. Replying.\n\n<oktoso-relay-reply id="hnd_test">\nFirst line.\n\nScope:\n- a.ts\n- b.ts\n</oktoso-relay-reply>\n\nFor your records: done.`;
+    const result = extractWrapperBlocks(text);
+
+    expect(result.blocks).toHaveLength(1);
+    expect(result.blocks[0].language).toBe("xml");
+    expect(result.blocks[0].raw).toContain("- a.ts");
+    expect(result.blocks[0].raw).toContain("</oktoso-relay-reply>");
+    expect(result.text).toContain("For your records: done.");
+    expect(result.text).not.toContain("Scope:");
+  });
+
+  it("does not extract a wrapper shown inside a code fence", () => {
+    const text = `Example:\n\n\`\`\`html\n<oktoso-relay-reply id="x">\nA\n</oktoso-relay-reply>\n\`\`\``;
+    expect(extractWrapperBlocks(text).blocks).toHaveLength(0);
+  });
+
+  it("extracts multiple wrappers independently", () => {
+    const text = `<untrusted_tool_result>\nA\n</untrusted_tool_result>\n\nBetween.\n\n<oktoso-relay>\nB\n</oktoso-relay>`;
+    const result = extractWrapperBlocks(text);
+    expect(result.blocks).toHaveLength(2);
+    expect(result.text).toContain("Between.");
   });
 });

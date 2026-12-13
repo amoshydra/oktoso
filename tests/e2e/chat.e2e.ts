@@ -2114,6 +2114,59 @@ const value = 1;
   });
 });
 
+describe("relay wrapper rendering", () => {
+  it("keeps a paired relay reply in one output block", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_relay",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "text",
+            text: `Committed. Replying.\n\n<oktoso-relay-reply id="hnd_test">\nFirst line.\n\nScope:\n- a.ts\n- b.ts\n\n</oktoso-relay-reply>\n\nFor your records: done.`,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const message = page!
+        .locator(".chat-message")
+        .filter({ hasText: "For your records" })
+        .last();
+      const output = message.locator(".output-block");
+      await output.waitFor({ timeout: 15_000 });
+
+      expect(await message.locator(".output-block").count()).toBe(1);
+      expect(await output.locator(".output-label").textContent()).toBe(
+        "Relay reply",
+      );
+      const text = await output.locator("pre").innerText();
+      expect(text).toContain("<oktoso-relay-reply");
+      expect(text).toContain("- a.ts");
+      expect(text).toContain("</oktoso-relay-reply>");
+      expect(text).not.toContain("For your records: done.");
+      expect(await message.innerText()).toContain("For your records: done.");
+      expect(await message.locator("li").count()).toBe(0);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("json message rendering", () => {
   it("renders a whole-message JSON document as a highlighted code block", async () => {
     const now = Date.now();

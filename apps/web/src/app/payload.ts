@@ -270,6 +270,10 @@ function fenceRegions(text: string): FenceRegion[] {
   return regions;
 }
 
+export function fenceSpans(text: string): Range[] {
+  return fenceRegions(text).map(({ start, end }) => ({ start, end }));
+}
+
 function dataUrlRanges(text: string): Range[] {
   const ranges: Range[] = [];
   DATA_URL_RE.lastIndex = 0;

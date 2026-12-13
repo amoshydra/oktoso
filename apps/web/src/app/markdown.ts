@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
 import {
   FORMATTED_LIMIT,
+  fenceSpans,
   formatJsonSource,
   lineCount,
   payloadStubHtml,
@@ -170,6 +171,92 @@ function insertPayloadStubs(root: ParentNode, tokens: PayloadToken[]): void {
   }
 }
 
+const WRAPPER_TAGS = new Set([
+  "untrusted_tool_result",
+  "tool_call",
+  "oktoso-relay",
+  "oktoso-relay-reply",
+  "user-relay-request",
+]);
+
+interface WrapperBlock {
+  token: string;
+  raw: string;
+  language: "html" | "xml";
+}
+
+/**
+ * A paired wrapper can contain blank lines, lists, and code spans. Marked ends
+ * its HTML block at the first blank line, which used to split the wrapper into
+ * a tool-output fragment followed by rendered Markdown. Extract the whole pair
+ * before parsing so the wrapper stays one evidence block and the prose around
+ * it still renders.
+ */
+export function extractWrapperBlocks(text: string): {
+  text: string;
+  blocks: WrapperBlock[];
+} {
+  const fences = fenceSpans(text);
+  const pattern = /<([a-z][\w:.-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+  const blocks: WrapperBlock[] = [];
+  let output = "";
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    const tag = match[1].toLowerCase();
+    if (!WRAPPER_TAGS.has(tag)) continue;
+    const index = match.index;
+    if (fences.some((fence) => index >= fence.start && index < fence.end)) {
+      continue;
+    }
+    const raw = match[0];
+    const token = `OKTOSO-WRAPPER-${blocks.length}`;
+    output += `${text.slice(cursor, index)}\n\n${token}\n\n`;
+    cursor = index + raw.length;
+    blocks.push({ token, raw, language: markupLanguage(raw) });
+  }
+  if (blocks.length === 0) return { text, blocks: [] };
+  output += text.slice(cursor);
+  return { text: output, blocks };
+}
+
+function insertWrapperBlocks(
+  root: ParentNode,
+  blocks: WrapperBlock[],
+): void {
+  for (const { token, raw, language } of blocks) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const value = node.textContent ?? "";
+      const index = value.indexOf(token);
+      if (index >= 0) {
+        const parent = node.parentElement;
+        if (!parent) break;
+        const pre = document.createElement("pre");
+        pre.className = "output-source";
+        pre.setAttribute("data-output-lang", language);
+        const code = document.createElement("code");
+        code.textContent = raw;
+        pre.append(code);
+        if (parent.textContent?.trim() === token) {
+          parent.replaceWith(pre);
+        } else {
+          node.textContent =
+            value.slice(0, index) + value.slice(index + token.length);
+          const block =
+            parent.closest(
+              "p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6",
+            ) ?? parent;
+          block.after(pre);
+        }
+        break;
+      }
+      node = walker.nextNode();
+    }
+  }
+}
+
 function markupRenderer(): Renderer {
   const renderer = new Renderer();
   renderer.html = ({ text, block }) => {
@@ -298,7 +385,17 @@ function decorateOutputBlock(
   head.className = "output-head";
   const label = document.createElement("span");
   label.className = "output-label";
-  label.textContent = "Tool output";
+  const firstTag = /^\s*<([a-z][\w:.-]*)/i.exec(raw)?.[1]?.toLowerCase();
+  label.textContent =
+    firstTag === "oktoso-relay-reply"
+      ? "Relay reply"
+      : firstTag === "oktoso-relay" || firstTag === "user-relay-request"
+        ? "Relay request"
+        : firstTag === "module"
+          ? "Module"
+          : firstTag === "cell"
+            ? "Cell"
+            : "Tool output";
   const languageLabel = document.createElement("span");
   languageLabel.className = "output-lang";
   languageLabel.textContent = `· ${language}`;
@@ -359,7 +456,29 @@ export function renderMarkdown(
     return payloadStubHtml(plan.whole);
   }
 
-  const markup = isMarkupDominant(text);
+  let markedText = text;
+  let wrappers: WrapperBlock[] = [];
+  if (plan.runs.length === 0) {
+    const extracted = extractWrapperBlocks(text);
+    if (extracted.blocks.length > 0) {
+      markedText = extracted.text;
+      wrappers = extracted.blocks;
+    }
+  } else if (extractWrapperBlocks(text).blocks.length > 0) {
+    // A payload run and a paired wrapper in one message would shift each
+    // other's offsets. Keep the raw message in one stub instead of splitting
+    // the envelope.
+    return payloadStubHtml({
+      start: 0,
+      end: text.length,
+      kind: "message",
+      title: "Message",
+      lines: lineCount(text),
+      bytes: text.length,
+    });
+  }
+
+  const markup = isMarkupDominant(markedText);
   if (markup && plan.runs.length > 0) {
     // Detected markup is evidence; never edit inside it. Stub the whole message.
     return payloadStubHtml({
@@ -372,7 +491,6 @@ export function renderMarkdown(
     });
   }
   const tokens: PayloadToken[] = [];
-  let markedText = text;
   if (plan.runs.length > 0) {
     let cursor = 0;
     let replaced = "";
@@ -424,6 +542,7 @@ export function renderMarkdown(
     }
   }
 
+  if (wrappers.length > 0) insertWrapperBlocks(template.content, wrappers);
   promoteMarkupParagraphs(template.content);
 
   // Detected markup becomes a quiet output block; code fences the model wrote

@@ -1933,6 +1933,20 @@ competing history buttons.
   same header, Copy, and highlighting. **Copy raw** copies the source; message
   level View source stays raw. Scalars stay prose.
 
+## Paired wrappers (2026-12-13)
+
+- A paired tool or relay envelope (`untrusted_tool_result`, `tool_call`,
+  `oktoso-relay`, `oktoso-relay-reply`, `user-relay-request`) is extracted from
+  the raw message before Markdown parsing. Blank lines, lists, code spans, and
+  Markdown-looking prose inside the envelope stay raw evidence in one output
+  block; the prose before and after it still renders normally. The extractor
+  skips envelopes shown inside a fenced code block. The caption follows the
+  envelope: `Relay reply`, `Relay request`, `Module`, `Cell`, or `Tool output`.
+- The chat e2e renders a synthetic relay reply with a blank line, a list, and
+  surrounding prose; it asserts one output block, the full closing tag, no
+  rendered list items, and the surrounding prose. Unit tests cover the
+  extraction, multiple wrappers, and the fenced-code exclusion.
+
 ## Large payloads (2026-12-12)
 
 - One 64 KB inline budget covers message text, fenced code, tool output,
