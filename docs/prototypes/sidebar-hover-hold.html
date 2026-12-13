@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · hover hold sidebar</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { min-height: 100vh; }
+
+      .hp-page {
+        width: min(1120px, 100%);
+        margin: 0 auto;
+        padding: 28px 24px 72px;
+      }
+
+      .hp-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .hp-eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .hp-head p {
+        max-width: 720px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+
+      .hp-segmented {
+        display: inline-flex;
+        flex: none;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .hp-segmented button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .hp-segmented button[aria-pressed="true"] {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .hp-stage {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 32px;
+        align-items: start;
+      }
+
+      .hp-sidebar {
+        width: 300px;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+      }
+
+      .hp-side-head {
+        display: flex;
+        height: 30px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 6px;
+      }
+
+      .hp-side-label {
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .hp-side-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hp-count {
+        position: relative;
+        display: inline-flex;
+        min-width: 40px;
+        height: 22px;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--faint);
+        font: inherit;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .hp-count[data-held="true"] {
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .hp-count:hover,
+      .hp-count:focus-visible {
+        color: var(--text);
+      }
+
+      .hp-count:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .hp-count-now {
+        color: var(--accent);
+      }
+
+      .hp-count.attention .hp-count-now {
+        color: var(--warning);
+      }
+
+      .hp-count-total {
+        color: var(--faint);
+      }
+
+      .hp-count::after {
+        content: attr(data-tip);
+        position: absolute;
+        top: 50%;
+        right: calc(100% + 8px);
+        z-index: 4;
+        transform: translateY(-50%);
+        width: max-content;
+        max-width: 238px;
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-3);
+        box-shadow: var(--shadow-md);
+        color: var(--text);
+        font-size: var(--text-xs);
+        font-weight: 400;
+        line-height: 1.45;
+        letter-spacing: 0;
+        text-transform: none;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+        white-space: normal;
+      }
+
+      .hp-count[data-held="true"]:hover::after,
+      .hp-count[data-held="true"]:focus-visible::after {
+        opacity: 1;
+      }
+
+      .hp-filters {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 0 0 8px;
+      }
+
+      .hp-search,
+      .hp-select {
+        width: 100%;
+        min-height: 32px;
+        padding: 0 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-xs);
+      }
+
+      .hp-search::placeholder {
+        color: var(--faint);
+      }
+
+      .hp-selects {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 6px;
+      }
+
+      .hp-select {
+        min-height: 30px;
+        padding: 0 6px;
+      }
+
+      .hp-side-foot {
+        margin-top: 8px;
+        padding: 8px 4px 0;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .hp-foot-link {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        text-decoration: underline;
+      }
+
+      .hp-list {
+        margin-top: 2px;
+      }
+
+      .hp-folder + .hp-folder {
+        margin-top: 6px;
+      }
+
+      .hp-folder-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 0 4px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .hp-chevron {
+        color: var(--faint);
+        font-size: 10px;
+      }
+
+      .hp-path,
+      .hp-subfolder {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .hp-sep,
+      .hp-provider {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .hp-more {
+        margin-left: auto;
+        padding: 0 2px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hp-more:hover {
+        color: var(--accent);
+      }
+
+      .hp-row {
+        display: grid;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 5px;
+        width: 100%;
+        padding: 5px 4px 5px 6px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: inherit;
+        text-align: left;
+      }
+
+      .hp-row:hover {
+        border-color: var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .hp-row:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .hp-title {
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 400;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .hp-time {
+        align-self: start;
+        min-width: 32px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .hp-status {
+        width: 6px;
+        height: 6px;
+        margin-top: calc((var(--text-base) * 1.35 - 6px) / 2);
+        border-radius: var(--radius-pill);
+      }
+
+      .hp-status.running {
+        background: var(--success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .hp-status.idle {
+        background: var(--faint);
+        opacity: 0.55;
+      }
+
+      .hp-attention {
+        align-self: start;
+        display: grid;
+        width: 12px;
+        height: calc(var(--text-base) * 1.35);
+        margin-left: -3px;
+        place-items: center;
+        color: var(--warning);
+      }
+
+      .hp-attention svg {
+        display: block;
+        width: 12px;
+        height: 12px;
+      }
+
+      .hp-console {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .hp-card {
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .hp-label {
+        margin: 0 0 6px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .hp-lede {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .hp-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 12px;
+      }
+
+      .hp-btn {
+        min-height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-xs);
+      }
+
+      .hp-btn:hover {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .hp-btn.primary {
+        border-color: transparent;
+        background: var(--accent);
+        color: var(--on-accent);
+        font-weight: 600;
+      }
+
+      .hp-check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .hp-state {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .hp-fact {
+        padding: 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .hp-fact span {
+        display: block;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .hp-fact strong {
+        display: block;
+        margin-top: 3px;
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      .hp-log {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 220px;
+        margin-top: 10px;
+        overflow: auto;
+      }
+
+      .hp-log-entry {
+        display: grid;
+        grid-template-columns: 58px minmax(0, 1fr);
+        gap: 8px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.4;
+      }
+
+      .hp-log-entry time {
+        color: var(--faint);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hp-log-entry[data-kind="hold"] { color: var(--text); }
+      .hp-log-entry[data-kind="attention"] { color: var(--warning); }
+
+      .hp-note {
+        margin: 10px 0 0;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.45;
+      }
+
+      .hp-live {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 820px) {
+        .hp-stage { grid-template-columns: minmax(0, 1fr); }
+        .hp-sidebar { width: 100%; }
+        .hp-state { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      @media (max-width: 640px) {
+        .hp-head { flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="hp-page">
+      <header class="hp-head">
+        <div>
+          <p class="hp-eyebrow">Oktoso · sidebar interaction</p>
+          <h1>Hold the list while you browse</h1>
+          <p>
+            The list keeps receiving live content, but its order and membership
+            stay put while the pointer is inside this sidebar. The header count
+            becomes a held fraction such as <code>2/12</code>; hover it for the
+            detail and click to sort. Leave the sidebar to release it.
+          </p>
+        </div>
+        <div class="hp-segmented" role="group" aria-label="Theme">
+          <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
+          <button type="button" data-theme="light" aria-pressed="false">Light</button>
+        </div>
+      </header>
+
+      <section class="hp-stage">
+        <aside class="hp-sidebar" id="hp-sidebar" aria-label="Session list">
+          <div class="hp-side-head">
+            <span class="hp-side-label">Sessions</span>
+            <div class="hp-side-meta">
+              <button class="hp-count" id="hp-count" type="button" data-held="false" aria-disabled="true" aria-label="12 sessions">12</button>
+            </div>
+          </div>
+          <div class="hp-filters">
+            <input class="hp-search" type="search" placeholder="Search sessions…" aria-label="Search sessions" />
+            <div class="hp-selects">
+              <select class="hp-select" aria-label="Filter by provider">
+                <option>All providers</option>
+                <option>OpenCode</option>
+                <option>Open WebUI</option>
+              </select>
+              <select class="hp-select" aria-label="Filter by status">
+                <option>Any status</option>
+                <option>Running</option>
+                <option>Idle</option>
+              </select>
+            </div>
+          </div>
+          <div class="hp-list" id="hp-list"></div>
+          <div class="hp-side-foot">
+            <button class="hp-foot-link" type="button">All sessions</button>
+          </div>
+        </aside>
+
+        <aside class="hp-console">
+          <section class="hp-card">
+            <h2>Live simulation</h2>
+            <p class="hp-lede">
+              Auto updates move the oldest session to the newest position every
+              1.4s. Hover the sidebar to hold the order. The session's time and
+              dot still update in place; only the sort waits.
+            </p>
+            <label class="hp-check">
+              <input type="checkbox" id="hp-auto" checked />
+              Auto updates
+            </label>
+
+            <div class="hp-controls">
+              <button class="hp-btn" type="button" id="hp-update">Update one</button>
+              <button class="hp-btn" type="button" id="hp-question">Question in 2s</button>
+              <button class="hp-btn" type="button" id="hp-new">New session in 2s</button>
+              <button class="hp-btn" type="button" id="hp-reset">Reset</button>
+            </div>
+            <p class="hp-note">
+              Queue a question or a new session, then hover the sidebar before
+              it lands. The header fraction turns amber for a blocking prompt.
+              The search and filter controls are visual only in this prototype.
+            </p>
+            <div class="hp-state">
+              <div class="hp-fact"><span>State</span><strong id="hp-state">Live</strong></div>
+              <div class="hp-fact"><span>Pending</span><strong id="hp-pending">0</strong></div>
+              <div class="hp-fact"><span>Attention</span><strong id="hp-attention">0</strong></div>
+            </div>
+          </section>
+
+          <section class="hp-card">
+            <h2>What happened</h2>
+            <div class="hp-log" id="hp-log"></div>
+            <p class="hp-note">
+              The header count is the sort action. If the pointer stays in the
+              sidebar, the next update starts a new hold.
+            </p>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <div class="hp-live" id="hp-live" aria-live="polite"></div>
+
+    <script>
+      const FOLDERS = [
+        { id: "northstar", name: "northstar", folder: "relay-ui", provider: "OpenCode" },
+        { id: "harbor", name: "harbor", folder: "notes", provider: "Open WebUI" },
+        { id: "atlas", name: "atlas", folder: "mapper", provider: "OpenCode" },
+      ];
+
+      const QUESTION = `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 4.1a2.2 2.2 0 1 1 3.5 1.6c-.8.5-1.7 1.1-1.7 2.2v.3" /><path d="M6 10.2h.01" /></svg>`;
+      const PAUSE = `<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 1.5v5M5.5 1.5v5" /></svg>`;
+
+      const list = document.getElementById("hp-list");
+      const sidebar = document.getElementById("hp-sidebar");
+      const count = document.getElementById("hp-count");
+      const live = document.getElementById("hp-live");
+      const stateEl = document.getElementById("hp-state");
+      const pendingEl = document.getElementById("hp-pending");
+      const attentionEl = document.getElementById("hp-attention");
+      const logEl = document.getElementById("hp-log");
+      const autoToggle = document.getElementById("hp-auto");
+      const resetButton = document.getElementById("hp-reset");
+
+      let sessions = initialSessions();
+      let held = false;
+      let heldModel = null;
+      let heldBase = null;
+      let pointerHeld = false;
+      let focusHeld = false;
+      let releaseTimer;
+      let timers = [];
+      let tick = 0;
+      let newCount = 0;
+      let logs = [];
+      let lastInfo = { pending: 0, attention: 0 };
+      let fullFolders = new Set();
+
+      function initialSessions() {
+        const now = Date.now();
+        return [
+          { id: "n1", folder: "northstar", title: "Ship the release notes", updatedAt: now - 8_000, status: "running", attention: null },
+          { id: "n2", folder: "northstar", title: "Tighten the settings copy", updatedAt: now - 120_000, status: "idle", attention: null },
+          { id: "n3", folder: "northstar", title: "Audit the empty states", updatedAt: now - 300_000, status: "idle", attention: null },
+          { id: "n4", folder: "northstar", title: "Review the copy", updatedAt: now - 420_000, status: "idle", attention: null },
+          { id: "n5", folder: "northstar", title: "Polish the icon", updatedAt: now - 900_000, status: "idle", attention: null },
+          { id: "h1", folder: "harbor", title: "Import the old export", updatedAt: now - 40_000, status: "idle", attention: null },
+          { id: "h2", folder: "harbor", title: "Trim the meeting notes", updatedAt: now - 180_000, status: "idle", attention: null },
+          { id: "h3", folder: "harbor", title: "Review the draft", updatedAt: now - 480_000, status: "idle", attention: null },
+          { id: "h4", folder: "harbor", title: "Check the invoice", updatedAt: now - 720_000, status: "idle", attention: null },
+          { id: "a1", folder: "atlas", title: "Map tile prefetch", updatedAt: now - 20_000, status: "running", attention: null },
+          { id: "a2", folder: "atlas", title: "Search ranking", updatedAt: now - 360_000, status: "idle", attention: null },
+          { id: "a3", folder: "atlas", title: "Tile cache", updatedAt: now - 600_000, status: "idle", attention: null },
+        ];
+      }
+
+      function buildModel(items) {
+        const folders = FOLDERS.map((folder) => ({
+          ...folder,
+          rows: items.filter((session) => session.folder === folder.id),
+          latestAt: 0,
+          attention: false,
+        }));
+        for (const folder of folders) {
+          folder.rows.sort(
+            (left, right) =>
+              Number(Boolean(right.attention)) - Number(Boolean(left.attention)) ||
+              right.updatedAt - left.updatedAt,
+          );
+          folder.latestAt = Math.max(0, ...folder.rows.map((row) => row.updatedAt));
+          folder.attention = folder.rows.some((row) => row.attention);
+        }
+        folders.sort(
+          (left, right) =>
+            Number(right.attention) - Number(left.attention) ||
+            right.latestAt - left.latestAt,
+        );
+        return { folders };
+      }
+
+      function cloneModel(model) {
+        return {
+          folders: model.folders.map((folder) => ({
+            ...folder,
+            rows: folder.rows.map((row) => ({ ...row })),
+          })),
+        };
+      }
+
+      function mergeHeld(model) {
+        const byId = new Map(sessions.map((session) => [session.id, session]));
+        return {
+          folders: model.folders.map((folder) => ({
+            ...folder,
+            rows: folder.rows
+              .map((row) => byId.get(row.id))
+              .filter(Boolean),
+          })),
+        };
+      }
+
+      function positions(model) {
+        const result = new Map();
+        model.folders.forEach((folder, folderIndex) => {
+          folder.rows.forEach((row, rowIndex) => {
+            result.set(row.id, `${folderIndex}:${rowIndex}`);
+          });
+        });
+        return result;
+      }
+
+      function pendingInfo(shown, liveModel) {
+        if (!held || !heldBase) return { pending: 0, attention: 0 };
+        const shownPositions = positions(shown);
+        const livePositions = positions(liveModel);
+        const pending = new Set();
+        let attention = 0;
+        for (const session of sessions) {
+          const base = heldBase.get(session.id);
+          const shownAt = shownPositions.get(session.id);
+          const liveAt = livePositions.get(session.id);
+          const changed =
+            !base ||
+            base.updatedAt !== session.updatedAt ||
+            Boolean(base.attention) !== Boolean(session.attention) ||
+            base.status !== session.status;
+          if (changed && (shownAt === undefined || shownAt !== liveAt)) {
+            pending.add(session.id);
+          }
+          if (session.attention && !base?.attention) attention += 1;
+        }
+        return { pending: pending.size, attention };
+      }
+
+      function relativeTime(at) {
+        const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+        if (seconds < 5) return "now";
+        if (seconds < 60) return `${seconds}s`;
+        const minutes = Math.round(seconds / 60);
+        if (minutes < 60) return `${minutes}m`;
+        return `${Math.round(minutes / 60)}h`;
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char]));
+      }
+
+      function rowHtml(session) {
+        const mark = session.attention
+          ? `<span class="hp-attention" aria-hidden="true">${QUESTION}</span>`
+          : `<span class="hp-status ${session.status === "running" ? "running" : "idle"}" aria-hidden="true"></span>`;
+        return `
+          <button class="hp-row" type="button" data-flip="session:${session.id}" data-folder="${session.folder}">
+            ${mark}
+            <span class="hp-title">${escapeHtml(session.title)}</span>
+            <span class="hp-time">${relativeTime(session.updatedAt)}</span>
+          </button>
+        `;
+      }
+
+      function folderHtml(folder) {
+        const full = fullFolders.has(folder.id);
+        const visible = full ? folder.rows : folder.rows.slice(0, 3);
+        const extra = folder.rows.length - 3;
+        const more =
+          extra > 0
+            ? `<button class="hp-more" type="button" data-more="${folder.id}">${full ? "Less" : `+${extra}`}</button>`
+            : "";
+        return `
+          <section class="hp-folder" data-flip="folder:${folder.id}" data-folder="${folder.id}">
+            <div class="hp-folder-head">
+              <span class="hp-chevron" aria-hidden="true">⌄</span>
+              <span class="hp-path">${escapeHtml(folder.name)}</span>
+              <span class="hp-sep">·</span>
+              <span class="hp-subfolder">${escapeHtml(folder.folder)}</span>
+              <span class="hp-sep">·</span>
+              <span class="hp-provider">${escapeHtml(folder.provider)}</span>
+              ${more}
+            </div>
+            ${visible.map(rowHtml).join("")}
+          </section>
+        `;
+      }
+
+      function render(animate = false) {
+        const liveModel = buildModel(sessions);
+        const shown = held && heldModel ? mergeHeld(heldModel) : liveModel;
+        const info = pendingInfo(shown, liveModel);
+        lastInfo = info;
+
+        const first = new Map();
+        if (animate) {
+          list.querySelectorAll("[data-flip]").forEach((element) => {
+            first.set(element.dataset.flip, element.getBoundingClientRect().top);
+          });
+        }
+
+        list.innerHTML = shown.folders.map(folderHtml).join("");
+        const total = shown.folders.reduce(
+          (sum, folder) => sum + folder.rows.length,
+          0,
+        );
+        updateCount(info, total);
+        stateEl.textContent = held ? "Held" : "Live";
+        pendingEl.textContent = String(info.pending);
+        attentionEl.textContent = String(info.attention);
+
+        if (animate) animateRows(first);
+      }
+
+      function animateRows(first) {
+        const movedFolders = new Set();
+        const moves = [];
+        for (const element of list.querySelectorAll('[data-flip^="folder:"]')) {
+          const oldTop = first.get(element.dataset.flip);
+          if (oldTop === undefined) continue;
+          const dy = oldTop - element.getBoundingClientRect().top;
+          if (Math.abs(dy) < 1) continue;
+          movedFolders.add(element.dataset.folder);
+          moves.push({ element, dy });
+        }
+        for (const element of list.querySelectorAll('[data-flip^="session:"]')) {
+          if (movedFolders.has(element.dataset.folder)) continue;
+          const oldTop = first.get(element.dataset.flip);
+          if (oldTop === undefined) continue;
+          const dy = oldTop - element.getBoundingClientRect().top;
+          if (Math.abs(dy) < 1) continue;
+          moves.push({ element, dy });
+        }
+        if (moves.length === 0) return;
+        for (const { element, dy } of moves) {
+          element.style.transition = "none";
+          element.style.transform = `translateY(${dy}px)`;
+        }
+        void list.offsetHeight;
+        for (const { element } of moves) {
+          element.style.transition = "transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+          element.style.transform = "";
+        }
+        window.setTimeout(() => {
+          for (const { element } of moves) {
+            element.style.transition = "";
+            element.style.transform = "";
+          }
+        }, 280);
+      }
+
+      function updateCount(info, total) {
+        const active = held && (info.pending > 0 || info.attention > 0);
+        count.dataset.held = String(active);
+        count.className = `hp-count${active && info.attention > 0 ? " attention" : ""}`;
+        count.setAttribute("aria-disabled", String(!active));
+        if (active) {
+          const numerator = info.attention > 0 ? info.attention : info.pending;
+          count.innerHTML = `<span class="hp-count-now">${numerator}</span><span class="hp-count-total">/${total}</span>`;
+          const detail =
+            info.attention > 0
+              ? `${info.attention} blocking prompt${info.attention === 1 ? "" : "s"} held while you browse.${info.pending > 0 ? ` ${info.pending} update${info.pending === 1 ? "" : "s"} also waiting.` : ""}`
+              : `${info.pending} update${info.pending === 1 ? "" : "s"} held while you browse.`;
+          count.dataset.tip = `${detail} Move away or click to sort now.`;
+          count.title = `${detail} Click to sort now.`;
+          count.setAttribute(
+            "aria-label",
+            `${numerator} of ${total}. ${detail} Activate to sort now.`,
+          );
+        } else {
+          count.textContent = String(total);
+          count.dataset.tip = "";
+          count.title = "";
+          count.setAttribute("aria-label", `${total} sessions`);
+        }
+      }
+
+      function addLog(text, kind = "event") {
+        const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+        logs = [{ stamp, text, kind }, ...logs].slice(0, 10);
+        logEl.innerHTML = logs
+          .map(
+            (entry) => `
+              <div class="hp-log-entry" data-kind="${entry.kind}">
+                <time>${entry.stamp}</time>
+                <span>${escapeHtml(entry.text)}</span>
+              </div>
+            `,
+          )
+          .join("");
+      }
+
+      function beginHold() {
+        if (held) return;
+        held = true;
+        heldModel = cloneModel(buildModel(sessions));
+        heldBase = new Map(sessions.map((session) => [session.id, { ...session }]));
+        window.clearTimeout(releaseTimer);
+        live.textContent = "List held while you browse.";
+        addLog("Held the list while you browse", "hold");
+        render(false);
+      }
+
+      function scheduleRelease() {
+        if (!held) return;
+        window.clearTimeout(releaseTimer);
+        releaseTimer = window.setTimeout(() => {
+          if (pointerHeld || focusHeld) return;
+          release();
+        }, 250);
+      }
+
+      function release() {
+        if (!held) return;
+        const info = lastInfo;
+        held = false;
+        heldModel = null;
+        heldBase = null;
+        live.textContent = `Released the held list. Sorted ${info.pending} update${info.pending === 1 ? "" : "s"}.`;
+        addLog(
+          info.pending > 0
+            ? `Released and sorted ${info.pending} update${info.pending === 1 ? "" : "s"}`
+            : "Released the held list",
+          "hold",
+        );
+        render(true);
+      }
+
+      function sortNow() {
+        if (!held) return;
+        const info = lastInfo;
+        heldModel = cloneModel(buildModel(sessions));
+        heldBase = new Map(sessions.map((session) => [session.id, { ...session }]));
+        live.textContent = `Sorted ${info.pending} update${info.pending === 1 ? "" : "s"} while the list stays held.`;
+        addLog(
+          `Sorted ${info.pending} update${info.pending === 1 ? "" : "s"} in place`,
+          "hold",
+        );
+        render(true);
+      }
+
+      function updateOldest() {
+        const target = [...sessions].sort((left, right) => left.updatedAt - right.updatedAt)[0];
+        if (!target) return;
+        sessions = sessions.map((session) =>
+          session.id === target.id
+            ? {
+                ...session,
+                updatedAt: Date.now(),
+                status: session.status === "running" ? "idle" : "running",
+              }
+            : session,
+        );
+        addLog(`Updated “${target.title}”`);
+        render(!held);
+      }
+
+      function askQuestion() {
+        const pool = sessions.filter((session) => !session.attention);
+        if (pool.length === 0) return;
+        const target = pool[Math.floor(Math.random() * pool.length)];
+        sessions = sessions.map((session) =>
+          session.id === target.id
+            ? { ...session, updatedAt: Date.now(), attention: { type: "question", priority: "blocking" } }
+            : session,
+        );
+        addLog(`Question on “${target.title}”`, "attention");
+        render(!held);
+      }
+
+      function addSession() {
+        const folder = FOLDERS[Math.floor(Math.random() * FOLDERS.length)];
+        newCount += 1;
+        sessions = [
+          ...sessions,
+          {
+            id: `new-${newCount}`,
+            folder: folder.id,
+            title: `New task ${newCount}`,
+            updatedAt: Date.now(),
+            status: "running",
+            attention: null,
+          },
+        ];
+        addLog(`New session in ${folder.name}`, "event");
+        render(!held);
+      }
+
+      function queue(action) {
+        timers.push(window.setTimeout(action, 1500));
+      }
+
+      function reset() {
+        for (const timer of timers) window.clearTimeout(timer);
+        timers = [];
+        window.clearTimeout(releaseTimer);
+        sessions = initialSessions();
+        held = false;
+        heldModel = null;
+        heldBase = null;
+        pointerHeld = false;
+        focusHeld = false;
+        newCount = 0;
+        tick = 0;
+        fullFolders = new Set();
+        logs = [];
+        logEl.innerHTML = "";
+        live.textContent = "Reset the list.";
+        addLog("Reset", "hold");
+        render(false);
+      }
+
+      sidebar.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "touch") return;
+        pointerHeld = true;
+        window.clearTimeout(releaseTimer);
+        beginHold();
+      });
+      sidebar.addEventListener("pointerleave", (event) => {
+        if (event.pointerType === "touch") return;
+        pointerHeld = false;
+        scheduleRelease();
+      });
+      sidebar.addEventListener("focusin", (event) => {
+        if (!(event.target instanceof Element) || !event.target.matches(":focus-visible")) return;
+        focusHeld = true;
+        window.clearTimeout(releaseTimer);
+        beginHold();
+      });
+      sidebar.addEventListener("focusout", (event) => {
+        if (sidebar.contains(event.relatedTarget)) return;
+        focusHeld = false;
+        scheduleRelease();
+      });
+
+      count.addEventListener("click", () => {
+        if (count.dataset.held === "true") sortNow();
+      });
+      list.addEventListener("click", (event) => {
+        const target = event.target instanceof Element
+          ? event.target.closest("[data-more]")
+          : null;
+        if (!(target instanceof HTMLElement) || !target.dataset.more) return;
+        const id = target.dataset.more;
+        if (fullFolders.has(id)) fullFolders.delete(id);
+        else fullFolders.add(id);
+        render(false);
+      });
+      document.getElementById("hp-update").addEventListener("click", updateOldest);
+      document.getElementById("hp-question").addEventListener("click", () => queue(askQuestion));
+      document.getElementById("hp-new").addEventListener("click", () => queue(addSession));
+      resetButton.addEventListener("click", reset);
+
+      setInterval(() => {
+        if (!autoToggle.checked) return;
+        tick += 1;
+        if (tick % 7 === 0) askQuestion();
+        else if (tick % 11 === 0) addSession();
+        else updateOldest();
+      }, 1400);
+
+      for (const button of [...document.querySelectorAll("[data-theme]")].filter((element) => element.tagName === "BUTTON")) {
+        button.addEventListener("click", () => {
+          const theme = button.dataset.theme;
+          document.documentElement.dataset.theme = theme;
+          for (const other of document.querySelectorAll("[data-theme]")) {
+            if (other.tagName === "BUTTON") other.setAttribute("aria-pressed", String(other.dataset.theme === theme));
+          }
+        });
+      }
+
+      addLog("Prototype loaded. Auto updates are on.", "event");
+      render(false);
+    </script>
+  </body>
+</html>

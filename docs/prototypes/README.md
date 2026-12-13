@@ -119,6 +119,13 @@ Open <http://127.0.0.1:4174>.
   the 10px circled mark, a standalone 12px question mark in the 6px slot, a
   14px mark that crowds the title, and a 14px mark in a 12px column. The 12px
   version keeps the title start and the 31px row height.
+- [Hover-hold sidebar](sidebar-hover-hold.html) — a synthetic folder sidebar
+  that reorders every 1.4s. Hovering holds the order and membership while live
+  content updates in place. The existing header count becomes a held fraction
+  such as `2/12`; a blocking prompt turns the fraction amber. Hover the count
+  for the detail and click it to sort. No extra icon or line. Leaving the
+  sidebar releases after 250ms; queue a question or a new session to see the
+  held state.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.

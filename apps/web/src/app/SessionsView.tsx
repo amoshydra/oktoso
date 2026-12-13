@@ -31,10 +31,17 @@ import { SessionNeedsStrip, SessionRail } from "./SessionRail";
 import type { SessionTreeLabels } from "./SessionTree";
 import { SessionUnreadGroup } from "./SessionUnreadGroup";
 import {
+  cloneFolderGroups,
+  countGroupSessions,
   groupSessionTreesByFolder,
+  holdContent,
+  holdPending,
   mergeActiveSession,
+  mergeHeldGroups,
   rowTitle,
   sessionFolderContext,
+  type HeldSessionContent,
+  type SessionFolderTreeGroup,
 } from "./session-context";
 import { isSessionUnread } from "./session-unread";
 import { useSettledSessionRefresh } from "./session-refresh";
@@ -86,6 +93,15 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
   const motionLockTimer = useRef<number | undefined>(undefined);
   const motionLockToken = useRef(0);
   const revealStateRef = useRef<string | undefined>(undefined);
+  const liveGroupsRef = useRef<SessionFolderTreeGroup[]>([]);
+  const heldContentRef = useRef<Map<string, HeldSessionContent>>(new Map());
+  const heldRef = useRef(false);
+  const pointerHeld = useRef(false);
+  const focusHeld = useRef(false);
+  const releaseTimer = useRef<number | undefined>(undefined);
+  const [held, setHeld] = useState(false);
+  const [heldGroups, setHeldGroups] =
+    useState<SessionFolderTreeGroup[] | null>(null);
 
   const loadSeq = useRef(0);
   const load = async () => {
@@ -156,6 +172,85 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
     [filtered.nodes, filtered.orphans],
   );
   const displayedCount = filtered.list.length;
+  liveGroupsRef.current = folderGroups;
+
+  const allByRef = useMemo(
+    () => new Map(all.map((session) => [session.ref, session])),
+    [all],
+  );
+  const shownGroups = useMemo(
+    () =>
+      heldGroups
+        ? mergeHeldGroups(heldGroups, allByRef)
+        : folderGroups,
+    [heldGroups, allByRef, folderGroups],
+  );
+  const displayGroups = heldGroups ? shownGroups : folderGroups;
+  const displayCount = heldGroups
+    ? countGroupSessions(shownGroups)
+    : displayedCount;
+  const holdInfo = useMemo(
+    () =>
+      heldGroups
+        ? holdPending(folderGroups, shownGroups, heldContentRef.current)
+        : { pending: 0, attention: 0 },
+    [heldGroups, folderGroups, shownGroups],
+  );
+  const activeHold = held && (holdInfo.pending > 0 || holdInfo.attention > 0);
+  const holdNumerator =
+    holdInfo.attention > 0 ? holdInfo.attention : holdInfo.pending;
+  const holdDetail =
+    holdInfo.attention > 0
+      ? `${holdInfo.attention} blocking prompt${holdInfo.attention === 1 ? "" : "s"} held while you browse.${holdInfo.pending > 0 ? ` ${holdInfo.pending} update${holdInfo.pending === 1 ? "" : "s"} also waiting.` : ""}`
+      : `${holdInfo.pending} update${holdInfo.pending === 1 ? "" : "s"} held while you browse.`;
+
+  const startHold = useCallback(() => {
+    if (heldRef.current) return;
+    const snapshot = cloneFolderGroups(liveGroupsRef.current);
+    if (countGroupSessions(snapshot) === 0) return;
+    heldRef.current = true;
+    heldContentRef.current = holdContent(snapshot);
+    setHeld(true);
+    setHeldGroups(snapshot);
+  }, []);
+
+  const releaseHold = useCallback(() => {
+    if (!heldRef.current) return;
+    heldRef.current = false;
+    heldContentRef.current = new Map();
+    setHeld(false);
+    setHeldGroups(null);
+  }, []);
+
+  const applyHold = useCallback(() => {
+    if (!heldRef.current) return;
+    const snapshot = cloneFolderGroups(liveGroupsRef.current);
+    heldContentRef.current = holdContent(snapshot);
+    setHeldGroups(snapshot);
+  }, []);
+
+  const scheduleRelease = useCallback(() => {
+    window.clearTimeout(releaseTimer.current);
+    releaseTimer.current = window.setTimeout(() => {
+      if (!pointerHeld.current && !focusHeld.current) releaseHold();
+    }, 250);
+  }, [releaseHold]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(releaseTimer.current);
+    },
+    [],
+  );
+
+  // A manual filter or search change is explicit. Re-snapshot the filtered
+  // order instead of holding the old result for the rest of the hover.
+  useEffect(() => {
+    if (!heldRef.current) return;
+    const snapshot = cloneFolderGroups(liveGroupsRef.current);
+    heldContentRef.current = holdContent(snapshot);
+    setHeldGroups(snapshot);
+  }, [query, provider, status]);
 
   const toggle = (ref: string) => {
     setExpanded((current) => {
@@ -200,7 +295,7 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
 
     const filtersActive =
       query.trim().length > 0 || provider !== "all" || status !== "all";
-    const group = folderGroups.find((candidate) =>
+    const group = displayGroups.find((candidate) =>
       candidate.nodes.some((node) => nodeContainsRef(node, active)),
     );
     const inTree =
@@ -264,7 +359,7 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
   }, [
     props.activeRef,
     sessions,
-    folderGroups,
+    displayGroups,
     tree,
     collapsedFolders,
     expanded,
@@ -441,11 +536,65 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
   };
 
   return (
-    <aside className="chat-sidebar" aria-label="Session list">
+    <aside
+      className="chat-sidebar"
+      aria-label="Session list"
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch") return;
+        pointerHeld.current = true;
+        window.clearTimeout(releaseTimer.current);
+        startHold();
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "touch") return;
+        pointerHeld.current = false;
+        scheduleRelease();
+      }}
+      onFocus={(event) => {
+        const target = event.target;
+        if (
+          !(target instanceof HTMLElement) ||
+          !target.matches(":focus-visible")
+        ) {
+          return;
+        }
+        focusHeld.current = true;
+        window.clearTimeout(releaseTimer.current);
+        startHold();
+      }}
+      onBlur={(event) => {
+        if (
+          event.currentTarget.contains(event.relatedTarget as Node | null)
+        ) {
+          return;
+        }
+        focusHeld.current = false;
+        scheduleRelease();
+      }}
+    >
       <div className="chat-sidebar-head">
         <span className="chat-sidebar-label">Sessions</span>
         <div className="chat-sidebar-head-meta">
-          <span className="chat-sidebar-count">{displayedCount}</span>
+          {activeHold ? (
+            <button
+              className={`chat-sidebar-count held${
+                holdInfo.attention > 0 ? " attention" : ""
+              }`}
+              type="button"
+              aria-label={`${holdNumerator} of ${displayCount}. ${holdDetail} Activate to sort.`}
+              title={`${holdDetail} Click to sort.`}
+              onClick={applyHold}
+            >
+              <span className="chat-sidebar-count-now">
+                {holdNumerator}
+              </span>
+              <span className="chat-sidebar-count-total">
+                /{displayCount}
+              </span>
+            </button>
+          ) : (
+            <span className="chat-sidebar-count">{displayCount}</span>
+          )}
         </div>
       </div>
 
@@ -504,11 +653,11 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
         ) : null}
         {loading && sessions.length === 0 ? (
           <div className="chat-sidebar-empty">Loading sessions…</div>
-        ) : displayedCount === 0 ? (
+        ) : displayCount === 0 ? (
           <div className="chat-sidebar-empty">No sessions match.</div>
         ) : (
           <SessionFolderGroups
-            groups={folderGroups}
+            groups={displayGroups}
             activeRef={props.activeRef}
             expanded={expanded}
             onToggle={toggle}

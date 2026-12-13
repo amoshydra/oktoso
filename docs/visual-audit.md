@@ -4160,3 +4160,47 @@ usage, all-zero usage, a non-positive window, and the three formats. The
 adapter test asserts the per-turn tokens and the published window survive the
 mapping and that a model without a window carries none. Typecheck, 1,482 tests,
 `openapi:check`, `brand:check`, and `privacy:check` pass.
+
+## Hover hold for the chat sidebar (2026-12-13)
+
+**Files.** `apps/web/src/app/SessionsView.tsx`,
+`apps/web/src/app/session-context.ts`,
+`apps/web/src/app/session-context.test.ts`, `apps/web/src/styles.css`.
+
+**What changed.** A live session refresh can move rows while the pointer is over
+the chat sidebar. The sidebar now snapshots its folder order, row order, and
+preview membership when the pointer or keyboard focus enters. Every session is
+still replaced with live content, so status dots, question marks, titles,
+unread, and relative times update in place. The existing header count carries
+the held state: `2/100`, numerator accent and total faint; a blocking prompt
+turns the numerator amber. There is no extra icon, badge, or rule. Hovering the
+count shows the detail; clicking it applies the held order. Leaving releases
+after 250ms; leaving focus releases too.
+
+**Rules.** A session is counted only when its content changed and its live
+position or membership differs, or when it is new. A status or time update that
+does not reorder the row updates in place without a count. New sessions wait
+for release; sessions the provider no longer reports disappear immediately. A
+question on a subagent rolls up; the row keeps its held place and the count
+turns amber. A manual search, provider, or status change re-snapshots the
+filtered order instead of holding an old result.
+
+**Why this shape.** The count already exists in the header, so a fraction adds
+the state without new chrome. A line or icon was rejected because it adds a
+second visual grammar and can shift the header. The content stays live, so the
+list does not feel frozen; only the sort waits.
+
+**Measured.** The count slot is fixed at 52px and the chat-sidebar time column
+at 34px. With a live 100-session reorder while the pointer was inside, the
+header height, list top, count left/width, first-row title left/width, time
+left, and row heights all changed by exactly **0**. The row order was
+identical; the count read `99/100`; clicking it applied the order while the
+list stayed held; leaving kept the applied order. Row heights stayed 31px.
+The helper tests cover structure cloning, live content merging, dropped
+sessions, positions, session counts, hold content, moved versus same-position
+updates, new sessions, and attention.
+
+**Verification.** Typecheck and 1,487 tests pass. `brand:check`,
+`privacy:check`, `design:check`, and the 24-capture `ui:review` matrix are
+covered before release. The `design-v1.124` tag belongs on the commit that
+lands this revision.

@@ -2378,9 +2378,53 @@
 }
 
 .chat-sidebar-count {
+  display: inline-flex;
+  width: 52px;
+  min-width: 52px;
+  height: 16px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--faint);
+  font: inherit;
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: right;
+}
+
+.chat-sidebar-count.held {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chat-sidebar-count.held:hover {
+  color: var(--text);
+}
+
+.chat-sidebar-count:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.chat-sidebar-count-now {
+  color: var(--accent);
+}
+
+.chat-sidebar-count.attention .chat-sidebar-count-now {
+  color: var(--warning);
+}
+
+.chat-sidebar-count-total {
+  color: var(--faint);
+}
+
+.chat-sidebar .session-list-time {
+  min-width: 34px;
+  justify-content: flex-end;
 }
 
 .chat-sidebar-head-meta {

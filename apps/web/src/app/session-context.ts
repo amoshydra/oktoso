@@ -247,3 +247,139 @@ export function groupSessionTreesByFolder(
   }
   return list;
 }
+
+/**
+ * The content fields that can change without the held order changing. The row
+ * updates in place; only a sort change is counted as pending.
+ */
+export interface HeldSessionContent {
+  updatedAt: number;
+  status: Session["status"];
+  attention?: Session["attention"];
+}
+
+/** A structural copy of the folder groups; session content is read live. */
+export function cloneFolderGroups(
+  groups: SessionFolderTreeGroup[],
+): SessionFolderTreeGroup[] {
+  const cloneNode = (node: SessionTreeNode): SessionTreeNode => ({
+    ...node,
+    children: node.children.map(cloneNode),
+  });
+  return groups.map((group) => ({
+    ...group,
+    nodes: group.nodes.map(cloneNode),
+  }));
+}
+
+/**
+ * Keep the held groups' order and membership, but replace every session with
+ * its live content. Sessions the provider no longer reports are dropped; new
+ * sessions are not inserted until release.
+ */
+export function mergeHeldGroups(
+  groups: SessionFolderTreeGroup[],
+  byRef: Map<string, Session>,
+): SessionFolderTreeGroup[] {
+  const mergeNode = (node: SessionTreeNode): SessionTreeNode | undefined => {
+    const session = byRef.get(node.session.ref);
+    if (!session) return undefined;
+    const children = node.children
+      .map(mergeNode)
+      .filter((child): child is SessionTreeNode => Boolean(child));
+    const latestAt = Math.max(
+      session.updatedAt,
+      ...children.map((child) => child.latestAt),
+    );
+    return { ...node, session, children, latestAt };
+  };
+  return groups
+    .map((group) => {
+      const nodes = group.nodes
+        .map(mergeNode)
+        .filter((node): node is SessionTreeNode => Boolean(node));
+      const latestAt = Math.max(0, ...nodes.map((node) => node.latestAt));
+      return { ...group, nodes, latestAt };
+    })
+    .filter((group) => group.nodes.length > 0);
+}
+
+/** Every ref's folder/root/child position in the displayed order. */
+export function groupPositions(
+  groups: SessionFolderTreeGroup[],
+): Map<string, string> {
+  const positions = new Map<string, string>();
+  const walk = (node: SessionTreeNode, prefix: string) => {
+    positions.set(node.session.ref, prefix);
+    node.children.forEach((child, index) => {
+      walk(child, `${prefix}.${index}`);
+    });
+  };
+  groups.forEach((group, groupIndex) => {
+    group.nodes.forEach((node, nodeIndex) => {
+      walk(node, `${groupIndex}:${nodeIndex}`);
+    });
+  });
+  return positions;
+}
+
+/** Sessions in folder groups, including nested subagents. */
+export function countGroupSessions(groups: SessionFolderTreeGroup[]): number {
+  let total = 0;
+  const count = (node: SessionTreeNode) => {
+    total += 1;
+    node.children.forEach(count);
+  };
+  groups.forEach((group) => group.nodes.forEach(count));
+  return total;
+}
+
+/** Snapshot the content fields at hold start. */
+export function holdContent(
+  groups: SessionFolderTreeGroup[],
+): Map<string, HeldSessionContent> {
+  const content = new Map<string, HeldSessionContent>();
+  const walk = (node: SessionTreeNode) => {
+    const session = node.session;
+    content.set(session.ref, {
+      updatedAt: session.updatedAt,
+      status: session.status,
+      ...(session.attention ? { attention: session.attention } : {}),
+    });
+    node.children.forEach(walk);
+  };
+  groups.forEach((group) => group.nodes.forEach(walk));
+  return content;
+}
+
+/**
+ * Count sessions that changed content and would move in the live order, plus
+ * new sessions. A content change that does not reorder the row is not counted;
+ * the row already updated in place.
+ */
+export function holdPending(
+  liveGroups: SessionFolderTreeGroup[],
+  heldGroups: SessionFolderTreeGroup[],
+  content: Map<string, HeldSessionContent>,
+): { pending: number; attention: number } {
+  const livePositions = groupPositions(liveGroups);
+  const heldPositions = groupPositions(heldGroups);
+  let pending = 0;
+  let attention = 0;
+  const walk = (node: SessionTreeNode) => {
+    const session = node.session;
+    const prior = content.get(session.ref);
+    const changed =
+      !prior ||
+      prior.updatedAt !== session.updatedAt ||
+      prior.status !== session.status ||
+      Boolean(prior.attention) !== Boolean(session.attention);
+    const heldAt = heldPositions.get(session.ref);
+    const liveAt = livePositions.get(session.ref);
+    if (changed && (heldAt === undefined || heldAt !== liveAt)) pending += 1;
+    if (session.attention && !prior?.attention) attention += 1;
+    node.children.forEach(walk);
+  };
+  liveGroups.forEach((group) => group.nodes.forEach(walk));
+  return { pending, attention };
+}

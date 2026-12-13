@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "@amoshydra/oktoso-contracts";
 import {
+  cloneFolderGroups,
+  countGroupSessions,
+  groupPositions,
   groupSessionTreesByFolder,
   groupSessionsByFolder,
+  holdContent,
+  holdPending,
   mergeActiveSession,
+  mergeHeldGroups,
   rowTitle,
   sessionFolderContext,
 } from "./session-context";
@@ -415,5 +421,126 @@ describe("mergeActiveSession", () => {
     );
 
     expect(merged[0]?.attention).toBeUndefined();
+  });
+});
+
+
+describe("held folder groups", () => {
+  function heldTree() {
+    const first = session({
+      ref: "a:first",
+      title: "First",
+      project: "one",
+      updatedAt: 100,
+    });
+    const second = session({
+      ref: "a:second",
+      title: "Second",
+      project: "one",
+      updatedAt: 50,
+    });
+    const other = session({
+      ref: "b:other",
+      title: "Other",
+      project: "two",
+      updatedAt: 75,
+    });
+    const tree = buildSessionTree([first, second, other]);
+    const groups = groupSessionTreesByFolder(tree.nodes);
+    return { first, second, other, tree, groups };
+  }
+
+  it("clones structure without sharing the child arrays", () => {
+    const { groups } = heldTree();
+    const clone = cloneFolderGroups(groups);
+    clone[0]!.nodes.push({
+      ...clone[0]!.nodes[0]!,
+      session: { ...clone[0]!.nodes[0]!.session, ref: "a:extra" },
+    });
+    expect(groups[0]!.nodes).toHaveLength(2);
+    expect(clone[0]!.nodes).toHaveLength(3);
+  });
+
+  it("keeps the held order while content updates and omissions drop", () => {
+    const { first, second, other, groups } = heldTree();
+    const live = new Map([
+      [second.ref, { ...second, updatedAt: 500, status: "running" as const }],
+      [other.ref, { ...other, updatedAt: 400 }],
+    ]);
+    const merged = mergeHeldGroups(groups, live);
+    expect(merged.flatMap((group) => group.nodes.map((node) => node.session.ref)))
+      .toEqual([second.ref, other.ref]);
+    expect(merged[0]!.nodes[0]!.session.updatedAt).toBe(500);
+    expect(merged[0]!.nodes[0]!.session.status).toBe("running");
+    expect(merged[0]!.nodes[0]!.latestAt).toBe(500);
+    expect(merged[0]!.nodes[0]!.session.ref).toBe(second.ref);
+    expect(merged[0]!.nodes[0]!.session.ref).not.toBe(first.ref);
+  });
+
+  it("counts every nested session and maps positions", () => {
+    const { first, groups } = heldTree();
+    const child = session({
+      ref: "a:child",
+      title: "Child",
+      project: "one",
+      parentRef: first.ref,
+      updatedAt: 40,
+    });
+    const tree = buildSessionTree([
+      ...groups.flatMap((group) => group.nodes.map((node) => node.session)),
+      child,
+    ]);
+    const nested = groupSessionTreesByFolder(tree.nodes);
+    expect(countGroupSessions(nested)).toBe(4);
+    const positions = groupPositions(nested);
+    expect(positions.get(first.ref)).toBeDefined();
+    expect(positions.get(child.ref)).toBe(`${positions.get(first.ref)}.0`);
+  });
+
+  it("counts only changes that move, plus new sessions and attention", () => {
+    const { first, second, other, groups } = heldTree();
+    const content = holdContent(groups);
+    const moved = { ...second, updatedAt: 600 };
+    const liveTree = buildSessionTree([first, moved, other]);
+    const liveGroups = groupSessionTreesByFolder(liveTree.nodes);
+    // second is now newest and moved above first; first itself did not change.
+    expect(holdPending(liveGroups, groups, content)).toEqual({
+      pending: 1,
+      attention: 0,
+    });
+
+    // With the live order held there is no position change, so the content
+    // update updates in place without a pending count.
+    expect(holdPending(liveGroups, liveGroups, content)).toEqual({
+      pending: 0,
+      attention: 0,
+    });
+
+    const extra = session({
+      ref: "a:new",
+      title: "New",
+      project: "one",
+      updatedAt: 700,
+    });
+    const extraTree = buildSessionTree([first, moved, other, extra]);
+    const extraGroups = groupSessionTreesByFolder(extraTree.nodes);
+    // The new row is the only pending row; second's held and live positions
+    // are both after first in this comparison.
+    expect(holdPending(extraGroups, groups, content).pending).toBe(1);
+  });
+
+  it("counts new attention even when the row would not move", () => {
+    const { first, groups } = heldTree();
+    const content = holdContent(groups);
+    const attention = { type: "question", priority: "blocking" } as const;
+    const live = buildSessionTree([
+      { ...first, attention },
+      ...groups[0]!.nodes
+        .filter((node) => node.session.ref !== first.ref)
+        .map((node) => node.session),
+      ...groups[1]!.nodes.map((node) => node.session),
+    ]);
+    const liveGroups = groupSessionTreesByFolder(live.nodes);
+    expect(holdPending(liveGroups, groups, content).attention).toBe(1);
   });
 });

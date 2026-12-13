@@ -1,12 +1,13 @@
-# Design Lock — v1.123
+# Design Lock — v1.124
 
 Status: **frozen**.
 
-- Version: `design-v1.123`
-- Parent: `design-v1.122`
+- Version: `design-v1.124`
+- Parent: `design-v1.123`
 - Date: 2026-12-13
-- Git tag: `design-v1.123`
+- Git tag: `design-v1.124`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.124 scope: the chat sidebar holds its order while the pointer or keyboard focus is inside.
 - v1.123 scope: the blocking-prompt question mark, and the folder sidebar replacing the A/B experiment.
 - v1.122 scope: the hollow success ring for a parent running through a subagent.
 - v1.121 scope: model, agent, and reasoning switches during a run, applying from the next model call.
@@ -2278,6 +2279,40 @@ cover the blocking summary, the API overlay, descendant roll-up, the priority
 order, the row title, the grouping order, the active-session merge, and the
 question glyph's status class. Typecheck, 1,469 tests, `brand:check`, and
 `privacy:check` pass.
+
+## Hover hold for the chat sidebar (v1.124)
+
+The chat sidebar can reorder while the pointer is over it; a live update moving
+a row under the cursor loses the reader's place. The sidebar now holds its
+order and membership while the pointer or keyboard focus is inside it.
+
+- **The existing count carries the state.** The `Sessions` count becomes a
+  held fraction such as `2/100`: the numerator is accent, the total faint. A
+  blocking prompt turns the numerator amber. There is no extra icon, badge, or
+  rule. Hovering the count gives the detail; clicking it applies the held order.
+  Leaving after 250ms releases. Focus leaves release too.
+- **Structure held, content live.** Status dots, question marks, titles, unread,
+  and relative times update in place. Folder order, row order, and preview
+  membership do not. The 34px time column and the 52px count slot keep the
+  title and header from moving as values change.
+- **Count only things that move.** A session counts when its content changed
+  and its live position or membership differs, or when it is new. A status or
+  time update that does not reorder the row updates in place without a count.
+  New sessions wait; a deleted session disappears immediately. A prompt on a
+  subagent rolls up; the row keeps its place and the count turns amber.
+- **Manual actions apply.** A search, provider, or status change re-snapshots
+  the filtered order instead of holding an old result. Folder collapse and
+  `+N`/`Less` remain immediate.
+- **No new token.** The fraction uses the existing count type, accent, warning,
+  and tabular figures. No layout height or row geometry changes.
+
+The helper layer was covered with tests for structure cloning, live content
+merging, dropped sessions, positions, session counts, hold content, moved
+versus same-position updates, new sessions, and attention. A live 100-session
+reorder was held with the pointer inside: the count read `99/100`, the row order
+did not move, the header/list/count/title/time geometry deltas were zero, the
+row heights stayed 31px, clicking the count applied the order, and leaving kept
+it. The full suite passes at 1,487 tests.
 
 ## Change policy
 
