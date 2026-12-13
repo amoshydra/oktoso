@@ -131,7 +131,20 @@ export function SessionRow(props: SessionRowProps) {
       >
         {props.attention ? (
           <span className="session-attention-glyph" aria-hidden="true">
-            ?
+            <svg
+              viewBox="0 0 12 12"
+              width="12"
+              height="12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              focusable="false"
+            >
+              <path d="M4.2 4.1a2.2 2.2 0 1 1 3.5 1.6c-.8.5-1.7 1.1-1.7 2.2v.3" />
+              <path d="M6 10.2h.01" />
+            </svg>
           </span>
         ) : (
           <span className={sessionStatusDotClass(session)} />
@@ -153,12 +166,25 @@ export function SessionRow(props: SessionRowProps) {
       onClick={props.onOpen}
     >
       {props.attention ? (
-            <span className="session-attention-glyph" aria-hidden="true">
-              ?
-            </span>
-          ) : (
-            <span className={sessionStatusDotClass(session)} />
-          )}
+        <span className="session-attention-glyph" aria-hidden="true">
+          <svg
+            viewBox="0 0 12 12"
+            width="12"
+            height="12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            focusable="false"
+          >
+            <path d="M4.2 4.1a2.2 2.2 0 1 1 3.5 1.6c-.8.5-1.7 1.1-1.7 2.2v.3" />
+            <path d="M6 10.2h.01" />
+          </svg>
+        </span>
+      ) : (
+        <span className={sessionStatusDotClass(session)} />
+      )}
       <span className="session-list-main">
         <strong>{rawTitle}</strong>
         {props.metaPrefix ? (

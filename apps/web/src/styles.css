@@ -1857,17 +1857,23 @@
  * at 1x where a 10px circled mark reduced the question mark to about 4px.
  */
 .session-attention-glyph {
-  align-self: center;
+  align-self: start;
   display: grid;
   width: 12px;
-  height: 12px;
+  height: calc(var(--text-base) * 1.5);
   margin-left: -3px;
   place-items: center;
   color: var(--warning);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
+}
+
+/* The C row title uses a 1.35 line; matching its line box keeps the glyph
+   centered on the title even when a coarse-pointer row grows to 44px. */
+.session-row-folder .session-attention-glyph {
+  height: calc(var(--text-base) * 1.35);
+}
+
+.session-attention-glyph svg {
+  display: block;
 }
 
 .session-list-main {

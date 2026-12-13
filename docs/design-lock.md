@@ -2237,12 +2237,14 @@ carries the prompt itself. In the same revision, the folder sidebar leaves the
 A/B/C experiment and becomes the only sidebar model.
 
 - **The dot becomes a question mark.** A blocking item replaces the status dot
-  with a 12px `?` in `--warning` at weight 700. The glyph overhangs the existing
-  6px slot by 3px each side, clears the title start by 2px, and keeps the 31px
-  row height. The row adds no type badge; the type and `needs attention` stay in
-  the accessible name and the Inbox. A hollow delegated-running ring yields to
-  the question mark when both apply. The 10px circled help mark was rejected
-  because the question mark inside it was about 4px and illegible.
+  with a 12px SVG `?` in `--warning`. The glyph overhangs the existing 6px slot
+  by 3px each side, clears the title start by 2px, and keeps the 31px row
+  height. It sits in a box matching the title line and is start-aligned, so a
+  coarse-pointer row that grows to 44px does not push it below the title. The
+  row adds no type badge; the type and `needs attention` stay in the accessible
+  name and the Inbox. A hollow delegated-running ring yields to the question
+  mark when both apply. The 10px circled help mark was rejected because the
+  question mark inside it was about 4px and illegible.
 - **Promote, do not duplicate.** A root with a prompt, or a prompt in its
   subtree, sorts to the top of its folder, and a folder with a prompt sorts
   above folders without one. The session stays in one place; it is not repeated
@@ -2266,7 +2268,8 @@ A/B/C experiment and becomes the only sidebar model.
 The question mark was reviewed in the static page at actual size and 5× in both
 themes. A synthetic blocking prompt on an idle row rendered a 12px `?`, no
 status dot, no badge, 2px clearance to the title, and a 31px row; the row and
-its folder moved first. The overlay and accessible name were verified live
+its folder moved first. At 390px the glyph center matched the title center
+exactly in both the coarse-pointer 44px row and the fine-pointer 31px row. The overlay and accessible name were verified live
 while a real question was pending. `pnpm ui:review` captured `/sessions`,
 `/settings`, and a chat route at 1440, 1024, 390, and 320px in both themes: 24
 captures with no horizontal overflow and no page errors; the Sessions page had

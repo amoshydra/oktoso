@@ -4092,6 +4092,16 @@ smudge. A standalone 12px mark is the largest that keeps the title start and
 the row height. The 14px mark leaves only 1px to the title; a 12px dot column
 with a 14px mark is the fallback if a low-density display still fails.
 
+**Mobile Chrome alignment.** The mark first used a text glyph with
+`align-self: center`. On a coarse pointer the folder row has a 44px minimum
+height, while the page rule keeps the title at the row start; centering the
+glyph in the 44px row put it 3.55px below the title center. Firefox at a narrow
+desktop width has a fine pointer and a 31px row, so its centered glyph looked
+aligned. The mark is now an SVG in a box matching the title line, start-aligned.
+Measured at 390px: the glyph and title centers match exactly in both the
+coarse-pointer 44px row and the fine-pointer 31px row. The SVG also removes the
+font-metric variation between the two browsers.
+
 **The folder sidebar is the only model.** The A/B/C experiment is removed: its
 device-local switch, Settings panel, localStorage key, A/B row layouts, and
 day-group sidebar are gone. The chat sidebar and the Sessions page always group
