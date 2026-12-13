@@ -2695,6 +2695,23 @@ describe("hub app", () => {
     expect(created.some((event) => event.attentionID === permission!.id)).toBe(true);
     expect(created.some((event) => event.attentionID === question!.id)).toBe(true);
 
+    const sessionList = await app.request("/api/v1/sessions", { headers });
+    expect(sessionList.status).toBe(200);
+    const sessionPage = (await sessionList.json()) as {
+      data: Array<{ ref: string; attention?: { type: string; priority: string } }>;
+    };
+    expect(
+      sessionPage.data.find((session) => session.ref === question!.sessionRef)
+        ?.attention,
+    ).toEqual({ type: "question", priority: "blocking" });
+    const oneSession = await app.request(
+      `/api/v1/sessions/${encodeURIComponent(question!.sessionRef)}`,
+      { headers },
+    );
+    expect(
+      ((await oneSession.json()) as { attention?: { type: string } }).attention,
+    ).toMatchObject({ type: "question" });
+
     const permissionResponse = await app.request(
       `/api/v1/attention/${encodeURIComponent(permission!.id)}/actions/approve_once`,
       { method: "POST", headers, body: JSON.stringify({}) },

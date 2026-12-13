@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · attention glyphs</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { min-height: 100vh; }
+
+      .page {
+        width: min(1120px, 100%);
+        margin: 0 auto;
+        padding: 28px 24px 72px;
+      }
+
+      .head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .eyebrow {
+        margin: 0;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 6px 0 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .head p {
+        max-width: 700px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+
+      .label {
+        margin: 0 0 4px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .segmented {
+        display: inline-flex;
+        flex: none;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .segmented button,
+      .chips button {
+        min-height: 30px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .segmented button[aria-pressed="true"],
+      .chips button[aria-pressed="true"] {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .board {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 32px;
+        align-items: start;
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .glyph-sidebar {
+        width: 300px;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--sidebar);
+      }
+
+      .sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 6px 8px;
+      }
+
+      .sidebar-head strong {
+        color: var(--muted);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .sidebar-head span {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .folder-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 24px;
+        padding: 0 4px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .folder-head .path {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .folder-head .sep,
+      .folder-head .provider {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .folder-head .more {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 5px;
+        padding: 5px 4px 5px 6px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-sm);
+      }
+
+      .row .title {
+        overflow: hidden;
+        color: var(--text);
+        font-size: var(--text-base);
+        font-weight: 400;
+        line-height: 1.35;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row .side {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .row .chevron {
+        width: 22px;
+        height: 22px;
+        margin: -3px -4px -3px 0;
+        color: var(--faint);
+        font-size: 12px;
+        line-height: 22px;
+        text-align: center;
+      }
+
+      .slot {
+        position: relative;
+        width: 6px;
+        height: 6px;
+        margin-top: calc((var(--text-base) * 1.35 - 6px) / 2);
+      }
+
+      .dot {
+        position: absolute;
+        inset: 0;
+        border-radius: var(--radius-pill);
+      }
+
+      .dot.own {
+        background: var(--success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
+      }
+
+      .dot.idle {
+        background: var(--faint);
+        opacity: 0.55;
+      }
+
+      /* A 10px glyph centered on the 6px slot; 2px overhang each side, so the
+         title start and the row height do not move. */
+      .glyph {
+        position: absolute;
+        top: -2px;
+        left: -2px;
+        width: 10px;
+        height: 10px;
+        color: var(--warning);
+        pointer-events: none;
+      }
+
+      .glyph svg {
+        display: block;
+        width: 10px;
+        height: 10px;
+      }
+
+      .glyph.exclamation {
+        width: 6px;
+        height: 6px;
+        top: 0;
+        left: 0;
+      }
+
+      .glyph.exclamation::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 2.25px;
+        width: 1.5px;
+        height: 3.5px;
+        border-radius: 1px;
+        background: var(--warning);
+      }
+
+      .glyph.exclamation::after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 2.25px;
+        width: 1.5px;
+        height: 1.5px;
+        border-radius: 1px;
+        background: var(--warning);
+      }
+
+      .glyph.amber-dot {
+        top: 0;
+        left: 0;
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--warning);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 12%, transparent);
+      }
+
+      .notes {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .lede {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 10px;
+      }
+
+      .chips button {
+        border: 1px solid var(--border-subtle);
+        background: var(--surface-2);
+      }
+
+      .chips button[aria-pressed="true"] {
+        border-color: var(--border-strong);
+        background: var(--surface-3);
+      }
+
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .fact {
+        padding: 10px 12px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .fact span {
+        display: block;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .fact strong {
+        display: block;
+        margin-top: 3px;
+        color: var(--text);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .a11y {
+        padding: 10px 12px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+      }
+
+      .a11y p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .a11y p + p { margin-top: 4px; }
+
+      .a11y .sr-name {
+        color: var(--text);
+        font-family: var(--font-mono);
+        font-size: var(--text-2xs);
+      }
+
+      .compare { margin-top: 28px; }
+
+      .compare-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 12px;
+      }
+
+      .compare-head p {
+        max-width: 620px;
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .card h3 {
+        margin: 0;
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .card .row {
+        margin: 10px 0;
+        padding-left: 4px;
+      }
+
+      .zoom {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 46px;
+        padding: 0 4px;
+      }
+
+      .zoom-track {
+        width: 76px;
+        height: 46px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+      }
+
+      .zoom-track .glyph {
+        position: relative;
+        top: 0;
+        left: 0;
+        transform: scale(5);
+        transform-origin: 5px 5px;
+      }
+
+      .zoom-track .glyph.exclamation {
+        transform-origin: 3px 3px;
+      }
+
+      .zoom-track .glyph.amber-dot {
+        transform-origin: 3px 3px;
+      }
+
+      .zoom-label {
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .card p {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      .card .verdict {
+        display: inline-block;
+        margin-top: 8px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .card.good {
+        border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+      }
+
+      .card.good .verdict { color: var(--success); }
+
+      .card.warn {
+        border-color: color-mix(in srgb, var(--warning) 34%, var(--border));
+      }
+
+      .card.warn .verdict { color: var(--warning); }
+
+      .foot {
+        margin-top: 20px;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      @media (max-width: 980px) {
+        .board { grid-template-columns: minmax(0, 1fr); }
+        .glyph-sidebar { width: 100%; }
+        .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @media (max-width: 640px) {
+        .head { flex-direction: column; }
+        .grid { grid-template-columns: minmax(0, 1fr); }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <div>
+          <p class="eyebrow">Oktoso · attention glyphs</p>
+          <h1>Replace the dot, not add a badge</h1>
+          <p>
+            A blocking question, permission, or approval should take over the
+            status dot. These options show a glyph in the same 6px column. The
+            10px glyphs overhang the column by 2px, so the title starts in the
+            same place and the row stays one line.
+          </p>
+        </div>
+        <div class="segmented" role="group" aria-label="Theme">
+          <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
+          <button type="button" data-theme="light" aria-pressed="false">Light</button>
+        </div>
+      </header>
+
+      <section class="board">
+        <div class="glyph-sidebar" id="sample" data-glyph="help">
+          <div class="sidebar-head">
+            <strong>Sessions</strong>
+            <span>33</span>
+          </div>
+
+          <div class="folder-head">
+            <span>northstar</span>
+            <span class="sep">·</span>
+            <span class="path">relay-ui</span>
+            <span class="sep">·</span>
+            <span class="provider">OpenCode</span>
+            <span class="more">+2</span>
+          </div>
+
+          <div class="row">
+            <span class="slot">
+              <span class="glyph help" data-glyph-mark aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9.4 9a2.8 2.8 0 1 1 4.2 2.5c-.9.6-1.6 1.1-1.6 2.1" />
+                  <path d="M12 17h.01" />
+                </svg>
+              </span>
+            </span>
+            <span class="title">Ship the release notes</span>
+            <span class="side"><span>5s</span><span class="chevron" aria-hidden="true">⌄</span></span>
+          </div>
+
+          <div class="row">
+            <span class="slot"><span class="dot own" aria-hidden="true"></span></span>
+            <span class="title">Tighten the settings copy</span>
+            <span class="side"><span>2m</span></span>
+          </div>
+          <div class="row">
+            <span class="slot"><span class="dot idle" aria-hidden="true"></span></span>
+            <span class="title">Trim the meeting notes</span>
+            <span class="side"><span>2h</span></span>
+          </div>
+        </div>
+
+        <div class="notes">
+          <div>
+            <p class="label">Concept</p>
+            <h2>Pick the mark in the dot column</h2>
+            <p class="lede">
+              The blocked row is the first row. The green dot is gone; the
+              glyph uses warning amber. The row keeps one mark and one line.
+              The type-specific option uses a help circle for a question and an
+              alert triangle for a permission or approval.
+            </p>
+            <div class="chips" role="group" aria-label="Glyph">
+              <button type="button" data-glyph-choice="help" aria-pressed="true">Help circle</button>
+              <button type="button" data-glyph-choice="alert">Alert triangle</button>
+              <button type="button" data-glyph-choice="pause">Pause</button>
+              <button type="button" data-glyph-choice="exclamation">Exclamation</button>
+              <button type="button" data-glyph-choice="amber">Amber dot</button>
+            </div>
+          </div>
+
+          <div class="facts">
+            <div class="fact"><span>Glyph</span><strong>10px, centered on the 6px slot</strong></div>
+            <div class="fact"><span>Column</span><strong>6px, unchanged; 2px overhang each side</strong></div>
+            <div class="fact"><span>Title start</span><strong>Unchanged; the glyph clears it by 3px</strong></div>
+            <div class="fact"><span>Row height</span><strong>31px, unchanged</strong></div>
+          </div>
+
+          <div class="a11y">
+            <p>Accessible name still carries the state and the type:</p>
+            <p class="sr-name">“Ship the release notes, running, Question needs attention, 5 seconds ago”</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="compare">
+        <div class="compare-head">
+          <div>
+            <h2>All options at actual size</h2>
+            <p>
+              The glyph replaces the status dot on the C row. The green dot on
+              the next row is an own run for comparison. The 5× enlargement is
+              below each row.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid">
+          <article class="card good">
+            <h3>Help circle</h3>
+            <div class="row" data-glyph="help">
+              <span class="slot">
+                <span class="glyph help" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M9.4 9a2.8 2.8 0 1 1 4.2 2.5c-.9.6-1.6 1.1-1.6 2.1" />
+                    <path d="M12 17h.01" />
+                  </svg>
+                </span>
+              </span>
+              <span class="title">Ship the release notes</span>
+              <span class="side"><span>5s</span></span>
+            </div>
+            <div class="zoom">
+              <span class="zoom-track" data-glyph="help">
+                <span class="glyph help" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M9.4 9a2.8 2.8 0 1 1 4.2 2.5c-.9.6-1.6 1.1-1.6 2.1" />
+                    <path d="M12 17h.01" />
+                  </svg>
+                </span>
+              </span>
+              <span class="zoom-label">5×</span>
+            </div>
+            <p>The circle reduced the question mark to about 4px. The standalone 12px mark on the question page is the legible fix.</p>
+            <span class="verdict">Too small</span>
+          </article>
+
+          <article class="card good">
+            <h3>Alert triangle</h3>
+            <div class="row" data-glyph="alert">
+              <span class="slot">
+                <span class="glyph alert" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.3 3.9 2.5 17.4A1.8 1.8 0 0 0 4.1 20h15.8a1.8 1.8 0 0 0 1.6-2.6L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z" />
+                    <path d="M12 9v4" />
+                    <path d="M12 16h.01" />
+                  </svg>
+                </span>
+              </span>
+              <span class="title">Ship the release notes</span>
+              <span class="side"><span>5s</span></span>
+            </div>
+            <div class="zoom">
+              <span class="zoom-track" data-glyph="alert">
+                <span class="glyph alert" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.3 3.9 2.5 17.4A1.8 1.8 0 0 0 4.1 20h15.8a1.8 1.8 0 0 0 1.6-2.6L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z" />
+                    <path d="M12 9v4" />
+                    <path d="M12 16h.01" />
+                  </svg>
+                </span>
+              </span>
+              <span class="zoom-label">5×</span>
+            </div>
+            <p>Names a permission or approval without a label. It can read as an error at a glance.</p>
+            <span class="verdict">For permissions</span>
+          </article>
+
+          <article class="card good">
+            <h3>Pause</h3>
+            <div class="row" data-glyph="pause">
+              <span class="slot">
+                <span class="glyph pause" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 5v14M15 5v14" />
+                  </svg>
+                </span>
+              </span>
+              <span class="title">Ship the release notes</span>
+              <span class="side"><span>5s</span></span>
+            </div>
+            <div class="zoom">
+              <span class="zoom-track" data-glyph="pause">
+                <span class="glyph pause" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 5v14M15 5v14" />
+                  </svg>
+                </span>
+              </span>
+              <span class="zoom-label">5×</span>
+            </div>
+            <p>“Waiting on you”, using an icon the app already has. It is generic across prompt types.</p>
+            <span class="verdict">Generic fallback</span>
+          </article>
+
+          <article class="card warn">
+            <h3>Exclamation</h3>
+            <div class="row" data-glyph="exclamation">
+              <span class="slot">
+                <span class="glyph exclamation" aria-hidden="true"></span>
+              </span>
+              <span class="title">Ship the release notes</span>
+              <span class="side"><span>5s</span></span>
+            </div>
+            <div class="zoom">
+              <span class="zoom-track" data-glyph="exclamation">
+                <span class="glyph exclamation" aria-hidden="true"></span>
+              </span>
+              <span class="zoom-label">5×</span>
+            </div>
+            <p>Fits the 6px slot without overhang, but at one pixel thin it reads as a smudge on a low-density display.</p>
+            <span class="verdict">Too small</span>
+          </article>
+
+          <article class="card warn">
+            <h3>Amber dot</h3>
+            <div class="row" data-glyph="amber">
+              <span class="slot">
+                <span class="glyph amber-dot" aria-hidden="true"></span>
+              </span>
+              <span class="title">Ship the release notes</span>
+              <span class="side"><span>5s</span></span>
+            </div>
+            <div class="zoom">
+              <span class="zoom-track" data-glyph="amber">
+                <span class="glyph amber-dot" aria-hidden="true"></span>
+              </span>
+              <span class="zoom-label">5×</span>
+            </div>
+            <p>The current replacement. It is quiet and height-neutral, but it does not name the type.</p>
+            <span class="verdict">Baseline</span>
+          </article>
+        </div>
+
+        <p class="foot">
+          The 10px circled mark is not legible. The chosen mark is the
+          standalone 12px question mark in
+          <a href="session-attention-question.html">the question page</a>. The
+          alert triangle and pause remain alternatives if the prompt type needs
+          a different glyph. The glyph is the only status mark on that row; the
+          type and “needs attention” stay in the accessible name and the Inbox.
+        </p>
+      </section>
+    </main>
+
+    <script>
+      const sample = document.getElementById("sample");
+      const glyphs = {
+        help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M9.4 9a2.8 2.8 0 1 1 4.2 2.5c-.9.6-1.6 1.1-1.6 2.1" /><path d="M12 17h.01" /></svg>',
+        alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.5 17.4A1.8 1.8 0 0 0 4.1 20h15.8a1.8 1.8 0 0 0 1.6-2.6L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z" /><path d="M12 9v4" /><path d="M12 16h.01" /></svg>',
+        pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14" /></svg>',
+      };
+
+      function setGlyph(kind) {
+        sample.dataset.glyph = kind;
+        const slot = sample.querySelector(".row .slot");
+        const old = slot.querySelector("[data-glyph-mark]");
+        if (old) old.remove();
+        const mark = document.createElement("span");
+        mark.className = `glyph ${kind}`;
+        mark.dataset.glyphMark = "";
+        mark.setAttribute("aria-hidden", "true");
+        if (kind === "amber") {
+          mark.classList.remove("glyph");
+          mark.classList.add("glyph", "amber-dot");
+        } else if (kind === "exclamation") {
+          // The CSS draws the mark; no inner SVG.
+        } else {
+          mark.innerHTML = glyphs[kind];
+        }
+        slot.prepend(mark);
+        for (const button of document.querySelectorAll("[data-glyph-choice]")) {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.glyphChoice === kind),
+          );
+        }
+      }
+
+      for (const button of document.querySelectorAll("[data-glyph-choice]")) {
+        button.addEventListener("click", () => setGlyph(button.dataset.glyphChoice));
+      }
+
+      const themeButtons = [...document.querySelectorAll("[data-theme]")].filter(
+        (element) => element.tagName === "BUTTON",
+      );
+      for (const button of themeButtons) {
+        button.addEventListener("click", () => {
+          const theme = button.dataset.theme;
+          document.documentElement.dataset.theme = theme;
+          for (const other of themeButtons) {
+            other.setAttribute(
+              "aria-pressed",
+              String(other.dataset.theme === theme),
+            );
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

@@ -1,6 +1,5 @@
 import type { Session } from "@amoshydra/oktoso-contracts";
 import type { ReactNode } from "react";
-import { Icon } from "./Icon";
 import { rowTitle, sessionFolderContext } from "./session-context";
 import { sessionStatusDotClass } from "./session-status";
 import { isSessionUnread } from "./session-unread";
@@ -18,12 +17,10 @@ export interface SessionRowProps {
   metaSuffix?: ReactNode;
   reserveTrailing?: boolean;
   /** Hide the provider when every visible session comes from one provider. */
-  showProvider?: boolean;
   /**
-   * Device-local sidebar experiment. Unset keeps the shipped row exactly as
-   * it is; a/b/c are only rendered when the experiment is enabled.
+   * Folder row. Unset keeps the classic row used by search and the inbox.
    */
-  layout?: "a" | "b" | "c";
+  layout?: "c";
   onOpen: () => void;
 }
 
@@ -62,11 +59,6 @@ function timeAndAttention(props: SessionRowProps) {
   const unread = isSessionUnread(session);
   return (
     <span className="session-list-side session-row-exp-side">
-      {props.attention ? (
-        <span className={`type-badge ${props.attention.type}`}>
-          {props.attention.label}
-        </span>
-      ) : null}
       {unread ? <span className="sr-only">Unread</span> : null}
       <span className="session-list-time">
         {unread ? (
@@ -87,22 +79,12 @@ function timeAndAttention(props: SessionRowProps) {
   );
 }
 
-function experimentalPath(props: SessionRowProps) {
-  const context = sessionFolderContext(props.session);
-  return (
-    <span className="session-row-exp-pathline">
-      <Icon name="folder" size={12} className="session-row-exp-folder-icon" />
-      <span className="session-row-exp-path">{context.path}</span>
-    </span>
-  );
-}
-
-function experimentalTitle(props: SessionRowProps) {
+function folderTitle(props: SessionRowProps) {
   return (
     <span className="session-row-exp-titleline">
       <span className="session-row-exp-titlewrap">
         <strong className="session-row-exp-title">
-          {rowTitle(props.session, props.layout)}
+          {rowTitle(props.session)}
         </strong>
       </span>
     </span>
@@ -129,7 +111,7 @@ export function SessionRow(props: SessionRowProps) {
     unread ? "unread" : "",
     activeClass,
     props.reserveTrailing ? "session-row-trailing" : "",
-    props.layout ? "session-row-experimental" : "",
+    props.layout ? "session-row-folder" : "",
     props.layout ? `session-row-exp-${props.layout}` : "",
   ]
     .filter(Boolean)
@@ -137,52 +119,25 @@ export function SessionRow(props: SessionRowProps) {
 
   if (props.layout) {
     const context = sessionFolderContext(session);
-    const common = {
-      className: rootClass,
-      type: "button" as const,
-      "aria-current": props.active ? ("page" as const) : undefined,
-      "aria-label": props.ariaLabel,
-      "data-session-ref": session.ref,
-      title: context.rawTitle,
-      onClick: props.onOpen,
-    };
-
-    if (props.layout === "b") {
-      return (
-        <button {...common}>
-          <span className={sessionStatusDotClass(session)} />
-          {experimentalPath(props)}
-          {timeAndAttention(props)}
-          <span className="session-row-exp-titleline session-row-exp-b-title">
-            <span className="session-row-exp-titlewrap">
-              <strong className="session-row-exp-title">{context.title}</strong>
-            </span>
-            {props.showProvider !== false ? (
-              <span className="session-row-exp-provider">{props.provider}</span>
-            ) : null}
-          </span>
-        </button>
-      );
-    }
-
     return (
-      <button {...common}>
-        <span className={sessionStatusDotClass(session)} />
+      <button
+        className={rootClass}
+        type="button"
+        aria-current={props.active ? "page" : undefined}
+        aria-label={props.ariaLabel}
+        data-session-ref={session.ref}
+        title={context.rawTitle}
+        onClick={props.onOpen}
+      >
+        {props.attention ? (
+          <span className="session-attention-glyph" aria-hidden="true">
+            ?
+          </span>
+        ) : (
+          <span className={sessionStatusDotClass(session)} />
+        )}
         <span className="session-row-exp-main">
-          {experimentalTitle(props)}
-          {props.layout === "a" ? (
-            <span className="session-row-exp-facts">
-              {experimentalPath(props)}
-              {props.showProvider !== false ? (
-                <>
-                  <span className="session-row-exp-sep">·</span>
-                  <span className="session-row-exp-provider">
-                    {props.provider}
-                  </span>
-                </>
-              ) : null}
-            </span>
-          ) : null}
+          {folderTitle(props)}
         </span>
         {timeAndAttention(props)}
       </button>
@@ -197,7 +152,13 @@ export function SessionRow(props: SessionRowProps) {
       aria-label={props.ariaLabel}
       onClick={props.onOpen}
     >
-      <span className={sessionStatusDotClass(session)} />
+      {props.attention ? (
+            <span className="session-attention-glyph" aria-hidden="true">
+              ?
+            </span>
+          ) : (
+            <span className={sessionStatusDotClass(session)} />
+          )}
       <span className="session-list-main">
         <strong>{rawTitle}</strong>
         {props.metaPrefix ? (
@@ -219,11 +180,6 @@ export function SessionRow(props: SessionRowProps) {
         ) : null}
       </span>
       <span className="session-list-side">
-        {props.attention ? (
-          <span className={`type-badge ${props.attention.type}`}>
-            {props.attention.label}
-          </span>
-        ) : null}
         {unread ? <span className="sr-only">Unread</span> : null}
         <span className="session-list-time">
           {unread ? (

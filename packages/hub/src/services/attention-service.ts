@@ -2,6 +2,7 @@ import type {
   Attention,
   AttentionActionInput,
   AttentionPage,
+  AttentionSummary,
   AttentionType,
   Session,
 } from "@amoshydra/oktoso-contracts";
@@ -315,6 +316,37 @@ export class AttentionService {
     } finally {
       this.refreshing = undefined;
     }
+  }
+
+  /**
+   * Blocking attention keyed by session, for the compact row marker. Unread
+   * and error already have their own row state, so only the prompts that stop
+   * the turn are included.
+   */
+  blockingSummaries(): Map<string, AttentionSummary> {
+    const summaries = new Map<string, AttentionSummary>();
+    const data = [...this.items.values()]
+      .filter(
+        (item) =>
+          item.type === "permission" ||
+          item.type === "approval" ||
+          item.type === "question",
+      )
+      .sort(
+        (left, right) =>
+          PRIORITY_ORDER[left.priority] - PRIORITY_ORDER[right.priority] ||
+          right.createdAt - left.createdAt ||
+          left.id.localeCompare(right.id),
+      );
+    for (const item of data) {
+      if (!summaries.has(item.sessionRef)) {
+        summaries.set(item.sessionRef, {
+          type: item.type,
+          priority: item.priority,
+        });
+      }
+    }
+    return summaries;
   }
 
   async list(query: {

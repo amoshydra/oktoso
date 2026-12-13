@@ -14,9 +14,12 @@ import {
   zSessionMoveInput,
   zSessionSelectionInput,
   zSessionUpdateInput,
+  type AttentionSummary,
   type Message,
   type ReplyAuditQuestion,
+  type Session,
 } from "@amoshydra/oktoso-contracts";
+import type { AttentionService } from "../../services/attention-service";
 import type { SessionService } from "../../services/session-service";
 import type { QuestionService } from "../../services/question-service";
 import {
@@ -32,12 +35,21 @@ import {
 import type { AppEnv } from "../types";
 import { badRequest, notFound } from "../../domain/errors";
 
+function withAttention(
+  session: Session,
+  summaries: Map<string, AttentionSummary>,
+): Session {
+  const attention = summaries.get(session.ref);
+  return attention ? { ...session, attention } : session;
+}
+
 export function registerSessionRoutes(
   app: Hono<AppEnv>,
   sessions: SessionService,
   replies: ReplyService,
   actions: SessionActions,
   questions: QuestionService,
+  attention: AttentionService,
 ): void {
   app.get("/api/v1/sessions", async (c) => {
     const parsed = zSessionListQuery.safeParse(c.req.query());
@@ -46,7 +58,12 @@ export function registerSessionRoutes(
         issues: parsed.error.issues,
       });
     }
-    return c.json(await sessions.list(parsed.data));
+    const page = await sessions.list(parsed.data);
+    const summaries = attention.blockingSummaries();
+    return c.json({
+      ...page,
+      data: page.data.map((session) => withAttention(session, summaries)),
+    });
   });
 
   app.post("/api/v1/sessions", async (c) => {
@@ -95,7 +112,9 @@ export function registerSessionRoutes(
   });
 
   app.get("/api/v1/sessions/:ref", async (c) => {
-    return c.json(await sessions.get(c.req.param("ref")));
+    const session = await sessions.get(c.req.param("ref"));
+    const summary = attention.blockingSummaries().get(session.ref);
+    return c.json(summary ? { ...session, attention: summary } : session);
   });
 
   app.patch("/api/v1/sessions/:ref", async (c) => {

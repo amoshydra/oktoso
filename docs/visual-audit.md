@@ -4035,7 +4035,7 @@ reports that row as running, and now adds `runningSubagents` — the number of
 direct subagent branches that carry the run — only when the row's own run is
 not the source. A session running its own turn keeps the solid success dot. A
 session upgraded by a subagent uses the same success color as a 1.5px hollow
-ring on the existing dot: 7px on list rows, 6px in the experimental C sidebar.
+ring on the existing dot: 7px on list rows, 6px in the folder sidebar.
 The faint 3px success halo stays. Children that are executing keep the solid
 dot. The accessible name reads `running in N subagents`; the visible row adds
 no count and no second mark.
@@ -4063,3 +4063,55 @@ and the console reported no errors.
 its own turn (solid), an errored ancestor, clearing the count when the subagent
 stops, the dot class, and the singular/plural accessible names. Typecheck,
 1,443 tests, `brand:check`, and `privacy:check` pass.
+
+## Blocking prompt question mark and the folder sidebar (2026-12-13)
+
+**Files.** `packages/hub/src/services/attention-service.ts`,
+`packages/hub/src/services/session-service.ts`,
+`packages/hub/src/http/routes/sessions.ts`, `packages/hub/src/app.ts`,
+`apps/web/src/app/session-preview.ts`,
+`apps/web/src/app/session-context.ts`, `apps/web/src/app/SessionTree.tsx`,
+`apps/web/src/app/SessionRow.tsx`, `apps/web/src/app/session-status.ts`,
+`apps/web/src/app/SessionsView.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/styles.css`.
+
+**What changed.** A blocking permission, approval, or question was only in the
+Inbox; the session row kept the green running dot. The hub now overlays the
+blocking summary onto session list and single-session reads. The row replaces
+the status dot with a 12px `?` in warning amber and weight 700. The glyph
+overhangs the existing 6px slot by 3px each side, clears the title start by
+2px, and keeps the 31px row height. It adds no type badge: the type and
+`needs attention` stay in the accessible name and the Inbox. A root with a
+prompt, or with a prompt in its subtree, is promoted to the top of its folder,
+and a folder with a prompt is promoted above folders without one. The session
+is not duplicated. Answering returns it to its chronological place.
+
+**The 10px circle was illegible.** The first mark put a help circle in the
+slot; the circle left the question mark about 4px tall, so it read as a
+smudge. A standalone 12px mark is the largest that keeps the title start and
+the row height. The 14px mark leaves only 1px to the title; a 12px dot column
+with a 14px mark is the fallback if a low-density display still fails.
+
+**The folder sidebar is the only model.** The A/B/C experiment is removed: its
+device-local switch, Settings panel, localStorage key, A/B row layouts, and
+day-group sidebar are gone. The chat sidebar and the Sessions page always group
+by the real workspace/project path. `All` and `Root` use folder groups;
+`Subagents` stays a flat unread-grouped audit list. Stored titles are kept
+exactly. The folder preview, `+N`/`Less`, deeplink reveal, scroll guards, and
+FLIP rules are the C rules in `ui-ia.md`, now shipped rather than experimental.
+
+**Measured.** A synthetic blocking prompt on an idle row rendered one 12px `?`,
+no status dot, no badge, a 2px title clearance, and a 31px row; the row and its
+folder moved first, and the accessible name read `Question needs attention`.
+The overlay and accessible name were also checked live while a real question
+was pending. `pnpm ui:review` captured `/sessions`, `/settings`, and a chat
+route at 1440, 1024, 390, and 320px in both themes: 24 captures with no
+horizontal overflow and no page errors. The Sessions page showed 12–18 folder
+groups, no day groups, no experiment UI, and 31px rows. Unread and error do not
+become prompts.
+
+**Verification.** Unit tests cover the blocking summary, the API overlay, the
+descendant roll-up, the attention priority, the row title, the grouping order,
+and the active-session merge. Typecheck, 1,469 tests, `brand:check`, and
+`privacy:check` pass. `design:check` waits for the `design-v1.123` tag on the
+commit that lands this revision.

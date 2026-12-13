@@ -110,6 +110,15 @@ Open <http://127.0.0.1:4174>.
   count. Shows the C sidebar at actual size with 5× dot enlargements, the error
   and idle grammar, both themes, and the screen-reader names. The hollow ring is
   the chosen production mark.
+- [Session attention glyph prototype](session-attention-glyph.html) — replace
+  the status dot of a session blocked on a question, permission, or approval
+  with a help circle, alert triangle, pause bars, exclamation, or amber dot.
+  The 10px glyphs overhang the existing 6px slot by 2px, so the title start and
+  the 31px row height stay unchanged.
+- [Legible question mark prototype](session-attention-question.html) — compare
+  the 10px circled mark, a standalone 12px question mark in the 6px slot, a
+  14px mark that crowds the title, and a 14px mark in a 12px column. The 12px
+  version keeps the title start and the 31px row height.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.

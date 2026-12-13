@@ -321,6 +321,75 @@ describe("AttentionService subagent policy", () => {
   });
 });
 
+describe("AttentionService blocking summaries", () => {
+  it("keeps the strongest prompt per session and ignores unread and error", async () => {
+    const rootRef = "desktop-opencode:ses_root";
+    const childRef = "desktop-opencode:ses_child";
+    const errorRef = "desktop-opencode:ses_error";
+    const sessions = [
+      session({ ref: rootRef, updatedAt: now - 1_000 }),
+      session({
+        ref: childRef,
+        nativeID: "ses_child",
+        parentRef: rootRef,
+        updatedAt: now - 900,
+      }),
+      session({
+        ref: errorRef,
+        nativeID: "ses_error",
+        status: "error",
+        updatedAt: now - 800,
+      }),
+    ];
+    const providerItems = [
+      attention("permission-root", rootRef, "permission"),
+      attention("question-root", rootRef, "question"),
+      attention("unread-root", rootRef, "unread"),
+      attention("question-child", childRef, "question"),
+    ];
+
+    const registry = {
+      adapters: () => [
+        {
+          id: "desktop-opencode",
+          listAttention: async () => providerItems,
+        },
+      ],
+      timeoutMs: () => 15_000,
+    } as unknown as ProviderRegistry;
+    const sessionService = {
+      list: async () => ({
+        data: sessions,
+        cursor: { previous: null, next: null },
+      }),
+      markRead: async () => undefined,
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+    const service = new AttentionService(
+      registry,
+      sessionService,
+      new MemoryStateStore(),
+      { publish: async () => ({}) } as unknown as EventBus,
+      logger,
+      { now: () => now },
+    );
+
+    await service.refresh();
+    const summaries = service.blockingSummaries();
+
+    expect(summaries.get(rootRef)).toEqual({
+      type: "permission",
+      priority: "blocking",
+    });
+    expect(summaries.get(childRef)).toEqual({
+      type: "question",
+      priority: "blocking",
+    });
+    expect(summaries.has(errorRef)).toBe(false);
+    expect(summaries.size).toBe(2);
+  });
+});
+
 describe("AttentionService acknowledgement identity", () => {
   function harness(initial: Session[]) {
     const sessions = initial.map((entry) => ({ ...entry }));

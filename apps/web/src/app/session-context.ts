@@ -1,11 +1,10 @@
 import type { Session } from "@amoshydra/oktoso-contracts";
+import { nodeAttention } from "./session-preview";
 import type { SessionTreeNode } from "./session-tree";
 
 export interface SessionFolderContext {
   /** The title exactly as the provider stored it. */
   rawTitle: string;
-  /** The task half after a leading `Folder - ` prefix is lifted. */
-  title: string;
   /** The leaf folder or project, used as the last breadcrumb segment. */
   folder: string;
   /** Repo/worktree path for the compact folder line. */
@@ -53,11 +52,9 @@ export function originLabel(origin: string | undefined): string | undefined {
 }
 
 /**
- * Split a manually prefixed title into a folder label and a task title.
- *
- * This is intentionally an experiment: it trusts the leading `Folder - `
- * convention instead of guessing from the directory path, because a worktree
- * path often does not carry the parent repo name. The raw title is preserved.
+ * Read the folder path for a session. The leading `Folder - ` convention adds
+ * a searchable repo segment, while the row keeps the stored title and the
+ * grouping key stays the real project or directory.
  */
 export function sessionFolderContext(session: Session): SessionFolderContext {
   const rawTitle =
@@ -81,7 +78,6 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
     ? rawTitle.match(/^(.+?)\s*[-–—]\s+(.+)$/)
     : null;
   const prefix = match?.[1]?.trim();
-  const title = match?.[2]?.trim() || rawTitle;
   const repo =
     prefix && normalizeFolderName(prefix) !== normalizeFolderName(folder)
       ? prefix
@@ -96,7 +92,6 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
 
   return {
     rawTitle,
-    title: prefix ? title : rawTitle,
     folder,
     segments,
     path: segments.join(" / "),
@@ -106,16 +101,11 @@ export function sessionFolderContext(session: Session): SessionFolderContext {
 }
 
 /**
- * A row title for the experimental layouts. A and B intentionally lift the
- * leading folder prefix into the path; C and the shipped row keep the stored
- * title exactly as the provider wrote it.
+ * The folder row keeps the stored title exactly as the provider wrote it; the
+ * folder path carries the workspace context.
  */
-export function rowTitle(
-  session: Session,
-  layout?: "a" | "b" | "c",
-): string {
-  const context = sessionFolderContext(session);
-  return layout === "a" || layout === "b" ? context.title : context.rawTitle;
+export function rowTitle(session: Session): string {
+  return sessionFolderContext(session).rawTitle;
 }
 
 /**
@@ -153,6 +143,11 @@ export function mergeActiveSession(
     delete merged.runningSubagents;
   }
 
+  // The list carries the hub's blocking-attention overlay and is refreshed by
+  // attention events. Do not keep a prompt that the list says was resolved.
+  if (settled.attention) merged.attention = settled.attention;
+  else delete merged.attention;
+
   const next = sessions.slice();
   next[index] = merged;
   return next;
@@ -187,11 +182,19 @@ export function groupSessionsByFolder(sessions: Session[]): SessionFolderGroup[]
       });
     }
   }
+  const attentionRank = (session: Session) => (session.attention ? 1 : 0);
   const list = [...groups.values()].sort(
-    (left, right) => right.latestAt - left.latestAt,
+    (left, right) =>
+      Math.max(...right.sessions.map(attentionRank)) -
+        Math.max(...left.sessions.map(attentionRank)) ||
+      right.latestAt - left.latestAt,
   );
   for (const group of list) {
-    group.sessions.sort((left, right) => right.updatedAt - left.updatedAt);
+    group.sessions.sort(
+      (left, right) =>
+        attentionRank(right) - attentionRank(left) ||
+        right.updatedAt - left.updatedAt,
+    );
   }
   return list;
 }
@@ -227,11 +230,20 @@ export function groupSessionTreesByFolder(
       });
     }
   }
+  const attentionRank = (node: SessionTreeNode) =>
+    nodeAttention(node) ? 1 : 0;
   const list = [...groups.values()].sort(
-    (left, right) => right.latestAt - left.latestAt,
+    (left, right) =>
+      Math.max(...right.nodes.map(attentionRank)) -
+        Math.max(...left.nodes.map(attentionRank)) ||
+      right.latestAt - left.latestAt,
   );
   for (const group of list) {
-    group.nodes.sort((left, right) => right.latestAt - left.latestAt);
+    group.nodes.sort(
+      (left, right) =>
+        attentionRank(right) - attentionRank(left) ||
+        right.latestAt - left.latestAt,
+    );
   }
   return list;
 }

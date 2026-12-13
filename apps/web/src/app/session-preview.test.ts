@@ -4,6 +4,7 @@ import type { SessionTreeNode } from "./session-tree";
 import {
   STALE_AFTER_MS,
   folderSignal,
+  nodeAttention,
   nodeHasAttention,
   nodeHasRunning,
   previewFolderNodes,
@@ -133,5 +134,50 @@ describe("folder signals", () => {
 
   it("has no signal for quiet trees", () => {
     expect(folderSignal([node({})])).toBeUndefined();
+  });
+});
+
+describe("nodeAttention", () => {
+  it("rolls a child prompt up to the parent row", () => {
+    const permission = { type: "permission", priority: "blocking" } as const;
+    const parent = node({}, [
+      node({ ref: "desktop-opencode:ses_child", attention: permission }),
+    ]);
+
+    expect(nodeAttention(parent)).toEqual(permission);
+  });
+
+  it("keeps the parent's own prompt over a child's", () => {
+    const own = { type: "question", priority: "blocking" } as const;
+    const parent = node({ attention: own }, [
+      node({
+        ref: "desktop-opencode:ses_child",
+        attention: { type: "permission", priority: "blocking" },
+      }),
+    ]);
+
+    expect(nodeAttention(parent)).toEqual(own);
+  });
+
+  it("picks the strongest prompt across branches", () => {
+    const parent = node({}, [
+      node({
+        ref: "desktop-opencode:ses_a",
+        attention: { type: "question", priority: "high" },
+      }),
+      node({
+        ref: "desktop-opencode:ses_b",
+        attention: { type: "permission", priority: "blocking" },
+      }),
+    ]);
+
+    expect(nodeAttention(parent)).toEqual({
+      type: "permission",
+      priority: "blocking",
+    });
+  });
+
+  it("stays undefined for a quiet tree", () => {
+    expect(nodeAttention(node({}, [node({})]))).toBeUndefined();
   });
 });

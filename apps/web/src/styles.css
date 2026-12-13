@@ -1802,6 +1802,7 @@
   background: var(--accent);
 }
 
+
 .session-list-item.unread .session-list-time .mono {
   color: var(--accent);
 }
@@ -1848,6 +1849,25 @@
 
 .session-status-dot.offline {
   background: var(--faint);
+}
+/*
+ * The blocking prompt replaces the status dot with a question mark. The 12px
+ * glyph overhangs the 6px slot by 3px each side, clearing the title start by
+ * 2px; the row height and title start do not move. A text glyph stays legible
+ * at 1x where a 10px circled mark reduced the question mark to about 4px.
+ */
+.session-attention-glyph {
+  align-self: center;
+  display: grid;
+  width: 12px;
+  height: 12px;
+  margin-left: -3px;
+  place-items: center;
+  color: var(--warning);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .session-list-main {
@@ -2170,28 +2190,6 @@
   flex-wrap: wrap;
 }
 
-.settings-experimental {
-  margin-top: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
-.experimental-variants {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
-}
-
-.experimental-variants .chip:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.settings-experimental code {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
 .settings-notifications > .panel {
   display: flex;
   flex-direction: column;
@@ -2385,32 +2383,6 @@
   gap: var(--space-2);
 }
 
-.chat-sidebar-experiment {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0 5px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
-  color: var(--accent);
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.chat-sidebar-experiment:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface-2));
-}
-
-.chat-sidebar-experiment:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .chat-sidebar-filters {
   display: flex;
   flex-direction: column;
@@ -2532,7 +2504,7 @@
   font-weight: 500;
 }
 
-.chat-sidebar .session-list-item.unread:not(.session-row-experimental) strong {
+.chat-sidebar .session-list-item.unread:not(.session-row-folder) strong {
   font-weight: 600;
 }
 
@@ -2555,7 +2527,7 @@
 }
 
 /* Device-local sidebar experiment. Unset keeps the shipped rows untouched. */
-.session-list-item.session-row-experimental {
+.session-list-item.session-row-folder {
   display: grid;
   padding: 5px 4px 5px 6px;
   border: 1px solid transparent;
@@ -2566,7 +2538,7 @@
   row-gap: 2px;
 }
 
-.session-row-experimental .session-status-dot {
+.session-row-folder .session-status-dot {
   width: 6px;
   height: 6px;
   /* 14px title over a 1.35 line: (18.9 - 6) / 2 */
@@ -2574,42 +2546,42 @@
 }
 
 /* The page table resets the dot margin to 0; folder rows are top-aligned. */
-.page:not(.page-chat) .session-row-experimental .session-status-dot {
+.page:not(.page-chat) .session-row-folder .session-status-dot {
   margin-top: calc((var(--text-base) * 1.35 - 6px) / 2);
 }
 
-.session-row-experimental + .session-disclosure {
+.session-row-folder + .session-disclosure {
   right: 24px;
   width: 22px;
   border-radius: var(--radius-xs);
 }
 
-.session-row-experimental + .session-disclosure:active {
+.session-row-folder + .session-disclosure:active {
   background: var(--surface-3);
 }
 
-.session-list-item.session-row-experimental:hover {
+.session-list-item.session-row-folder:hover {
   border-color: var(--border-subtle);
   background: var(--surface-2);
 }
 
-.session-list-item.session-row-experimental.active {
+.session-list-item.session-row-folder.active {
   border-color: var(--border-strong);
   background: var(--surface-2);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.session-list-item.session-row-experimental:active {
+.session-list-item.session-row-folder:active {
   background: var(--surface-3);
 }
 
 @media (hover: none) {
-  .session-list-item.session-row-experimental:hover {
+  .session-list-item.session-row-folder:hover {
     border-color: transparent;
     background: transparent;
   }
 
-  .session-list-item.session-row-experimental.active:hover {
+  .session-list-item.session-row-folder.active:hover {
     border-color: var(--border-strong);
     background: var(--surface-2);
     box-shadow: inset 2px 0 0 var(--accent);
@@ -2621,7 +2593,7 @@
   }
 }
 
-.page:not(.page-chat) .session-list-item.session-row-experimental {
+.page:not(.page-chat) .session-list-item.session-row-folder {
   grid-template-columns: 6px minmax(0, 1fr) auto;
   grid-template-areas: "dot main side";
   align-items: start;
@@ -2629,31 +2601,21 @@
   row-gap: 2px;
 }
 
-.session-row-exp-a,
 .session-row-exp-c {
   grid-template-columns: 6px minmax(0, 1fr) auto;
   grid-template-areas: "dot main side";
   align-items: start;
 }
 
-.session-row-exp-b {
-  grid-template-columns: 6px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "dot path time"
-    "dot title title";
-  align-items: start;
-}
-
-.session-list-item.session-row-experimental.session-row-trailing {
+.session-list-item.session-row-folder.session-row-trailing {
   padding-right: 4px;
 }
 
-.session-row-experimental.session-row-trailing .session-row-exp-side {
+.session-row-folder.session-row-trailing .session-row-exp-side {
   min-width: 28px;
 }
 
-.session-row-experimental.session-row-trailing .session-row-exp-main,
-.session-row-experimental.session-row-trailing .session-row-exp-b-title {
+.session-row-folder.session-row-trailing .session-row-exp-main {
   padding-right: 22px;
 }
 
@@ -2690,94 +2652,19 @@
   white-space: nowrap;
 }
 
-.session-row-experimental.unread .session-row-exp-title {
+.session-row-folder.unread .session-row-exp-title {
   font-weight: 400;
 }
 
-.session-row-experimental .session-status-dot.idle,
-.session-row-experimental .session-status-dot.offline {
+.session-row-folder .session-status-dot.idle,
+.session-row-folder .session-status-dot.offline {
   opacity: 0;
-}
-
-.session-row-exp-pathline {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.session-row-exp-path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.session-row-exp-folder-icon {
-  flex: none;
-  color: var(--faint);
-}
-
-.session-row-exp-facts {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  margin-top: 2px;
-  overflow: hidden;
-  color: var(--faint);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.session-row-exp-facts .session-row-exp-pathline {
-  min-width: 0;
-}
-
-.session-row-exp-provider {
-  flex: none;
-  color: var(--faint);
-  font-size: var(--text-2xs);
-}
-
-.session-row-exp-sep {
-  flex: none;
-  color: var(--faint);
 }
 
 .session-row-exp-side {
   grid-area: side;
   align-self: start;
   margin-top: 2px;
-}
-
-.session-row-exp-b .session-row-exp-side {
-  grid-area: time;
-}
-
-.session-row-exp-b .session-row-exp-pathline {
-  grid-area: path;
-  color: var(--faint);
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.session-row-exp-b .session-row-exp-titleline {
-  grid-area: title;
-}
-
-.session-row-exp-b .session-row-exp-title {
-  font-size: var(--text-base);
-}
-
-.session-row-exp-b .session-row-exp-provider {
-  margin-left: auto;
 }
 
 /* Sessions overview rail. The session list stays one column; the rail is meta. */
@@ -3291,11 +3178,6 @@
     font-size: 16px;
   }
 
-  .chat-sidebar-experiment {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
   .session-folder-head {
     min-height: 44px;
   }
@@ -3318,7 +3200,7 @@
     font-size: var(--text-xs);
   }
 
-  .session-list-item.session-row-experimental {
+  .session-list-item.session-row-folder {
     min-height: 44px;
     padding-top: 8px;
     padding-right: 44px;
@@ -3326,7 +3208,7 @@
     align-items: center;
   }
 
-  .session-row-experimental .session-status-dot {
+  .session-row-folder .session-status-dot {
     margin-top: 0;
   }
 
@@ -3334,16 +3216,15 @@
     margin-top: 0;
   }
 
-  .session-row-experimental.session-row-trailing .session-row-exp-main,
-  .session-row-experimental.session-row-trailing .session-row-exp-b-title {
+  .session-row-folder.session-row-trailing .session-row-exp-main {
     padding-right: 0;
   }
 
-  .session-list-item.session-row-experimental.session-row-trailing {
+  .session-list-item.session-row-folder.session-row-trailing {
     padding-right: 44px;
   }
 
-  .session-row-experimental + .session-disclosure {
+  .session-row-folder + .session-disclosure {
     right: 0;
     width: 44px;
   }

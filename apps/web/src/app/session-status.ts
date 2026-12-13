@@ -11,7 +11,8 @@ export function runningSubagents(session: StatusFields): number {
 
 /**
  * The status dot's classes. A session running through a descendant gets the
- * hollow mark; a session running its own turn keeps the solid dot.
+ * hollow mark; a session running its own turn keeps the solid dot. A blocking
+ * prompt renders a separate question glyph from the row.
  */
 export function sessionStatusDotClass(session: StatusFields): string {
   return `session-status-dot ${session.status}${

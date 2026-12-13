@@ -180,7 +180,14 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   const actions =
     deps.actions ??
     new SessionActions(deps.sessions, deps.questions, idempotency);
-  registerSessionRoutes(app, deps.sessions, deps.replies, actions, deps.questions);
+  registerSessionRoutes(
+    app,
+    deps.sessions,
+    deps.replies,
+    actions,
+    deps.questions,
+    deps.attention,
+  );
   registerReplyAuditRoutes(app, deps.replies, deps.replyFeedback);
   registerQuestionRoutes(app, deps.questions, deps.attention);
   registerDraftRoutes(app, deps.drafts);

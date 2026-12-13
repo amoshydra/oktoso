@@ -36,7 +36,6 @@ describe("sessionFolderContext", () => {
 
     expect(context).toMatchObject({
       rawTitle: "Beacon - Relay UI",
-      title: "Relay UI",
       repo: "Beacon",
       folder: "relay-ui",
       segments: ["Beacon", "relay-ui"],
@@ -54,7 +53,6 @@ describe("sessionFolderContext", () => {
     );
 
     expect(context.repo).toBeUndefined();
-    expect(context.title).toBe("Sidebar UI polishing");
     expect(context.path).toBe("agent-hub");
   });
 
@@ -67,7 +65,6 @@ describe("sessionFolderContext", () => {
     );
 
     expect(context.repo).toBe("TREK");
-    expect(context.title).toBe("china trip - server setup");
     expect(context.path).toBe("TREK / atlas");
   });
 
@@ -83,7 +80,6 @@ describe("sessionFolderContext", () => {
 
     expect(context.folder).toBe("Telegram");
     expect(context.path).toBe("Telegram");
-    expect(context.title).toBe("Family - plans");
     expect(context.repo).toBeUndefined();
   });
 
@@ -98,7 +94,6 @@ describe("sessionFolderContext", () => {
     );
 
     expect(context.folder).toBe("No project");
-    expect(context.title).toBe("Hello - world");
   });
 
   it("humanizes scheduled and one-shot sources", () => {
@@ -126,7 +121,6 @@ describe("sessionFolderContext", () => {
     );
 
     expect(context.repo).toBeUndefined();
-    expect(context.title).toBe("Location tracker");
     expect(context.path).toBe("mapper");
     expect(context.rawTitle).toBe("Location tracker");
   });
@@ -189,6 +183,35 @@ describe("groupSessionsByFolder", () => {
     expect(groups[0]?.sessions.map((row) => row.ref)).toEqual(["a:2", "a:1"]);
     expect(groups[0]?.latestAt).toBe(30);
   });
+
+  it("promotes a folder and row with a blocking prompt", () => {
+    const rows = [
+      session({
+        ref: "a:1",
+        title: "Alpha - one",
+        project: "one",
+        updatedAt: 10,
+      }),
+      session({
+        ref: "a:2",
+        title: "Alpha - two",
+        project: "one",
+        updatedAt: 20,
+        attention: { type: "question", priority: "blocking" },
+      }),
+      session({
+        ref: "a:3",
+        title: "Beta - three",
+        project: "two",
+        updatedAt: 30,
+      }),
+    ];
+
+    const groups = groupSessionsByFolder(rows);
+
+    expect(groups.map((group) => group.path)).toEqual(["one", "two"]);
+    expect(groups[0]?.sessions.map((row) => row.ref)).toEqual(["a:2", "a:1"]);
+  });
 });
 
 describe("groupSessionTreesByFolder", () => {
@@ -238,12 +261,48 @@ describe("rowTitle", () => {
 
   it("keeps the stored title for C and the shipped row", () => {
     expect(rowTitle(value)).toBe("TREK - china trip - privacy (fork #1)");
-    expect(rowTitle(value, "c")).toBe("TREK - china trip - privacy (fork #1)");
   });
 
-  it("lifts the prefix only for the A and B experiments", () => {
-    expect(rowTitle(value, "a")).toBe("china trip - privacy (fork #1)");
-    expect(rowTitle(value, "b")).toBe("china trip - privacy (fork #1)");
+  it("promotes the folder and root that need an answer", () => {
+    const promptRoot = session({
+      ref: "a:prompt",
+      title: "Alpha - prompt",
+      project: "one",
+      updatedAt: 10,
+    });
+    const promptChild = session({
+      ref: "a:prompt-child",
+      title: "Prompt child",
+      project: "one",
+      parentRef: promptRoot.ref,
+      updatedAt: 5,
+      attention: { type: "question", priority: "blocking" },
+    });
+    const newerRoot = session({
+      ref: "a:newer",
+      title: "Alpha - newer",
+      project: "one",
+      updatedAt: 20,
+    });
+    const otherFolder = session({
+      ref: "b:other",
+      title: "Beta - other",
+      project: "two",
+      updatedAt: 30,
+    });
+    const tree = buildSessionTree([
+      promptRoot,
+      promptChild,
+      newerRoot,
+      otherFolder,
+    ]);
+    const groups = groupSessionTreesByFolder(tree.nodes);
+
+    expect(groups.map((group) => group.path)).toEqual(["one", "two"]);
+    expect(groups[0]?.nodes.map((node) => node.session.ref)).toEqual([
+      "a:prompt",
+      "a:newer",
+    ]);
   });
 });
 
@@ -329,5 +388,32 @@ describe("mergeActiveSession", () => {
 
     expect(merged[0]).toMatchObject({ status: "idle" });
     expect(merged[0]!.runningSubagents).toBeUndefined();
+  });
+
+  it("keeps the list's blocking prompt over an older active snapshot", () => {
+    const attention = { type: "question", priority: "blocking" } as const;
+    const settled = [
+      session({ ref: "a:root", updatedAt: 20, attention }),
+    ];
+    const merged = mergeActiveSession(
+      settled,
+      session({ ref: "a:root", updatedAt: 10 }),
+    );
+
+    expect(merged[0]?.attention).toEqual(attention);
+  });
+
+  it("drops an active prompt the fresh list says was resolved", () => {
+    const settled = [session({ ref: "a:root", updatedAt: 20 })];
+    const merged = mergeActiveSession(
+      settled,
+      session({
+        ref: "a:root",
+        updatedAt: 10,
+        attention: { type: "question", priority: "blocking" },
+      }),
+    );
+
+    expect(merged[0]?.attention).toBeUndefined();
   });
 });

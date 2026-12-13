@@ -1,3 +1,4 @@
+import type { AttentionSummary } from "@amoshydra/oktoso-contracts";
 import type { SessionTreeNode } from "./session-tree";
 
 /** How many roots a folder previews before collapsing the rest into `+N`. */
@@ -17,12 +18,39 @@ export function nodeContainsRef(
   );
 }
 
+const ATTENTION_PRIORITY: Record<AttentionSummary["priority"], number> = {
+  blocking: 0,
+  high: 1,
+  normal: 2,
+};
+
+/**
+ * The strongest attention item in a branch. A child prompt blocks the parent
+ * task too, so the parent row must carry the marker even when the child row is
+ * collapsed.
+ */
+export function nodeAttention(
+  node: SessionTreeNode,
+): AttentionSummary | undefined {
+  if (node.session.attention) return node.session.attention;
+  let best: AttentionSummary | undefined;
+  for (const child of node.children) {
+    const attention = nodeAttention(child);
+    if (!attention) continue;
+    if (
+      !best ||
+      ATTENTION_PRIORITY[attention.priority] <
+        ATTENTION_PRIORITY[best.priority]
+    ) {
+      best = attention;
+    }
+  }
+  return best;
+}
+
 /** A folder needs attention when any root or descendant carries attention. */
 export function nodeHasAttention(node: SessionTreeNode): boolean {
-  return (
-    Boolean(node.session.attention) ||
-    node.children.some((child) => nodeHasAttention(child))
-  );
+  return nodeAttention(node) !== undefined;
 }
 
 /** A folder is live when any root or descendant is running. */

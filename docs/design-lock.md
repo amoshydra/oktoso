@@ -1,12 +1,13 @@
-# Design Lock — v1.122
+# Design Lock — v1.123
 
 Status: **frozen**.
 
-- Version: `design-v1.122`
-- Parent: `design-v1.121`
+- Version: `design-v1.123`
+- Parent: `design-v1.122`
 - Date: 2026-12-13
-- Git tag: `design-v1.122`
+- Git tag: `design-v1.123`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.123 scope: the blocking-prompt question mark, and the folder sidebar replacing the A/B experiment.
 - v1.122 scope: the hollow success ring for a parent running through a subagent.
 - v1.121 scope: model, agent, and reasoning switches during a run, applying from the next model call.
 - v1.120 scope: large-payload budgets, JSON pretty-printing, payload stubs, the full-screen code reader, base64 handling, and paired tool/relay wrapper extraction.
@@ -2219,13 +2220,61 @@ Verified in the chat e2e with a running session fixture: the Agent and Model sel
 
 A parent can be active only because a subagent is still running; the provider reports the parent's own turn as idle. The row must say "the family is running" without pretending that the row's own turn is executing, and without adding a second dot, a second hue, or a visible count.
 
-- **One dot, two fills.** A session running its own turn keeps the solid success dot. A session upgraded to running by a running subagent uses the same success color as a 1.5px hollow ring on the existing dot: 7px on list rows, 6px in the experimental C sidebar. The faint 3px success halo stays.
+- **One dot, two fills.** A session running its own turn keeps the solid success dot. A session upgraded to running by a running subagent uses the same success color as a 1.5px hollow ring on the existing dot: 7px on list rows, 6px in the folder sidebar. The faint 3px success halo stays.
 - **Children stay solid.** A subagent that is executing keeps the solid dot. The existing nesting and rail carry the parent/child relationship; the dot only says which row is doing the work.
 - **Count in the label, not the row.** The hub adds `runningSubagents` only when a row's own run is not the source. The accessible name reads `running in N subagents`. The visible row adds no count and no second mark.
 - **No other state changes.** Error stays a filled danger dot. Idle and offline stay faint, and C still hides them. A session that is itself running stays solid even when it also has running children.
 - **No new token.** The mark uses `--success` and the existing halo. No type, spacing, radius, palette, or component geometry changed.
 
 The mark was reviewed against the live session list with the rollup applied to the response: the reported parent rendered one hollow dot at 6px in C and 7px on the Sessions page, its label read `running in 3 subagents`, and own runs and executing children stayed solid. Both themes showed no horizontal overflow or console errors at 1440 and 390px. The ring measures 10.1–11.4:1 against the dark surfaces and 6.6:1 against the light sidebar. Unit tests cover the family count, a parent that runs itself, an errored ancestor, clearing the count, the dot class, and the accessible names. Typecheck, 1,443 tests, `brand:check`, and `privacy:check` pass.
+
+## Blocking prompt question mark and the folder sidebar (v1.123)
+
+A provider can leave a session running with a pending permission, approval, or
+question. The Inbox listed it, but the session row still showed the green
+running dot, so the sidebar did not say to enter the session. The row now
+carries the prompt itself. In the same revision, the folder sidebar leaves the
+A/B/C experiment and becomes the only sidebar model.
+
+- **The dot becomes a question mark.** A blocking item replaces the status dot
+  with a 12px `?` in `--warning` at weight 700. The glyph overhangs the existing
+  6px slot by 3px each side, clears the title start by 2px, and keeps the 31px
+  row height. The row adds no type badge; the type and `needs attention` stay in
+  the accessible name and the Inbox. A hollow delegated-running ring yields to
+  the question mark when both apply. The 10px circled help mark was rejected
+  because the question mark inside it was about 4px and illegible.
+- **Promote, do not duplicate.** A root with a prompt, or a prompt in its
+  subtree, sorts to the top of its folder, and a folder with a prompt sorts
+  above folders without one. The session stays in one place; it is not repeated
+  in a second section. Answering returns it to its chronological place.
+  Selecting a row still never moves it.
+- **Descendants count.** A prompt on a subagent rolls up to the parent row, so a
+  collapsed parent still shows the question mark.
+- **Attention refreshes the list.** The hub overlays blocking summaries on
+  session list and single-session reads, and attention events also trigger the
+  list refresh, so the mark appears and clears without a manual refresh.
+- **Folder sidebar is the only model.** The device-local A/B/C switch, its
+  Settings panel, the localStorage key, the A/B row layouts, and the day-group
+  sidebar are removed. The chat sidebar and the Sessions page group by the real
+  workspace/project path; `All` and `Root` use folder groups, `Subagents` stays
+  a flat unread-grouped audit list. Stored titles are kept exactly. The folder
+  preview, `+N`/`Less`, deeplink reveal, scroll guards, and FLIP rules are the C
+  rules documented in `ui-ia.md`.
+- **No new token.** The question mark uses the existing warning color and type
+  scale; the folder sidebar reuses the existing folder, row, and badge grammar.
+
+The question mark was reviewed in the static page at actual size and 5× in both
+themes. A synthetic blocking prompt on an idle row rendered a 12px `?`, no
+status dot, no badge, 2px clearance to the title, and a 31px row; the row and
+its folder moved first. The overlay and accessible name were verified live
+while a real question was pending. `pnpm ui:review` captured `/sessions`,
+`/settings`, and a chat route at 1440, 1024, 390, and 320px in both themes: 24
+captures with no horizontal overflow and no page errors; the Sessions page had
+12–18 folder groups, no day groups, no experiment UI, and 31px rows. Unit tests
+cover the blocking summary, the API overlay, descendant roll-up, the priority
+order, the row title, the grouping order, the active-session merge, and the
+question glyph's status class. Typecheck, 1,469 tests, `brand:check`, and
+`privacy:check` pass.
 
 ## Change policy
 

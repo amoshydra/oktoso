@@ -1,6 +1,7 @@
 import type { Session } from "@amoshydra/oktoso-contracts";
 import { Icon } from "./Icon";
 import { SessionRow, sessionKindTag } from "./SessionRow";
+import { nodeAttention } from "./session-preview";
 import { branchChildLabel, type SessionTreeNode } from "./session-tree";
 
 export interface SessionTreeLabels {
@@ -18,8 +19,7 @@ export interface SessionTreeProps {
   labels: SessionTreeLabels;
   activeRef?: string;
   depth?: number;
-  rowLayout?: "a" | "b" | "c";
-  showProvider?: boolean;
+  rowLayout?: "c";
 }
 
 /**
@@ -42,7 +42,6 @@ export function SessionTree(props: SessionTreeProps) {
           labels={props.labels}
           activeRef={props.activeRef}
           rowLayout={props.rowLayout}
-          showProvider={props.showProvider}
         />
       ))}
     </div>
@@ -57,8 +56,7 @@ function SessionTreeBranch(props: {
   onOpen: (ref: string) => void;
   labels: SessionTreeLabels;
   activeRef?: string;
-  rowLayout?: "a" | "b" | "c";
-  showProvider?: boolean;
+  rowLayout?: "c";
   parentTitle?: string;
 }) {
   const { node, depth } = props;
@@ -68,6 +66,10 @@ function SessionTreeBranch(props: {
   const open = props.expanded.has(session.ref);
   const childID = `subagents-${session.ref.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
   const childLabel = branchChildLabel(node);
+  // A child prompt blocks the parent task too. The parent row carries the
+  // strongest attention below it even while the child row is collapsed.
+  const attention = nodeAttention(node);
+  const rowSession = attention ? { ...session, attention } : session;
 
   return (
     <div className="session-tree-branch" data-depth={depth}>
@@ -77,9 +79,9 @@ function SessionTreeBranch(props: {
           provider={props.labels.provider(session.providerID)}
           time={props.labels.time(node.latestAt)}
           timeAt={node.latestAt}
-          ariaLabel={props.labels.aria(session, props.parentTitle)}
+          ariaLabel={props.labels.aria(rowSession, props.parentTitle)}
           active={props.activeRef === session.ref}
-          attention={props.labels.attention?.(session)}
+          attention={props.labels.attention?.(rowSession)}
           metaPrefix={
             kindTag || hasChildren ? (
               <>
@@ -92,7 +94,6 @@ function SessionTreeBranch(props: {
           }
           reserveTrailing={hasChildren}
           layout={props.rowLayout}
-          showProvider={props.showProvider}
           onOpen={() => props.onOpen(session.ref)}
         />
         {hasChildren ? (
@@ -136,7 +137,6 @@ function SessionTreeBranch(props: {
               labels={props.labels}
               activeRef={props.activeRef}
               rowLayout={props.rowLayout}
-              showProvider={props.showProvider}
               parentTitle={session.title}
             />
           ))}

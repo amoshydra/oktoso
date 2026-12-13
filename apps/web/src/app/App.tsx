@@ -119,7 +119,6 @@ import {
 import { hasSavedScroll, useScrollRestoration } from "./scroll";
 import { NotificationSettingsPanel } from "./settings-notifications";
 import { PlaybackSettingsPanel } from "./settings-playback";
-import { ExperimentalSettingsPanel } from "./settings-experimental";
 import { SoundSettingsPanel } from "./settings-sound";
 import {
   installSoundUnlock,
@@ -1523,7 +1522,6 @@ export function App() {
                 <NotificationSettingsPanel client={client as HubClient} />
                 <SoundSettingsPanel />
                 <PlaybackSettingsPanel />
-                <ExperimentalSettingsPanel />
                 <AutomationSettingsPanel
                   client={client as HubClient}
                   onOpenSession={(ref) =>
