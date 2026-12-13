@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,7 +10,6 @@ import {
 import type {
   Attention,
   AutomationApproval,
-  HubEvent,
   Provider,
   ProviderAuthKind,
   ProviderInput,
@@ -66,9 +66,9 @@ import {
 /** Sessions requested per page; pages are merged by ref, newest first. */
 const PAGE_SIZE = 50;
 
-export function ChatSidebar(props: {
+export const ChatSidebar = memo(function ChatSidebar(props: {
   client: HubClient;
-  events: HubEvent[];
+  liveSeq: number;
   providers: Provider[];
   activeRef: string;
   activeSession?: Session;
@@ -118,72 +118,83 @@ export function ChatSidebar(props: {
     void load();
   }, [props.client]);
 
-  const liveSeq =
-    props.events.find(
-      (event) => event.type.startsWith("session.") || event.type === "resync",
-    )?.seq ?? 0;
-  useSettledSessionRefresh(liveSeq, () => {
+  useSettledSessionRefresh(props.liveSeq, () => {
     void load();
   });
 
-  const all = mergeActiveSession(sessions, props.activeSession);
-  all.sort((left, right) => right.updatedAt - left.updatedAt);
+  const all = useMemo(() => {
+    const merged = mergeActiveSession(sessions, props.activeSession);
+    return merged.sort((left, right) => right.updatedAt - left.updatedAt);
+  }, [sessions, props.activeSession]);
 
-  const tree = buildSessionTree(all);
+  const tree = useMemo(() => buildSessionTree(all), [all]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const needle = query.trim().toLowerCase();
-  const matches = (session: Session) => {
-    if (provider !== "all" && session.providerID !== provider) return false;
-    if (status !== "all" && session.status !== status) return false;
-    if (!needle) return true;
-    const context = sessionFolderContext(session);
-    return [searchResultLabel(session), context.rawTitle, context.path, context.repo]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .includes(needle);
-  };
-  const filteredNodes = filterSessionTree(tree.nodes, matches);
-  const filteredOrphans = tree.orphans.filter(matches);
-  const filteredSessions = all.filter(matches);
+  // Filtering walks every loaded session, and a sidebar render is now cheap
+  // besides this: keep it tied to the data and the filters, not to a clock.
+  const filtered = useMemo(() => {
+    const matches = (session: Session) => {
+      if (provider !== "all" && session.providerID !== provider) return false;
+      if (status !== "all" && session.status !== status) return false;
+      if (!needle) return true;
+      const context = sessionFolderContext(session);
+      return [searchResultLabel(session), context.rawTitle, context.path, context.repo]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    };
+    return {
+      nodes: filterSessionTree(tree.nodes, matches),
+      orphans: tree.orphans.filter(matches),
+      list: all.filter(matches),
+    };
+  }, [all, tree, needle, provider, status]);
+
   const showProvider =
-    new Set(filteredSessions.map((session) => session.providerID)).size > 1;
+    new Set(filtered.list.map((session) => session.providerID)).size > 1;
   const filteredCount =
-    countTreeSessions(filteredNodes) + filteredOrphans.length;
-  const folderGroups =
-    experiment === "c"
-      ? groupSessionTreesByFolder([
-          ...filteredNodes,
-          ...filteredOrphans.map((session) => ({
-            session,
-            children: [],
-            latestAt: session.updatedAt,
-          })),
-        ])
-      : [];
+    countTreeSessions(filtered.nodes) + filtered.orphans.length;
+  const folderGroups = useMemo(
+    () =>
+      experiment === "c"
+        ? groupSessionTreesByFolder([
+            ...filtered.nodes,
+            ...filtered.orphans.map((session) => ({
+              session,
+              children: [],
+              latestAt: session.updatedAt,
+            })),
+          ])
+        : [],
+    [experiment, filtered.nodes, filtered.orphans],
+  );
   const displayedCount =
-    experiment === "c" ? filteredSessions.length : filteredCount;
+    experiment === "c" ? filtered.list.length : filteredCount;
   const rowLayout =
     experiment === "a" || experiment === "b" ? experiment : undefined;
 
-  const groups: Array<{
-    label: string;
-    nodes: typeof filteredNodes;
-    orphans: Session[];
-  }> = [];
-  for (const node of filteredNodes) {
-    const label = sidebarGroupLabel(node.latestAt);
-    const group = groups.find((candidate) => candidate.label === label);
-    if (group) group.nodes.push(node);
-    else groups.push({ label, nodes: [node], orphans: [] });
-  }
-  for (const orphan of filteredOrphans) {
-    const label = sidebarGroupLabel(orphan.updatedAt);
-    const group = groups.find((candidate) => candidate.label === label);
-    if (group) group.orphans.push(orphan);
-    else groups.push({ label, nodes: [], orphans: [orphan] });
-  }
+  const groups = useMemo(() => {
+    const result: Array<{
+      label: string;
+      nodes: typeof filtered.nodes;
+      orphans: Session[];
+    }> = [];
+    for (const node of filtered.nodes) {
+      const label = sidebarGroupLabel(node.latestAt);
+      const group = result.find((candidate) => candidate.label === label);
+      if (group) group.nodes.push(node);
+      else result.push({ label, nodes: [node], orphans: [] });
+    }
+    for (const orphan of filtered.orphans) {
+      const label = sidebarGroupLabel(orphan.updatedAt);
+      const group = result.find((candidate) => candidate.label === label);
+      if (group) group.orphans.push(orphan);
+      else result.push({ label, nodes: [], orphans: [orphan] });
+    }
+    return result;
+  }, [filtered.nodes, filtered.orphans]);
 
   const toggle = (ref: string) => {
     setExpanded((current) => {
@@ -646,11 +657,12 @@ export function ChatSidebar(props: {
       </div>
     </aside>
   );
-}
+});
 
-export function SessionsView(props: {
+export const SessionsView = memo(function SessionsView(props: {
   client: HubClient;
-  events: HubEvent[];
+  liveSeq: number;
+  attentionSeq: number;
   providers: Provider[];
   showNew: boolean;
   onShowNew: () => void;
@@ -911,12 +923,7 @@ export function SessionsView(props: {
     void load(undefined, cached ? "revalidate" : "initial");
   }, [props.client, key]);
 
-  const liveSeq =
-    props.events.find(
-      (event) =>
-        event.type.startsWith("session.") || event.type === "resync",
-    )?.seq ?? 0;
-  useSettledSessionRefresh(liveSeq, () => {
+  useSettledSessionRefresh(props.liveSeq, () => {
     void load(undefined, "silent", includeArchived);
   });
 
@@ -951,22 +958,13 @@ export function SessionsView(props: {
     void loadAttention();
   }, [loadAttention]);
 
-  const attentionSeq = props.events.reduce(
-    (max, event) =>
-      event.type.startsWith("attention.") ||
-      event.type.startsWith("automation.approval") ||
-      event.type === "resync"
-        ? Math.max(max, event.seq)
-        : max,
-    0,
-  );
-  const seenAttentionSeq = useRef(attentionSeq);
+  const seenAttentionSeq = useRef(props.attentionSeq);
   useEffect(() => {
-    if (attentionSeq <= seenAttentionSeq.current) return;
-    seenAttentionSeq.current = attentionSeq;
+    if (props.attentionSeq <= seenAttentionSeq.current) return;
+    seenAttentionSeq.current = props.attentionSeq;
     const timer = setTimeout(() => void loadAttention(), 500);
     return () => clearTimeout(timer);
-  }, [attentionSeq, loadAttention]);
+  }, [props.attentionSeq, loadAttention]);
 
   const sessionTitles = useMemo(
     () =>
@@ -1282,7 +1280,7 @@ export function SessionsView(props: {
       </div>
     </>
   );
-}
+});
 
 
 export function ProviderForm(props: {

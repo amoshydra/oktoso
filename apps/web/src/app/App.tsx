@@ -344,6 +344,56 @@ export function App() {
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const queuedCount = useSendQueue(client, connection);
   const [events, setEvents] = useState<HubEvent[]>([]);
+
+  // The sessions list and sidebar only need the tip of the stream, not the
+  // array. Passing numbers keeps an unrelated event from re-rendering them.
+  // Attention events also refresh the list because its rows carry the hub's
+  // blocking-attention overlay.
+  const liveSessionSeq = useMemo(
+    () =>
+      events.find(
+        (event) =>
+          event.type.startsWith("session.") ||
+          event.type.startsWith("attention.") ||
+          event.type === "automation.approval" ||
+          event.type === "resync",
+      )?.seq ?? 0,
+    [events],
+  );
+  const attentionEventSeq = useMemo(
+    () =>
+      events.reduce(
+        (max, event) =>
+          event.type.startsWith("attention.") ||
+          event.type.startsWith("automation.approval") ||
+          event.type === "resync"
+            ? Math.max(max, event.seq)
+            : max,
+        0,
+      ),
+    [events],
+  );
+  // The open chat only reacts to its own events, resync, and session-level
+  // events: renames and creations for the relay picker, plus child sessions it
+  // tracks. Scoping the array — and keeping its identity while unrelated
+  // events arrive — stops another session's stream from re-rendering the chat.
+  const scopedEvents = useMemo(
+    () =>
+      selectedSessionRef
+        ? events.filter(
+            (event) =>
+              event.sessionRef === selectedSessionRef ||
+              event.type === "resync" ||
+              event.type.startsWith("session."),
+          )
+        : events,
+    [events, selectedSessionRef],
+  );
+  const scopedEventsKey =
+    scopedEvents.length === 0
+      ? ""
+      : `${scopedEvents[0]!.seq}:${scopedEvents.length}`;
+  const sessionEvents = useMemo(() => scopedEvents, [scopedEventsKey]);
   const [checkingProviders, setCheckingProviders] = useState(false);
   const [error, setError] = useState<string>();
   const [loginError, setLoginError] = useState<string>();
@@ -557,6 +607,33 @@ export function App() {
         options,
       );
     },
+    [navigate],
+  );
+
+  // Stable callbacks: the sessions list and sidebar are memoised, and a fresh
+  // arrow on every event would defeat both.
+  const viewAllSessions = useCallback(
+    () => navigate({ name: "sessions" }),
+    [navigate],
+  );
+  const showNewSession = useCallback(
+    () => navigate({ name: "sessions", newSession: true }),
+    [navigate],
+  );
+  const closeNewSession = useCallback(
+    () => backTo({ name: "sessions" }),
+    [backTo],
+  );
+  const createdSession = useCallback(
+    (ref: string) => openSession(ref, { replace: true }),
+    [openSession],
+  );
+  const openSessionAttention = useCallback(
+    (ref: string, attention: string) => openSession(ref, { attention }),
+    [openSession],
+  );
+  const openInboxAll = useCallback(
+    () => navigate({ name: "inbox", filter: "all" }),
     [navigate],
   );
 
@@ -1290,19 +1367,19 @@ export function App() {
                   {sidebarVisible ? (
                     <ChatSidebar
                       client={client as HubClient}
-                      events={events}
+                      liveSeq={liveSessionSeq}
                       providers={providers}
                       activeRef={selectedSessionRef}
                       activeSession={activeSession}
                       onOpen={openSession}
-                      onViewAll={() => navigate({ name: "sessions" })}
+                      onViewAll={viewAllSessions}
                     />
                   ) : null}
                   <SessionDetail
                     key={selectedSessionRef}
                     client={client as HubClient}
                     sessionRef={selectedSessionRef}
-                    events={events}
+                    events={sessionEvents}
                     providers={providers}
                     detailsOpen={detailsOpen}
                     previewPath={previewPath}
@@ -1327,21 +1404,16 @@ export function App() {
               ) : (
                 <SessionsView
                   client={client as HubClient}
-                  events={events}
+                  liveSeq={liveSessionSeq}
+                  attentionSeq={attentionEventSeq}
                   providers={providers}
                   showNew={route.name === "sessions" && route.newSession === true}
-                  onShowNew={() =>
-                    navigate({ name: "sessions", newSession: true })
-                  }
-                  onCloseNew={() => backTo({ name: "sessions" })}
-                  onCreated={(ref) => openSession(ref, { replace: true })}
+                  onShowNew={showNewSession}
+                  onCloseNew={closeNewSession}
+                  onCreated={createdSession}
                   onOpen={openSession}
-                  onOpenAttention={(ref, attention) =>
-                    openSession(ref, { attention })
-                  }
-                  onOpenInbox={() =>
-                    navigate({ name: "inbox", filter: "all" })
-                  }
+                  onOpenAttention={openSessionAttention}
+                  onOpenInbox={openInboxAll}
                 />
               )
             ) : view === "search" ? (
@@ -4436,6 +4508,10 @@ function SessionDetail(props: {
 
   useEffect(() => {
     if (loading || checking || error) return;
+    // A streaming message changes on every coalesced update. Copying the whole
+    // transcript into the cache each time is pure churn; the settled version is
+    // written when the stream ends.
+    if (messages.at(-1)?.streaming) return;
     writeTranscriptCache(props.sessionRef, {
       messages: messages.filter((message) => !isOptimisticMessage(message)),
       olderCursor,

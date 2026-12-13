@@ -114,11 +114,14 @@ export function reconcileOptimistic(
   current: readonly Message[],
   incoming: readonly Message[],
 ): Message[] {
-  const optimistic = current.filter(isOptimisticMessage);
-  if (optimistic.length === 0) return [...current];
-
+  // Only a user echo can match an optimistic send. Most transcript updates are
+  // assistant text, so check the incoming batch first: a streaming update then
+  // skips the whole-transcript filter entirely.
   const realUsers = incoming.filter((message) => message.role === "user");
   if (realUsers.length === 0) return [...current];
+
+  const optimistic = current.filter(isOptimisticMessage);
+  if (optimistic.length === 0) return [...current];
 
   const matched = new Set<string>();
   for (const real of realUsers) {
