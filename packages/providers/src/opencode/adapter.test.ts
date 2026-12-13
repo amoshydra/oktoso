@@ -1889,3 +1889,107 @@ describe("OpenCodeAdapter shell stop", () => {
     ]);
   });
 });
+
+describe("usage and window", () => {
+  async function usageServer(): Promise<{
+    adapter: OpenCodeAdapter;
+    calls: string[];
+  }> {
+    const calls: string[] = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      calls.push(url.pathname);
+      if (url.pathname === "/api/model") {
+        json(response, 200, {
+          data: [
+            {
+              id: "model_1",
+              modelID: "deepseek-v4.1-flash",
+              providerID: "commandcode",
+              name: "Flash",
+              limit: { context: 1_000_000, output: 8_192 },
+            },
+            {
+              id: "model_2",
+              modelID: "no-window",
+              providerID: "commandcode",
+              name: "No window",
+            },
+          ],
+        });
+        return;
+      }
+      if (url.pathname === "/api/agent") {
+        json(response, 200, { data: [] });
+        return;
+      }
+      if (url.pathname.endsWith("/message")) {
+        json(response, 200, {
+          data: [
+            {
+              id: "msg_assistant",
+              type: "assistant",
+              time: { created: 1_000, completed: 2_000 },
+              model: { id: "deepseek-v4.1-flash", providerID: "commandcode" },
+              tokens: {
+                input: 1_910,
+                output: 87,
+                reasoning: 20,
+                cache: { read: 575_744, write: 0 },
+              },
+              content: [{ type: "text", text: "done" }],
+            },
+            {
+              id: "msg_user",
+              type: "user",
+              time: { created: 900 },
+              text: "go",
+            },
+          ],
+          cursor: {},
+        });
+        return;
+      }
+      json(response, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    return {
+      adapter: new OpenCodeAdapter({
+        id: "desktop-opencode",
+        baseUrl: `http://127.0.0.1:${address.port}`,
+        password: "test",
+      }),
+      calls,
+    };
+  }
+
+  it("keeps the per-turn tokens the session total hides", async () => {
+    const { adapter } = await usageServer();
+    const page = await adapter.getMessages(
+      "desktop-opencode:ses_test",
+      { limit: 10 },
+      AbortSignal.timeout(5_000),
+    );
+    const assistant = page.data.find((message) => message.role === "assistant");
+    expect(assistant?.usage).toEqual({
+      input: 1_910,
+      output: 87,
+      reasoning: 20,
+      cacheRead: 575_744,
+      cacheWrite: 0,
+      model: "commandcode/deepseek-v4.1-flash",
+    });
+    const user = page.data.find((message) => message.role === "user");
+    expect(user?.usage).toBeUndefined();
+  });
+
+  it("carries the model's window only when the provider publishes one", async () => {
+    const { adapter } = await usageServer();
+    const options = await adapter.getOptions(AbortSignal.timeout(5_000));
+    const byID = new Map(options.models.map((model) => [model.id, model]));
+    expect(byID.get("commandcode/deepseek-v4.1-flash")?.limit).toBe(1_000_000);
+    expect(byID.get("commandcode/no-window")?.limit).toBeUndefined();
+  });
+});

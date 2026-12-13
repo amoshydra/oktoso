@@ -87,6 +87,7 @@ import {
 } from "./chat-actions";
 import { createID } from "./ids";
 import { groupModelOptions } from "./model-options";
+import { contextLimits, contextUsage } from "./context-usage";
 import { mergeLatestPage, mergeMessageUpdates } from "./message-order";
 import {
   useBackTo,
@@ -4664,6 +4665,13 @@ function SessionDetail(props: {
 
   const agents = selectionOptions?.agents ?? [];
   const models = selectionOptions?.models ?? [];
+  // How full the window is comes from the newest turn's own usage, not from
+  // the session total: the session total is spend, this is capacity.
+  const modelLimits = useMemo(() => contextLimits(models), [models]);
+  const contextReading = useMemo(
+    () => contextUsage(messages, modelLimits, session?.model),
+    [messages, modelLimits, session?.model],
+  );
   const agentChoices =
     agentValue && !agents.some((agent) => agent.id === agentValue)
       ? [...agents, { id: agentValue, label: agentValue }]
@@ -6559,6 +6567,7 @@ function SessionDetail(props: {
             provider={sessionProvider}
             markingRead={markingRead}
             interrupting={interrupting}
+            context={contextReading}
             onClose={detailsActions.close}
             onMarkRead={detailsActions.markRead}
             onInterrupt={detailsActions.interrupt}

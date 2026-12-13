@@ -675,6 +675,9 @@ components:
           type: string
         provider:
           type: string
+        limit:
+          type: integer
+          exclusiveMinimum: 0
         variants:
           type: array
           items:
@@ -716,6 +719,9 @@ components:
                 type: string
               provider:
                 type: string
+              limit:
+                type: integer
+                exclusiveMinimum: 0
               variants:
                 type: array
                 items:
@@ -783,6 +789,9 @@ components:
             - idle
             - error
             - offline
+        runningSubagents:
+          type: integer
+          minimum: 0
         workspace:
           type: object
           properties:
@@ -899,6 +908,9 @@ components:
                   - idle
                   - error
                   - offline
+              runningSubagents:
+                type: integer
+                minimum: 0
               workspace:
                 type: object
                 properties:
@@ -4671,6 +4683,28 @@ components:
           type: integer
         streaming:
           type: boolean
+        usage:
+          type: object
+          properties:
+            input:
+              type: integer
+              minimum: 0
+            output:
+              type: integer
+              minimum: 0
+            reasoning:
+              type: integer
+              minimum: 0
+            cacheRead:
+              type: integer
+              minimum: 0
+            cacheWrite:
+              type: integer
+              minimum: 0
+            model:
+              type: string
+          required:
+            - input
         metadata:
           type: object
           additionalProperties: {}
@@ -4849,6 +4883,28 @@ components:
                 type: integer
               streaming:
                 type: boolean
+              usage:
+                type: object
+                properties:
+                  input:
+                    type: integer
+                    minimum: 0
+                  output:
+                    type: integer
+                    minimum: 0
+                  reasoning:
+                    type: integer
+                    minimum: 0
+                  cacheRead:
+                    type: integer
+                    minimum: 0
+                  cacheWrite:
+                    type: integer
+                    minimum: 0
+                  model:
+                    type: string
+                required:
+                  - input
               metadata:
                 type: object
                 additionalProperties: {}

@@ -71,6 +71,21 @@ export const zAttachment = z.object({
   createdAt: z.number().int(),
 });
 
+/**
+ * What one assistant turn cost, as the provider reported it. `input` excludes
+ * the prompt that came from the provider's cache, so a context reading adds
+ * `input + cacheRead + cacheWrite`.
+ */
+export const zMessageUsage = z.object({
+  input: z.number().int().nonnegative(),
+  output: z.number().int().nonnegative().optional(),
+  reasoning: z.number().int().nonnegative().optional(),
+  cacheRead: z.number().int().nonnegative().optional(),
+  cacheWrite: z.number().int().nonnegative().optional(),
+  /** The model that produced the turn; a session can switch models mid-run. */
+  model: z.string().optional(),
+});
+
 export const zMessage = z.object({
   id: z.string(),
   sessionRef: z.string(),
@@ -79,6 +94,8 @@ export const zMessage = z.object({
   createdAt: z.number().int(),
   completedAt: z.number().int().optional(),
   streaming: z.boolean().optional(),
+  /** Provider-reported cost of this turn. Absent when the provider omits it. */
+  usage: zMessageUsage.optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -228,6 +245,7 @@ export type SessionHistory = z.infer<typeof zSessionHistory>;
 export type MessageRole = z.infer<typeof zMessageRole>;
 export type MessagePart = z.infer<typeof zMessagePart>;
 export type Message = z.infer<typeof zMessage>;
+export type MessageUsage = z.infer<typeof zMessageUsage>;
 export type MessagePage = z.infer<typeof zMessagePage>;
 export type SendAnswerSource = z.infer<typeof zSendAnswerSource>;
 export type SendAnswer = z.infer<typeof zSendAnswer>;

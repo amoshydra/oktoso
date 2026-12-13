@@ -6,6 +6,7 @@ import type {
   Message,
   MessagePage,
   MessagePart,
+  MessageUsage,
   MessagesQuery,
   HistoryFileChange,
   HistoryPrompt,
@@ -191,6 +192,8 @@ interface OpenCodeModel {
   name: string;
   enabled?: boolean;
   type?: string;
+  /** The provider's own limits; only `context` is used by the hub. */
+  limit?: { context?: number; output?: number };
   variants?: Array<{ id: string }>;
 }
 
@@ -508,6 +511,9 @@ export class OpenCodeAdapter implements ProviderAdapter {
           id: `${model.providerID}/${model.modelID}`,
           label: model.name,
           provider: model.providerID,
+          ...(typeof model.limit?.context === "number" && model.limit.context > 0
+            ? { limit: model.limit.context }
+            : {}),
           ...(model.variants && model.variants.length > 0
             ? {
                 variants: model.variants.map((variant) => ({
@@ -2233,6 +2239,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
         createdAt,
         ...(raw.time?.completed ? { completedAt: raw.time.completed } : {}),
         ...(raw.time?.created && !raw.time?.completed ? { streaming: true } : {}),
+        ...(toUsage(raw) ? { usage: toUsage(raw) } : {}),
         ...(raw.error ? { metadata: { error: raw.error } } : {}),
       },
     ];
@@ -2443,6 +2450,38 @@ async function delay(ms: number, signal: AbortSignal): Promise<void> {
       { once: true },
     );
   });
+}
+
+/**
+ * Per-turn usage, kept rather than folded into the session total. A context
+ * reading is `input + cacheRead + cacheWrite` on the newest turn: the cached
+ * prompt is still in the window even though it is billed at a lower rate.
+ */
+function toUsage(raw: OpenCodeMessageRaw): MessageUsage | undefined {
+  const tokens = asRecord(raw.tokens);
+  if (!tokens) return undefined;
+  const count = (value: unknown): number | undefined =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0
+      ? value
+      : undefined;
+  const input = count(tokens.input);
+  if (input === undefined) return undefined;
+  const cache = asRecord(tokens.cache);
+  const output = count(tokens.output);
+  const reasoning = count(tokens.reasoning);
+  const cacheRead = count(cache?.read);
+  const cacheWrite = count(cache?.write);
+  const model = raw.model
+    ? `${raw.model.providerID}/${raw.model.id}`
+    : undefined;
+  return {
+    input,
+    ...(output !== undefined ? { output } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+    ...(model ? { model } : {}),
+  };
 }
 
 function toCompactionPart(raw: OpenCodeMessageRaw): MessagePart | undefined {

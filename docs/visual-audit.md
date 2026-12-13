@@ -4125,3 +4125,38 @@ descendant roll-up, the attention priority, the row title, the grouping order,
 and the active-session merge. Typecheck, 1,469 tests, `brand:check`, and
 `privacy:check` pass. `design:check` waits for the `design-v1.123` tag on the
 commit that lands this revision.
+
+## Context capacity in the details panel (2026-12-13)
+
+**Files.** `packages/contracts/src/messages.ts`,
+`packages/contracts/src/common.ts`,
+`packages/providers/src/opencode/adapter.ts`,
+`apps/web/src/app/context-usage.ts`,
+`apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/app/App.tsx`.
+
+**What changed.** The details panel's Usage section gains a `Context` row under
+`Cost` and `Tokens`: the prompt tokens of the newest turn (fresh input plus the
+cached prompt) against the model's declared window, as `619k of 1M · 62%`. The
+row uses the existing label/value grammar and adds no badge, bar, or color. A
+provider that reports no per-turn usage leaves the row out; a provider that
+publishes no window leaves the used figure alone, with no percentage.
+
+**Rationale.** `Tokens` was the only usage figure and it is spend: the session
+total sums every turn, so a session reading 8.4M could sit in a 1M window at
+half full. Spend and capacity answer different questions, and the second is the
+one that explains latency and compaction. The cached prompt counts toward the
+window even though it is billed cheaply, which is why the reading adds it. The
+row states capacity in the panel rather than the topbar so no new surface,
+width, or responsive rule was introduced; a percentage appears only when the
+provider publishes a window, so a missing figure can never read as a full one.
+
+**Measured.** With a live session the row read `619k of 1M · 62%` at 1440,
+1024, 390, and 320px in both themes, 46px tall, with no horizontal overflow and
+no console errors. Cost and Tokens were unchanged beside it.
+
+**Verification.** Unit tests cover the cached prompt, cache writes, the newest
+turn winning, the per-turn model lookup, the session-model fallback, absent
+usage, all-zero usage, a non-positive window, and the three formats. The
+adapter test asserts the per-turn tokens and the published window survive the
+mapping and that a model without a window carries none. Typecheck, 1,482 tests,
+`openapi:check`, `brand:check`, and `privacy:check` pass.

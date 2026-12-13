@@ -153,6 +153,8 @@ export const zModelOption = z.object({
   id: z.string(),
   label: z.string(),
   provider: z.string().optional(),
+  /** Context window in tokens, when the provider publishes one. */
+  limit: z.number().int().positive().optional(),
   variants: z.array(zModelVariant).optional(),
 });
 

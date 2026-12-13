@@ -19,6 +19,7 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
+import { formatContextReading, type ContextReading } from "./context-usage";
 import { originLabel } from "./session-context";
 import { removeSessionCache } from "./offline-cache";
 import { removeTranscriptCache } from "./transcript-cache";
@@ -1932,6 +1933,8 @@ export const SessionDetails = memo(function SessionDetails(props: {
   provider: Provider | undefined;
   markingRead: boolean;
   interrupting: boolean;
+  /** Prompt tokens of the newest turn, when the provider reported them. */
+  context?: ContextReading;
   onClose: () => void;
   onMarkRead: () => void;
   onInterrupt: () => void;
@@ -2698,7 +2701,7 @@ export const SessionDetails = memo(function SessionDetails(props: {
           />
         </section>
 
-        {session.cost !== undefined || tokens ? (
+        {session.cost !== undefined || tokens || props.context ? (
           <section className="chat-details-section">
             <div className="chat-details-label">Usage</div>
             {session.cost !== undefined ? (
@@ -2712,6 +2715,13 @@ export const SessionDetails = memo(function SessionDetails(props: {
               <Detail
                 label="Tokens"
                 value={formatTokenSummary(tokens, totalTokens)}
+                mono={false}
+              />
+            ) : null}
+            {props.context ? (
+              <Detail
+                label="Context"
+                value={formatContextReading(props.context)}
                 mono={false}
               />
             ) : null}

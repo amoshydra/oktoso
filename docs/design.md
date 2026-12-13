@@ -602,11 +602,29 @@ GET /api/v1/sessions/desktop-opencode%3Ases_123/messages?limit=50&order=asc
       "role": "user",
       "parts": [{ "type": "text", "text": "Fix the auth race" }],
       "createdAt": 1792890000000
+    },
+    {
+      "id": "msg_2",
+      "sessionRef": "desktop-opencode:ses_123",
+      "role": "assistant",
+      "parts": [{ "type": "text", "text": "Done." }],
+      "createdAt": 1792890004000,
+      "completedAt": 1792890010000,
+      "usage": {
+        "input": 1910,
+        "output": 87,
+        "reasoning": 20,
+        "cacheRead": 575744,
+        "cacheWrite": 0,
+        "model": "commandcode/deepseek-v4.1-flash"
+      }
     }
   ],
   "cursor": { "next": "opaque" }
 }
 ```
+
+`usage` is the provider's own count for that turn, kept rather than folded into the session total. `input` excludes the cached prompt, so a client reading how full the window is adds `input + cacheRead + cacheWrite` and compares it with the model's `limit` from the provider options. A provider that reports no per-turn usage omits the field; the session `tokens` remain spend, never capacity, and no client may render one as the other. `model` is the model that produced the turn, because a session can switch models mid-run.
 
 ### Question
 
