@@ -28,7 +28,7 @@ A push is publication. Every agent pushing from this session, and every push
 made on the owner's behalf, must complete this review first — not just the
 script:
 
-1. Run `pnpm privacy:check` and `git diff --check`.
+1. Run `pnpm privacy:check`, `pnpm design:check`, and `git diff --check`.
 2. Read every outgoing commit yourself: `git log @{upstream}..HEAD` and
    `git diff @{upstream}...HEAD` (use `origin/main` when no upstream is set).
    Review the diff, not the file list.
@@ -144,11 +144,14 @@ It serves `docs/prototypes` at `http://<host>:4174/`.
 
 Before calling UI work complete:
 
-- Review dark and light themes.
-- Review 1440px, 1024px, 390px, and 320px widths.
+- Run `pnpm ui:review` against the running hub: it captures dark and light at
+  1440, 1024, 390, and 320px, and reports horizontal overflow, page errors,
+  console errors, and the result of `--probe` per capture. Use `--route` for
+  each screen, `--probe` for state you need asserted, and `--full-page` only
+  when the scroll height matters.
+- Open a PNG only for what text cannot answer: spacing, contrast, and the
+  alignment the probe cannot see.
 - Check overview, inbox, sessions, chat, details, providers, settings, search, and the new-session modal.
-- Confirm no horizontal overflow at narrow widths.
-- Check the browser console for errors.
 - Run `pnpm brand:check`; if it reports changed sources, run `pnpm brand:screens` and commit the images and manifest.
 - Update `docs/ui-ia.md` and `docs/visual-audit.md` when the system changes.
 - Keep the prototype and the written design contract in sync.
@@ -175,6 +178,26 @@ Before adding packages, routes, provider code, storage, or client data layers, r
 - [`docs/performance.md`](docs/performance.md) before changing a live view: per-input state, memo boundaries, streaming work, and what may grow with history.
 
 Keep the dependency rules and vertical-slice order from the code structure document. Do not build all three provider adapters before the OpenCode web slice works.
+
+### Work in fewer round trips
+
+A turn costs a model round trip per tool call; a UI change that takes four
+minutes of shell commands can take fifteen minutes of latency. Keep the step
+count down:
+
+- Gather context in one round: batch independent `grep`/`read`/`glob` calls
+  instead of one narrow shell one-liner per question.
+- Use the edit tool for text changes. Do not rewrite files through heredoc
+  scripts; each one is a turn and a diff you have to re-read.
+- Verify UI with one `pnpm ui:review` call for the whole matrix, not one
+  throwaway Playwright script per look.
+- Sweep the documents once, after the behaviour is settled, not after each
+  edit. Re-read a doc only when a later change contradicts it.
+- Before summarising a change, grep every writer of the field or class you
+  touched. A status that one code path computes and another overwrites is
+  the most common late discovery.
+- Run the targeted test file while iterating and the full suite once, after
+  the last edit, not after each one.
 
 ## Relay protocol
 
