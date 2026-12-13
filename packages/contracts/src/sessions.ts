@@ -41,6 +41,11 @@ export const zSession = z.object({
   agent: z.string().optional(),
   model: z.string().optional(),
   status: zSessionStatus,
+  /**
+   * Hub-derived: direct subagents running that upgraded this row to running
+   * while its own run was not active. Absent when the row runs itself.
+   */
+  runningSubagents: z.number().int().nonnegative().optional(),
   workspace: zSessionWorkspace.optional(),
   /** Hub-owned: hidden from session lists while the provider session stays. */
   archived: z.boolean().optional(),

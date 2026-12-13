@@ -1258,10 +1258,12 @@ describe("SessionService search", () => {
       logger,
     );
 
+    // The running child upgrades the root, so both status and root filters
+    // run against the family status rather than the provider's own row.
     const page = await sessions.list({
       q: "match",
       provider: "a",
-      status: "idle",
+      status: "running",
       scope: "root",
     });
 
@@ -1901,5 +1903,246 @@ describe("SessionService session archive", () => {
     await sessions.refresh();
 
     expect(store.getState().sessionArchives[session.ref]).toBeUndefined();
+  });
+});
+
+describe("SessionService family status", () => {
+  function setup(sessions: Session[]) {
+    const compactSession = vi.fn(async () => ({}) as never);
+    const adapter = {
+      id: "test",
+      capabilities: { compact: true },
+      listSessions: async () => ({
+        data: sessions.map((session) => ({ ...session })),
+        cursor: { next: null, previous: null },
+      }),
+      getSession: async (ref: string) => {
+        const session = sessions.find((candidate) => candidate.ref === ref);
+        if (!session) {
+          throw new ProviderError("not_found", "Session not found", {
+            status: 404,
+          });
+        }
+        return { ...session };
+      },
+      compactSession,
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger, {
+      ttlMs: 60 * 60 * 1_000,
+    });
+    return { service, compactSession };
+  }
+
+  function family() {
+    const root = makeSession({
+      ref: "test:root",
+      title: "Root",
+      updatedAt: 400,
+    });
+    const child = makeSession({
+      ref: "test:child",
+      title: "Child",
+      parentRef: root.ref,
+      updatedAt: 500,
+    });
+    const grandchild = makeSession({
+      ref: "test:grandchild",
+      title: "Grandchild",
+      parentRef: child.ref,
+      status: "running",
+      updatedAt: 600,
+    });
+    return { root, child, grandchild };
+  }
+
+  it("marks every ancestor running while a descendant runs", async () => {
+    const { root, child, grandchild } = family();
+    const { service } = setup([root, child, grandchild]);
+    await service.refresh();
+
+    const page = await service.list({ limit: 10 });
+    expect(
+      page.data.find((session) => session.ref === root.ref),
+    ).toMatchObject({ status: "running", runningSubagents: 1 });
+    expect(
+      page.data.find((session) => session.ref === child.ref),
+    ).toMatchObject({ status: "running", runningSubagents: 1 });
+    expect(
+      page.data.find((session) => session.ref === grandchild.ref)?.runningSubagents,
+    ).toBeUndefined();
+    await expect(service.get(root.ref)).resolves.toMatchObject({
+      status: "running",
+      runningSubagents: 1,
+    });
+    // The cache keeps the provider's raw row so a later refresh is not sticky.
+    expect(service.cachedSession(root.ref)?.status).toBe("idle");
+  });
+
+  it("counts direct active subagents, not every running descendant", async () => {
+    const root = makeSession({
+      ref: "test:root",
+      title: "Root",
+      updatedAt: 400,
+    });
+    const branch = makeSession({
+      ref: "test:branch",
+      title: "Branch",
+      parentRef: root.ref,
+      status: "running",
+      updatedAt: 500,
+    });
+    const nested = makeSession({
+      ref: "test:nested",
+      title: "Nested",
+      parentRef: branch.ref,
+      status: "running",
+      updatedAt: 600,
+    });
+    const sibling = makeSession({
+      ref: "test:sibling",
+      title: "Sibling",
+      parentRef: root.ref,
+      status: "running",
+      updatedAt: 700,
+    });
+    const { service } = setup([root, branch, nested, sibling]);
+    await service.refresh();
+
+    const page = await service.list({ limit: 10 });
+    expect(
+      page.data.find((session) => session.ref === root.ref),
+    ).toMatchObject({ status: "running", runningSubagents: 2 });
+  });
+
+  it("keeps the solid mark when the parent runs its own turn", async () => {
+    const parent = makeSession({
+      ref: "test:parent",
+      title: "Parent",
+      updatedAt: 300,
+    });
+    const root = makeSession({
+      ref: "test:root",
+      title: "Root",
+      parentRef: parent.ref,
+      status: "running",
+      updatedAt: 400,
+    });
+    const child = makeSession({
+      ref: "test:child",
+      title: "Child",
+      parentRef: root.ref,
+      status: "running",
+      updatedAt: 500,
+    });
+    const { service } = setup([parent, root, child]);
+    await service.refresh();
+
+    const page = await service.list({ limit: 10 });
+    expect(
+      page.data.find((session) => session.ref === root.ref),
+    ).toMatchObject({ status: "running" });
+    expect(
+      page.data.find((session) => session.ref === root.ref)?.runningSubagents,
+    ).toBeUndefined();
+    expect(
+      page.data.find((session) => session.ref === parent.ref),
+    ).toMatchObject({ status: "running", runningSubagents: 1 });
+  });
+
+  it("marks an errored ancestor running while a subagent runs", async () => {
+    const root = makeSession({
+      ref: "test:root",
+      title: "Root",
+      status: "error",
+      updatedAt: 400,
+    });
+    const child = makeSession({
+      ref: "test:child",
+      title: "Child",
+      parentRef: root.ref,
+      status: "running",
+      updatedAt: 500,
+    });
+    const { service } = setup([root, child]);
+    await service.refresh();
+
+    await expect(service.get(root.ref)).resolves.toMatchObject({
+      status: "running",
+      runningSubagents: 1,
+    });
+  });
+
+  it("clears the delegated count when the subagent stops", async () => {
+    const { root, child, grandchild } = family();
+    const { service } = setup([root, child, grandchild]);
+    await service.refresh();
+    await expect(service.get(root.ref)).resolves.toMatchObject({
+      status: "running",
+      runningSubagents: 1,
+    });
+
+    grandchild.status = "idle";
+    await service.refresh();
+    const page = await service.list({ limit: 10 });
+    expect(page.data.find((session) => session.ref === root.ref)).toMatchObject({
+      status: "idle",
+    });
+    expect(
+      page.data.find((session) => session.ref === root.ref)?.runningSubagents,
+    ).toBeUndefined();
+  });
+
+  it("matches the running filter through descendants", async () => {
+    const { root, child, grandchild } = family();
+    const sibling = makeSession({
+      ref: "test:sibling",
+      title: "Sibling",
+      updatedAt: 300,
+    });
+    const { service } = setup([root, child, grandchild, sibling]);
+    await service.refresh();
+
+    const page = await service.list({ limit: 10, status: "running" });
+    expect(page.data.map((session) => session.ref)).toEqual([
+      grandchild.ref,
+      child.ref,
+      root.ref,
+    ]);
+  });
+
+  it("does not inherit an error from a failed child", async () => {
+    const root = makeSession({
+      ref: "test:root",
+      title: "Root",
+      updatedAt: 400,
+    });
+    const child = makeSession({
+      ref: "test:child",
+      title: "Child",
+      parentRef: root.ref,
+      status: "error",
+      updatedAt: 500,
+    });
+    const { service } = setup([root, child]);
+    await service.refresh();
+
+    const page = await service.list({ limit: 10 });
+    expect(
+      page.data.find((session) => session.ref === root.ref)?.status,
+    ).toBe("idle");
+    expect(
+      page.data.find((session) => session.ref === child.ref)?.status,
+    ).toBe("error");
+  });
+
+  it("refuses to compact a parent while a subagent runs", async () => {
+    const { root, child, grandchild } = family();
+    const { service, compactSession } = setup([root, child, grandchild]);
+    await service.refresh();
+
+    await expect(service.compact(root.ref)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(compactSession).not.toHaveBeenCalled();
   });
 });

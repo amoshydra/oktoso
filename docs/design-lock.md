@@ -1,12 +1,13 @@
-# Design Lock — v1.121
+# Design Lock — v1.122
 
 Status: **frozen**.
 
-- Version: `design-v1.121`
-- Parent: `design-v1.120`
+- Version: `design-v1.122`
+- Parent: `design-v1.121`
 - Date: 2026-12-13
-- Git tag: `design-v1.121`
+- Git tag: `design-v1.122`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.122 scope: the hollow success ring for a parent running through a subagent.
 - v1.121 scope: model, agent, and reasoning switches during a run, applying from the next model call.
 - v1.120 scope: large-payload budgets, JSON pretty-printing, payload stubs, the full-screen code reader, base64 handling, and paired tool/relay wrapper extraction.
 - v1.119 scope: lazy code-fence syntax highlighting, the string-literal color token, and whole-message JSON blocks.
@@ -2213,6 +2214,18 @@ Steer and queue reach a running agent, but the composer disabled Agent, Model, a
 - **No token change.** No type, spacing, radius, colour, or component grammar changes. The sheet, chip, and bar geometry are untouched.
 
 Verified in the chat e2e with a running session fixture: the Agent and Model selects are enabled, the note reads `Applies from the next model call.`, choosing another model posts the selection while the run is active, and the sheet reports no horizontal overflow at 1440, 1024, 390, and 320px. A second chat e2e opens a Hermes session, reads its provider catalog, and selects a model. Adapter tests cover catalog mapping, raw-model qualification, the session lock, and the per-run model body. Live, the adapter read the authenticated catalog and returned a provider-qualified session model. The copy reuses the existing footer role, so no type, spacing, radius, or colour token changed.
+
+## Delegated running mark (v1.122)
+
+A parent can be active only because a subagent is still running; the provider reports the parent's own turn as idle. The row must say "the family is running" without pretending that the row's own turn is executing, and without adding a second dot, a second hue, or a visible count.
+
+- **One dot, two fills.** A session running its own turn keeps the solid success dot. A session upgraded to running by a running subagent uses the same success color as a 1.5px hollow ring on the existing dot: 7px on list rows, 6px in the experimental C sidebar. The faint 3px success halo stays.
+- **Children stay solid.** A subagent that is executing keeps the solid dot. The existing nesting and rail carry the parent/child relationship; the dot only says which row is doing the work.
+- **Count in the label, not the row.** The hub adds `runningSubagents` only when a row's own run is not the source. The accessible name reads `running in N subagents`. The visible row adds no count and no second mark.
+- **No other state changes.** Error stays a filled danger dot. Idle and offline stay faint, and C still hides them. A session that is itself running stays solid even when it also has running children.
+- **No new token.** The mark uses `--success` and the existing halo. No type, spacing, radius, palette, or component geometry changed.
+
+The mark was reviewed against the live session list with the rollup applied to the response: the reported parent rendered one hollow dot at 6px in C and 7px on the Sessions page, its label read `running in 3 subagents`, and own runs and executing children stayed solid. Both themes showed no horizontal overflow or console errors at 1440 and 390px. The ring measures 10.1–11.4:1 against the dark surfaces and 6.6:1 against the light sidebar. Unit tests cover the family count, a parent that runs itself, an errored ancestor, clearing the count, the dot class, and the accessible names. Typecheck, 1,443 tests, `brand:check`, and `privacy:check` pass.
 
 ## Change policy
 

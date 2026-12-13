@@ -103,6 +103,13 @@ Open <http://127.0.0.1:4174>.
   and `scrollHeight` for each action. Both modes held `scrollTop` through a
   reorder; the live jerk came from FLIP transforms growing the scrollable
   overflow, not from flow layout, and is fixed by clipping the group box.
+- [Session status family prototype](session-status-family.html) — compare seven
+  marks for a parent that is running through a subagent while its own turn is
+  idle: the current solid dot, a hollow ring, a nested dot, a split fill, a
+  muted fill, a solid dot with a branch glyph, and a solid dot with a running
+  count. Shows the C sidebar at actual size with 5× dot enlargements, the error
+  and idle grammar, both themes, and the screen-reader names. The hollow ring is
+  the chosen production mark.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.

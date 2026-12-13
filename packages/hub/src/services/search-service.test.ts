@@ -53,6 +53,7 @@ async function setup(
     index,
     sessions: {
       peek: (ref: string) => sessions.get(ref),
+      statusFor: (ref: string) => sessions.get(ref)?.status,
       isArchived: () => false,
     } as unknown as SessionService,
   });

@@ -60,7 +60,12 @@ export class SearchService {
     for (const hit of best.values()) {
       const session = this.options.sessions.peek(hit.ref);
       if (this.options.sessions.isArchived(hit.ref)) continue;
-      if (query.status && session?.status !== query.status) continue;
+      if (
+        query.status &&
+        this.options.sessions.statusFor(hit.ref) !== query.status
+      ) {
+        continue;
+      }
       const directory = session?.directory;
       rows.push({
         ref: hit.ref,

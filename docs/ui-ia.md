@@ -272,7 +272,7 @@ The sessions view is the full browsing surface.
 
 ### Session row
 
-- One status dot: running, idle, error, offline. The row does not repeat the status as a pill; the accessible name carries the status word.
+- One status dot: running, idle, error, offline. The row does not repeat the status as a pill; the accessible name carries the status word. A parent reports running while any subagent descendant runs, even after its own turn has ended. A session running its own turn keeps the solid success dot; a session upgraded by a running subagent uses the same success color as a 1.5px hollow ring on the existing dot, with the same faint halo. The accessible name reads `running in N subagents`. A failed subagent does not turn a successful parent into an error; that failure stays on the child row.
 - Provider status is authoritative, with two resilience rules: a forked session with no busy/idle history is idle, and a busy run that has not updated for 30 minutes is treated as idle so the composer does not stay on Steer forever. A provider 404 removes the cached session instead of keeping a zombie header.
 - Title, truncated to one line.
 - Provider badge with the provider name.

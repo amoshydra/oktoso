@@ -81,6 +81,62 @@ function familyParentRef(session: Session): string | undefined {
   return session.parentRef ?? session.forkRef;
 }
 
+/**
+ * A provider can report a parent as idle while one of its subagents is still
+ * running: the parent's own turn has finished, but the family is active. For
+ * status purposes a running descendant makes every ancestor running, and the
+ * ancestor carries the descendant count so clients can show a delegated mark
+ * instead of the solid mark of a session running its own turn. A session that
+ * is already running keeps the solid mark: its own work is the source.
+ *
+ * Error is not inherited: a failed child does not turn a successful parent
+ * into an error, because the parent may have handled the failure and
+ * completed.
+ */
+export function withRunningDescendants(sessions: Session[]): Session[] {
+  const byRef = new Map(sessions.map((session) => [session.ref, session]));
+  const children = new Map<string, string[]>();
+  for (const session of sessions) {
+    if (!session.parentRef) continue;
+    const list = children.get(session.parentRef) ?? [];
+    list.push(session.ref);
+    children.set(session.parentRef, list);
+  }
+
+  const active = new Set<string>();
+  const upgraded = new Set<string>();
+
+  for (const session of sessions) {
+    if (session.status !== "running") continue;
+    active.add(session.ref);
+    const seen = new Set<string>([session.ref]);
+    let parentRef = session.parentRef;
+    while (parentRef && !seen.has(parentRef)) {
+      const parent = byRef.get(parentRef);
+      if (!parent || parent.status === "offline") break;
+      seen.add(parent.ref);
+      active.add(parent.ref);
+      if (parent.status !== "running") upgraded.add(parent.ref);
+      parentRef = parent.parentRef;
+    }
+  }
+
+  if (upgraded.size === 0) return sessions;
+  return sessions.map((session) => {
+    if (!upgraded.has(session.ref)) return session;
+    // Count direct subagent branches that are active. That is the same unit
+    // as the row's disclosure ("N subagents · M running").
+    const runningSubagents = (children.get(session.ref) ?? []).filter((ref) =>
+      active.has(ref),
+    ).length;
+    return {
+      ...session,
+      status: "running",
+      runningSubagents,
+    };
+  });
+}
+
 export interface SessionServiceOptions {
   ttlMs?: number;
   now?: () => number;
@@ -273,13 +329,11 @@ export class SessionService {
       // Warm cache: return immediately while the refresh continues in the
       // background. Slow or offline providers must not hold up the response.
     }
+    const visible = [...this.sessions.values()].map((session) =>
+      this.withSessionArchive(this.withArchive(session)),
+    );
     return this.paginate(
-      this.filterSessions(
-        [...this.sessions.values()].map((session) =>
-          this.withSessionArchive(this.withArchive(session)),
-        ),
-        query,
-      ),
+      this.filterSessions(withRunningDescendants(visible), query),
       query,
     );
   }
@@ -483,7 +537,10 @@ export class SessionService {
 
     // Provider cursors are opaque, so cross-provider search stays single-page.
     return {
-      data: this.filterSessions([...merged.values()], query).slice(0, limit),
+      data: this.filterSessions(
+        withRunningDescendants([...merged.values()]),
+        query,
+      ).slice(0, limit),
       cursor: { next: null, previous: null },
       ...(warnings.length > 0 ? { warnings } : {}),
     };
@@ -492,6 +549,12 @@ export class SessionService {
   /** Cached session metadata; never asks the provider. */
   peek(ref: string): Session | undefined {
     return this.sessions.get(ref);
+  }
+
+  /** Cached status including activity in running subagent descendants. */
+  statusFor(ref: string): Session["status"] | undefined {
+    const session = this.sessions.get(ref);
+    return session ? this.withFamilyStatus(session).status : undefined;
   }
 
   /** Hub-owned archive flag, for services that read the cache directly. */
@@ -522,13 +585,17 @@ export class SessionService {
     if (!adapter) {
       const cached = this.sessions.get(ref);
       if (!cached) throw notFound("Session not found");
-      return this.withSessionArchive(cached);
+      return this.withSessionArchive(this.withFamilyStatus(cached));
     }
 
     const unavailable = providerUnavailableReason(this.registry, adapter.id);
     if (unavailable) {
       const cached = this.sessions.get(ref);
-      if (cached) return this.withSessionArchive(this.withArchive(cached));
+      if (cached) {
+        return this.withSessionArchive(
+          this.withFamilyStatus(this.withArchive(cached)),
+        );
+      }
       throw providerOfflineError(adapter.id, unavailable);
     }
 
@@ -554,7 +621,7 @@ export class SessionService {
         }
       }
       this.sessions.set(session.ref, session);
-      return this.withSessionArchive(session);
+      return this.withSessionArchive(this.withFamilyStatus(session));
     } catch (error) {
       if (error instanceof ProviderError && error.code === "not_found") {
         // The provider deleted the session. Do not keep a cached zombie that
@@ -573,9 +640,28 @@ export class SessionService {
         throw error;
       }
       const cached = this.sessions.get(ref);
-      if (cached) return this.withSessionArchive(this.withArchive(cached));
+      if (cached) {
+        return this.withSessionArchive(
+          this.withFamilyStatus(this.withArchive(cached)),
+        );
+      }
       throw error;
     }
+  }
+
+  /**
+   * The status a caller should show for one session: its own status, upgraded
+   * to running while any descendant is active. The cache keeps the provider's
+   * raw status so a refresh can still report the run that actually ended.
+   */
+  private withFamilyStatus(session: Session): Session {
+    const all = new Map(this.sessions);
+    all.set(session.ref, session);
+    return (
+      withRunningDescendants([...all.values()]).find(
+        (candidate) => candidate.ref === session.ref,
+      ) ?? session
+    );
   }
 
   /**
@@ -1610,7 +1696,7 @@ export class SessionService {
     }
     this.assertProviderAvailable(adapter.id);
     const session = this.sessions.get(ref);
-    if (session?.status === "running") {
+    if (session && this.withFamilyStatus(session).status === "running") {
       throw conflict("The session is running; wait for the turn to finish");
     }
     await adapter.compactSession(

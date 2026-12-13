@@ -11,6 +11,7 @@ import type { ConnectionStatus } from "@amoshydra/oktoso-client";
 import type { IconName } from "./Icon";
 import { groupModelOptions } from "./model-options";
 import { DEFAULT_ROUTE, type Route } from "./router";
+import { sessionStatusText } from "./session-status";
 import { isSessionUnread } from "./session-unread";
 
 export const TOKEN_KEY = "oktoso-token";
@@ -206,7 +207,7 @@ export function searchResultLabel(
     parentTitle ? `of ${parentTitle}` : undefined,
     providerLabel(session.providerID),
     session.project ?? session.directory,
-    session.status,
+    sessionStatusText(session),
     ...cues,
   ]
     .filter(Boolean)

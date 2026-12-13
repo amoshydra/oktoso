@@ -17,8 +17,8 @@
     "docs/brand/banner.html": "518d4827de1ed6256787886ddee1719f65fd82574c0064d20ce3998ed72ff179",
     "apps/web/src/app/App.tsx": "5d183d2c8c4c213ecedba1c80d8190aeddcc9760ee23ef0432cf0caf06f72d05",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
-    "apps/web/src/app/markdown.ts": "1352e94fb8d19e7c6b8c3072719e147c78117a943bc7e27748d721c6a9aaf55a",
-    "apps/web/src/styles.css": "8eb1c803b5739ebe638048d69ca0b97177a50b7c0a6ca1962e4f1e2c1e8f8b46",
+    "apps/web/src/app/markdown.ts": "d58a374a16e63a93415d1ef8ef523f2f08a0ef31a1184e49e25797b0470709eb",
+    "apps/web/src/styles.css": "1fbbb6bb4f5d55dba4871abf25ea9164578aa1ce0ef66e54ac7d8abcb2f7f488",
     "packages/ui/src/tokens.css": "2d7b15f00aed0488e0dae71eff233436df2b5d9a8c21895bc852c20fb7c1a25f",
     "packages/ui/src/base.css": "c2618249480b726427b61a544bab8f5ddadb2236020c2a9208b06ed548d4ccf1"
   },

@@ -4020,3 +4020,46 @@ rows) still changes total height once, without bouncing back.
 **Verification.** Reviewed live at 1440px in dark mode; the folder rail and
 hover/focus states remain visible at the clip margin. Typecheck, 1,355 tests,
 `brand:check`, and `privacy:check` pass.
+
+## Delegated running mark (2026-12-13)
+
+**Files.** `packages/contracts/src/sessions.ts`,
+`packages/hub/src/services/session-service.ts`,
+`apps/web/src/app/session-status.ts`,
+`apps/web/src/app/SessionRow.tsx`, `apps/web/src/app/app-helpers.tsx`,
+`apps/web/src/styles.css`, `docs/prototypes/session-status-family.html`.
+
+**What changed.** A parent can be active only because a subagent is still
+running; the provider reports the parent's own turn as idle. The hub still
+reports that row as running, and now adds `runningSubagents` — the number of
+direct subagent branches that carry the run — only when the row's own run is
+not the source. A session running its own turn keeps the solid success dot. A
+session upgraded by a subagent uses the same success color as a 1.5px hollow
+ring on the existing dot: 7px on list rows, 6px in the experimental C sidebar.
+The faint 3px success halo stays. Children that are executing keep the solid
+dot. The accessible name reads `running in N subagents`; the visible row adds
+no count and no second mark.
+
+**Rationale.** The state changes from “this row is executing” to “the family is
+executing below this row”, so the dot changes shape rather than hue. A second
+status color would compete with error, a second dot would repeat the unread
+grammar, and a visible count would crowd the 300px sidebar. A filled dot at
+reduced opacity read as stale or disabled, and a split fill read as a rendering
+artifact at 6px. The hollow ring was the only mark that stayed legible at 6px,
+kept one silhouette, and did not add width. The children remain solid because
+they are the sessions actually executing; the existing nesting and rail carry
+the hierarchy.
+
+**Measured.** The success ring measures 10.1:1 to 11.4:1 against the dark
+sidebar, surface, and active surfaces, and 6.6:1 against the light sidebar,
+above the 3:1 graphic floor. With the live session list the reported parent
+rendered one `session-status-dot running delegated` at 6px in C and 7px on the
+Sessions page; its accessible name read `running in 3 subagents`. The solid
+running rows and the executing children were unchanged. The Sessions page and
+the C sidebar showed no horizontal overflow at 1440 and 390px in both themes,
+and the console reported no errors.
+
+**Verification.** Unit tests cover the family rollup count, a parent that runs
+its own turn (solid), an errored ancestor, clearing the count when the subagent
+stops, the dot class, and the singular/plural accessible names. Typecheck,
+1,443 tests, `brand:check`, and `privacy:check` pass.

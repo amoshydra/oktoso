@@ -2,6 +2,7 @@ import type { Session } from "@amoshydra/oktoso-contracts";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import { rowTitle, sessionFolderContext } from "./session-context";
+import { sessionStatusDotClass } from "./session-status";
 import { isSessionUnread } from "./session-unread";
 
 export interface SessionRowProps {
@@ -149,7 +150,7 @@ export function SessionRow(props: SessionRowProps) {
     if (props.layout === "b") {
       return (
         <button {...common}>
-          <span className={`session-status-dot ${session.status}`} />
+          <span className={sessionStatusDotClass(session)} />
           {experimentalPath(props)}
           {timeAndAttention(props)}
           <span className="session-row-exp-titleline session-row-exp-b-title">
@@ -166,7 +167,7 @@ export function SessionRow(props: SessionRowProps) {
 
     return (
       <button {...common}>
-        <span className={`session-status-dot ${session.status}`} />
+        <span className={sessionStatusDotClass(session)} />
         <span className="session-row-exp-main">
           {experimentalTitle(props)}
           {props.layout === "a" ? (
@@ -196,7 +197,7 @@ export function SessionRow(props: SessionRowProps) {
       aria-label={props.ariaLabel}
       onClick={props.onOpen}
     >
-      <span className={`session-status-dot ${session.status}`} />
+      <span className={sessionStatusDotClass(session)} />
       <span className="session-list-main">
         <strong>{rawTitle}</strong>
         {props.metaPrefix ? (

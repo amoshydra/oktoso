@@ -276,4 +276,58 @@ describe("mergeActiveSession", () => {
 
     expect(merged.map((item) => item.ref)).toEqual(["a:new", "a:old"]);
   });
+
+  it("keeps the list's delegated state over an older active snapshot", () => {
+    const settled = [
+      session({
+        ref: "a:root",
+        updatedAt: 20,
+        status: "running",
+        runningSubagents: 3,
+      }),
+    ];
+    const merged = mergeActiveSession(
+      settled,
+      session({ ref: "a:root", updatedAt: 10 }),
+    );
+
+    expect(merged[0]).toMatchObject({
+      status: "running",
+      runningSubagents: 3,
+    });
+  });
+
+  it("lets the open session's own run win over a delegated list row", () => {
+    const settled = [
+      session({
+        ref: "a:root",
+        updatedAt: 20,
+        status: "running",
+        runningSubagents: 3,
+      }),
+    ];
+    const merged = mergeActiveSession(
+      settled,
+      session({ ref: "a:root", status: "running", updatedAt: 30 }),
+    );
+
+    expect(merged[0]).toMatchObject({ status: "running" });
+    expect(merged[0]!.runningSubagents).toBeUndefined();
+  });
+
+  it("drops a stale family count when the list says the family stopped", () => {
+    const settled = [session({ ref: "a:root", updatedAt: 20 })];
+    const merged = mergeActiveSession(
+      settled,
+      session({
+        ref: "a:root",
+        updatedAt: 10,
+        status: "running",
+        runningSubagents: 3,
+      }),
+    );
+
+    expect(merged[0]).toMatchObject({ status: "idle" });
+    expect(merged[0]!.runningSubagents).toBeUndefined();
+  });
 });

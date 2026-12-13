@@ -131,8 +131,30 @@ export function mergeActiveSession(
   if (!active) return [...sessions];
   const index = sessions.findIndex((session) => session.ref === active.ref);
   if (index === -1) return [...sessions, active];
+  const settled = sessions[index]!;
+  const merged: Session = { ...active, updatedAt: settled.updatedAt };
+  const settledBelow = settled.runningSubagents ?? 0;
+  const activeRunsItself =
+    active.status === "running" && (active.runningSubagents ?? 0) === 0;
+
+  if (activeRunsItself) {
+    // The open session started its own turn; the list may still describe the
+    // previous delegated state.
+    delete merged.runningSubagents;
+  } else if (settledBelow > 0) {
+    // The list's rollup is the only source of the family count, and it is
+    // fresher than an active snapshot that predates a subagent starting.
+    merged.status = "running";
+    merged.runningSubagents = settledBelow;
+  } else if ((merged.runningSubagents ?? 0) > 0) {
+    // The active snapshot still describes a family run the fresh list no
+    // longer reports.
+    merged.status = settled.status;
+    delete merged.runningSubagents;
+  }
+
   const next = sessions.slice();
-  next[index] = { ...active, updatedAt: sessions[index]!.updatedAt };
+  next[index] = merged;
   return next;
 }
 
