@@ -47,3 +47,10 @@ Benchmark the pure derivations against synthetic transcripts before and after a
 change, and report what is measured and what is modelled separately. A cost
 model with visible assumptions is more useful than a single number, and a
 browser profile is the only way to defend an absolute figure.
+
+For a render-path change, a throwaway harness that mounts the real rows inside
+the real stylesheet, renders a synthetic transcript, and drives one upsert with
+`flushSync` is enough to compare two implementations. Measure a production
+build: React in development mode inflates the render half by two to three times.
+Include the scroll pin in the measurement, and measure without it too — the
+difference is layout, and it is often the larger half.
