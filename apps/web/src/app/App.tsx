@@ -14,7 +14,6 @@ import {
   type RefObject,
 } from "react";
 import {
-  artifactPathsFromMessages,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_ATTACHMENT_BYTES,
 } from "@amoshydra/oktoso-contracts";
@@ -209,6 +208,10 @@ import {
   type StepKind,
   type StepStatus,
 } from "./activity";
+import {
+  artifactPathsIncremental,
+  subagentRefsIncremental,
+} from "./transcript-derivations";
 import {
   answeredQuestions,
   type AnsweredQuestionPart,
@@ -4354,11 +4357,15 @@ function SessionDetail(props: {
     if (loading) return;
     const scroller = getScroller();
     if (!scroller) return;
+    // A reader scrolled up is not following the stream. Reading scrollHeight
+    // here would force a reflow of the whole transcript for nothing, so this
+    // effect only runs while the view is pinned to the bottom.
+    if (!atBottomRef.current) return;
     const frame = requestAnimationFrame(() => {
       if (atBottomRef.current && !stepPanelOpen) {
         scroller.scrollTop = scroller.scrollHeight;
+        updateScrollState();
       }
-      updateScrollState();
     });
     return () => cancelAnimationFrame(frame);
   }, [loading, messages, stepPanelOpen, updateScrollState]);
@@ -4796,7 +4803,7 @@ function SessionDetail(props: {
               : "Sending starts a new branch"
           : draftStatusLabel(draftStatus);
   const artifactPaths = useMemo(
-    () => artifactPathsFromMessages(messages, session?.directory),
+    () => artifactPathsIncremental(messages, session?.directory),
     [messages, session?.directory],
   );
   // Stable identity matters: it is a prop of the memoized transcript, and a
@@ -4825,17 +4832,16 @@ function SessionDetail(props: {
   );
   // A background subagent's launch call completes immediately, so the tool
   // part keeps a stale `running` status. Liveness comes from the child session.
-  const subagentRefs = useMemo(() => {
-    const refs = new Set<string>();
-    for (const message of messages) {
-      for (const part of message.parts) {
-        if (part.type !== "tool" || toolKind(part.name) !== "subagent") continue;
-        const ref = subagentRef(part, session?.providerID);
-        if (ref) refs.add(ref);
-      }
-    }
-    return [...refs].sort();
-  }, [messages, session?.providerID]);
+  const subagentRefsRaw = useMemo(
+    () => subagentRefsIncremental(messages, session?.providerID),
+    [messages, session?.providerID],
+  );
+  // Content-stable identity: the derivation returns a fresh array on every
+  // transcript update, and these refs feed callbacks and effects that fetch
+  // child sessions. Without this, a streaming answer would refetch every child
+  // on every coalesced update.
+  const subagentKey = subagentRefsRaw.join("\n");
+  const stableSubagentRefs = useMemo(() => subagentRefsRaw, [subagentKey]);
 
   // One stable action map for the memoized transcript. Each entry forwards to
   // the handler from the latest render, so typing in the composer does not
@@ -4891,16 +4897,16 @@ function SessionDetail(props: {
   const [liveShells, setLiveShells] = useState<Shell[]>([]);
 
   const refreshChildren = useCallback(async () => {
-    if (subagentRefs.length === 0) return;
+    if (stableSubagentRefs.length === 0) return;
     const results = await Promise.allSettled(
-      subagentRefs.map(async (ref) => {
+      stableSubagentRefs.map(async (ref) => {
         const child = await props.client.session(ref);
         return [ref, child.status] as const;
       }),
     );
     setChildStatus((current) => {
       const next = { ...current };
-      subagentRefs.forEach((ref, index) => {
+      stableSubagentRefs.forEach((ref, index) => {
         const result = results[index];
         next[ref] =
           result && result.status === "fulfilled"
@@ -4909,28 +4915,30 @@ function SessionDetail(props: {
       });
       return next;
     });
-  }, [props.client, subagentRefs]);
+  }, [props.client, stableSubagentRefs]);
 
   useEffect(() => {
     void refreshChildren().catch(() => undefined);
   }, [refreshChildren]);
 
   useEffect(() => {
-    const live = subagentRefs.some((ref) => childStatus[ref] === "running");
+    const live = stableSubagentRefs.some(
+      (ref) => childStatus[ref] === "running",
+    );
     if (!live) return;
     const timer = setInterval(() => void refreshChildren().catch(() => undefined), 15_000);
     return () => clearInterval(timer);
-  }, [childStatus, refreshChildren, subagentRefs]);
+  }, [childStatus, refreshChildren, stableSubagentRefs]);
 
   useEffect(() => {
     const touched = props.events.some(
       (event) =>
         event.type.startsWith("session.") &&
         typeof event.sessionRef === "string" &&
-        subagentRefs.includes(event.sessionRef),
+        stableSubagentRefs.includes(event.sessionRef),
     );
     if (touched) void refreshChildren().catch(() => undefined);
-  }, [props.events, refreshChildren, subagentRefs]);
+  }, [props.events, refreshChildren, stableSubagentRefs]);
 
   const refreshShells = useCallback(async () => {
     if (!session?.providerID) return;

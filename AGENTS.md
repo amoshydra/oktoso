@@ -172,6 +172,7 @@ Before adding packages, routes, provider code, storage, or client data layers, r
 - [`docs/design.md`](docs/design.md) for the architecture and provider model.
 - [`docs/plan.md`](docs/plan.md) for milestones and acceptance criteria.
 - [`docs/code-structure.md`](docs/code-structure.md) for the repository layout, module boundaries, API additions, and task order.
+- [`docs/performance.md`](docs/performance.md) before changing a live view: per-input state, memo boundaries, streaming work, and what may grow with history.
 
 Keep the dependency rules and vertical-slice order from the code structure document. Do not build all three provider adapters before the OpenCode web slice works.
 

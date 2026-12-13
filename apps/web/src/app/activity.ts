@@ -193,10 +193,23 @@ export function messageSegments(parts: MessagePart[]): MessageSegment[] {
   return segments;
 }
 
-export function stepsFromMessages(messages: Message[]): ActivityStep[] {
-  return messages.flatMap((message) =>
-    stepsFromParts(message.parts, `${message.id}:`),
-  );
+/**
+ * Steps are derived from immutable message objects: a stream update replaces
+ * one message and leaves the rest of the transcript untouched. Caching by
+ * object identity means a whole-transcript derivation only recomputes the
+ * message that actually changed.
+ */
+const stepsCache = new WeakMap<Message, ActivityStep[]>();
+
+export function stepsFromMessages(messages: readonly Message[]): ActivityStep[] {
+  return messages.flatMap((message) => {
+    let steps = stepsCache.get(message);
+    if (!steps) {
+      steps = stepsFromParts(message.parts, `${message.id}:`);
+      stepsCache.set(message, steps);
+    }
+    return steps;
+  });
 }
 
 export function stepMetric(

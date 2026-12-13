@@ -641,7 +641,7 @@ export function BranchPicker(props: {
   );
 }
 
-export function TranscriptMessage(props: {
+function TranscriptMessageImpl(props: {
   message: Message;
   focused?: boolean;
   client: HubClient;
@@ -819,6 +819,7 @@ export function TranscriptMessage(props: {
                         client={props.client}
                         resource={props.resource}
                         onPreviewFile={props.onPreviewFile}
+                        streaming={message.streaming === true}
                       />
                     ))
                   ) : (
@@ -976,6 +977,8 @@ export function TranscriptMessage(props: {
   );
 }
 
+export const TranscriptMessage = memo(TranscriptMessageImpl);
+
 function stepStatusLabel(status: StepStatus): string {
   return status === "error"
     ? "error"
@@ -1032,7 +1035,7 @@ function stepSubtitle(step: ActivityStep): string {
  * Provider parts are resolved here - subagent status comes from the session
  * list - and then handed to the one renderer as the common view model.
  */
-export function ActivityTiles(props: {
+function ActivityTilesImpl(props: {
   steps: ActivityStep[];
   client: HubClient;
   resource: ResourceContext;
@@ -1095,6 +1098,8 @@ export function ActivityTiles(props: {
     />
   );
 }
+
+export const ActivityTiles = memo(ActivityTilesImpl);
 
 function StepPanel(props: {
   step: ActivityStep;
@@ -1498,7 +1503,7 @@ function StepBody(props: {
   );
 }
 
-export function CompactionRow(props: {
+function CompactionRowImpl(props: {
   message: Message;
   client: HubClient;
   resource: ResourceContext;
@@ -1605,7 +1610,9 @@ export function CompactionRow(props: {
   );
 }
 
-export function ShellRow(props: {
+export const CompactionRow = memo(CompactionRowImpl);
+
+function ShellRowImpl(props: {
   message: Message;
   client?: HubClient;
   providerID?: string;
@@ -1726,6 +1733,8 @@ export function ShellRow(props: {
   );
 }
 
+export const ShellRow = memo(ShellRowImpl);
+
 /** Decorative placeholders while the first transcript page loads. */
 export function TranscriptSkeleton() {
   return (
@@ -1747,13 +1756,15 @@ export function TranscriptSkeleton() {
   );
 }
 
-export function DateSeparator(props: { at: number }) {
+function DateSeparatorImpl(props: { at: number }) {
   return (
     <div className="chat-date-separator">
       <span>{dateLabel(props.at)}</span>
     </div>
   );
 }
+
+export const DateSeparator = memo(DateSeparatorImpl);
 
 function LineageRow(props: {
   node: SessionLineageNode;
@@ -2879,11 +2890,13 @@ export const SessionDetails = memo(function SessionDetails(props: {
   );
 });
 
-export function MessagePartView(props: {
+function MessagePartViewImpl(props: {
   part: MessagePart;
   client: HubClient;
   resource: ResourceContext;
   onPreviewFile?: (path: string) => void;
+  /** The message is still growing: render plain text, not Markdown. */
+  streaming?: boolean;
 }) {
   const part = props.part;
   if (part.type === "tool") {
@@ -2898,6 +2911,11 @@ export function MessagePartView(props: {
     return null;
   }
   if (part.type === "text") {
+    // Parsing and sanitising Markdown is linear in the answer, and a streaming
+    // message changes every coalesced update. Plain text until it settles.
+    if (props.streaming) {
+      return <div className="message-streaming-text">{part.text}</div>;
+    }
     return (
       <Markdown
         text={part.text}
@@ -3026,6 +3044,8 @@ export function MessagePartView(props: {
     </details>
   );
 }
+
+export const MessagePartView = memo(MessagePartViewImpl);
 
 async function downloadDataUrl(url: string, name: string): Promise<void> {
   const response = await fetch(url);

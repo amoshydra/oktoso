@@ -95,20 +95,18 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
           (point) => point.messageId === item.message.id,
         )}
         branchBusy={props.branchBusy === item.message.id}
-        onSwitchBranch={(point, siblingId) =>
-          actions.switchBranch(point, siblingId)
-        }
+        onSwitchBranch={actions.switchBranch}
         canRetry={props.canRetry}
         retryBusy={props.retryBusy === item.message.id}
-        onRetry={(messageId) => actions.retry(messageId)}
+        onRetry={actions.retry}
         canContinue={props.canContinue}
         continueBusy={props.continueBusy === item.message.id}
-        onContinue={(messageId) => actions.continueTurn(messageId)}
-        onRetryOptimistic={(message) => actions.retryOptimistic(message)}
+        onContinue={actions.continueTurn}
+        onRetryOptimistic={actions.retryOptimistic}
         onDiscardOptimistic={actions.discardOptimistic}
         canEdit={props.canEdit}
         editMode={props.editMode}
-        onEdit={(message) => actions.edit(message)}
+        onEdit={actions.edit}
         editing={props.editingMessageID === item.message.id}
         editText={
           props.editingMessageID === item.message.id ? props.editText : ""
@@ -116,15 +114,13 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
         editBusy={props.editBusy}
         editError={props.editError}
         editDraftStatus={props.editDraftStatus}
-        onEditTextChange={(value) => actions.editTextChange(value)}
-        onSaveEdit={() => actions.saveEdit()}
-        onCancelEdit={() => actions.cancelEdit()}
+        onEditTextChange={actions.editTextChange}
+        onSaveEdit={actions.saveEdit}
+        onCancelEdit={actions.cancelEdit}
         suppressError={props.suppressError}
-        onPreviewFile={(path) => actions.previewFile(path)}
-        onOpenSession={(ref) => actions.openSession(ref)}
-        onStepOpenChange={(ownerID, open) =>
-          actions.stepOpenChange(ownerID, open)
-        }
+        onPreviewFile={actions.previewFile}
+        onOpenSession={actions.openSession}
+        onStepOpenChange={actions.stepOpenChange}
         subagentStatus={props.subagentStatus}
         speechEnabled={props.speechEnabled}
       />
@@ -188,11 +184,9 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
           steps={item.steps}
           client={props.client}
           resource={props.resource}
-          onPreviewFile={(path) => actions.previewFile(path)}
-          onOpenSession={(ref) => actions.openSession(ref)}
-          onStepOpenChange={(ownerID, open) =>
-            actions.stepOpenChange(ownerID, open)
-          }
+          onPreviewFile={actions.previewFile}
+          onOpenSession={actions.openSession}
+          onStepOpenChange={actions.stepOpenChange}
           subagentStatus={props.subagentStatus}
           header={{
             label: "Agent activity",

@@ -3,6 +3,7 @@ import {
   compactionPart,
   messageSegments,
   stepStatus,
+  stepsFromMessages,
   stepsFromParts,
   subagentRef,
   toolKind,
@@ -211,5 +212,29 @@ describe("compactionPart", () => {
     expect(
       compactionPart({ id: "m", sessionRef: "s", role: "assistant", parts: [], createdAt: 0 }),
     ).toBeUndefined();
+  });
+});
+
+describe("stepsFromMessages", () => {
+  it("reuses steps for an unchanged message object", () => {
+    const message = {
+      id: "m",
+      sessionRef: "s",
+      role: "assistant" as const,
+      createdAt: 0,
+      parts: [tool("read", { id: "r1" })] as MessagePart[],
+    };
+
+    const first = stepsFromMessages([message]);
+    const second = stepsFromMessages([message]);
+
+    // Same messages, new array: the step objects are the cached ones.
+    expect(second).not.toBe(first);
+    expect(second[0]).toBe(first[0]);
+
+    // A replaced message object is a different cache entry.
+    const replaced = { ...message, parts: [tool("write", { id: "w1" })] };
+    const third = stepsFromMessages([replaced]);
+    expect(third[0]?.kind).toBe("write");
   });
 });

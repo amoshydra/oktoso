@@ -32,6 +32,7 @@ Implementation phase. `v0.2.4` is the latest release. The templates slice on `ma
 - [`docs/roadmap-execution.md`](docs/roadmap-execution.md) - ordered work breakdown, dependencies, and release map
 - [`docs/plan.md`](docs/plan.md) - milestone plan and acceptance criteria
 - [`docs/code-structure.md`](docs/code-structure.md) - implementation systems, repository layout, API additions, and task sequencing
+- [`docs/performance.md`](docs/performance.md) - rules for live views: per-input state, memo boundaries, streaming work, and bounded history
 - [`docs/ui-ia.md`](docs/ui-ia.md) - information architecture, screens, flows, responsive and glasses/VR adaptations
 - [`docs/visual-audit.md`](docs/visual-audit.md) - contrast audit, visual tokens, and component rules
 - [`docs/design-lock.md`](docs/design-lock.md) - frozen `design-v1.21` reference and change policy
