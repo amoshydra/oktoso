@@ -1,6 +1,7 @@
 import {
   Fragment,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -68,6 +69,7 @@ import {
   pickerContext,
   relayCommand,
   referenceToken,
+  type InlineSegment,
   type PickerContext,
   type RelayTokenState,
 } from "./composer-inline";
@@ -277,18 +279,17 @@ import {
   type NewSessionDefaults,
 } from "./SessionsView";
 import {
-  ActivityTiles,
-  CompactionRow,
-  DateSeparator,
   groupTranscript,
   HandoffCard,
-  HandoffMessage,
   mergeHandoffs,
   SessionDetails,
-  ShellRow,
-  TranscriptMessage,
   TranscriptSkeleton,
 } from "./TranscriptViews";
+import {
+  TranscriptTimeline,
+  type TranscriptActions,
+} from "./TranscriptTimeline";
+import { useStableHandlers } from "./use-stable-handlers";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
 import {
   ArchiveSessionDialog,
@@ -1780,6 +1781,7 @@ function SessionDetail(props: {
   const focusBarRef = useRef<HTMLDivElement | null>(null);
   const [focusBarHeight, setFocusBarHeight] = useState(0);
   const [scrollable, setScrollable] = useState(false);
+  const composerHeightRef = useRef(0);
   const [inlineAttention, setInlineAttention] = useState<Attention[]>([]);
   const attentionSignature = useMemo(
     () =>
@@ -1984,6 +1986,9 @@ function SessionDetail(props: {
   >(undefined);
   const inlineEditing = useRef(false);
   const highlightRef = useRef<HTMLDivElement | null>(null);
+  const lastPickerSync = useRef<{ value: string; caret: number } | undefined>(
+    undefined,
+  );
   const [contextOpen, setContextOpen] = useState(false);
   const contextChipRef = useRef<HTMLButtonElement | null>(null);
   const contextSheetRef = useRef<HTMLElement | null>(null);
@@ -2247,7 +2252,13 @@ function SessionDetail(props: {
     const input = composerInputRef.current;
     if (!input) return;
     input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+    const height = Math.min(input.scrollHeight, 180);
+    input.style.height = `${height}px`;
+    // The transcript only needs re-pinning when the composer actually changed
+    // height. Leaving it alone otherwise keeps a keystroke from writing layout
+    // and firing a scroll on every character.
+    if (height === composerHeightRef.current) return;
+    composerHeightRef.current = height;
     // Growing the composer shrinks the transcript. Keep the reader pinned to
     // the bottom when that is where they were before typing; otherwise leave
     // their scroll position alone.
@@ -3336,21 +3347,45 @@ function SessionDetail(props: {
     () => pickerSessions.map((candidate) => candidate.ref),
     [pickerSessions],
   );
+  // The token underlay is decoration. Computing it from a deferred draft lets
+  // the character commit at full priority and paints the highlight a frame
+  // later, instead of doing token work inside the keystroke.
+  const highlightDraft = useDeferredValue(draft);
+  const highlightRelay = useMemo(
+    () => relayCommand(highlightDraft),
+    [highlightDraft],
+  );
   const inlineHighlight = useMemo(
     () =>
-      inlineSegments(draft, {
+      inlineSegments(highlightDraft, {
         relay:
-          relayCommandState && relayTokenState
+          highlightRelay && relayTokenState
             ? {
-                start: relayCommandState.start,
-                end: relayCommandState.end,
+                start: highlightRelay.start,
+                end: highlightRelay.end,
                 state: relayTokenState,
               }
             : undefined,
         refs: pickerRefs,
       }),
-    [draft, relayCommandState, relayTokenState, pickerRefs],
+    [highlightDraft, highlightRelay, relayTokenState, pickerRefs],
   );
+  // With nothing to underline the layer would only duplicate the draft's text
+  // layout and paint, so it is not rendered at all.
+  const highlightActive = useMemo(
+    () => inlineHighlight.some((segment: InlineSegment) => segment.kind !== "text"),
+    [inlineHighlight],
+  );
+  // The underlay mounts after the textarea may already have scrolled past the
+  // 180px cap; start it at the caret's scroll offset instead of the top.
+  useLayoutEffect(() => {
+    if (!highlightActive) return;
+    const input = composerInputRef.current;
+    const highlight = highlightRef.current;
+    if (!input || !highlight) return;
+    highlight.scrollTop = input.scrollTop;
+    highlight.scrollLeft = input.scrollLeft;
+  }, [highlightActive]);
 
   const loadPickerSessions = useCallback(async () => {
     if (pickerLoaded.current) return;
@@ -3505,16 +3540,26 @@ function SessionDetail(props: {
     return input.value;
   };
 
+  // Reads the caret from the element, not from `draft`, so its identity stays
+  // stable while typing: a new callback on every render would defeat the memo
+  // boundary around the transcript. `openPicker` only depends on the two
+  // values already listed below.
   const syncPicker = useCallback(() => {
     const input = composerInputRef.current;
-    const value = input?.value ?? draft;
+    const value = input?.value ?? draftRef.current;
     const caret = input?.selectionStart ?? value.length;
     if (inlineEditing.current) return;
     // A dragged or shift selection is text selection, not a caret in a token.
     if (input && input.selectionStart !== input.selectionEnd) {
+      lastPickerSync.current = undefined;
       setPicker(undefined);
       return;
     }
+    // Typing fires both change and select for the same position; the second
+    // pass would scan the draft again to reach the same answer.
+    const synced = lastPickerSync.current;
+    if (synced && synced.value === value && synced.caret === caret) return;
+    lastPickerSync.current = { value, caret };
     const dismissed = pickerDismissed.current;
     if (dismissed && dismissed.draft === value && dismissed.caret === caret) {
       setPicker(undefined);
@@ -3524,7 +3569,7 @@ function SessionDetail(props: {
     const context = pickerContext(value, caret);
     if (context) openPicker(context);
     else setPicker(undefined);
-  }, [draft, pickerSessions, props.sessionRef]);
+  }, [pickerSessions, props.sessionRef]);
 
   const closePicker = () => {
     const input = composerInputRef.current;
@@ -4692,14 +4737,21 @@ function SessionDetail(props: {
     if (!showSelection) setContextOpen(false);
   }, [showSelection]);
   const errorAttention = inlineAttention.find((item) => item.type === "error");
-  const errorMessage = [...messages]
-    .reverse()
-    .find((message) => message.metadata?.error);
+  const errorMessage = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.metadata?.error) return message;
+    }
+    return undefined;
+  }, [messages]);
   const providerError = errorMessage?.metadata?.error;
   const attentionDetail =
     errorAttention && providerError ? providerErrorMessage(providerError) : undefined;
   const hasBlockingAttention = inlineAttention.some((item) => item.priority === "blocking");
-  const latestQuestion = latestQuestionText(messages);
+  const latestQuestion = useMemo(
+    () => latestQuestionText(messages),
+    [messages],
+  );
   const stagedBoundary = history?.staged?.messageId;
   const transcriptMessages = useMemo(() => {
     if (!stagedBoundary) return messages;
@@ -4747,16 +4799,30 @@ function SessionDetail(props: {
     () => artifactPathsFromMessages(messages, session?.directory),
     [messages, session?.directory],
   );
-  const resource: ResourceContext = {
-    baseUrl: sessionProvider?.baseUrl,
-    providerID: session?.providerID,
-    providerType: sessionProvider?.type,
-    directory: session?.directory,
-    sessionRef: session?.ref,
-    fileRead: Boolean(sessionProvider?.capabilities.files),
-    previewRoots,
-    artifactPaths,
-  };
+  // Stable identity matters: it is a prop of the memoized transcript, and a
+  // fresh object per render would defeat it.
+  const resource: ResourceContext = useMemo(
+    () => ({
+      baseUrl: sessionProvider?.baseUrl,
+      providerID: session?.providerID,
+      providerType: sessionProvider?.type,
+      directory: session?.directory,
+      sessionRef: session?.ref,
+      fileRead: Boolean(sessionProvider?.capabilities.files),
+      previewRoots,
+      artifactPaths,
+    }),
+    [
+      sessionProvider?.baseUrl,
+      sessionProvider?.type,
+      sessionProvider?.capabilities.files,
+      session?.providerID,
+      session?.directory,
+      session?.ref,
+      previewRoots,
+      artifactPaths,
+    ],
+  );
   // A background subagent's launch call completes immediately, so the tool
   // part keeps a stale `running` status. Liveness comes from the child session.
   const subagentRefs = useMemo(() => {
@@ -4770,6 +4836,54 @@ function SessionDetail(props: {
     }
     return [...refs].sort();
   }, [messages, session?.providerID]);
+
+  // One stable action map for the memoized transcript. Each entry forwards to
+  // the handler from the latest render, so typing in the composer does not
+  // re-create the timeline's props and rebuild every row.
+  const transcriptActions = useStableHandlers<TranscriptActions>({
+    switchBranch: (point, siblingId) => void switchBranch(point, siblingId),
+    retry: (messageId) => void retryMessage(messageId),
+    continueTurn: (messageId) => void continueTurn(messageId),
+    retryOptimistic: (message) => void retryOptimistic(message),
+    discardOptimistic: (message) => discardOptimistic(message),
+    edit: (message) => beginEdit(message),
+    editTextChange: (value) => {
+      setEditText(value);
+      editDraft.save(value);
+    },
+    saveEdit: () => void saveEdit(),
+    cancelEdit: () => cancelEdit(),
+    previewFile: (path) => setPreviewPath(path),
+    openSession: (ref) => props.onOpenSession(ref),
+    stepOpenChange: (ownerID, open) => {
+      setStepPanel(ownerID, open);
+      if (open) {
+        atBottomRef.current = false;
+        setAtBottom(false);
+      }
+    },
+    handoffAuto: (handoff, value) => void setHandoffAuto(handoff, value),
+  });
+
+  // Stable callbacks for the memoized details panel, same reason.
+  const detailsActions = useStableHandlers({
+    close: () => props.onDetailsOpenChange(false),
+    markRead: () => void markRead(),
+    interrupt: () => void interrupt(),
+    updated: (next: Session) => {
+      setSession(next);
+      writeSessionCache(next);
+      props.onSessionChange(next);
+      void refreshFileRoots();
+    },
+    deleted: () => {
+      setSession(undefined);
+      props.onSessionChange(undefined);
+      props.onBack();
+    },
+    move: () => setMoveOpen(true),
+    newSession: () => startNewSession(),
+  });
 
   const [childStatus, setChildStatus] = useState<
     Record<string, Session["status"] | "unknown">
@@ -5105,152 +5219,40 @@ function SessionDetail(props: {
                     : "No messages yet. Send the first prompt below."}
                 </div>
               ) : phase === "error" ? null : (
-                timelineItems.map((item) =>
-                  item.kind === "date" ? (
-                    <DateSeparator at={item.at} key={item.key} />
-                  ) : item.kind === "message" ? (
-                    <TranscriptMessage
-                      message={item.message}
-                      focused={item.message.id === props.messageID}
-                      key={item.message.id}
-                      client={props.client}
-                      sessionRef={props.sessionRef}
-                      sessionTitle={session?.title ?? "Session"}
-                      resource={resource}
-                      branchPoint={branches.find(
-                        (point) => point.messageId === item.message.id,
-                      )}
-                      branchBusy={branchBusy === item.message.id}
-                      onSwitchBranch={(point, siblingId) =>
-                        void switchBranch(point, siblingId)
-                      }
-                      canRetry={
-                        Boolean(sessionProvider?.capabilities.retry) &&
-                        !selectionSaving &&
-                        !readOnly
-                      }
-                      retryBusy={retryBusy === item.message.id}
-                      onRetry={(messageId) => void retryMessage(messageId)}
-                      canContinue={
-                        Boolean(sessionProvider?.capabilities.send) &&
-                        !readOnly
-                      }
-                      continueBusy={continueBusy === item.message.id}
-                      onContinue={(messageId) => void continueTurn(messageId)}
-                      onRetryOptimistic={(message) => void retryOptimistic(message)}
-                      onDiscardOptimistic={discardOptimistic}
-                      canEdit={canEdit}
-                      editMode={editMode}
-                      onEdit={(message) => beginEdit(message)}
-                      editing={editingMessageID === item.message.id}
-                      editText={editText}
-                      editBusy={editBusy}
-                      editError={editError}
-                      editDraftStatus={draftSlotStatusText(editDraft.status)}
-                      onEditTextChange={(value) => {
-                        setEditText(value);
-                        editDraft.save(value);
-                      }}
-                      onSaveEdit={() => void saveEdit()}
-                      onCancelEdit={cancelEdit}
-                      suppressError={Boolean(errorAttention)}
-                      onPreviewFile={(path) => setPreviewPath(path)}
-                      onOpenSession={props.onOpenSession}
-                      onStepOpenChange={(ownerID, open) => {
-                        setStepPanel(ownerID, open);
-                        if (open) {
-                          atBottomRef.current = false;
-                          setAtBottom(false);
-                        }
-                      }}
-                      subagentStatus={childStatus}
-                      speechEnabled={speechEnabled}
-                    />
-                  ) : item.kind === "compaction" ? (
-                    <div
-                      id={`message-${item.message.id}`}
-                      data-message-ids={item.message.id}
-                      className={
-                        item.message.id === props.messageID
-                          ? "chat-focus-target"
-                          : undefined
-                      }
-                      key={item.key}
-                    >
-                      <CompactionRow
-                        message={item.message}
-                        client={props.client}
-                        resource={resource}
-                      />
-                    </div>
-                  ) : item.kind === "shell" ? (
-                    <div
-                      id={`message-${item.message.id}`}
-                      data-message-ids={item.message.id}
-                      className={
-                        item.message.id === props.messageID
-                          ? "chat-focus-target"
-                          : undefined
-                      }
-                      key={item.key}
-                    >
-                      <ShellRow
-                        message={item.message}
-                        client={props.client}
-                        providerID={session?.providerID}
-                        sessionRef={session?.ref}
-                        directory={session?.directory}
-                      />
-                    </div>
-                  ) : item.kind === "handoff" ? (
-                    <HandoffMessage
-                      key={item.key}
-                      handoff={item.handoff}
-                      autoBusy={handoffBusy === item.handoff.id}
-                      onAutoChange={(value) =>
-                        void setHandoffAuto(item.handoff, value)
-                      }
-                    />
-                  ) : (
-                    <div
-                      id={`message-${item.messages[0]?.id}`}
-                      data-message-ids={item.messages
-                        .map((message) => message.id)
-                        .join(" ")}
-                      className={
-                        item.messages.some(
-                          (message) => message.id === props.messageID,
-                        )
-                          ? "chat-focus-target"
-                          : undefined
-                      }
-                      key={item.key}
-                    >
-                      <ActivityTiles
-                        steps={item.steps}
-                        client={props.client}
-                        resource={resource}
-                        onPreviewFile={(path) => setPreviewPath(path)}
-                        onOpenSession={props.onOpenSession}
-                        onStepOpenChange={(ownerID, open) => {
-                          setStepPanel(ownerID, open);
-                          if (open) {
-                            atBottomRef.current = false;
-                            setAtBottom(false);
-                          }
-                        }}
-                        subagentStatus={childStatus}
-                        header={{
-                          label: "Agent activity",
-                          at: item.messages[0]?.createdAt ?? 0,
-                          endAt:
-                            item.messages.at(-1)?.completedAt ??
-                            item.messages.at(-1)?.createdAt,
-                        }}
-                      />
-                    </div>
-                  ),
-                )
+                <TranscriptTimeline
+                  items={timelineItems}
+                  messageID={props.messageID}
+                  client={props.client}
+                  sessionRef={props.sessionRef}
+                  sessionTitle={session?.title ?? "Session"}
+                  providerID={session?.providerID}
+                  directory={session?.directory}
+                  resource={resource}
+                  branches={branches}
+                  branchBusy={branchBusy}
+                  canRetry={
+                    Boolean(sessionProvider?.capabilities.retry) &&
+                    !selectionSaving &&
+                    !readOnly
+                  }
+                  retryBusy={retryBusy}
+                  canContinue={
+                    Boolean(sessionProvider?.capabilities.send) && !readOnly
+                  }
+                  continueBusy={continueBusy}
+                  canEdit={canEdit}
+                  editMode={editMode}
+                  editingMessageID={editingMessageID}
+                  editText={editText}
+                  editBusy={editBusy}
+                  editError={editError}
+                  editDraftStatus={draftSlotStatusText(editDraft.status)}
+                  suppressError={Boolean(errorAttention)}
+                  subagentStatus={childStatus}
+                  speechEnabled={speechEnabled}
+                  handoffBusy={handoffBusy}
+                  actions={transcriptActions}
+                />
               )}
 
               {inlineAttention.length > 0 ? (
@@ -5991,25 +5993,29 @@ function SessionDetail(props: {
                   </div>
                 ) : null}
                 <div className="composer-field">
-                  <div
-                    className="composer-highlight"
-                    ref={highlightRef}
-                    aria-hidden="true"
-                  >
-                    {inlineHighlight.map((segment, index) =>
-                      segment.kind === "text" ? (
-                        <Fragment key={`${index}-text`}>{segment.text}</Fragment>
-                      ) : (
-                        <span
-                          key={`${index}-${segment.kind}`}
-                          className={`composer-token ${segment.kind}`}
-                        >
-                          {segment.text}
-                        </span>
-                      ),
-                    )}
-                    {"\u200b"}
-                  </div>
+                  {highlightActive ? (
+                    <div
+                      className="composer-highlight"
+                      ref={highlightRef}
+                      aria-hidden="true"
+                    >
+                      {inlineHighlight.map((segment, index) =>
+                        segment.kind === "text" ? (
+                          <Fragment key={`${index}-text`}>
+                            {segment.text}
+                          </Fragment>
+                        ) : (
+                          <span
+                            key={`${index}-${segment.kind}`}
+                            className={`composer-token ${segment.kind}`}
+                          >
+                            {segment.text}
+                          </span>
+                        ),
+                      )}
+                      {"\u200b"}
+                    </div>
+                  ) : null}
                   <textarea
                     ref={composerInputRef}
                     id="chat-composer-input"
@@ -6471,22 +6477,13 @@ function SessionDetail(props: {
             provider={sessionProvider}
             markingRead={markingRead}
             interrupting={interrupting}
-            onClose={() => props.onDetailsOpenChange(false)}
-            onMarkRead={() => void markRead()}
-            onInterrupt={() => void interrupt()}
-            onSessionUpdated={(next) => {
-              setSession(next);
-              writeSessionCache(next);
-              props.onSessionChange(next);
-              void refreshFileRoots();
-            }}
-            onSessionDeleted={() => {
-              setSession(undefined);
-              props.onSessionChange(undefined);
-              props.onBack();
-            }}
-            onMoveSession={() => setMoveOpen(true)}
-            onNewSession={startNewSession}
+            onClose={detailsActions.close}
+            onMarkRead={detailsActions.markRead}
+            onInterrupt={detailsActions.interrupt}
+            onSessionUpdated={detailsActions.updated}
+            onSessionDeleted={detailsActions.deleted}
+            onMoveSession={detailsActions.move}
+            onNewSession={detailsActions.newSession}
             onOpenSession={props.onOpenSession}
           />
         </>

@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useId,
   useMemo,
@@ -1909,7 +1910,12 @@ function LineageTreeItem(props: {
   );
 }
 
-export function SessionDetails(props: {
+/**
+ * The session details panel is a large subtree that only depends on the
+ * session, its provider, and a handful of callbacks. Memoizing it keeps a
+ * keystroke in the composer from rebuilding it.
+ */
+export const SessionDetails = memo(function SessionDetails(props: {
   client: HubClient;
   session: Session;
   provider: Provider | undefined;
@@ -2871,7 +2877,7 @@ export function SessionDetails(props: {
       </div>
     </aside>
   );
-}
+});
 
 export function MessagePartView(props: {
   part: MessagePart;

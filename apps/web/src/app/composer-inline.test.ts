@@ -211,4 +211,24 @@ describe("inlineSegments", () => {
       { text: " hello", kind: "text" },
     ]);
   });
+
+  it("reuses one refs array across calls without stale match state", () => {
+    const refs = [peer.ref, notes.ref];
+    const first = knownRefsInText(
+      `${peer.ref} and ${notes.ref}`,
+      refs,
+    );
+    // A global RegExp keeps `lastIndex`; the second call must start over.
+    const second = knownRefsInText(
+      `${peer.ref} and ${notes.ref}`,
+      refs,
+    );
+    expect(second).toEqual(first);
+    expect(second.map((item) => item.ref)).toEqual([peer.ref, notes.ref]);
+    expect(
+      knownRefsInText(`${notes.ref} then ${peer.ref}`, refs).map(
+        (item) => item.ref,
+      ),
+    ).toEqual([notes.ref, peer.ref]);
+  });
 });

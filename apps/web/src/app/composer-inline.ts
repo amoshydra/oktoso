@@ -223,17 +223,38 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * Compiled matcher per refs array.
+ *
+ * The composer reuses one memoized refs array for the whole session, so the
+ * escape-and-sort pass does not repeat on every keystroke. Arrays are treated
+ * as immutable: a caller that rebuilds the list each render simply gets a new
+ * entry.
+ */
+const refPatternCache = new WeakMap<readonly string[], RegExp | null>();
+
+function refPattern(refs: readonly string[]): RegExp | null {
+  if (refPatternCache.has(refs)) return refPatternCache.get(refs) ?? null;
+  const escaped = [...new Set(refs)]
+    .filter(Boolean)
+    .sort((left, right) => right.length - left.length)
+    .map(escapeRegExp);
+  const pattern =
+    escaped.length === 0 ? null : new RegExp(escaped.join("|"), "g");
+  refPatternCache.set(refs, pattern);
+  return pattern;
+}
+
 /** Exact known refs in one plain-text run, longest first. */
 export function knownRefsInText(
   text: string,
   refs: readonly string[],
 ): Array<{ start: number; end: number; ref: string }> {
-  const escaped = [...new Set(refs)]
-    .filter(Boolean)
-    .sort((left, right) => right.length - left.length)
-    .map(escapeRegExp);
-  if (escaped.length === 0) return [];
-  const pattern = new RegExp(escaped.join("|"), "g");
+  const pattern = refPattern(refs);
+  if (!pattern) return [];
+  // The pattern is cached per refs array, and a global regex keeps state
+  // between uses: rewind it before the scan.
+  pattern.lastIndex = 0;
   const found: Array<{ start: number; end: number; ref: string }> = [];
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
