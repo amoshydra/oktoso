@@ -37,6 +37,7 @@ export type IconName =
   | "undo"
   | "copy"
   | "download"
+  | "lock"
   | "check"
   | "plus"
   | "minus"
@@ -218,6 +219,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <rect x="6" y="6" width="12" height="12" rx="2" />
   ),
   download: <path d="M12 4v10m-4-4 4 4 4-4M4 19h16" />,
+  lock: (
+    <>
+      <rect x="4.5" y="10" width="15" height="10" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   copy: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2" />

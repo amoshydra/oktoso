@@ -135,7 +135,10 @@ async function openSession(title: string): Promise<void> {
     .getByRole("button", { name: new RegExp(`^${escapeRegExp(title)}(?:,|$)`) })
     .first()
     .click({ timeout: 10_000 });
-  await page.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
+  await page
+    .locator(".chat-composer textarea, .composer-readonly")
+    .first()
+    .waitFor({ timeout: 10_000 });
 }
 
 async function sendPrompt(text: string): Promise<void> {
@@ -2110,6 +2113,61 @@ const value = 1;
       await output.waitFor({ timeout: 10_000 });
     } finally {
       await page!.unroute(messagesRoute);
+    }
+  });
+});
+
+describe("read-only session composer", () => {
+  it("replaces the composer with a compact read-only note", async () => {
+    const ref = "rpi-hermes:hs_ops";
+    const refPath = encodeURIComponent(ref);
+    const sessionsRoute = /\/api\/v1\/sessions(?:\?|$)/;
+    const sessionRoute = /\/api\/v1\/sessions\/[^/]+$/;
+    await page!.route(sessionsRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: Array<Record<string, unknown>> };
+      body.data = body.data.map((item) =>
+        item.ref === ref
+          ? { ...item, origin: "telegram", readOnly: true }
+          : item,
+      );
+      await route.fulfill({ response, json: body });
+    });
+    await page!.route(sessionRoute, async (route) => {
+      const path = decodeURIComponent(new URL(route.request().url()).pathname);
+      if (
+        route.request().method() !== "GET" ||
+        !path.endsWith(`/api/v1/sessions/${ref}`)
+      ) {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      if (body.ref === ref) {
+        body.origin = "telegram";
+        body.readOnly = true;
+      }
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await page!.goto(`${BASE_URL}/sessions/${refPath}`);
+      const note = page!.locator(".composer-readonly");
+      await note.waitFor({ timeout: 15_000 });
+
+      expect(await page!.locator(".chat-composer").count()).toBe(0);
+      expect(await page!.locator(".chat-composer textarea").count()).toBe(0);
+      expect(await note.innerText()).toContain("Read-only");
+      expect(await note.innerText()).toContain("Telegram");
+      expect(await note.innerText()).toContain("Reply there to continue");
+    } finally {
+      await page!.unroute(sessionsRoute);
+      await page!.unroute(sessionRoute);
     }
   });
 });

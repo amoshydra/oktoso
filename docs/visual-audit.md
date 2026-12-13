@@ -943,6 +943,19 @@ messages that the provider has not delivered yet.
 - **Files.** `apps/web/src/app/App.tsx`, `apps/web/src/styles.css`,
   `docs/ui-ia.md`, `docs/interaction-contract.md`.
 
+## Read-only composer (2026-12-13)
+
+- A foreign-origin session replaces the composer form with one compact bar: a
+  14px lock glyph, bold `Read-only`, the owning origin, and `Reply there to
+  continue.` The bar uses `--surface`, `--border-subtle`, 8px radius, 8/12
+  padding, and 11px/1.5 text. No textarea, disabled button row, attachment
+  control, or draft surface remains.
+- The bar is a polite status, not an alert. At 390px the sentence wraps inside
+  the bar with no horizontal overflow; the transcript gains the height the
+  composer used to occupy. The chat e2e intercepts a Hermes session as
+  `origin: telegram, readOnly: true` and asserts the composer form and textarea
+  are absent, the note names Telegram, and the reply hint is present.
+
 ## Composer delivery revision (2026-11-15)
 
 The v1.7 delivery toggle sat in the status row, up to the full composer width

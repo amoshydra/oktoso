@@ -6497,6 +6497,36 @@ img.media-openable:focus-visible {
   font-size: var(--text-xs);
 }
 
+/* A foreign-origin session keeps the transcript but not a dead composer. */
+.composer-readonly {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.composer-readonly svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--faint);
+}
+
+.composer-readonly p {
+  margin: 0;
+}
+
+.composer-readonly strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .topbar-queued {
   border-color: var(--border-strong);
   color: var(--text);

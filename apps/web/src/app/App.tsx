@@ -5646,12 +5646,6 @@ function SessionDetail(props: {
                   Offline · sends will be queued.
                 </p>
               ) : null}
-              {readOnly ? (
-                <p className="composer-offline-note" role="status">
-                  Read-only · this chat is owned by{" "}
-                  {sessionOrigin ?? "another surface"}. Reply there to continue.
-                </p>
-              ) : null}
               {queuedItems.length > 0 ? (
                 <div
                   className="composer-queued"
@@ -5884,6 +5878,16 @@ function SessionDetail(props: {
                   {historyNotice}
                 </p>
               ) : null}
+              {readOnly ? (
+                <div className="composer-readonly" role="status">
+                  <Icon name="lock" size={14} />
+                  <p>
+                    <strong>Read-only</strong> · owned by{" "}
+                    {sessionOrigin ?? "another surface"}. Reply there to
+                    continue.
+                  </p>
+                </div>
+              ) : (
               <form
                 className={`chat-composer${workspaceMissing ? " is-workspace-missing" : workspaceArchived ? " is-workspace-archived" : ""}`}
                 onPaste={pasteAttachments}
@@ -6549,6 +6553,7 @@ function SessionDetail(props: {
                   </div>
                 </div>
               </form>
+              )}
             </div>
           </>
         ) : null}
