@@ -18,9 +18,13 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
 3. **Decoration may lag; content may not.** `useDeferredValue` is for token
    underlays, syntax highlighting, and previews. Never defer the textarea value,
    the caret, or the send button.
-4. **Do not parse a message while it streams.** Render plain text until the
-   message settles, or throttle the parse. Markdown parsing plus sanitising is
-   linear in the answer and runs on every update.
+4. **Do not parse a message on every stream event.** Throttle the parse; do not
+   fall back to plain text for the whole turn. Markdown parsing plus sanitising
+   is linear in the answer, so the transcript renders from a text value that
+   lags the stream by at most one interval (300ms) and uses the final value
+   immediately when `streaming` clears. Plain text is wrong here because a turn
+   can stay open after its text is complete (a pending question or a running
+   tool), which leaves the finished answer unrendered.
 5. **Measure layout only when geometry changed.** Reading `scrollHeight` after
    every update forces a reflow of the whole transcript, even for a reader
    scrolled far away.

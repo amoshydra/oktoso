@@ -2890,15 +2890,51 @@ export const SessionDetails = memo(function SessionDetails(props: {
   );
 });
 
+const STREAMING_PARSE_MS = 300;
+
+/**
+ * Parse Markdown from a value that lags a fast stream by at most one interval.
+ * Plain text is not used because a turn can stay open after its text is
+ * complete (a pending question or a running tool), which left the whole answer
+ * unrendered.
+ */
+function useThrottledStreamText(value: string, active: boolean): string {
+  const [display, setDisplay] = useState(value);
+  const lastParse = useRef(0);
+
+  useEffect(() => {
+    if (!active) {
+      setDisplay(value);
+      return;
+    }
+    const elapsed = Date.now() - lastParse.current;
+    if (elapsed >= STREAMING_PARSE_MS) {
+      lastParse.current = Date.now();
+      setDisplay(value);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      lastParse.current = Date.now();
+      setDisplay(value);
+    }, STREAMING_PARSE_MS - elapsed);
+    return () => window.clearTimeout(timer);
+  }, [active, value]);
+
+  return active ? display : value;
+}
+
 function MessagePartViewImpl(props: {
   part: MessagePart;
   client: HubClient;
   resource: ResourceContext;
   onPreviewFile?: (path: string) => void;
-  /** The message is still growing: render plain text, not Markdown. */
   streaming?: boolean;
 }) {
   const part = props.part;
+  const streamText = useThrottledStreamText(
+    part.type === "text" ? part.text : "",
+    props.streaming === true,
+  );
   if (part.type === "tool") {
     const answered = answeredQuestions(part);
     return answered ? <QuestionAnswerCard answered={answered} /> : null;
@@ -2911,14 +2947,9 @@ function MessagePartViewImpl(props: {
     return null;
   }
   if (part.type === "text") {
-    // Parsing and sanitising Markdown is linear in the answer, and a streaming
-    // message changes every coalesced update. Plain text until it settles.
-    if (props.streaming) {
-      return <div className="message-streaming-text">{part.text}</div>;
-    }
     return (
       <Markdown
-        text={part.text}
+        text={streamText}
         client={props.client}
         resource={props.resource}
         headingOffset={1}

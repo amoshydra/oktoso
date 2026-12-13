@@ -6483,20 +6483,6 @@ img.media-openable:focus-visible {
   font-style: italic;
 }
 
-/*
- * A streaming answer renders as plain text until the message settles. Markdown
- * parsing and sanitising are linear in the answer and would otherwise run on
- * every coalesced provider update.
- */
-.message-streaming-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--text-base);
-  line-height: 1.6;
-  margin: 0;
-  color: var(--text);
-}
-
 .message-error {
   display: flex;
   flex-direction: column;

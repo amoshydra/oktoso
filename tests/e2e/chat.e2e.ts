@@ -2114,6 +2114,53 @@ const value = 1;
   });
 });
 
+describe("streaming markdown", () => {
+  it("renders markdown while a message is still open", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_streaming_markdown",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: undefined,
+        streaming: true,
+        parts: [
+          {
+            type: "text",
+            text: "streaming markdown test\n\n**Bold** and `code`\n\n## Heading",
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const message = page!
+        .locator(".chat-message.assistant")
+        .filter({ hasText: "streaming markdown test" })
+        .last();
+      const strong = message.locator("strong", { hasText: "Bold" });
+      await strong.waitFor({ timeout: 10_000 });
+
+      expect(await message.locator(".message-streaming-text").count()).toBe(0);
+      expect(await message.locator("p code").innerText()).toBe("code");
+      expect(await message.locator("h3").innerText()).toBe("Heading");
+      expect(await message.locator(".streaming-label").count()).toBe(1);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("relay wrapper rendering", () => {
   it("keeps a paired relay reply in one output block", async () => {
     const now = Date.now();
