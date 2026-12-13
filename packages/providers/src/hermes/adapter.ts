@@ -6,12 +6,15 @@ import type {
   MessagePage,
   MessagePart,
   MessagesQuery,
+  ModelOption,
   ProviderCapabilities,
   ProviderHealth,
+  ProviderOptions,
   SendResult,
   Session,
   SessionListQuery,
   SessionPage,
+  SessionSelectionInput,
   SessionStatus,
 } from "@amoshydra/oktoso-contracts";
 import type {
@@ -65,6 +68,31 @@ interface HermesSessionList {
   object?: string;
   data?: HermesSessionRaw[];
   has_more?: boolean;
+}
+
+/** One provider in the dashboard's model catalog. */
+interface HermesModelProviderRaw {
+  slug?: string;
+  name?: string;
+  authenticated?: boolean;
+  models?: unknown;
+}
+
+/** `GET /api/model/options`: authenticated providers plus the current pair. */
+interface HermesModelOptionsRaw {
+  providers?: HermesModelProviderRaw[];
+  model?: string;
+  provider?: string;
+}
+
+interface HermesModelCatalog {
+  at: number;
+  options: ProviderOptions;
+  /** Authenticated provider slug -> its model ids. */
+  providers: Map<string, Set<string>>;
+  /** Raw model id -> the providers that offer it. */
+  modelProviders: Map<string, Set<string>>;
+  currentProvider?: string;
 }
 
 interface HermesMessageRaw {
@@ -179,7 +207,7 @@ const hermesCapabilities: ProviderCapabilities = {
   restoreFiles: false,
   shells: false,
   search: false,
-  options: false,
+  options: true,
   directory: false,
   markRead: false,
   rename: false,
@@ -214,6 +242,13 @@ export class HermesAdapter implements ProviderAdapter {
   private readonly runs?: ProviderRunStore;
   /** Runs loaded from the store; verified against the provider once. */
   private readonly restoredRuns = new Set<string>();
+  /** Dashboard model catalog, refreshed on demand. */
+  private catalog?: HermesModelCatalog;
+  /** In-process per-session selections, so a refresh keeps the chosen provider. */
+  private readonly selectedModels = new Map<
+    string,
+    { provider: string; model: string }
+  >();
 
   constructor(options: HermesAdapterOptions) {
     this.id = options.id;
@@ -277,6 +312,10 @@ export class HermesAdapter implements ProviderAdapter {
     }
   }
 
+  async getOptions(signal: AbortSignal): Promise<ProviderOptions> {
+    return (await this.ensureModelCatalog(signal)).options;
+  }
+
   async listSessions(
     query: SessionListQuery,
     signal: AbortSignal,
@@ -305,9 +344,14 @@ export class HermesAdapter implements ProviderAdapter {
   async getSession(ref: string, signal: AbortSignal): Promise<Session> {
     await this.verifyRestored(signal);
     const nativeID = this.nativeID(ref);
-    const payload = await this.request<
-      HermesSessionRaw | { session?: HermesSessionRaw }
-    >(`/api/sessions/${encodeURIComponent(nativeID)}`, {}, signal);
+    const [payload] = await Promise.all([
+      this.request<HermesSessionRaw | { session?: HermesSessionRaw }>(
+        `/api/sessions/${encodeURIComponent(nativeID)}`,
+        {},
+        signal,
+      ),
+      this.ensureModelCatalog(signal).catch(() => undefined),
+    ]);
     const row = unwrapSession(payload);
     if (!row?.id) {
       throw new ProviderError("not_found", "Hermes session not found", {
@@ -325,6 +369,7 @@ export class HermesAdapter implements ProviderAdapter {
       signal,
       "DELETE",
     );
+    this.selectedModels.delete(nativeID);
   }
 
   async getMessages(
@@ -364,6 +409,16 @@ export class HermesAdapter implements ProviderAdapter {
     input: CreateSessionInput,
     signal: AbortSignal,
   ): Promise<Session> {
+    const requestedModel = input.model?.trim();
+    const selection = requestedModel
+      ? await this.resolveModelSelection(requestedModel, signal)
+      : undefined;
+    if (requestedModel && !selection) {
+      throw new ProviderError(
+        "invalid_request",
+        "Unknown Hermes model selection",
+      );
+    }
     const payload = await this.request<
       HermesSessionRaw | { session?: HermesSessionRaw }
     >("/api/sessions", {}, signal, "POST", { title: input.title });
@@ -374,7 +429,63 @@ export class HermesAdapter implements ProviderAdapter {
         "Hermes did not return a session id",
       );
     }
-    return { ...this.toSession(row), unread: false };
+    const session = { ...this.toSession(row), unread: false };
+    if (!selection) return session;
+
+    try {
+      await this.lockSessionModel(row.id, selection, signal);
+    } catch (error) {
+      const failure = error instanceof Error ? error.message : String(error);
+      throw new ProviderError(
+        "internal",
+        `Session ${session.ref} was created, but the model lock failed: ${failure}`,
+        {
+          retryable: false,
+          details: { ref: session.ref },
+          cause: error,
+        },
+      );
+    }
+    return { ...session, model: `${selection.provider}/${selection.model}` };
+  }
+
+  async setSessionOptions(
+    ref: string,
+    input: SessionSelectionInput,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (input.agent) {
+      throw new ProviderError(
+        "unsupported",
+        "Hermes does not support changing the session agent",
+      );
+    }
+    const model = input.model?.trim();
+    if (!model) return;
+    const nativeID = this.nativeID(ref);
+    const selection = await this.resolveModelSelection(model, signal, nativeID);
+    if (!selection) {
+      throw new ProviderError(
+        "invalid_request",
+        "Unknown Hermes model selection",
+      );
+    }
+    await this.lockSessionModel(nativeID, selection, signal);
+  }
+
+  private async lockSessionModel(
+    nativeID: string,
+    selection: { provider: string; model: string },
+    signal: AbortSignal,
+  ): Promise<void> {
+    await this.request(
+      `/api/sessions/${encodeURIComponent(nativeID)}/model`,
+      {},
+      signal,
+      "POST",
+      { provider: selection.provider, model: selection.model },
+    );
+    this.selectedModels.set(nativeID, selection);
   }
 
   async sendMessage(
@@ -409,6 +520,16 @@ export class HermesAdapter implements ProviderAdapter {
       );
     }
 
+    // The selection is a `provider/model` string from the hub. Hermes accepts
+    // a model per run; the session lock alone does not reach `/v1/runs`.
+    const selection = input.model
+      ? await this.resolveModelSelection(
+          input.model,
+          signal,
+          nativeID,
+        ).catch(() => undefined)
+      : undefined;
+
     // A run returns its id immediately, so interrupt and steer can address it.
     // The event stream is read in the background; send itself resolves once the
     // provider accepted the run, like OpenCode's prompt.
@@ -417,7 +538,13 @@ export class HermesAdapter implements ProviderAdapter {
       {},
       signal,
       "POST",
-      { input: input.text, session_id: nativeID },
+      {
+        input: input.text,
+        session_id: nativeID,
+        ...(selection
+          ? { model: selection.model, provider: selection.provider }
+          : {}),
+      },
     );
     const runID = created?.run_id ?? created?.id;
     if (!runID) {
@@ -1263,6 +1390,137 @@ export class HermesAdapter implements ProviderAdapter {
     }
   }
 
+  private async ensureModelCatalog(
+    signal: AbortSignal,
+  ): Promise<HermesModelCatalog> {
+    const ttlMs = 60_000;
+    if (this.catalog && Date.now() - this.catalog.at < ttlMs) {
+      return this.catalog;
+    }
+    const payload = await this.request<HermesModelOptionsRaw>(
+      "/api/model/options",
+      {},
+      signal,
+    );
+    const models: ModelOption[] = [];
+    const providers = new Map<string, Set<string>>();
+    const modelProviders = new Map<string, Set<string>>();
+    const seen = new Set<string>();
+    for (const provider of payload.providers ?? []) {
+      const slug = typeof provider.slug === "string" ? provider.slug.trim() : "";
+      if (!slug || provider.authenticated !== true) continue;
+      if (!Array.isArray(provider.models)) continue;
+      const providerModels = providers.get(slug) ?? new Set<string>();
+      providers.set(slug, providerModels);
+      for (const value of provider.models) {
+        if (typeof value !== "string") continue;
+        const model = value.trim();
+        if (!model) continue;
+        providerModels.add(model);
+        const id = `${slug}/${model}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        models.push({ id, label: model, provider: slug });
+        const owners = modelProviders.get(model) ?? new Set<string>();
+        owners.add(slug);
+        modelProviders.set(model, owners);
+      }
+    }
+
+    const currentProvider =
+      typeof payload.provider === "string" ? payload.provider.trim() : "";
+    const currentModel =
+      typeof payload.model === "string" ? payload.model.trim() : "";
+    const currentID =
+      currentProvider && currentModel
+        ? `${currentProvider}/${currentModel}`
+        : undefined;
+    const options: ProviderOptions = {
+      agents: [],
+      models,
+      directories: [],
+      ...(currentID && models.some((model) => model.id === currentID)
+        ? { defaults: { model: currentID } }
+        : {}),
+    };
+    this.catalog = {
+      at: Date.now(),
+      options,
+      providers,
+      modelProviders,
+      ...(currentProvider ? { currentProvider } : {}),
+    };
+    return this.catalog;
+  }
+
+  /**
+   * Resolve a hub `provider/model` selection to the pair Hermes expects.
+   *
+   * A raw model id can itself contain a slash, so a prefix is only treated as
+   * a provider when that provider actually lists the rest as a model.
+   */
+  private async resolveModelSelection(
+    value: string,
+    signal: AbortSignal,
+    nativeID?: string,
+  ): Promise<{ provider: string; model: string } | undefined> {
+    const [model] = value.trim().split("#", 1);
+    if (!model) return undefined;
+    const selected = nativeID ? this.selectedModels.get(nativeID) : undefined;
+    if (
+      selected &&
+      (model === selected.model ||
+        model === `${selected.provider}/${selected.model}`)
+    ) {
+      return selected;
+    }
+    const catalog = await this.ensureModelCatalog(signal).catch(
+      () => undefined,
+    );
+    if (!catalog) return undefined;
+    const slash = model.indexOf("/");
+    if (slash > 0) {
+      const provider = model.slice(0, slash);
+      const rest = model.slice(slash + 1);
+      if (catalog.providers.get(provider)?.has(rest)) {
+        return { provider, model: rest };
+      }
+    }
+    const owners = catalog.modelProviders.get(model);
+    if (!owners || owners.size === 0) return undefined;
+    return {
+      provider:
+        catalog.currentProvider && owners.has(catalog.currentProvider)
+          ? catalog.currentProvider
+          : [...owners][0]!,
+      model,
+    };
+  }
+
+  /** Prefix a raw session model with its provider when the catalog knows one. */
+  private qualifyModel(
+    model: string | undefined,
+    nativeID?: string,
+  ): string | undefined {
+    if (!model) return undefined;
+    const selected = nativeID ? this.selectedModels.get(nativeID) : undefined;
+    if (selected && selected.model === model) {
+      return `${selected.provider}/${model}`;
+    }
+    const catalog = this.catalog;
+    if (!catalog) return model;
+    if (catalog.options.models.some((option) => option.id === model)) {
+      return model;
+    }
+    const owners = catalog.modelProviders.get(model);
+    if (!owners || owners.size === 0) return model;
+    const provider =
+      catalog.currentProvider && owners.has(catalog.currentProvider)
+        ? catalog.currentProvider
+        : [...owners][0]!;
+    return `${provider}/${model}`;
+  }
+
   private toSession(row: HermesSessionRaw): Session {
     const status = this.statusFor(row);
     const origin = row.source?.trim();
@@ -1277,6 +1535,7 @@ export class HermesAdapter implements ProviderAdapter {
               : {}),
           }
         : undefined;
+    const model = this.qualifyModel(row.model, row.id);
     return {
       ref: `${this.id}:${row.id}`,
       providerID: this.id,
@@ -1288,7 +1547,7 @@ export class HermesAdapter implements ProviderAdapter {
       unread: false,
       updatedAt: toMillis(row.last_active ?? row.ended_at ?? row.started_at),
       createdAt: toMillis(row.started_at ?? row.last_active),
-      ...(row.model ? { model: row.model } : {}),
+      ...(model ? { model } : {}),
       ...(row.parent_session_id && row.parent_session_id !== row.id
         ? { parentRef: `${this.id}:${row.parent_session_id}` }
         : {}),

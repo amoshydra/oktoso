@@ -150,6 +150,34 @@ const SESSION_ROW = {
   actual_cost_usd: null,
 };
 
+const MODEL_OPTIONS = {
+  model: "deepseek/deepseek-v4.1-flash",
+  provider: "commandcode",
+  providers: [
+    {
+      slug: "commandcode",
+      name: "CommandCode",
+      authenticated: true,
+      is_current: true,
+      models: ["deepseek/deepseek-v4.1-flash", "claude-sonnet-5-5"],
+    },
+    {
+      slug: "opencode-go",
+      name: "OpenCode Go",
+      authenticated: true,
+      is_current: false,
+      models: ["claude-sonnet-5-5", "deepseek-v4.1-flash"],
+    },
+    {
+      slug: "nous",
+      name: "Nous Portal",
+      authenticated: false,
+      is_current: false,
+      models: [],
+    },
+  ],
+};
+
 describe("HermesAdapter", () => {
   it("reports health from /v1/capabilities", async () => {
     const { adapter, calls } = await startServer(({ path, response }) => {
@@ -295,6 +323,165 @@ describe("HermesAdapter", () => {
     await expect(
       adapter.getSession("pi-hermes:api-1", AbortSignal.timeout(1_000)),
     ).resolves.toMatchObject({ title: "Deploy the collector", status: "idle" });
+  });
+
+  it("maps authenticated model options and the current default", async () => {
+    const { adapter, calls } = await startServer(({ path, response }) => {
+      if (path === "/api/model/options") {
+        json(response, 200, MODEL_OPTIONS);
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    const options = await adapter.getOptions(AbortSignal.timeout(1_000));
+
+    expect(adapter.capabilities.options).toBe(true);
+    expect(options).toEqual({
+      agents: [],
+      directories: [],
+      models: [
+        {
+          id: "commandcode/deepseek/deepseek-v4.1-flash",
+          label: "deepseek/deepseek-v4.1-flash",
+          provider: "commandcode",
+        },
+        {
+          id: "commandcode/claude-sonnet-5-5",
+          label: "claude-sonnet-5-5",
+          provider: "commandcode",
+        },
+        {
+          id: "opencode-go/claude-sonnet-5-5",
+          label: "claude-sonnet-5-5",
+          provider: "opencode-go",
+        },
+        {
+          id: "opencode-go/deepseek-v4.1-flash",
+          label: "deepseek-v4.1-flash",
+          provider: "opencode-go",
+        },
+      ],
+      defaults: { model: "commandcode/deepseek/deepseek-v4.1-flash" },
+    });
+    expect(calls[0]?.path).toBe("/api/model/options");
+    expect(calls[0]?.authorization).toBe("Bearer secret");
+  });
+
+  it("qualifies a raw session model with its provider", async () => {
+    const { adapter } = await startServer(({ path, response }) => {
+      if (path === "/api/model/options") {
+        json(response, 200, MODEL_OPTIONS);
+        return;
+      }
+      if (path === "/api/sessions/api-1") {
+        json(response, 200, {
+          object: "hermes.session",
+          session: { ...SESSION_ROW, model: "deepseek/deepseek-v4.1-flash" },
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await expect(
+      adapter.getSession("pi-hermes:api-1", AbortSignal.timeout(1_000)),
+    ).resolves.toMatchObject({
+      model: "commandcode/deepseek/deepseek-v4.1-flash",
+    });
+  });
+
+  it("locks a chosen model and sends it with the next run", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/api/model/options") {
+        json(response, 200, MODEL_OPTIONS);
+        return;
+      }
+      if (path === "/api/sessions/api-1/model" && method === "POST") {
+        json(response, 200, {
+          object: "hermes.session.model_lock",
+          session_id: "api-1",
+        });
+        return;
+      }
+      if (path === "/api/sessions/api-1" && method === "GET") {
+        json(response, 200, {
+          object: "hermes.session",
+          session: { ...SESSION_ROW, model: "claude-sonnet-5-5" },
+        });
+        return;
+      }
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_model", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_model/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sseData(response, { event: "done" }, 1);
+        response.end();
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.setSessionOptions(
+      "pi-hermes:api-1",
+      { model: "opencode-go/claude-sonnet-5-5" },
+      AbortSignal.timeout(1_000),
+    );
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Continue", model: "opencode-go/claude-sonnet-5-5" },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(
+      calls.find((call) => call.path === "/api/sessions/api-1/model")?.body,
+    ).toEqual({ provider: "opencode-go", model: "claude-sonnet-5-5" });
+    expect(calls.find((call) => call.path === "/v1/runs")?.body).toEqual({
+      input: "Continue",
+      session_id: "api-1",
+      model: "claude-sonnet-5-5",
+      provider: "opencode-go",
+    });
+    // The raw row model is ambiguous across providers; the in-process
+    // selection keeps the provider the user chose.
+    await expect(
+      adapter.getSession("pi-hermes:api-1", AbortSignal.timeout(1_000)),
+    ).resolves.toMatchObject({ model: "opencode-go/claude-sonnet-5-5" });
+  });
+
+  it("resolves a raw model containing a slash before sending", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/api/model/options") {
+        json(response, 200, MODEL_OPTIONS);
+        return;
+      }
+      if (path === "/v1/runs" && method === "POST") {
+        json(response, 202, { run_id: "run_raw", status: "queued" });
+        return;
+      }
+      if (path === "/v1/runs/run_raw/events") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        sseData(response, { event: "done" }, 1);
+        response.end();
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await adapter.sendMessage(
+      "pi-hermes:api-1",
+      { text: "Raw", model: "deepseek/deepseek-v4.1-flash" },
+      AbortSignal.timeout(1_000),
+    );
+
+    expect(calls.find((call) => call.path === "/v1/runs")?.body).toEqual({
+      input: "Raw",
+      session_id: "api-1",
+      model: "deepseek/deepseek-v4.1-flash",
+      provider: "commandcode",
+    });
   });
 
   it("maps numeric message ids, filters session_meta, and pages by offset", async () => {
@@ -990,6 +1177,47 @@ describe("HermesAdapter", () => {
       path: "/api/sessions",
       body: { title: "New run" },
     });
+  });
+
+  it("creates a session and locks the chosen model", async () => {
+    const { adapter, calls } = await startServer(({ path, method, response }) => {
+      if (path === "/api/model/options") {
+        json(response, 200, MODEL_OPTIONS);
+        return;
+      }
+      if (path === "/api/sessions" && method === "POST") {
+        json(response, 201, {
+          object: "hermes.session",
+          session: { ...SESSION_ROW, id: "api-locked", title: "New run" },
+        });
+        return;
+      }
+      if (path === "/api/sessions/api-locked/model" && method === "POST") {
+        json(response, 200, {
+          object: "hermes.session.model_lock",
+          session_id: "api-locked",
+        });
+        return;
+      }
+      json(response, 404, { error: "not_found" });
+    });
+
+    await expect(
+      adapter.createSession(
+        {
+          providerID: "pi-hermes",
+          title: "New run",
+          model: "commandcode/claude-sonnet-5-5",
+        },
+        AbortSignal.timeout(1_000),
+      ),
+    ).resolves.toMatchObject({
+      ref: "pi-hermes:api-locked",
+      model: "commandcode/claude-sonnet-5-5",
+    });
+    expect(
+      calls.find((call) => call.path === "/api/sessions/api-locked/model")?.body,
+    ).toEqual({ provider: "commandcode", model: "claude-sonnet-5-5" });
   });
 
   it("surfaces a structured provider error message", async () => {

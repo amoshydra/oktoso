@@ -141,6 +141,11 @@ export interface ProviderFileRequest {
 
 export interface ProviderSendInput extends SendInput {
   files?: ProviderAttachment[];
+  /**
+   * The session's selected model in `provider/model` form. Providers that
+   * accept a model per request (Hermes) read it; others ignore it.
+   */
+  model?: string;
 }
 
 /**

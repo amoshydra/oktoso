@@ -1584,6 +1584,156 @@ describe("composer layout", () => {
     expect(iconWidth).toBe(20);
   });
 
+  it("keeps model selection editable while a steerable run is active", async () => {
+    const ref = "desktop-opencode:ses_rust";
+    const refPattern = /\/api\/v1\/sessions\/desktop-opencode(?:%3A|:)ses_rust(?:\?.*)?$/;
+
+    // The fake provider reports the session idle. Make the client see the
+    // provider's running state without starting a real turn, so the assertion
+    // targets the composer's lock rather than a slow fixture.
+    await page!.route(refPattern, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...body, status: "running" } });
+    });
+    await page!.route(
+      /\/api\/v1\/providers\/desktop-opencode\/options$/,
+      async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as {
+          models: Array<{ id: string; label: string; provider?: string }>;
+        };
+        await route.fulfill({
+          response,
+          json: {
+            ...body,
+            models: [
+              ...body.models,
+              {
+                id: "commandcode/deepseek-v4.1-flash",
+                label: "DeepSeek V4.1 Flash",
+                provider: "commandcode",
+              },
+            ],
+          },
+        });
+      },
+    );
+
+    await openSession("Port hub to Rust");
+    await page!.locator(".chat-composer-bar.running").waitFor({ timeout: 15_000 });
+
+    const chip = page!.getByRole("button", { name: /Model and agent/ });
+    await chip.waitFor({ timeout: 15_000 });
+    await chip.click();
+    const sheet = page!.getByRole("dialog", { name: "Model & agent" });
+    await sheet.waitFor({ timeout: 3_000 });
+
+    // A steerable run keeps every selector editable and says when the change
+    // takes effect. The provider applies it from its next model call.
+    for (const name of ["Agent", "Model"]) {
+      await expect(
+        sheet.getByRole("combobox", { name }).isEnabled(),
+      ).resolves.toBe(true);
+    }
+    await expect(
+      sheet.locator(".composer-sheet-note").textContent(),
+    ).resolves.toBe("Applies from the next model call.");
+
+    // The note is longer than the old copy; keep the sheet and the footer
+    // inside the viewport at every supported width.
+    for (const width of [1440, 1024, 390, 320]) {
+      await page!.setViewportSize({ width, height: 900 });
+      await page!.waitForTimeout(80);
+      const overflow = await page!.evaluate(() => {
+        const note = document.querySelector(".composer-sheet-note");
+        const dialog = document.getElementById("composer-context-sheet");
+        return {
+          document: document.documentElement.scrollWidth - window.innerWidth,
+          note: note ? note.scrollWidth - note.clientWidth : 0,
+          sheet: dialog ? dialog.scrollWidth - dialog.clientWidth : 0,
+        };
+      });
+      expect(overflow.document, `${width}px document`).toBeLessThanOrEqual(0);
+      expect(overflow.note, `${width}px note`).toBeLessThanOrEqual(0);
+      expect(overflow.sheet, `${width}px sheet`).toBeLessThanOrEqual(0);
+    }
+    await page!.setViewportSize({ width: 1280, height: 900 });
+
+    const selectionResponse = page!
+      .waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response
+            .url()
+            .includes(`/api/v1/sessions/${encodeURIComponent(ref)}/selection`),
+      )
+      .catch(() => undefined);
+    await sheet
+      .getByRole("combobox", { name: "Model" })
+      .selectOption({ label: "DeepSeek V4.1 Flash" });
+    const response = await selectionResponse;
+    expect(response).toBeDefined();
+    expect(response?.ok()).toBe(true);
+    expect(response?.request().postDataJSON()).toEqual({
+      model: "commandcode/deepseek-v4.1-flash",
+    });
+
+    // Restore the fixture model for the tests that follow this one.
+    await page!.request.post(
+      `${BASE_URL}/api/v1/sessions/${encodeURIComponent(ref)}/selection`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: { model: "commandcode/claude-sonnet" },
+      },
+    );
+  });
+
+  it("selects a model from the Hermes provider catalog", async () => {
+    await openSession("Deploy the collector to the Pi");
+
+    const chip = page!.getByRole("button", { name: /Model and agent/ });
+    await chip.waitFor({ timeout: 15_000 });
+    await chip.click();
+    const sheet = page!.getByRole("dialog", { name: "Model & agent" });
+    await sheet.waitFor({ timeout: 3_000 });
+
+    const model = sheet.getByRole("combobox", { name: "Model" });
+    await expect(model.inputValue()).resolves.toBe("hermes/hermes-local");
+
+    const selectionResponse = page!
+      .waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response
+            .url()
+            .includes(
+              `/api/v1/sessions/${encodeURIComponent("rpi-hermes:hs_ops")}/selection`,
+            ),
+      )
+      .catch(() => undefined);
+    await model.selectOption({ label: "hermes-fast" });
+    const response = await selectionResponse;
+    expect(response).toBeDefined();
+    expect(response?.ok()).toBe(true);
+    expect(response?.request().postDataJSON()).toEqual({
+      model: "hermes/hermes-fast",
+    });
+
+    // Restore the fixture model for the tests that follow this one.
+    await page!.request.post(
+      `${BASE_URL}/api/v1/sessions/${encodeURIComponent("rpi-hermes:hs_ops")}/selection`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: { model: "hermes/hermes-local" },
+      },
+    );
+  });
+
   it("keeps the action cluster fixed when the draft status appears", async () => {
     await clearSessionHistory();
     await page!.setViewportSize({ width: 1200, height: 900 });

@@ -858,6 +858,37 @@ describe("SessionService create", () => {
     expect((await sessions.list({})).data).toHaveLength(1);
   });
 
+  it("passes the created session's model with the first prompt", async () => {
+    const sent: Array<string | undefined> = [];
+    const adapter = {
+      id: "test",
+      capabilities: { create: true, send: true, attach: false },
+      async createSession(input: { title: string }) {
+        return makeSession({
+          ref: "test:ses_created",
+          title: input.title,
+          model: "commandcode/deepseek/deepseek-v4.1-flash",
+        });
+      },
+      async sendMessage(
+        _ref: string,
+        input: { text: string; model?: string },
+      ) {
+        sent.push(input.model);
+        return { accepted: true, messageID: "msg_1" };
+      },
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await sessions.create({
+      providerID: "test",
+      title: "Modeled session",
+      text: "Hello",
+    });
+
+    expect(sent).toEqual(["commandcode/deepseek/deepseek-v4.1-flash"]);
+  });
+
   it("keeps the provider error code when the first prompt fails", async () => {
     const { adapter } = createAdapter({
       async sendMessage() {

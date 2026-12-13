@@ -2277,7 +2277,31 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       object: "hermes.api_server.capabilities",
       version: "0.0.0-fake-hermes",
       auth: { type: "bearer", required: true },
+      features: { model_options: true, session_model_lock: true },
       capabilities: ["sessions", "messages", "runs", "approvals", "steer", "stop"],
+    });
+    return;
+  }
+  if (path === "/api/model/options" && request.method === "GET") {
+    sendJson(response, 200, {
+      model: "hermes-local",
+      provider: "hermes",
+      providers: [
+        {
+          slug: "hermes",
+          name: "Hermes",
+          is_current: true,
+          authenticated: true,
+          models: ["hermes-local", "hermes-fast"],
+        },
+        {
+          slug: "locked-provider",
+          name: "Locked provider",
+          is_current: false,
+          authenticated: false,
+          models: [],
+        },
+      ],
     });
     return;
   }
@@ -2366,6 +2390,31 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     sendJson(response, 200, { object: "hermes.session", session });
+    return;
+  }
+  const hermesModelLockMatch = path.match(/^\/api\/sessions\/([^/]+)\/model$/);
+  if (hermesModelLockMatch && request.method === "POST") {
+    const session = HERMES_SESSIONS.get(hermesModelLockMatch[1] ?? "");
+    if (!session) {
+      sendJson(response, 404, { error: "not_found" });
+      return;
+    }
+    const body = await readBody(request);
+    if (typeof body.provider !== "string" || typeof body.model !== "string") {
+      sendJson(response, 400, { error: "provider and model are required" });
+      return;
+    }
+    session.model = body.model;
+    sendJson(response, 200, {
+      object: "hermes.session.model_lock",
+      session_id: session.id,
+      runtime: {
+        provider: body.provider,
+        model: body.model,
+        route_source: "raw_request",
+        model_lock: "accepted",
+      },
+    });
     return;
   }
   const hermesMessagesMatch = path.match(/^\/api\/sessions\/([^/]+)\/messages$/);

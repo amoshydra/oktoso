@@ -1084,6 +1084,7 @@ export class SessionService {
       }
     }
 
+    const cached = this.sessions.get(ref);
     const operation = operationSignal(
       this.registry,
       adapter.id,
@@ -1092,7 +1093,11 @@ export class SessionService {
     );
     const result = await adapter.sendMessage(
       ref,
-      { ...input, ...(files.length > 0 ? { files } : {}) },
+      {
+        ...input,
+        ...(files.length > 0 ? { files } : {}),
+        ...(cached?.model ? { model: cached.model } : {}),
+      },
       signal ? AbortSignal.any([operation, signal]) : operation,
     );
 

@@ -272,7 +272,7 @@ The remaining Phase 0 page chrome was removed from the product screens so the to
 
 Verification: 1440, 1024, 390, and 320px in dark and light. No horizontal overflow; the console is clean apart from the existing `apple-mobile-web-app-capable` deprecation warning.
 
-Remaining: per-message model overrides are not implemented, the New session form still creates with the provider default variant, and providers that do not expose options get no picker.
+Remaining: per-message model overrides are not implemented, the New session form still creates with the provider default variant, and providers that do not expose options get no picker. The session selector is the only scope; a mid-run change applies from the provider's next model call.
 
 ## Model selector grouping (2026-11-08)
 
@@ -283,7 +283,19 @@ The composer and New Session model pickers now group options by the upstream mod
 - A catalog with one group or no provider metadata stays a flat list, including Open WebUI’s model list.
 - Native select was kept deliberately: it preserves keyboard typeahead, the platform mobile picker, and screen-reader group semantics without adding a new popover, focus layer, or design token. A searchable combobox is a follow-up only if model catalogs grow beyond what grouped native scrolling can handle.
 
-Verified at 1440 and 390px in dark and light. The composer select exposed four optgroups with 120 options; selection, running-disabled state, and reasoning variants are unchanged.
+Verified at 1440 and 390px in dark and light. The composer select exposed four optgroups with 120 options; selection and reasoning variants are unchanged. The selectors stay editable during a run; the change applies from the next model call.
+
+## Model switching during a run (2026-12-13)
+
+Steer and queue let a message reach the agent while it runs, but the selector was disabled until the turn ended. That left no way to choose the model for the steered or queued message. OpenCode defines a session model switch as taking effect "from its next model call on", so the provider already supports the flow the composer refused.
+
+- Agent, model, and reasoning stay editable during a run. Only a selection write already in flight, or a send already in flight, disables them; a send waits for a pending selection so the prompt cannot be admitted on the old model.
+- The sheet note reads `Applies from the next model call.` while the turn runs and `Applies to this session.` at rest.
+- On OpenCode the switch is session-scoped, not per message: the prompt API has no model field, and a mid-run change also affects the remaining steps of the current turn. Hermes accepts a model per run, but the selector still edits the session model; a steer keeps the running model. A future per-message override on OpenCode would need a provider field that does not exist today.
+- Open WebUI is unchanged in practice: its send blocks until the response completes, so the send-in-flight lock covers the run.
+- Hermes reads its catalog from `GET /api/model/options`, persists a selection with `POST /api/sessions/{id}/model`, and passes `model`/`provider` with each `/v1/runs` body. A steer keeps the running model; the change applies to the next run.
+
+Verified in the chat e2e with a running session fixture: the Agent and Model selects are enabled, the note reads `Applies from the next model call.`, and choosing another model posts the selection while the run is active. A second chat e2e opens a Hermes session and selects from its provider catalog. No type, spacing, radius, or color token changed.
 
 ## Mobile composer placeholder (2026-11-08)
 

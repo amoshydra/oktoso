@@ -3663,6 +3663,7 @@ function SessionDetail(props: {
     if (
       (!text && attachmentIDs.length === 0) ||
       sending ||
+      selectionSaving ||
       dictationBusy ||
       uploadingAttachments > 0 ||
       (running && !canSteer && !canQueue)
@@ -4559,8 +4560,11 @@ function SessionDetail(props: {
   const showSelection = Boolean(
     selectionOptions && (agents.length > 0 || models.length > 0),
   );
-  const selectionDisabled =
-    selectionSaving || sending || session?.status === "running";
+  // Model and agent switches are session-scoped. OpenCode applies them from
+  // the next model call, so a running turn may keep editing them: a steered or
+  // queued message then uses the new value. Only serialize the write with a
+  // send that is already in flight.
+  const selectionDisabled = selectionSaving || sending;
   const undoAvailable = Boolean(historySupported && history?.canUndo);
   const undoDisabledReason = running
     ? "Undo waits for the current run to finish"
@@ -6208,14 +6212,7 @@ function SessionDetail(props: {
                     ) : null}
                   </div>
                   {showSelection ? (
-                    <div
-                      className="composer-options"
-                      title={
-                        session.status === "running"
-                          ? "Wait for the current run to finish"
-                          : undefined
-                      }
-                    >
+                    <div className="composer-options">
                       {renderSelection("inline")}
                     </div>
                   ) : null}
@@ -6298,6 +6295,7 @@ function SessionDetail(props: {
                                 type="button"
                                 disabled={
                                   sending ||
+                                  selectionSaving ||
                                   (!draft.trim() && attachments.length === 0) ||
                                   dictationBusy ||
                                   uploadingAttachments > 0
@@ -6405,6 +6403,7 @@ function SessionDetail(props: {
                         disabled={
                           readOnly ||
                           sending ||
+                          selectionSaving ||
                           (!draft.trim() && attachments.length === 0) ||
                           dictationBusy ||
                           uploadingAttachments > 0
@@ -6434,6 +6433,7 @@ function SessionDetail(props: {
                         readOnly ||
                         workspaceBlocked ||
                         sending ||
+                        selectionSaving ||
                         (!draft.trim() && attachments.length === 0) ||
                         dictationBusy ||
                         uploadingAttachments > 0 ||
@@ -6600,7 +6600,7 @@ function SessionDetail(props: {
             <footer className="composer-sheet-foot">
               <span className="composer-sheet-note">
                 {running
-                  ? "Changes wait for the current run to finish."
+                  ? "Applies from the next model call."
                   : "Applies to this session."}
               </span>
               <button

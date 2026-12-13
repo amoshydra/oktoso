@@ -381,10 +381,10 @@ Endpoints and methods:
 | Existing sessions | TUI gateway `session.list`, `session.history`, `session.resume`, `prompt.submit` |
 
 Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `steer`,
-`permissions`, `forms`, `delete`. Hermes approvals map to the provider-neutral
-`permissions` flag and clarify prompts map to `forms`; there is no separate
-`approvals` or `questions` capability. Clarify prompts are read from the run's
-`pending_controls`.
+`permissions`, `forms`, `options`, `delete`. Hermes approvals map to the
+provider-neutral `permissions` flag and clarify prompts map to `forms`; there
+is no separate `approvals` or `questions` capability. Clarify prompts are read
+from the run's `pending_controls`.
 
 Mapping notes:
 
@@ -400,7 +400,8 @@ Adapter implementation (API server slice, verified against 0.23.2):
 - Health: `GET /v1/capabilities` (bearer required on every route).
 - Sessions: `GET /api/sessions` returns `{ object: "list", data: [...], has_more }`; `GET /api/sessions/{id}` and `POST /api/sessions` wrap the row as `{ object: "hermes.session", session: {...} }`. Timestamps are epoch seconds as floats. There is no status or project field; status is derived from `end_reason` and the runs the adapter started.
 - Transcript: `GET /api/sessions/{id}/messages?limit&offset&order=oldest|latest`. Message ids are integers, and `role: "session_meta"` rows are filtered out. `latest` selects the newest window but returns it chronologically, so the adapter reverses a page for a `desc` hub query.
-- Prompt: `POST /v1/runs` with `{ "input", "session_id" }` returns a run id immediately, then `GET /v1/runs/{id}/events` streams the run. A `message` field is rejected with `Missing 'input' field`. The adapter reads that stream in the background and resolves the send as soon as the run is accepted, like OpenCode's prompt.
+- Prompt: `POST /v1/runs` with `{ "input", "session_id" }` returns a run id immediately, then `GET /v1/runs/{id}/events` streams the run. A `message` field is rejected with `Missing 'input' field`. The body also accepts `model` and `provider`; the adapter sends the session's selected model with every run because the persisted session model lock is only read by the session-chat path, not `/v1/runs`. The adapter reads that stream in the background and resolves the send as soon as the run is accepted, like OpenCode's prompt.
+- Model options: `GET /api/model/options` lists authenticated providers and their curated models plus the current `provider`/`model`. The adapter exposes those as `provider/model` options, qualified so a model id that itself contains a slash stays unambiguous. `POST /api/sessions/{id}/model` persists a per-session browser model lock with `{ "provider", "model" }`; a selection applies to the next run, not to a run that is already steering.
 - Run control: `POST /v1/runs/{id}/approval` with the canonical identity `{ "request_id", "execution_generation", "choice" }`, or `{ "choice", "request_id"? }` on a legacy owner; `/steer` with `{ "message" }`; `/stop` yields a `cancelled` run.
 - Run events carry the name as `event` inside the JSON payload, not as an SSE `event:` line, and the sequence as both `id:` and `seq`. Event names: `run.started`, `message.started`, `assistant.delta`, `assistant.commentary`, `tool.started|completed|failed`, `tool.progress`, `approval.request`, `assistant.completed`, `run.completed|failed|cancelled`, `error`, and the terminal `done`. Some API-server builds stream a run-scoped `message.delta` (`run_id`, `delta`, `seq`) with no message id and no `assistant.completed`; the adapter synthesizes a stable live id for that run and projects the stored row on `run.completed`.
 - `approval.request` carries `run_id`, `request_id`, `choices`, and the redacted tool details. The attention id is `approval:<run>:<prompt>`; actions are the advertised choices, so a smart-denied prompt shows only `once` and `deny`.

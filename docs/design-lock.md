@@ -1,12 +1,13 @@
-# Design Lock — v1.120
+# Design Lock — v1.121
 
 Status: **frozen**.
 
-- Version: `design-v1.120`
-- Parent: `design-v1.119`
-- Date: 2026-12-12
-- Git tag: `design-v1.120`
+- Version: `design-v1.121`
+- Parent: `design-v1.120`
+- Date: 2026-12-13
+- Git tag: `design-v1.121`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.121 scope: model, agent, and reasoning switches during a run, applying from the next model call.
 - v1.120 scope: large-payload budgets, JSON pretty-printing, payload stubs, the full-screen code reader, and base64 handling.
 - v1.119 scope: lazy code-fence syntax highlighting, the string-literal color token, and whole-message JSON blocks.
 - v1.118 scope: the full-screen pan-and-zoom viewer for diagrams, images, and wide tables, plus table scroll regions and the diagram Expand control.
@@ -423,7 +424,8 @@ the v1.8 mobile bar.
   native Agent, Model, and Reasoning selects,
   a close control, a scrolling body, and a pinned footer with a session note
   and `Done`. The sheet traps Tab, closes on Escape or the scrim, and returns
-  focus to the chip. Selects are disabled while the run is active.
+  focus to the chip. Selects are editable during a run; v1.121 applies a
+  change from the next model call.
 - **One-line draft.** The textarea starts at one line on mobile (44px) and
   grows with the draft to 180px. Desktop keeps the two-line starting height.
   Composer padding is 8px on mobile and the bar gap is 4px.
@@ -2196,6 +2198,19 @@ only element that truncates.
 The `design-v1.119` code-highlighting revision adds the deferred syntax layer without changing the message or code-block layout. Fenced code loads Shiki lazily and is tokenised after sanitization: only keyword, string, and comment tokens are wrapped, so no highlighter HTML enters the tree. Keywords use `--accent`, string literals add one `--syn-string` token, and comments use `--faint` in italic; every other token keeps the code body. Measured contrast on the code surface is 10.8:1 dark / 5.9:1 light for keywords, 12.4:1 / 5.7:1 for strings, and 6.8:1 / 4.8:1 for comments. Tool output, Mermaid, unknown languages, and blocks over 120,000 characters stay plain. A message whose entire body is a JSON object or array renders as one `json` code block with the same header, Copy, and highlighting; JSON scalars stay prose. The build splits Shiki into lazy chunks (38.8KB gzip core, 23.6KB JS engine, 0.8–16.1KB per grammar), so Shiki stays out of the first web payload. The chat e2e renders a whole-message JSON document and a TypeScript fence and asserts the highlighted spans; unit tests cover JSON detection, language aliases, source-exact token runs, unknown languages, and oversized input. The syntax palette was reviewed in the static page at 1440 and 390px in dark and light with no horizontal overflow and no console errors.
 
 The `design-v1.120` payload-budget revision adds one policy for every payload, not a JSON special case. The transcript renders at most 64 KB of any message text, fenced code, tool output, or whole-message JSON. Above that it shows a stub row (kind, size, lines or decoded size, Open, Copy raw, Download); a large fence or an inline base64 run is stubbed in place and the surrounding prose stays. The stub opens the existing full-output dialog grammar as a code reader with a pinned head, scrolling body, Copy, and Download; the reader is capped at 1 MB and above that only Download remains. The Mermaid pan-and-zoom surface is deliberately not used: code is read linearly. A base64 run of 4 KB or more is never rendered; a data URL image over 64 KB is a stub with Preview, decoded on request and capped at 8 MB. Whole-message JSON is pretty-printed with a whitespace-only lexical formatter (source <= 64 KB, result <= 256 KB); Copy raw copies the raw source. Message-level View source opens the reader above 64 KB instead of mounting the raw text. The syntax highlighter cap is lowered from 120 KB to 64 KB to match. The stub and reader were reviewed in the large-payload prototype in both themes at 1440, 1024, 390, and 320px with no horizontal overflow and no console errors. The chat e2e renders a 75 KB fenced payload and a 6 KB base64 run as stubs, opens the reader, and asserts the source; JSON detection and formatting, stub offsets, and base64 planning are covered by 10 unit tests.
+
+## Composer switches during a run (v1.121)
+
+Steer and queue reach a running agent, but the composer disabled Agent, Model, and Reasoning until the turn ended. That left no way to choose the model for the steered or queued message. OpenCode's session switch endpoint applies a change "from its next model call on", so the provider already supports the flow the composer refused.
+
+- **Editable during a run.** The three selectors are disabled only while a selection write or a send is already in flight. A send waits for a pending selection, so a prompt is never admitted on the model the user just replaced.
+- **Copy.** The sheet note reads `Applies from the next model call.` while the turn runs and `Applies to this session.` at rest. The old `Changes wait for the current run to finish.` note and the inline group's tooltip are removed.
+- **Scope.** On OpenCode the switch is session-scoped, not per message: the prompt body has no model field, and a mid-run change also applies to the remaining steps of the current turn. Hermes accepts a model per run, but the selector still edits the session's model, and a steer keeps the running model. A per-message override remains a provider gap on OpenCode.
+- **Blocking providers.** Open WebUI keeps its old behavior without a capability flag: its send awaits the whole response, so the send-in-flight lock covers the run.
+- **Hermes.** The catalog comes from `GET /api/model/options`, qualified as `provider/model` because a raw model id may contain a slash. A selection is persisted with `POST /api/sessions/{id}/model` and sent with each `/v1/runs` body. A steer keeps the running model, so the change applies to the next run.
+- **No token change.** No type, spacing, radius, colour, or component grammar changes. The sheet, chip, and bar geometry are untouched.
+
+Verified in the chat e2e with a running session fixture: the Agent and Model selects are enabled, the note reads `Applies from the next model call.`, choosing another model posts the selection while the run is active, and the sheet reports no horizontal overflow at 1440, 1024, 390, and 320px. A second chat e2e opens a Hermes session, reads its provider catalog, and selects a model. Adapter tests cover catalog mapping, raw-model qualification, the session lock, and the per-run model body. Live, the adapter read the authenticated catalog and returned a provider-qualified session model. The copy reuses the existing footer role, so no type, spacing, radius, or colour token changed.
 
 ## Change policy
 
