@@ -171,14 +171,6 @@ function insertPayloadStubs(root: ParentNode, tokens: PayloadToken[]): void {
   }
 }
 
-const WRAPPER_TAGS = new Set([
-  "untrusted_tool_result",
-  "tool_call",
-  "oktoso-relay",
-  "oktoso-relay-reply",
-  "user-relay-request",
-]);
-
 interface WrapperBlock {
   token: string;
   raw: string;
@@ -196,16 +188,27 @@ export function extractWrapperBlocks(text: string): {
   text: string;
   blocks: WrapperBlock[];
 } {
+  if (
+    !/<(untrusted_tool_result|tool_call|oktoso-relay|oktoso-relay-reply|user-relay-request)\b/i.test(
+      text,
+    )
+  ) {
+    return { text, blocks: [] };
+  }
   const fences = fenceSpans(text);
-  const pattern = /<([a-z][\w:.-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+  const pattern =
+    /<(untrusted_tool_result|tool_call|oktoso-relay|oktoso-relay-reply|user-relay-request)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
   const blocks: WrapperBlock[] = [];
   let output = "";
   let cursor = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text))) {
-    const tag = match[1].toLowerCase();
-    if (!WRAPPER_TAGS.has(tag)) continue;
     const index = match.index;
+    const lineStart = text.lastIndexOf("\n", index - 1) + 1;
+    const prefix = text.slice(lineStart, index);
+    // A real envelope starts a block. An inline code example, a quote marker,
+    // or an indented code sample must stay Markdown.
+    if (!/^[ \t]{0,3}$/.test(prefix)) continue;
     if (fences.some((fence) => index >= fence.start && index < fence.end)) {
       continue;
     }

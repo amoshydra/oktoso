@@ -74,6 +74,16 @@ describe("paired wrapper extraction", () => {
     expect(result.text).not.toContain("Scope:");
   });
 
+  it("does not extract an inline code example", () => {
+    const text = `The envelope \`<oktoso-relay-reply id="x">A</oktoso-relay-reply>\` is textual.`;
+    expect(extractWrapperBlocks(text).blocks).toHaveLength(0);
+  });
+
+  it("does not extract an indented code sample", () => {
+    const text = `Example:\n\n    <oktoso-relay-reply id="x">\n    A\n    </oktoso-relay-reply>`;
+    expect(extractWrapperBlocks(text).blocks).toHaveLength(0);
+  });
+
   it("does not extract a wrapper shown inside a code fence", () => {
     const text = `Example:\n\n\`\`\`html\n<oktoso-relay-reply id="x">\nA\n</oktoso-relay-reply>\n\`\`\``;
     expect(extractWrapperBlocks(text).blocks).toHaveLength(0);
