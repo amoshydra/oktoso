@@ -677,10 +677,10 @@ describe("login QR overlay", () => {
 });
 
 describe("inline panel focus", () => {
-  it("focuses the first provider field and restores focus to Add", async () => {
+  it("focuses the first provider field and restores focus to Add provider", async () => {
     const current = requirePage();
     await current.goto(`${BASE_URL}/providers`);
-    const add = current.getByRole("button", { name: "+ Add" });
+    const add = current.getByRole("button", { name: "+ Add provider" });
     await add.waitFor({ timeout: 15_000 });
     await add.click();
 
@@ -693,7 +693,7 @@ describe("inline panel focus", () => {
     await form.getByRole("button", { name: "Cancel" }).click();
     await form.waitFor({ state: "hidden", timeout: 3_000 });
     await current.waitForFunction(
-      () => document.activeElement?.textContent?.trim() === "+ Add",
+      () => document.activeElement?.textContent?.trim().startsWith("+ Add"),
     );
   });
 

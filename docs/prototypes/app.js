@@ -87,6 +87,7 @@ const providers = [
     label: 'OpenCode',
     baseUrl: '192.0.2.2:4096',
     status: 'online',
+    enabled: true,
     version: '2.0.22',
     caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms', 'move'],
     mark: 'OC',
@@ -98,6 +99,7 @@ const providers = [
     label: 'OpenCode',
     baseUrl: '192.0.2.3:4096',
     status: 'online',
+    enabled: true,
     version: '2.0.22',
     caps: ['list', 'read', 'send', 'create', 'stream', 'permissions', 'forms', 'move'],
     mark: 'OC',
@@ -109,6 +111,7 @@ const providers = [
     label: 'Open WebUI',
     baseUrl: 'openwebui.example',
     status: 'auth-error',
+    enabled: true,
     version: '0.6',
     caps: ['list', 'read', 'send', 'create', 'stream'],
     mark: 'OW',
@@ -120,7 +123,8 @@ const providers = [
     type: 'hermes',
     label: 'Hermes',
     baseUrl: '192.0.2.4:8642',
-    status: 'offline',
+    status: 'unknown',
+    enabled: false,
     version: '0.9',
     caps: ['list', 'read', 'send', 'create', 'stream', 'interrupt', 'approvals'],
     mark: 'H',
@@ -614,6 +618,71 @@ function compact(value) {
   return `${(value / 1_000_000).toFixed(1)}M`;
 }
 
+function needsStrip() {
+  const count = (type) => attention.filter((item) => item.type === type).length;
+  const approvals = count('permission') + count('approval');
+  const questions = count('question');
+  const unread = count('unread');
+  const errors = count('error');
+  const total = approvals + questions + unread + errors;
+  if (total === 0) return '';
+  const parts = [
+    approvals ? `${approvals} approval${approvals === 1 ? '' : 's'}` : '',
+    questions ? `${questions} question${questions === 1 ? '' : 's'}` : '',
+    unread ? `${unread} unread` : '',
+    errors ? `${errors} error${errors === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  return `<section class="overview-needs" aria-label="Work waiting on you">
+    <p class="overview-needs-copy"><strong>${total} need${total === 1 ? 's' : ''} you</strong><span class="overview-needs-parts">${parts.join(' · ')}</span></p>
+    <button class="link-button overview-needs-open" type="button" data-view="inbox">Open Inbox →</button>
+  </section>`;
+}
+
+function hubHealth() {
+  const online = providers.filter((provider) => provider.status === 'online').length;
+  return `<details class="hub-health">
+    <summary class="hub-health-summary">
+      <h2>Hub health</h2>
+      <span class="hub-health-facts ${online === providers.length ? 'ok' : 'warn'}">${online === providers.length ? '' : '<span class="hub-health-dot" aria-hidden="true"></span>'}${online} / ${providers.length} providers online · up 4h 12m · v0.3.5</span>
+      <span class="hub-health-chevron">${icon('chevron', 16)}</span>
+    </summary>
+    <div class="hub-health-body">
+      <div class="hub-health-group">
+        <div class="hub-health-label">${online} of ${providers.length} providers online
+          <span class="hub-health-actions">
+            <button class="link-button" type="button" data-view="providers">Manage providers</button>
+            <button class="btn small" type="button" data-check-provider>Recheck</button>
+          </span>
+        </div>
+        <ul class="hub-health-providers">
+          ${providers
+            .map(
+              (provider) => `<li class="hub-health-provider">
+                <span class="provider-mark ${esc(provider.type)}">${esc(provider.mark)}</span>
+                <span class="hub-health-name">${esc(provider.name)}</span>
+                <span class="status-chip ${esc(provider.status)}"><i></i>${esc(provider.status)}</span>
+              </li>`,
+            )
+            .join('')}
+        </ul>
+      </div>
+      <div class="hub-health-group">
+        <div class="hub-health-label">Runtime</div>
+        <div class="hub-health-runtime">
+          <div class="detail-stat"><span>Version</span><span>0.3.5</span></div>
+          <div class="detail-stat"><span>Uptime</span><span>4h 12m</span></div>
+          <div class="detail-stat"><span>Event sequence</span><span>359,731</span></div>
+          <div class="detail-stat"><span>Subscribers</span><span>2</span></div>
+          <div class="detail-stat"><span>Replay buffer</span><span>500</span></div>
+          <div class="detail-stat"><span>Storage</span><span>json</span></div>
+          <div class="detail-stat"><span>Node</span><span>24</span></div>
+        </div>
+      </div>
+      <p class="usage-note">Safe operational state. No provider credentials or message bodies.</p>
+    </div>
+  </details>`;
+}
+
 function renderOverview() {
   const rows = new Map();
   for (const session of sessions) {
@@ -645,9 +714,11 @@ function renderOverview() {
   const missingCost = total.sessions - total.costSeen;
 
   return `
-    ${topbar('Overview', 'Running shells, usage, and hub runtime')}
+    ${topbar('Overview', 'Live work, cost, and hub health')}
     <div class="content">
       <div class="page wide">
+        ${needsStrip()}
+        <div class="overview-grid">
         <section class="shells-panel">
           <div class="shells-head">
             <div>
@@ -662,26 +733,34 @@ function renderOverview() {
                 ${icon('terminal', 16)}
                 <code class="shell-item-command">pnpm dev</code>
                 <span class="status-chip running"><i></i>running</span>
-                <span class="shell-item-time">1.2 m</span>
+                <span class="shell-item-time">18m 04s</span>
               </div>
               <div class="shell-item-meta">
                 <span>Desktop OpenCode</span>
                 <button class="link-button" type="button">Refactor session index</button>
                 <span class="mono">/home/me/oktoso-api</span>
               </div>
-              <button class="link-button shell-item-toggle" type="button">Show output</button>
+              <div class="shell-actions">
+                <button class="link-button" type="button">Show output</button>
+                <button class="link-button" type="button">Copy</button>
+                <button class="link-button shell-stop" type="button">Stop</button>
+              </div>
             </li>
             <li class="shell-item">
               <div class="shell-item-head">
                 ${icon('terminal', 16)}
                 <code class="shell-item-command">watch -n 5 pnpm test</code>
                 <span class="status-chip running"><i></i>running</span>
-                <span class="shell-item-time">42 s</span>
+                <span class="shell-item-time">42s</span>
               </div>
               <div class="shell-item-meta">
                 <span>Desktop OpenCode</span>
                 <button class="link-button" type="button">Fix auth race in gateway</button>
                 <span class="mono">/home/me/oktoso</span>
+              </div>
+              <div class="shell-actions">
+                <button class="link-button" type="button">Copy</button>
+                <button class="link-button shell-stop" type="button">Stop</button>
               </div>
             </li>
           </ul>
@@ -697,7 +776,7 @@ function renderOverview() {
           <div class="usage-head">
             <div>
               <h2>Usage</h2>
-              <p>Tokens and cost the providers reported for ${total.sessions} session${total.sessions === 1 ? '' : 's'}. Unreported figures stay blank.</p>
+              <p>Token and cost totals for ${total.sessions} session${total.sessions === 1 ? '' : 's'}.</p>
             </div>
           </div>
           <div class="usage-filter">
@@ -730,8 +809,10 @@ function renderOverview() {
               </tr>
             </tbody>
           </table>
-          <p class="usage-note">${missingCost > 0 ? `${missingCost} of ${total.sessions} sessions did not report cost. ` : ''}Sessions are read from providers, not stored here.</p>
+          <p class="usage-note">${missingCost > 0 ? `${missingCost} of ${total.sessions} sessions reported no cost. ` : ''}Sessions are read from providers, not stored here.</p>
         </section>
+        </div>
+        ${hubHealth()}
       </div>
     </div>
   `;
@@ -1173,40 +1254,69 @@ function renderDetails() {
 }
 
 function renderProviders() {
+  const enabled = providers.filter((provider) => provider.enabled);
+  const online = enabled.filter((provider) => provider.status === 'online').length;
+  const attention = enabled.filter(
+    (provider) => provider.status === 'offline' || provider.status === 'auth-error',
+  ).length;
+  const disabled = providers.length - enabled.length;
+
   return `
-    ${topbar('Providers', `${providers.filter((provider) => provider.status === 'online').length} online`, `<button class="btn small" data-add-provider>${icon('plus', 14)} Add provider</button>`)}
+    ${topbar('Providers', 'Provider health')}
     <div class="content">
       <div class="page wide">
-        <div class="page-head">
-          <div>
-            <p class="page-desc">The hub connects to each provider over the URL you configure. Credentials stay on the hub. Networking and TLS are yours to manage.</p>
+        <div class="providers-lead">
+          <p class="providers-summary">${providers.length} configured${
+            online ? ` · <b class="ok">${online} online</b>` : ''
+          }${attention ? ` · <b class="warn">${attention} need attention</b>` : ''}${
+            disabled ? ` · <b>${disabled} disabled</b>` : ''
+          }</p>
+          <div class="providers-lead-actions">
+            <button class="btn small" data-check-all>Check all</button>
+            <button class="btn primary small" data-add-provider>${icon('plus', 14)} Add provider</button>
           </div>
         </div>
-        <div class="provider-list">
-          ${providers
-            .map((provider) => {
-              const status = provider.status === 'online' ? 'running' : provider.status === 'auth-error' ? 'error' : 'offline';
-              return `
-                <article class="provider-card">
-                  <div class="provider-main">
-                    <div class="provider-mark ${providerClass(provider.type)}">${esc(provider.mark)}</div>
-                    <div style="min-width:0">
-                      <div class="provider-name">${esc(provider.name)}</div>
-                      <div class="provider-address">${esc(provider.label)}<span class="provider-machine"> · ${esc(provider.baseUrl)} · v${esc(provider.version)}</span></div>
+        <section class="panel providers-panel" aria-label="Configured providers">
+          <ul class="provider-list">
+            ${providers
+              .map((provider) => {
+                const status = !provider.enabled
+                  ? { label: 'disabled', cls: '' }
+                  : provider.status === 'auth-error'
+                    ? { label: 'auth error', cls: 'error' }
+                    : provider.status === 'offline'
+                      ? { label: 'offline', cls: 'offline' }
+                      : provider.status === 'online'
+                        ? { label: 'online', cls: 'running' }
+                        : { label: 'not checked', cls: '' };
+                const facts = !provider.enabled
+                  ? 'Not checked while disabled'
+                  : provider.status === 'auth-error'
+                    ? `${provider.error || 'Authentication rejected'} · checked 2m ago`
+                    : `v${provider.version} · checked 12s ago`;
+                return `
+                  <li class="provider-row ${provider.enabled ? '' : 'is-off'}">
+                    <span class="provider-mark ${providerClass(provider.type)}">${esc(provider.mark)}</span>
+                    <span class="provider-main">
+                      <span class="provider-name-line"><strong class="provider-name">${esc(provider.name)}</strong></span>
+                      <span class="provider-address">${esc(provider.baseUrl)}</span>
+                    </span>
+                    <div class="provider-foot">
+                      <span class="status-chip ${status.cls}"><i></i>${status.label}</span>
+                      <span class="provider-facts ${provider.status === 'auth-error' ? 'err' : ''}">${esc(facts)}</span>
+                      <span class="provider-actions">
+                        <button class="link-button" data-check-provider="${esc(provider.id)}" ${provider.enabled ? '' : 'disabled'}>Check</button>
+                        <button class="link-button" data-edit-provider="${esc(provider.id)}">${provider.status === 'auth-error' ? 'Fix' : 'Edit'}</button>
+                      </span>
                     </div>
-                    <div class="provider-actions">
-                      <span class="status-chip ${status}"><i></i>${provider.status === 'auth-error' ? 'Auth error' : provider.status}</span>
-                      <button class="btn small" data-check-provider="${esc(provider.id)}">Check</button>
-                    </div>
-                  </div>
-                  ${provider.error ? `<div class="provider-error">${esc(provider.error)}</div>` : ''}
-                  <div class="provider-caps">
-                    ${provider.caps.map((cap) => `<span class="cap">${esc(cap)}</span>`).join('')}
-                  </div>
-                </article>`;
-            })
-            .join('')}
-        </div>
+                    <button class="provider-switch" type="button" role="switch" aria-checked="${provider.enabled}" aria-label="${provider.enabled ? 'Disable' : 'Enable'} ${esc(provider.name)}" data-provider-toggle="${esc(provider.id)}">
+                      <span class="provider-switch-track"></span>
+                    </button>
+                  </li>`;
+              })
+              .join('')}
+          </ul>
+        </section>
       </div>
     </div>
   `;
@@ -1616,7 +1726,7 @@ document.addEventListener('click', (event) => {
   }
   if (target.matches('[data-check-provider]')) {
     const provider = providerByID(target.dataset.checkProvider);
-    if (!provider) return;
+    if (!provider || !provider.enabled) return;
     target.textContent = 'Checking…';
     setTimeout(() => {
       provider.status = 'online';
@@ -1624,6 +1734,33 @@ document.addEventListener('click', (event) => {
       renderApp();
       toast(`${provider.name} is online`);
     }, 700);
+    return;
+  }
+  if (target.matches('[data-check-all]')) {
+    const active = providers.filter((provider) => provider.enabled);
+    target.textContent = 'Checking…';
+    setTimeout(() => {
+      for (const provider of active) {
+        provider.status = 'online';
+        provider.error = undefined;
+      }
+      renderApp();
+      toast(`Checked ${active.length} provider${active.length === 1 ? '' : 's'}`);
+    }, 700);
+    return;
+  }
+  if (target.matches('[data-provider-toggle]')) {
+    const provider = providerByID(target.dataset.providerToggle);
+    if (!provider) return;
+    provider.enabled = !provider.enabled;
+    provider.status = 'unknown';
+    provider.error = undefined;
+    renderApp();
+    toast(`${provider.name} ${provider.enabled ? 'enabled' : 'disabled'}`);
+    return;
+  }
+  if (target.matches('[data-edit-provider]')) {
+    toast('Edit provider opens the provider sheet');
     return;
   }
   if (target.matches('[data-add-provider]')) {

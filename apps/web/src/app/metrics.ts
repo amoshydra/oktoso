@@ -38,6 +38,24 @@ export function formatDuration(ms: number): string {
   return `${trim((n / 86_400_000).toFixed(1))} d`;
 }
 
+/**
+ * Elapsed time as a clock, for values a user watches tick: `42s`, `4m 12s`,
+ * `1h 04m`, `2d 3h`. The decimal form (`4.7 m`) reads as a measurement, not a
+ * duration, and forces the reader to convert it.
+ */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  if (minutes < 60) return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+  }
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
 export function formatChars(chars: number): string {
   return `${compactNumber(chars)} ch`;
 }

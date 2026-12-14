@@ -90,8 +90,48 @@ describe("ProviderRegistry health checks", () => {
     expect(registry.timeoutMs("missing")).toBe(20_000);
   });
 
-  it("only lists enabled adapters for sync and event subscriptions", () => {
-    const base = {
+  it("never probes a disabled provider", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const registry = new ProviderRegistry(
+      [{ ...config, enabled: false }],
+      logger,
+    );
+
+    expect(await registry.checkAll()).toEqual([]);
+    expect(await registry.checkDue()).toEqual([]);
+
+    const health = await registry.check(config.id);
+    expect(health).toMatchObject({
+      status: "unknown",
+      message: "Provider is disabled",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears the health result when a provider is disabled", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 })),
+    );
+    const registry = new ProviderRegistry([config], logger);
+    await registry.check(config.id);
+    expect(registry.get(config.id)?.status).toBe("online");
+
+    registry.replace({ ...config, enabled: false });
+    expect(registry.get(config.id)).toMatchObject({
+      enabled: false,
+      status: "unknown",
+    });
+
+    registry.replace({ ...config, enabled: true });
+    expect(registry.get(config.id)).toMatchObject({
+      enabled: true,
+      status: "unknown",
+    });
+  });
+
+  it("only lists enabled adapters for sync and event subscriptions", () => {    const base = {
       type: "opencode" as const,
       baseUrl: "http://127.0.0.1:4096",
       auth: { kind: "basic" as const, username: "opencode", password: "secret" },

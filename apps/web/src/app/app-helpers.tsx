@@ -41,7 +41,7 @@ export const VIEW_META: Record<
   foundation: {
     label: "Overview",
     icon: "activity",
-    sub: "Running shells, usage, and hub runtime",
+    sub: "Live work, cost, and hub health",
     phase: "0",
     description: "Usage, runtime status, and the event stream.",
   },

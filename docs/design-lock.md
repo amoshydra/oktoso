@@ -1,12 +1,14 @@
-# Design Lock — v1.124
+# Design Lock — v1.126
 
 Status: **frozen**.
 
-- Version: `design-v1.124`
-- Parent: `design-v1.123`
-- Date: 2026-12-13
-- Git tag: `design-v1.124`
+- Version: `design-v1.126`
+- Parent: `design-v1.125`
+- Date: 2026-12-15
+- Git tag: `design-v1.126`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.126 scope: provider state rows, the enable switch, the edit dialog, and disabled providers never being health-checked.
+- v1.125 scope: the Overview composition: a needs-you strip, Shells and Usage side by side, and one closed Hub health disclosure.
 - v1.124 scope: the chat sidebar holds its order while the pointer or keyboard focus is inside.
 - v1.123 scope: the blocking-prompt question mark, and the folder sidebar replacing the A/B experiment.
 - v1.122 scope: the hollow success ring for a parent running through a subagent.
@@ -2313,6 +2315,118 @@ reorder was held with the pointer inside: the count read `99/100`, the row order
 did not move, the header/list/count/title/time geometry deltas were zero, the
 row heights stayed 31px, clicking the count applied the order, and leaving kept
 it. The full suite passes at 1,487 tests.
+
+## Overview composition (v1.125)
+
+The Overview is the default route, so it should answer the most urgent
+question before it reports history. It now opens with one Needs you line, then
+shows live work and cost side by side, then folds the operator surface into one
+closed disclosure.
+
+- **Needs you is a summary, not a second Inbox.** The line reads `6 need you`
+  with a blocking-first breakdown (`1 approval · 1 question · 2 unread · 2
+  errors`) and one `Open Inbox →` action. A permission prompt and an automation
+  approval share the approval group because they are the same act to the owner.
+  It is absent when nothing waits. No item rows and no approve, deny, or answer
+  controls, matching the read-only session rail. The 2px warning inset is the
+  only amber marker on the page.
+- **Shells and Usage share the width at 1320px and above** (0.92fr / 1.08fr).
+  Below that they stack. This uses the desktop width for two short reports
+  instead of stretching one table across the page, and keeps the usage table at
+  a readable measure. No new layout pattern: it is the same panel stack with a
+  second column.
+- **Four runtime cards, a provider editor, a raw event stream, and a separate
+  diagnostics panel became one Hub health disclosure.** The closed summary
+  answers "is the hub healthy?" with providers online, uptime, and version; it
+  turns amber with a dot when any provider is not online. The expanded body
+  holds the provider health rows, `Manage providers` and `Recheck`, and the
+  runtime counters. Provider editing stays on the Providers screen.
+- **Shells gained the actions the hub already supports.** `Show output`,
+  `Copy`, and `Stop` are quiet text actions; the session title is a 44px target
+  on coarse pointers. Elapsed time is a clock (`4m 12s`) and ticks every second
+  while a shell runs. The running pill uses the success hue, like every other
+  running state, not the warning hue reserved for attention.
+- **Usage states its boundary.** When the client walk reaches its cap the head
+  reads `the 1,000 most recent sessions` and the note says older sessions are
+  not counted. The missing-figure note names the denominator for each figure.
+- **No new token.** The strip reuses the surface, border, 12px radius, warning
+  inset, and 14px/600 count. Shells, Usage, and Hub health reuse the existing
+  panel, pill, chip, detail, and disclosure grammar. Two 10px values that were
+  doing timestamp and sentence work moved to the 11px role.
+
+**Measured.** With fixture data (2 running shells, 8 sessions, 6 waiting items),
+the page height went from 1,469px to 946px at 1440×1000 (one screen) and from
+2,893px to 1,228px at 390×844. At 390px the four status cards, provider panel,
+event stream, and diagnostics were 1,900px of the old page, 66% of the scroll;
+none of that content is in the scroll path now. The Needs you strip measures
+100px at 390px across three lines and 52px at 1440px across one. The Hub health
+summary is 52px and the expanded body stacks below 1100px and splits into two
+columns above it. The Shells and Usage panels measure 574px and 676px at
+1440px, and the usage table keeps four columns inside 676px.
+
+**Verification.** Reviewed at 1440, 1024, 390, and 320px in dark and light:
+no horizontal document overflow, no page errors, a single `h1`, one `h2` per
+report, the disclosure closed by default and openable by keyboard, the needs
+strip absent when the fixtures report nothing, and the strip and health targets
+at 44px on coarse pointers. The `ui:review` harness now seeds `oktoso-theme`
+before page scripts run, so the light captures are actually light; before this
+revision the app applied its stored theme and every `*-light-*` capture was
+dark. The chat e2e covers the strip, the Inbox handoff, the closed disclosure,
+the expanded Runtime details, and the absence of the event list and status
+grid; unit tests cover the needs grouping, the elapsed clock, and the existing
+usage rollup.
+
+## Providers state and edit (v1.126)
+
+The Providers screen now answers two questions at a glance: are the
+connections healthy, and which ones are switched on. Enable/disable is a row
+control; editing is a dialog.
+
+- **One lead, one list.** The page lead states `N configured` plus the
+  non-zero groups (`X online`, `Y need attention`, `Z disabled`) and holds
+  `Check all` and the single primary `+ Add provider`. The list panel has no
+  second `Providers` heading. Rows are flat with subtle separators, not nested
+  cards.
+- **The row carries the facts.** Mark, name, address, status chip, version and
+  last check, `Check`, `Edit` (or `Fix` after an auth failure), and the enable
+  switch. `Authentication rejected · <age>` names the cause; an offline row
+  keeps its last check age. The facts column is 200px at desktop and drops the
+  version on phones, where the age and the actions matter more.
+- **Disable is a switch, not a form field.** A 44px switch on the row flips
+  immediately; toggling it again reverses it. There is no confirmation and no
+  undo toast. Disabling clears the status to `unknown` and the row reads
+  `disabled` / `Not checked while disabled` with `Check` disabled.
+- **Disabled means off.** `ProviderRegistry.check`, `checkDue`, and `checkAll`
+  never probe a disabled provider; `ProviderAdminService.add` and `update`
+  check only when the saved provider is enabled; the web check-all loop skips
+  disabled entries. The Overview's Hub health counts enabled providers only and
+  states `N disabled` instead of raising an amber warning for a provider the
+  owner turned off.
+- **Editing opens a dialog.** A centered 520px dialog above 760px, a bottom
+  sheet at 760px and below. The body scrolls, `Cancel` / `Save provider` stays
+  pinned, and the footer includes the safe-area inset. Opening focuses the first
+  enabled field and closing returns focus to the opener. The form is unchanged
+  otherwise: read-only ID when editing, blank secret keeps the stored value, the
+  same credential hint, and `Enabled` at the end.
+- **One type and spacing system.** The switch reuses the pill radius, success
+  hue, and 44px mobile target. The row uses the existing 11px facts, 16px name,
+  panel surface, and 12px radius. No new type role or colour token is added.
+
+**Measured.** At 390×844 the edit dialog opened at y=101 and ended at y=844,
+with `Save provider` at y=833 inside the viewport and one-column fields. The
+phone row is two lines with a 44px switch. At 1440 the row is one line in a
+740px column: 30px mark, flexible name and address, status, a 200px facts
+column, actions, and the switch. The lead wraps at 390 and stays on one line at
+1440. A shared `.form-note` grid-span bug was fixed so a plain note cannot
+create an implicit second column in a one-column mobile form.
+
+**Verification.** Reviewed at 1440, 1024, 390, and 320px in dark and light: no
+horizontal overflow, no page errors. A live fixture flow disabled a provider
+from the row (`enabled: false`, `status: unknown`), waited eight seconds,
+pressed `Check all`, and the provider stayed unprobed; re-enabling checked once
+and returned `online`. The Overview read `2 / 2 providers online · 1 disabled`.
+Unit tests cover the skip paths, the status reset, disabling on add, and
+re-enabling checking once.
 
 ## Change policy
 

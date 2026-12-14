@@ -59,7 +59,9 @@ export class ProviderAdminService {
       this.registry.add(config);
       this.invalidate();
       void this.providerEvents?.syncSubscriptions();
-      const saved = await this.check(config.id);
+      const saved = config.enabled
+        ? await this.check(config.id)
+        : this.provider(config.id);
       this.logger.info("provider added", {
         providerID: config.id,
         status: saved.status,
@@ -96,7 +98,9 @@ export class ProviderAdminService {
       this.registry.replace(config);
       this.invalidate();
       void this.providerEvents?.syncSubscriptions();
-      const saved = await this.check(config.id);
+      const saved = config.enabled
+        ? await this.check(config.id)
+        : this.provider(config.id);
       this.logger.info("provider updated", {
         providerID: config.id,
         status: saved.status,
@@ -161,6 +165,12 @@ export class ProviderAdminService {
     this.attention.invalidate();
   }
 
+  private provider(id: string): Provider {
+    const provider = this.registry.get(id);
+    if (!provider) throw notFound(`Provider ${id} is not configured`);
+    return provider;
+  }
+
   private async check(id: string): Promise<Provider> {
     try {
       await this.registry.check(id);
@@ -170,9 +180,7 @@ export class ProviderAdminService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    const provider = this.registry.get(id);
-    if (!provider) throw notFound(`Provider ${id} is not configured`);
-    return provider;
+    return this.provider(id);
   }
 
   private async read(): Promise<RawHubConfig> {

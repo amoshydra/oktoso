@@ -42,6 +42,7 @@ export function OverviewUsage(props: { client: HubClient }) {
   const [checking, setChecking] = useState(Boolean(cached));
   const [settled, setSettled] = useState(Boolean(cached));
   const [error, setError] = useState<string>();
+  const [truncated, setTruncated] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useRevalidationIndicator(checking);
 
@@ -67,14 +68,11 @@ export function OverviewUsage(props: { client: HubClient }) {
           const next = [...collected.values()];
           setSessions(next);
           setSettled(true);
+          setTruncated(Boolean(cursor));
           writeRouteCache(key, "overview-usage", next);
         }
-      } catch (reason) {
-        if (!cancelled) {
-          setError(
-            reason instanceof Error ? reason.message : "Unable to load usage",
-          );
-        }
+      } catch {
+        if (!cancelled) setError("Unable to load usage");
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -98,8 +96,11 @@ export function OverviewUsage(props: { client: HubClient }) {
         <div>
           <h2 id="overview-usage-title">Usage</h2>
           <p>
-            Tokens and cost the providers reported for {report.sessions} session
-            {report.sessions === 1 ? "" : "s"}. Unreported figures stay blank.
+            Token and cost totals for{" "}
+            {truncated
+              ? `the ${MAX_PAGES * PAGE_LIMIT} most recent sessions`
+              : `${report.sessions} session${report.sessions === 1 ? "" : "s"}`}
+            .
           </p>
         </div>
       </div>
@@ -122,7 +123,7 @@ export function OverviewUsage(props: { client: HubClient }) {
 
         {error ? (
           <p className="form-note" role="alert">
-            {error}
+            Couldn’t load the usage report.
             {settled ? " Showing the last report." : ""}
             <button
               className="text-button"
@@ -211,11 +212,12 @@ export function OverviewUsage(props: { client: HubClient }) {
 
             <p className="form-note">
               {report.missingCost > 0
-                ? `${report.missingCost} of ${report.sessions} sessions did not report cost. `
+                ? `${report.missingCost} of ${report.sessions} sessions reported no cost. `
                 : ""}
               {report.missingTokens > 0
-                ? `${report.missingTokens} did not report tokens. `
+                ? `${report.missingTokens} of ${report.sessions} reported no tokens. `
                 : ""}
+              {truncated ? "Older sessions are not counted. " : ""}
               {group === "day" ? "Days follow each session's last update. " : ""}
               Sessions are read from providers, not stored here.
             </p>

@@ -234,4 +234,49 @@ describe("ProviderAdminService", () => {
       }),
     ).rejects.toMatchObject({ code: "invalid_request" });
   });
+
+  it("does not probe a provider that is added disabled", async () => {
+    const { path, config } = await fixture();
+    const { service, registry } = harness({ path, config });
+
+    const saved = await service.add({
+      id: config.id,
+      type: "openwebui",
+      baseUrl: config.baseUrl,
+      auth: { kind: "bearer", token: "secret-token" },
+      enabled: false,
+    });
+
+    expect(saved.enabled).toBe(false);
+    expect(registry.check).not.toHaveBeenCalled();
+  });
+
+  it("probes on re-enable, not on disable", async () => {
+    const { path, config } = await fixture();
+    await writeFile(
+      path,
+      JSON.stringify(
+        { token: "test-token-long-enough", providers: [config] },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+    const { service, registry } = harness({ path, config });
+
+    const disabled = await service.update("openwebui", {
+      type: "openwebui",
+      baseUrl: config.baseUrl,
+      enabled: false,
+    });
+    expect(disabled.enabled).toBe(false);
+    expect(registry.check).not.toHaveBeenCalled();
+
+    await service.update("openwebui", {
+      type: "openwebui",
+      baseUrl: config.baseUrl,
+      enabled: true,
+    });
+    expect(registry.check).toHaveBeenCalledOnce();
+  });
 });

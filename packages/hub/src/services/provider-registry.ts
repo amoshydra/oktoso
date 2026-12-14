@@ -76,7 +76,9 @@ export class ProviderRegistry {
     // streams. Credentials can change without touching the host, so a new
     // adapter rehydrates the same run index; only a new endpoint orphans it.
     if (sameConnection(existing.config, config)) {
+      const wasEnabled = existing.config.enabled;
       existing.config = config;
+      if (wasEnabled && !config.enabled) this.markDisabled(existing);
       return;
     }
     const endpointChanged =
@@ -86,8 +88,7 @@ export class ProviderRegistry {
     this.runtimes.set(config.id, this.createRuntime(config));
   }
 
-  private createRuntime(config: ProviderConfig): ProviderRuntimeState {
-    return {
+  private createRuntime(config: ProviderConfig): ProviderRuntimeState {    return {
       config,
       status: "unknown",
       consecutiveFailures: 0,
@@ -120,6 +121,18 @@ export class ProviderRegistry {
               }
             : {}),
     };
+  }
+
+  /**
+   * A disabled provider is not reachable, but it is also not broken. Clear the
+   * last health result so no list can read it as online while it is switched
+   * off. Re-enabling runs a fresh check.
+   */
+  private markDisabled(runtime: ProviderRuntimeState): void {
+    runtime.status = "unknown";
+    runtime.lastError = undefined;
+    runtime.consecutiveFailures = 0;
+    runtime.nextCheckAt = 0;
   }
 
   adapters(): ProviderAdapter[] {
@@ -163,6 +176,15 @@ export class ProviderRegistry {
     if (!runtime) {
       return Promise.reject(new Error(`Unknown provider ${id}`));
     }
+    if (!runtime.config.enabled) {
+      // Disabled means off: never probe the host. The provider list renders
+      // this from `enabled`, so the status stays unknown until it is enabled.
+      return Promise.resolve({
+        status: "unknown",
+        latencyMs: 0,
+        message: "Provider is disabled",
+      });
+    }
     const existing = this.inflight.get(id);
     if (existing) return existing;
 
@@ -180,13 +202,20 @@ export class ProviderRegistry {
   async checkDue(): Promise<ProviderHealth[]> {
     const now = Date.now();
     const due = [...this.runtimes.entries()]
-      .filter(([, runtime]) => runtime.nextCheckAt <= now)
+      .filter(
+        ([, runtime]) =>
+          runtime.config.enabled && runtime.nextCheckAt <= now,
+      )
       .map(([id]) => id);
     return Promise.all(due.map((id) => this.check(id)));
   }
 
   async checkAll(): Promise<ProviderHealth[]> {
-    return Promise.all([...this.runtimes.keys()].map((id) => this.check(id)));
+    return Promise.all(
+      [...this.runtimes.entries()]
+        .filter(([, runtime]) => runtime.config.enabled)
+        .map(([id]) => this.check(id)),
+    );
   }
 
   timeoutMs(id: string): number {

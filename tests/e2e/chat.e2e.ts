@@ -4194,6 +4194,97 @@ describe("overview usage", () => {
   });
 });
 
+describe("overview triage", () => {
+  it("summarizes waiting work and folds operator details", async () => {
+    await page!.goto(`${BASE_URL}/`);
+
+    const needs = page!.locator(".overview-needs");
+    await needs.waitFor({ timeout: 10_000 });
+    await expect(needs.innerText()).resolves.toContain("need you");
+    await needs.getByRole("button", { name: /Open Inbox/ }).click();
+    await page!.waitForURL(/\/inbox/);
+
+    await page!.goto(`${BASE_URL}/`);
+    const health = page!.locator(".overview-health");
+    await health.waitFor({ timeout: 10_000 });
+    await expect(health.getAttribute("open")).resolves.toBeNull();
+    await expect(health.innerText()).resolves.toContain("providers online");
+
+    await health.locator("summary").click();
+    await expect(health.getAttribute("open")).resolves.toBe("");
+    await expect(health.innerText()).resolves.toMatch(/runtime/i);
+    await expect(health.innerText()).resolves.toMatch(/event sequence/i);
+
+    // The raw event log and the duplicate runtime cards are gone.
+    expect(await page!.locator(".event-list").count()).toBe(0);
+    expect(await page!.locator(".status-grid").count()).toBe(0);
+  });
+});
+
+describe("provider state", () => {
+  it("disables from the row, never probes a disabled provider, and edits above the fold", async () => {
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await page!.goto(`${BASE_URL}/providers`);
+    await page!.locator(".provider-row").first().waitFor({ timeout: 15_000 });
+
+    // Edit is a dialog; Save stays inside the viewport on a phone.
+    await page!
+      .locator(".provider-row")
+      .first()
+      .getByRole("button", { name: "Edit" })
+      .click();
+    const dialog = page!.locator("dialog.provider-dialog[open]");
+    await dialog.waitFor({ timeout: 5_000 });
+    const save = await dialog
+      .getByRole("button", { name: "Save provider" })
+      .boundingBox();
+    expect(save).not.toBeNull();
+    const height = await page!.evaluate(() => innerHeight);
+    expect(save!.y + save!.height).toBeLessThanOrEqual(height);
+    await dialog.getByRole("button", { name: "Close provider form" }).click();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+
+    const read = async () => {
+      const response = await fetch(`${BASE_URL}/api/v1/providers`, {
+        headers: { authorization: `Bearer ${TOKEN}` },
+      });
+      const body = (await response.json()) as {
+        data: Array<{ id: string; enabled: boolean; status: string }>;
+      };
+      return body.data.find((provider) => provider.id === "desktop-opencode")!;
+    };
+
+    // Switch off from the row; the summary follows immediately.
+    await page!.locator(".provider-row").first().getByRole("switch").click();
+    await page!.locator(".provider-row.is-off").first().waitFor({ timeout: 5_000 });
+    await expect(page!.locator(".providers-summary").innerText()).resolves.toContain(
+      "1 disabled",
+    );
+    await page!.waitForTimeout(500);
+    await expect(read()).resolves.toMatchObject({
+      enabled: false,
+      status: "unknown",
+    });
+
+    // A background tick and Check all must not probe it.
+    await page!.waitForTimeout(6_000);
+    await page!.getByRole("button", { name: "Check all" }).click();
+    await page!.waitForTimeout(1_000);
+    await expect(read()).resolves.toMatchObject({
+      enabled: false,
+      status: "unknown",
+    });
+
+    // Toggling again is the undo; re-enabling checks once.
+    await page!.locator(".provider-row.is-off").first().getByRole("switch").click();
+    await page!.waitForTimeout(1_500);
+    await expect(read()).resolves.toMatchObject({
+      enabled: true,
+      status: "online",
+    });
+  }, 40_000);
+});
+
 describe("session lineage", () => {
   it("shows a fork under its parent and opens the parent", async () => {
     await openSession("Fix auth race in gateway");

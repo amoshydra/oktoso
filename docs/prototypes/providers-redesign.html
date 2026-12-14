@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <title>Oktoso · provider state and edit</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body {
+        min-height: 100vh;
+      }
+
+      .review {
+        width: min(1320px, 100%);
+        margin: 0 auto;
+        padding: 32px 24px 72px;
+      }
+
+      .review-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 24px;
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .review-head h1 {
+        margin: 0;
+        font-size: var(--text-xl);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .review-head p {
+        max-width: 640px;
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: var(--text-base);
+        line-height: 1.5;
+      }
+
+      .review-section + .review-section {
+        margin-top: 32px;
+      }
+
+      .review-section h2 {
+        margin: 0 0 4px;
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      .review-section > p {
+        margin: 0 0 16px;
+        max-width: 720px;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 1.5;
+      }
+
+      /* ---------- shared provider grammar ---------- */
+
+      .pv-frame {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--bg);
+      }
+
+      .pv-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 54px;
+        padding: 0 24px;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg);
+      }
+
+      .pv-topbar h1 {
+        margin: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .pv-topbar .sub {
+        display: block;
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .pv-live {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border: 1px solid color-mix(in srgb, var(--success) 42%, var(--border));
+        border-radius: var(--radius-pill);
+        color: var(--success);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .pv-live i {
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--success);
+      }
+
+      .pv-content {
+        padding: 24px;
+      }
+
+      .pv-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .pv-summary {
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+
+      .pv-summary b {
+        color: var(--text);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pv-summary b.ok {
+        color: var(--success);
+      }
+
+      .pv-summary b.err {
+        color: var(--danger);
+      }
+
+      .pv-toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .pv-toolbar .btn {
+        white-space: nowrap;
+      }
+
+      .pv-panel {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .pv-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .pv-row {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr) auto auto auto 44px;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .pv-row:first-child {
+        border-top: 0;
+      }
+
+      .pv-row.is-off .pv-name,
+      .pv-row.is-off .pv-url {
+        color: var(--muted);
+      }
+
+      .pv-mark {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .pv-mark.opencode {
+        color: var(--opencode);
+        border-color: color-mix(in srgb, var(--opencode) 45%, var(--border));
+        background: color-mix(in srgb, var(--opencode) 12%, var(--surface-2));
+      }
+
+      .pv-mark.openwebui {
+        color: var(--openwebui);
+        border-color: color-mix(in srgb, var(--openwebui) 45%, var(--border));
+        background: color-mix(in srgb, var(--openwebui) 12%, var(--surface-2));
+      }
+
+      .pv-mark.hermes {
+        color: var(--hermes);
+        border-color: color-mix(in srgb, var(--hermes) 45%, var(--border));
+        background: color-mix(in srgb, var(--hermes) 12%, var(--surface-2));
+      }
+
+      .pv-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 1px;
+      }
+
+      .pv-name {
+        overflow: hidden;
+        font-size: var(--text-base);
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pv-url {
+        overflow: hidden;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pv-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .pv-status i {
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: var(--faint);
+      }
+
+      .pv-status.ok {
+        color: var(--success);
+        border-color: color-mix(in srgb, var(--success) 42%, var(--border));
+      }
+
+      .pv-status.ok i {
+        background: var(--success);
+      }
+
+      .pv-status.err {
+        color: var(--danger);
+        border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+      }
+
+      .pv-status.err i {
+        background: var(--danger);
+      }
+
+      .pv-meta {
+        overflow: hidden;
+        color: var(--faint);
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pv-meta.err {
+        color: var(--danger);
+      }
+
+      .pv-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .pv-link {
+        min-height: 32px;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .pv-link:hover {
+        color: var(--text);
+      }
+
+      .pv-link:disabled {
+        color: var(--faint);
+        cursor: not-allowed;
+        text-decoration: none;
+      }
+
+      .pv-switch {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+
+      .pv-switch .track {
+        position: relative;
+        display: block;
+        width: 38px;
+        height: 22px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-pill);
+        background: var(--surface-3);
+        transition: background 140ms ease, border-color 140ms ease;
+      }
+
+      .pv-switch .track::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: var(--radius-pill);
+        background: var(--muted);
+        transition: left 140ms ease, background 140ms ease;
+      }
+
+      .pv-switch[aria-checked="true"] .track {
+        border-color: color-mix(in srgb, var(--success) 50%, var(--border));
+        background: color-mix(in srgb, var(--success) 24%, var(--surface-3));
+      }
+
+      .pv-switch[aria-checked="true"] .track::after {
+        left: 18px;
+        background: var(--success);
+      }
+
+      .pv-switch:focus-visible .track {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* ---------- phone ---------- */
+
+      .pv-phones {
+        display: grid;
+        grid-template-columns: repeat(2, 390px);
+        gap: 24px;
+        align-items: start;
+      }
+
+      .pv-phone-block {
+        display: grid;
+        gap: 8px;
+      }
+
+      .pv-caption {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: var(--text-xs);
+      }
+
+      .pv-caption strong {
+        font-weight: 600;
+      }
+
+      .pv-caption span {
+        color: var(--faint);
+      }
+
+      .pv-phone {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: 390px;
+        height: 844px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--bg);
+      }
+
+      .pv-phone .pv-topbar {
+        min-height: 52px;
+        padding: 0 16px;
+        border-bottom: 0;
+      }
+
+      .pv-phone .pv-body {
+        flex: 1;
+        min-height: 0;
+        padding: 12px 16px 0;
+        overflow: hidden;
+      }
+
+      .pv-phone .pv-toolbar {
+        margin-bottom: 12px;
+      }
+
+      .pv-phone .pv-summary {
+        font-size: var(--text-xs);
+      }
+
+      .pv-nav {
+        display: flex;
+        align-items: stretch;
+        min-height: 54px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .pv-nav span {
+        flex: 1;
+        display: grid;
+        place-items: center;
+        color: var(--faint);
+        font-size: var(--text-2xs);
+      }
+
+      .pv-nav span.on {
+        color: var(--accent);
+      }
+
+      /* Compact row: two lines, actions on the foot line. */
+      .pv-row.compact {
+        grid-template-columns: 30px minmax(0, 1fr) 44px;
+        grid-template-areas:
+          "mark main switch"
+          ". foot foot";
+        gap: 4px 8px;
+        padding: 10px 14px;
+      }
+
+      .pv-row.compact .pv-mark {
+        grid-area: mark;
+      }
+
+      .pv-row.compact .pv-main {
+        grid-area: main;
+      }
+
+      .pv-row.compact .pv-switch {
+        grid-area: switch;
+      }
+
+      .pv-row.compact .pv-foot {
+        grid-area: foot;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        min-width: 0;
+      }
+
+      .pv-row.compact .pv-actions {
+        margin-left: auto;
+      }
+
+      .pv-row.compact .pv-link {
+        min-height: 32px;
+      }
+
+      /* Sheet */
+
+      .pv-dim .pv-panel {
+        opacity: 0.45;
+      }
+
+      .pv-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgb(0 0 0 / 46%);
+      }
+
+      .pv-sheet {
+        position: absolute;
+        inset: auto 0 0;
+        display: flex;
+        flex-direction: column;
+        max-height: 88%;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-bottom: 0;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        background: var(--surface);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .pv-sheet-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 16px 12px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .pv-sheet-head h2 {
+        margin: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      .pv-sheet-head p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .pv-close {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin: -10px -10px 0 0;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+        color: var(--muted);
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      .pv-sheet-body {
+        display: grid;
+        gap: 10px;
+        padding: 16px;
+        overflow-y: auto;
+      }
+
+      .pv-field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .pv-field > span {
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .pv-input {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 0 12px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: var(--text-base);
+      }
+
+      .pv-input.mono {
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+      }
+
+      .pv-input[data-disabled="true"] {
+        color: var(--muted);
+        background: var(--surface);
+      }
+
+      .pv-input .grow {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pv-input .end {
+        color: var(--faint);
+        font-size: var(--text-xs);
+      }
+
+      .pv-input .reveal {
+        min-height: 32px;
+        padding: 0 4px;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font-size: var(--text-xs);
+      }
+
+      .pv-checkline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .pv-checkline strong {
+        display: block;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .pv-checkline span {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.4;
+      }
+
+      .pv-sheet-foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .notes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin-top: 8px;
+      }
+
+      .note {
+        padding: 14px 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .note strong {
+        display: block;
+        margin-bottom: 4px;
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+
+      .note p {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+      }
+
+      @media (max-width: 900px) {
+        .pv-row:not(.compact) {
+          grid-template-columns: 30px minmax(0, 1fr) 44px;
+          grid-template-areas:
+            "mark main switch"
+            ". status status"
+            ". meta meta"
+            ". actions actions";
+          gap: 4px 8px;
+          padding: 10px 14px;
+        }
+
+        .pv-row:not(.compact) .pv-mark {
+          grid-area: mark;
+        }
+
+        .pv-row:not(.compact) .pv-main {
+          grid-area: main;
+        }
+
+        .pv-row:not(.compact) .pv-switch {
+          grid-area: switch;
+        }
+
+        .pv-row:not(.compact) .pv-status {
+          grid-area: status;
+          justify-self: start;
+        }
+
+        .pv-row:not(.compact) .pv-meta {
+          grid-area: meta;
+        }
+
+        .pv-row:not(.compact) .pv-actions {
+          grid-area: actions;
+        }
+      }
+
+      @media (max-width: 1320px) {
+        .pv-phones {
+          grid-template-columns: repeat(auto-fit, minmax(320px, 390px));
+          justify-content: start;
+        }
+
+        .pv-phone {
+          width: 100%;
+          max-width: 390px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="review">
+      <header class="review-head">
+        <div>
+          <p class="eyebrow">Providers · prototype</p>
+          <h1>Provider state and edit</h1>
+          <p>
+            The row now owns enable and disable, shows what the panel promised
+            (version, last check, failure reason), and editing opens on top
+            instead of below a list you have to scroll past.
+          </p>
+        </div>
+        <button class="btn small" type="button" data-theme-toggle>Light</button>
+      </header>
+
+      <section class="review-section">
+        <h2>Desktop</h2>
+        <p>
+          Page lead with the summary and the two page actions, then one list.
+          Disabled rows lose the success chip; auth failures carry the reason.
+        </p>
+        <div class="pv-frame">
+          <header class="pv-topbar">
+            <div>
+              <h1>Providers</h1>
+              <span class="sub">Provider health</span>
+            </div>
+            <span class="pv-live"><i></i>Live</span>
+          </header>
+          <div class="pv-content">
+            <div class="pv-toolbar">
+              <span class="pv-summary">
+                4 configured · <b class="ok">2 online</b> · <b class="err">1 error</b> · <b>1 disabled</b>
+              </span>
+              <span class="pv-toolbar-actions">
+                <button class="btn small" type="button">Check all</button>
+                <button class="btn primary small" type="button">+ Add provider</button>
+              </span>
+            </div>
+            <div class="pv-panel">
+              <ul class="pv-list">
+                <li class="pv-row">
+                  <span class="pv-mark opencode">OC</span>
+                  <span class="pv-main">
+                    <span class="pv-name">desktop-opencode</span>
+                    <span class="pv-url">http://127.0.0.1:4096</span>
+                  </span>
+                  <span class="pv-status ok"><i></i>online</span>
+                  <span class="pv-meta">v0.0.0 · checked 12s ago</span>
+                  <span class="pv-actions">
+                    <button class="pv-link" type="button">Check</button>
+                    <button class="pv-link" type="button">Edit</button>
+                  </span>
+                  <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable desktop-opencode"><span class="track"></span></button>
+                </li>
+                <li class="pv-row">
+                  <span class="pv-mark openwebui">OW</span>
+                  <span class="pv-main">
+                    <span class="pv-name">openwebui</span>
+                    <span class="pv-url">http://127.0.0.1:4102</span>
+                  </span>
+                  <span class="pv-status ok"><i></i>online</span>
+                  <span class="pv-meta">v0.0.0 · checked 40s ago</span>
+                  <span class="pv-actions">
+                    <button class="pv-link" type="button">Check</button>
+                    <button class="pv-link" type="button">Edit</button>
+                  </span>
+                  <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable openwebui"><span class="track"></span></button>
+                </li>
+                <li class="pv-row">
+                  <span class="pv-mark opencode">OC</span>
+                  <span class="pv-main">
+                    <span class="pv-name">laptop-opencode</span>
+                    <span class="pv-url">http://127.0.0.1:4097</span>
+                  </span>
+                  <span class="pv-status err"><i></i>auth error</span>
+                  <span class="pv-meta err">Authentication rejected · checked 2m ago</span>
+                  <span class="pv-actions">
+                    <button class="pv-link" type="button">Check</button>
+                    <button class="pv-link" type="button">Fix</button>
+                  </span>
+                  <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable laptop-opencode"><span class="track"></span></button>
+                </li>
+                <li class="pv-row is-off" data-row>
+                  <span class="pv-mark hermes">H</span>
+                  <span class="pv-main">
+                    <span class="pv-name">rpi-hermes</span>
+                    <span class="pv-url">http://127.0.0.1:4103</span>
+                  </span>
+                  <span class="pv-status" data-status>disabled</span>
+                  <span class="pv-meta" data-meta>Not checked while disabled</span>
+                  <span class="pv-actions">
+                    <button class="pv-link" type="button" disabled>Check</button>
+                    <button class="pv-link" type="button">Edit</button>
+                  </span>
+                  <button class="pv-switch" type="button" role="switch" aria-checked="false" aria-label="Enable rpi-hermes" data-switch><span class="track"></span></button>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="review-section">
+        <h2>Phone</h2>
+        <p>
+          The switch is a 44px target on the row. Edit opens a sheet with a
+          fixed header and footer; the list stays visible behind it, so there is
+          no scroll hunting.
+        </p>
+        <div class="pv-phones">
+          <div class="pv-phone-block">
+            <div class="pv-caption"><strong>List</strong><span>390 × 844</span></div>
+            <div class="pv-phone">
+              <header class="pv-topbar">
+                <h1>Providers</h1>
+                <span class="pv-live"><i></i>Live</span>
+              </header>
+              <div class="pv-body">
+                <div class="pv-toolbar">
+                  <span class="pv-summary">4 configured · <b class="ok">2 online</b> · <b class="err">1 error</b> · <b>1 disabled</b></span>
+                  <button class="btn primary small" type="button">+ Add</button>
+                </div>
+                <div class="pv-panel">
+                  <ul class="pv-list">
+                    <li class="pv-row compact">
+                      <span class="pv-mark opencode">OC</span>
+                      <span class="pv-main">
+                        <span class="pv-name">desktop-opencode</span>
+                        <span class="pv-url">http://127.0.0.1:4096</span>
+                      </span>
+                      <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable desktop-opencode"><span class="track"></span></button>
+                      <span class="pv-foot">
+                        <span class="pv-status ok"><i></i>online</span>
+                        <span class="pv-meta">v0.0.0 · 12s</span>
+                        <span class="pv-actions">
+                          <button class="pv-link" type="button">Check</button>
+                          <button class="pv-link" type="button">Edit</button>
+                        </span>
+                      </span>
+                    </li>
+                    <li class="pv-row compact">
+                      <span class="pv-mark openwebui">OW</span>
+                      <span class="pv-main">
+                        <span class="pv-name">openwebui</span>
+                        <span class="pv-url">http://127.0.0.1:4102</span>
+                      </span>
+                      <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable openwebui"><span class="track"></span></button>
+                      <span class="pv-foot">
+                        <span class="pv-status ok"><i></i>online</span>
+                        <span class="pv-meta">v0.0.0 · 40s</span>
+                        <span class="pv-actions">
+                          <button class="pv-link" type="button">Check</button>
+                          <button class="pv-link" type="button">Edit</button>
+                        </span>
+                      </span>
+                    </li>
+                    <li class="pv-row compact">
+                      <span class="pv-mark opencode">OC</span>
+                      <span class="pv-main">
+                        <span class="pv-name">laptop-opencode</span>
+                        <span class="pv-url">http://127.0.0.1:4097</span>
+                      </span>
+                      <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable laptop-opencode"><span class="track"></span></button>
+                      <span class="pv-foot">
+                        <span class="pv-status err"><i></i>auth error</span>
+                        <span class="pv-meta err">Rejected 2m ago</span>
+                        <span class="pv-actions">
+                          <button class="pv-link" type="button">Fix</button>
+                        </span>
+                      </span>
+                    </li>
+                    <li class="pv-row compact is-off">
+                      <span class="pv-mark hermes">H</span>
+                      <span class="pv-main">
+                        <span class="pv-name">rpi-hermes</span>
+                        <span class="pv-url">http://127.0.0.1:4103</span>
+                      </span>
+                      <button class="pv-switch" type="button" role="switch" aria-checked="false" aria-label="Enable rpi-hermes"><span class="track"></span></button>
+                      <span class="pv-foot">
+                        <span class="pv-status">disabled</span>
+                        <span class="pv-meta">Not checked</span>
+                        <span class="pv-actions">
+                          <button class="pv-link" type="button" disabled>Check</button>
+                          <button class="pv-link" type="button">Edit</button>
+                        </span>
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <nav class="pv-nav" aria-hidden="true">
+                <span>Overview</span><span>Inbox</span><span>Sessions</span><span>Search</span><span class="on">Settings</span>
+              </nav>
+            </div>
+          </div>
+
+          <div class="pv-phone-block">
+            <div class="pv-caption"><strong>Edit</strong><span>sheet, pinned footer</span></div>
+            <div class="pv-phone">
+              <header class="pv-topbar">
+                <h1>Providers</h1>
+                <span class="pv-live"><i></i>Live</span>
+              </header>
+              <div class="pv-body pv-dim">
+                <div class="pv-toolbar">
+                  <span class="pv-summary">4 configured · <b class="ok">2 online</b> · <b class="err">1 error</b> · <b>1 disabled</b></span>
+                  <button class="btn primary small" type="button">+ Add</button>
+                </div>
+                <div class="pv-panel">
+                  <ul class="pv-list">
+                    <li class="pv-row compact">
+                      <span class="pv-mark opencode">OC</span>
+                      <span class="pv-main">
+                        <span class="pv-name">desktop-opencode</span>
+                        <span class="pv-url">http://127.0.0.1:4096</span>
+                      </span>
+                      <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enable desktop-opencode"><span class="track"></span></button>
+                      <span class="pv-foot">
+                        <span class="pv-status ok"><i></i>online</span>
+                        <span class="pv-meta">v0.0.0 · 12s</span>
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div class="pv-scrim"></div>
+              <div class="pv-sheet">
+                <div class="pv-sheet-head">
+                  <div>
+                    <h2>Edit provider</h2>
+                    <p>Saved to the hub config. Credentials are write-only.</p>
+                  </div>
+                  <button class="pv-close" type="button" aria-label="Close">×</button>
+                </div>
+                <div class="pv-sheet-body">
+                  <label class="pv-field">
+                    <span>Provider ID</span>
+                    <span class="pv-input mono" data-disabled="true">desktop-opencode</span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Type</span>
+                    <span class="pv-input">OpenCode<span class="end">▾</span></span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Name</span>
+                    <span class="pv-input">desktop-opencode</span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Base URL</span>
+                    <span class="pv-input mono">http://127.0.0.1:4096</span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Authentication</span>
+                    <span class="pv-input">Basic auth<span class="end">▾</span></span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Username</span>
+                    <span class="pv-input">opencode</span>
+                  </label>
+                  <label class="pv-field">
+                    <span>Password</span>
+                    <span class="pv-input mono">
+                      <span class="grow">••••••••••</span>
+                      <button class="reveal" type="button" data-reveal>Show</button>
+                    </span>
+                  </label>
+                  <div class="pv-checkline">
+                    <div>
+                      <strong>Enabled</strong>
+                      <span>Hides its sessions and stops health checks.</span>
+                    </div>
+                    <button class="pv-switch" type="button" role="switch" aria-checked="true" aria-label="Enabled"><span class="track"></span></button>
+                  </div>
+                </div>
+                <div class="pv-sheet-foot">
+                  <button class="btn small" type="button">Cancel</button>
+                  <button class="btn primary small" type="button">Save provider</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="review-section">
+        <h2>Behaviour</h2>
+        <div class="notes">
+          <div class="note">
+            <strong>Disabled means off</strong>
+            <p>
+              A disabled provider is never health-checked: not on save, not by
+              the background tick, not by Check all. It shows a neutral
+              <em>disabled</em> chip and does not count as online.
+            </p>
+          </div>
+          <div class="note">
+            <strong>Re-enabling checks once</strong>
+            <p>
+              The switch flips immediately and toggling it again reverses it.
+              Re-enabling runs one check; the provider shows <em>checking</em>
+              until the first result lands.
+            </p>
+          </div>
+          <div class="note">
+            <strong>The row carries the facts</strong>
+            <p>
+              Version and last check come from data the hub already sends. An
+              auth failure shows the message and a Fix action instead of a red
+              chip with no next step.
+            </p>
+          </div>
+          <div class="note">
+            <strong>Edit never hides below the fold</strong>
+            <p>
+              A sheet with a pinned footer replaces the inline form at every
+              width. The ID stays read-only; the password reveals on demand.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const themeButton = document.querySelector("[data-theme-toggle]");
+      themeButton?.addEventListener("click", () => {
+        const html = document.documentElement;
+        const next = html.dataset.theme === "light" ? "dark" : "light";
+        html.dataset.theme = next;
+        themeButton.textContent = next === "dark" ? "Light" : "Dark";
+      });
+
+      document.querySelectorAll("[data-switch]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const row = button.closest("[data-row]");
+          const next = button.getAttribute("aria-checked") !== "true";
+          button.setAttribute("aria-checked", String(next));
+          row?.classList.toggle("is-off", !next);
+          const status = row?.querySelector("[data-status]");
+          if (status) status.textContent = next ? "checking" : "disabled";
+          const meta = row?.querySelector("[data-meta]");
+          if (meta) meta.textContent = next ? "Checking…" : "Not checked while disabled";
+        });
+      });
+
+      document.querySelectorAll("[data-reveal]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const field = button.closest(".pv-input");
+          const value = field?.querySelector(".grow");
+          if (!value) return;
+          const shown = value.textContent.trim() !== "••••••••••";
+          value.textContent = shown ? "••••••••••" : "correct-horse-battery";
+          button.textContent = shown ? "Show" : "Hide";
+        });
+      });
+    </script>
+  </body>
+</html>

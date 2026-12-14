@@ -5,6 +5,7 @@ import {
   formatChars,
   formatDiff,
   formatDuration,
+  formatElapsed,
   formatExit,
   formatFiles,
   formatHits,
@@ -68,5 +69,13 @@ describe("unit formatters", () => {
     expect(formatHits(123_456)).toBe("123k");
     expect(formatFiles(2)).toBe("2 files");
     expect(formatFiles(1500)).toBe("1.5k");
+  });
+
+  it("formats an elapsed clock without decimal units", () => {
+    expect(formatElapsed(0)).toBe("0s");
+    expect(formatElapsed(42_900)).toBe("42s");
+    expect(formatElapsed(252_000)).toBe("4m 12s");
+    expect(formatElapsed(3_900_000)).toBe("1h 05m");
+    expect(formatElapsed(183_600_000)).toBe("2d 3h");
   });
 });

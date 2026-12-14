@@ -262,7 +262,7 @@ Verified at 1440, 1024, 390, and 320px in dark and light themes. Changing reason
 
 The remaining Phase 0 page chrome was removed from the product screens so the topbar is the only page header again. No routes, tokens, type roles, spacing steps, radii, or semantic color rules were added.
 
-- Inbox, Sessions, Search, and Providers no longer open with a hero card. Inbox keeps its filters and one quiet Refresh action in a toolbar; Sessions keeps a compact page lead with Refresh and New session; Search and Providers start directly with their first panel. Overview keeps its usage report and runtime cards.
+- Inbox, Sessions, Search, and Providers no longer open with a hero card. Inbox keeps its filters and one quiet Refresh action in a toolbar; Sessions keeps a compact page lead with Refresh and New session; Search and Providers start directly with their first panel. Overview keeps its usage report; the runtime surface is now one closed `Hub health` disclosure (see 2026-12-15).
 - The hero gradient was removed. The hero is now a normal `surface` card.
 - The topbar and page content share one gutter: 24px on desktop and 16px on mobile. The topbar title, filters, panels, and page actions now start on the same x-axis.
 - The rail and mobile bottom navigation use the shared 16/18px line-icon set instead of lettermarks. Back, theme, close, branch, and disclosure controls use the same set instead of text glyphs. The attention badge is 10px/700, not 9px/800.
@@ -4217,3 +4217,136 @@ updates, new sessions, and attention.
 `privacy:check`, `design:check`, and the 24-capture `ui:review` matrix are
 covered before release. The `design-v1.124` tag belongs on the commit that
 lands this revision.
+
+## Overview composition (2026-12-15)
+
+**Files.** `apps/web/src/app/App.tsx`, `overview-needs.tsx`,
+`overview-health.tsx`, `overview-shells.tsx`, `overview-usage.tsx`,
+`metrics.ts`, `styles.css`, `scripts/ui-review.ts`,
+`docs/prototypes/app.js`, `docs/prototypes/styles.css`, `docs/ui-ia.md`.
+
+**What changed.** The Overview answered "what is running, what has this cost,
+and is the hub healthy?" with six blocks of equal weight: Shells, Usage, four
+runtime cards, a provider panel with its editor, a raw SSE event list, and a
+diagnostics grid. Two thirds of the mobile scroll was operator surface, and the
+page never said that work was waiting on the owner. It now opens with one Needs
+you line, shows Shells and Usage side by side at 1320px and above, and folds
+the cards, provider health, and runtime counters into one closed Hub health
+disclosure. Provider editing stays on Providers.
+
+**Why this shape.** The default route should answer the most urgent question
+first. A pending approval is more urgent than a shell that has been running for
+four minutes, and the hub already knows the answer; it only surfaced as a count
+in the navigation rail. The strip is deliberately a summary: it has no item
+rows and no approve, deny, or answer actions, so it does not become an Inbox
+duplicate. The two-column split uses width that was previously empty around a
+four-column table, and it keeps the table at a readable measure instead of
+stretching the numeric columns 500px apart. The operator surface is closed
+because it answers a question the owner asks occasionally, not on every visit;
+the summary still answers it without a click, and turns amber with a dot when a
+provider is down.
+
+**Measured.** Fixture data: two running shells, eight sessions, six waiting
+items (one approval, one question, two unread, two errors).
+
+| | 1440x1000 | 390x844 |
+|---|---:|---:|
+| Page height, before | 1,469px | 2,893px |
+| Page height, after | 946px | 1,228px |
+| Operator surface, before | 653px (44%) | 1,900px (66%) |
+| Needs you strip | 52px, one line | 100px, three lines |
+| Shells / Usage | 574px / 676px, side by side | 358px each, stacked |
+| Hub health, closed | 52px | 52px |
+
+The Shells row keeps an 11px mono command, an 11px green running pill, an 11px
+elapsed clock, and 11px provider, session, and directory metadata. Its three
+actions are 11px text buttons with a 32px minimum on fine pointers and 44px on
+coarse ones; the session title gets the same 44px target. The needs strip uses
+the surface, 12px radius, and a 2px warning inset at the inline start; the count
+is 14px/600, the breakdown is 12px muted. Hub health reuses the panel surface
+and the existing detail grid.
+
+**States.** The strip is absent at zero. Shells keeps its loading, empty, error,
+partial-list, and expanded-output states, with one message per state: the head
+carries the summary and the body carries the empty or loading line. The usage
+panel keeps its cached revalidation, no-usage dashes, and stale-report error
+note, and now says when the client walk reached its 1,000-session cap. Hub
+health shows "No providers" in the summary when none are configured and names
+the failure as partial when a check cannot reach a provider.
+
+**Verification.** `pnpm ui:review` captured `/` at 1440, 1024, 390, and 320px
+in dark and light against a fixture hub: no horizontal document overflow and no
+console or page errors. The needs strip, side-by-side split, and closed
+disclosure were also opened and inspected in both themes. The chat e2e covers
+the strip, the Inbox handoff, the closed disclosure, the expanded Runtime
+details, and the absence of the old event list and status grid. Unit tests
+cover the needs grouping (permissions with approvals, block-first order, plural
+forms), the elapsed clock, and the existing usage rollup.
+
+**Tooling fix.** `ui:review` used Playwright's `colorScheme` to capture light,
+but the app resolves `data-theme` from `oktoso-theme` in localStorage, so both
+captures rendered the same theme. The harness now seeds the stored preference
+with an init script before page scripts run; the light captures in this pass are
+genuinely light.
+
+## Providers state and edit (2026-12-15)
+
+**Files.** `apps/web/src/app/providers-panel.tsx`, `App.tsx`,
+`overview-health.tsx`, `SessionsView.tsx`, `styles.css`,
+`packages/hub/src/services/provider-registry.ts`,
+`packages/hub/src/services/provider-admin.ts`, `docs/prototypes/providers-redesign.html`,
+`docs/ui-ia.md`.
+
+**What changed.** The Providers screen was a panel titled `Providers` under a
+page titled `Providers`, with a row per provider and an inline form that
+appeared below the list. The only enable control was a checkbox at the bottom
+of that form, and the list had no way to show that a provider was switched off.
+The screen now has a page lead (`4 configured · 2 online · 1 error · 1
+disabled`), a flat list whose row carries the state and the switch, and an edit
+dialog with a pinned footer. Rows show version and last check, and an auth
+failure shows its cause and a `Fix` action.
+
+**Why this shape.** The default question on this screen is "are my connections
+working, and can I switch one off?". Enable is a row-level toggle, not a form
+field buried after six inputs, so the switch sits on the row. The facts column
+uses data the hub already returned; the previous copy promised "versions and
+normalized capabilities" while showing neither. The edit form is 632px tall on
+a 390×844 phone; inline, its heading landed at y=643, focus went to a select at
+the bottom-nav edge, and the browser never scrolled, so the form was open
+without looking open. A sheet with a scrolling body and a pinned footer removes
+that failure mode at every width.
+
+**Disabled providers stop existing to the health loop.** This is a correctness
+change, not styling. `ProviderRegistry.checkDue`, `checkAll`, and `check` now
+ignore disabled providers; `ProviderAdminService.add` and `update` check only
+when the saved provider is enabled; the web `checkProviders` skips disabled
+entries while preserving them in the list. Disabling clears the stored status to
+`unknown`, so no consumer can read a switched-off provider as online. The
+Overview's Hub health counts enabled providers only, states `N disabled`, and
+does not turn amber for a provider the owner turned off on purpose.
+
+**Measured.** With three fixture providers at 390×844, the edit dialog opened
+at y=101 and ended at y=844; `Save provider` sat at y=833, inside the viewport,
+with one-column fields and a scrolling body. The row is two lines on a phone
+(mark, name and address; then status, age, and `Check` / `Edit`) with a 44px
+switch. At 1440 the row is one line in a 740px column: 30px mark, flexible
+name/address, status, a 200px facts column, actions, and the switch. The page
+lead wraps to two lines at 390 and stays on one at 1440. The provider list and
+Diagnostics keep the existing two-column layout at 1100px and above.
+
+**A shared form bug surfaced.** `.form-note` carries `grid-column: span 2`, and
+the mobile reset only covered `.form-note.span-2`. A plain note inside a
+one-column form created an implicit second grid track, which is why the dialog
+fields split into 84px/260px columns and clipped their values. The mobile reset
+now covers `.form-grid > .form-note`, and the dialog states its one-column
+template explicitly.
+
+**Verification.** Reviewed at 1440, 1024, 390, and 320px in dark and light with
+`ui:review`: eight captures, no horizontal overflow, no console or page errors.
+A live fixture flow disabled a provider from the row, read the API as
+`enabled: false, status: unknown`, waited eight seconds, pressed `Check all`,
+and the provider stayed disabled and unknown throughout; re-enabling ran one
+check and returned `online`. The Overview read `2 / 2 providers online · 1
+disabled · up 7m · v0.3.5`. Unit tests cover a disabled provider never being
+probed by `check`, `checkDue`, or `checkAll`, the status clearing on disable,
+adding disabled without a check, and re-enabling checking once.

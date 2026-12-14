@@ -226,6 +226,17 @@ async function capture(
       sameSite: "Lax",
     },
   ]);
+  // The app resolves its theme from localStorage, not prefers-color-scheme, so
+  // colorScheme emulation alone captures the same theme twice. Seed the stored
+  // preference before any page script runs; the app applies it on boot.
+  await context.addInitScript((value: string) => {
+    try {
+      window.localStorage.setItem("oktoso-theme", value);
+    } catch {
+      // Storage can be unavailable; the app then falls back to dark.
+    }
+  }, theme === "light" ? "light" : "dark");
+
   const page: Page = await context.newPage();
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

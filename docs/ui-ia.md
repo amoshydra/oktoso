@@ -179,15 +179,17 @@ Every screen, session, overlay, and filter change that represents navigation is 
 
 ## 5. Overview
 
-- Overview is the default route and the only hub-wide report. It answers "what is running, what has this cost, and is the hub healthy?" in that order.
-- **Shells** comes first: a panel listing running provider shells across every agent. Each row shows the command in mono, a running pill, elapsed time, the provider name, the owning session title, and the working directory. A row exposes a bounded output preview on demand. The panel is always present; its empty state is `No running shells.` The list refreshes from `shell.*` hub events and polls every five seconds while anything is running. A provider that does not answer is named in a partial-list note, not by an endpoint or error body.
+- Overview is the default route and the only hub-wide report. It answers "does anything need me, what is running, what has this cost, and is the hub healthy?" in that order.
+- **Needs you** opens the page when anything is waiting: one line with the count (`6 need you`), a blocking-first breakdown (`1 approval · 1 question · 2 unread · 2 errors`), and `Open Inbox →`. It is a read-only summary: no item rows, no approve, deny, or answer controls, and the Inbox owns those actions. A 2px amber inset is the only marker. The strip is absent when nothing waits; the page never spends a row saying "nothing needs you".
+- **Shells** comes first: a panel listing running provider shells across every agent. Each row shows the command in mono, a green running pill, elapsed time as a clock (`4m 12s`, never `4.7 m`), the provider name, the owning session title, and the working directory. Three quiet actions follow: `Show output`, `Copy` (the command), and `Stop` for a running shell. The session title opens the session and is a 44px target on touch. The panel is always present; its empty state is `No running shells.` The list refreshes from `shell.*` hub events, ticks its elapsed time every second while a shell runs, and polls every five seconds. A provider that does not answer is named in a partial-list note, not by an endpoint or error body.
 - **Ports & URLs** sits under the shell list when at least one shell mentions a link. URLs are clickable chips; a bare port is a quiet chip that is not turned into a guessed URL. Detection is heuristic: a URL or `localhost:PORT` in the command or captured output, or an explicit `port N`. The hub caps the output preview and says when it is showing only the latest bytes.
 - **Usage** follows: a panel with a `Group by` chip row (Provider, Project, Model, Day) and a table of group, sessions, tokens, cost. Counts, tokens, and cost are right-aligned with tabular figures; an unreported figure is an em dash, never `0` or `$0.00`. The last row is `Reported total`, and a note states how many sessions did not report each figure.
-- At 1100px and above the report is a table. Below, each row stacks as label and count, then `4.2M tokens · $12.40`.
+- At 1320px and above Shells and Usage sit side by side (roughly 0.92fr and 1.08fr) so live work and cost share the width. Below 1320px they stack, and at 1100px and below the usage table becomes stacked rows: label and count, then `4.2M tokens · $12.40`.
 - Day grouping follows each session's last update, never per-message usage; the note says so.
-- The panel head states how many sessions were counted, so a bounded client-side walk never claims to be the whole history.
-- Runtime status cards, the provider panel, the event stream, and diagnostics follow the report. There is no hero: the phase-0 runtime banner and its roadmap copy are gone, because it repeated the page title at 20px and made a claim that is no longer true.
-- States: no sessions, no reported usage (dashes plus the count note), loading, revalidating cached usage, and an inline error inside the panel. A failed refresh keeps the last report and says so.
+- The panel head states how many sessions were counted, so a bounded client-side walk never claims to be the whole history. When the walk reaches its cap the head says `the 1,000 most recent sessions` and the note says older sessions are not counted.
+- **Hub health** is one closed disclosure at the bottom, not a row of status cards. Its summary answers "is the hub healthy?" without opening: providers online, uptime, and version, in muted text that turns amber with a dot when any provider is not online. Expanded, it holds the provider health rows, `Manage providers` and `Recheck`, and the runtime counters (version, uptime, event sequence, subscribers, replay buffer, storage, node). Provider editing, the raw event stream, and the duplicate runtime cards are gone from this screen.
+- There is no hero. The page title is the only 16px heading and the browser owns the `h1`.
+- States: no sessions, no reported usage (dashes plus the count note), loading, revalidating cached usage, and an inline error inside a panel. A failed refresh keeps the last report and says so. A failed health check leaves the disclosure usable and names the failure as partial, never as an endpoint or error body.
 
 ## 6. Inbox
 
@@ -653,30 +655,29 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 ## 10. Providers
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ Providers                                      + Add         │
-│                                                              │
-│ ● desktop-opencode   OpenCode   192.0.2.2:4096   Online  ✓   │
-│   Capabilities: list read send create stream permissions      │
-│                                                              │
-│ ● laptop-opencode    OpenCode   192.0.2.3:4096   Online  ✓   │
-│                                                              │
-│ ○ openwebui          Open WebUI https://...      Auth error  │
-│   Check the API key.                          [Check] [Edit] │
-│                                                              │
-│ ○ rpi-hermes         Hermes     192.0.2.4:8642   Offline     │
-│   Last seen 4m ago.                           [Check] [Edit] │
-└──────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ 4 configured · 2 online · 1 error · 1 disabled      [Check all] [+ Add] │
+├────────────────────────────────────────────────────────────────────┤
+│ [OC] desktop-opencode          ● online   v2.0.22 · 12s ago   Check  Edit  (on) │
+│      http://192.0.2.2:4096                                        │
+│ [OW] openwebui                  ● online   v0.6.1 · 40s ago    Check  Edit  (on) │
+│      https://openwebui.example                                     │
+│ [OC] laptop-opencode            ● auth error  Authentication rejected · 2m ago  Check  Fix  (on) │
+│      http://192.0.2.3:4096                                         │
+│ [H]  rpi-hermes                 ○ disabled  Not checked while disabled  Edit  (off) │
+│      http://192.0.2.4:8642                                         │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-- Each provider row shows health, type, address, version, and capabilities.
-- Add and edit forms include base URL, token or password, label, and enabled state.
-- The credential field carries a one-line muted hint: OpenCode points at `opencode service get password` on the provider host, and Open WebUI points at **Settings → Account → API keys**. The hint replaces guesswork about where a secret comes from; it never prints the stored value.
-- Saving writes the provider to `hub.config.json`, hot-loads the adapter without a hub restart, invalidates provider caches, and runs a health check.
-- Check runs a health request and updates the row.
-- Capability chips explain why an action is hidden.
-- Provider credentials never render after save. Editing leaves the secret blank to keep the existing credential.
-- The add and edit form is inline, not modal: Tab is not trapped. Opening it focuses the first enabled field (Provider ID, or Type when editing) and closing it returns focus to **+ Add** or the row's **Edit** control.
+- The page lead states `N configured`, then the non-zero groups: `X online`, `Y need attention`, `Z disabled`. `Check all` is the quiet action; `+ Add provider` is the only primary action.
+- Each row shows the provider mark, name, address, status, version and last check, `Check`, `Edit` (or `Fix` after an auth failure), and the enable switch. The panel itself has no second `Providers` heading.
+- **Disabled is a first-class state.** A disabled provider is never health-checked: not on save, not by the background loop, and not by `Check all`. It shows a neutral `disabled` chip, `Not checked while disabled`, a disabled `Check`, and the switch off. It is excluded from the online count on this screen and on the Overview's Hub health. Toggling the switch re-enables it and runs exactly one check; the row reads `checking` until that result lands.
+- **Failure names the cause.** An auth failure shows a danger chip, `Authentication rejected · <age>`, and `Fix`, which opens the same edit sheet. An offline provider keeps the last check age. `Check` updates the row and its check age.
+- The switch is a 44px target on touch and flips immediately; toggling it again reverses the change. There is no confirmation and no undo toast. Disabling hides that provider's sessions and stops health checks; the control lives on the row so the effect is visible in place.
+- Add and edit open a dialog: a centered sheet on desktop and a bottom sheet at 760px and below. The body scrolls and the `Cancel` / `Save provider` footer stays pinned, so the form can never open below the fold. Opening focuses the first enabled field and closing returns focus to the control that opened it.
+- The form carries provider ID (read-only when editing), type, name, base URL, authentication, username, password or token, and enabled. The credential field is blank when editing and keeps the stored secret if left blank; it has a reveal control. The credential hint is the same one-line muted note: OpenCode points at `opencode service get password`, Open WebUI at **Settings → Account → API keys**. The stored value never renders.
+- Saving writes the provider to `hub.config.json`, hot-loads the adapter without a restart, invalidates provider caches, and runs a health check only when the provider is enabled.
+- Empty state: `No providers configured. Add OpenCode, Open WebUI, or Hermes.` Capability chips are no longer shown here; a provider's capabilities still decide which session actions are available.
 
 ## 11. Search
 

@@ -615,11 +615,13 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
             onChange={(event) => setProvider(event.currentTarget.value)}
           >
             <option value="all">All providers</option>
-            {props.providers.map((item) => (
-              <option value={item.id} key={item.id}>
-                {item.name}
-              </option>
-            ))}
+            {props.providers
+              .filter((item) => item.enabled)
+              .map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.name}
+                </option>
+              ))}
           </select>
           <select
             className="chat-sidebar-select"
@@ -1224,6 +1226,7 @@ export function ProviderForm(props: {
     editing?.authUsername ?? "opencode",
   );
   const [secret, setSecret] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
@@ -1448,20 +1451,30 @@ export function ProviderForm(props: {
         {authKind !== "none" ? (
           <label className="form-field span-2">
             <span>{authKind === "basic" ? "Password" : "API token"}</span>
-            <input
-              type="password"
-              value={secret}
-              aria-required={secretRequired}
-              autoComplete="new-password"
-              placeholder={
-                editing && !authChanged
-                  ? "Leave blank to keep the current credential"
-                  : "Required"
-              }
-              onChange={(event) =>
-                setSecret((event.currentTarget as HTMLInputElement).value)
-              }
-            />
+            <span className="secret-input">
+              <input
+                type={showSecret ? "text" : "password"}
+                value={secret}
+                aria-required={secretRequired}
+                autoComplete="new-password"
+                placeholder={
+                  editing && !authChanged
+                    ? "Leave blank to keep the current credential"
+                    : "Required"
+                }
+                onChange={(event) =>
+                  setSecret((event.currentTarget as HTMLInputElement).value)
+                }
+              />
+              <button
+                className="secret-reveal"
+                type="button"
+                aria-pressed={showSecret}
+                onClick={() => setShowSecret((value) => !value)}
+              >
+                {showSecret ? "Hide" : "Show"}
+              </button>
+            </span>
           </label>
         ) : null}
         {authKind !== "none" ? (

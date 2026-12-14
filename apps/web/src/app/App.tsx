@@ -132,6 +132,9 @@ import { highlightParts } from "./search-highlight";
 import { transcriptPhase } from "./transcript-state";
 import { OverviewUsage } from "./overview-usage";
 import { OverviewShells } from "./overview-shells";
+import { OverviewNeeds } from "./overview-needs";
+import { OverviewHealth } from "./overview-health";
+import { ProvidersPanel } from "./providers-panel";
 import { HandoffSettingsPanel } from "./settings-handoffs";
 import { LocalDataSettingsPanel } from "./settings-local-data";
 import {
@@ -230,13 +233,11 @@ import {
   formatTime,
   formatUptime,
   inputText,
-  isFakeProvider,
   microphoneErrorMessage,
   ModelSelectOptions,
   Placeholder,
   providerErrorMessage,
   providerLabel,
-  providerMark,
   RAIL_VIEWS,
   relativeTime,
   roleTag,
@@ -277,7 +278,6 @@ import {
   ChatSidebar,
   NewSessionDialog,
   NewSessionForm,
-  ProviderForm,
   SessionsView,
   type NewSessionDefaults,
 } from "./SessionsView";
@@ -341,6 +341,8 @@ export function App() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [attentionCount, setAttentionCount] = useState(0);
   const [approvalCount, setApprovalCount] = useState(0);
+  const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
+  const [approvalItems, setApprovalItems] = useState<AutomationApproval[]>([]);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const queuedCount = useSendQueue(client, connection);
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -706,6 +708,8 @@ export function App() {
     setProviders([]);
     setAttentionCount(0);
     setApprovalCount(0);
+    setAttentionItems([]);
+    setApprovalItems([]);
     seenAttention.current = new Set();
     soundSeeded.current = false;
     setEvents([]);
@@ -731,6 +735,14 @@ export function App() {
     [],
   );
 
+  const mergeProvider = useCallback((saved: Provider) => {
+    setProviders((current) => {
+      const index = current.findIndex((item) => item.id === saved.id);
+      if (index < 0) return [...current, saved];
+      return current.map((item) => (item.id === saved.id ? saved : item));
+    });
+  }, []);
+
   const loadSnapshot = useCallback(async (hub: HubClient) => {
     const [
       nextHealth,
@@ -750,9 +762,11 @@ export function App() {
     setDiagnostics(nextDiagnostics);
     if (nextAttention) {
       setAttentionCount(nextAttention.data.length);
+      setAttentionItems(nextAttention.data);
       applyAttentionCues(nextAttention.data, nextApprovals);
     }
     setApprovalCount(nextApprovals.length);
+    setApprovalItems(nextApprovals);
     return {
       health: nextHealth,
       providers: nextProviders,
@@ -763,10 +777,12 @@ export function App() {
   const checkProviders = useCallback(
     async (hub: HubClient, list: Provider[] = providers) => {
       if (list.length === 0) return;
+      if (!list.some((provider) => provider.enabled)) return;
       setCheckingProviders(true);
       try {
         const results = await Promise.all(
           list.map(async (provider) => {
+            if (!provider.enabled) return provider;
             try {
               const result = await hub.checkProvider(provider.id);
               return {
@@ -893,6 +909,8 @@ export function App() {
                 .then(([page, approvals]) => {
                   setAttentionCount(page.data.length);
                   setApprovalCount(approvals.length);
+                  setAttentionItems(page.data);
+                  setApprovalItems(approvals);
                   applyAttentionCues(page.data, approvals);
                 })
                 .catch(() => undefined);
@@ -1007,94 +1025,6 @@ export function App() {
       </div>
     );
   }
-
-  const providerPanel = (
-    <article className="panel providers-panel">
-      <div className="panel-head">
-        <div>
-          <h2>Providers</h2>
-          <p>
-            Configured endpoints, health, versions, and normalized capabilities.
-            Credentials are written to the hub config and never returned.
-          </p>
-        </div>
-        <div className="panel-actions">
-          <button
-            className="btn small"
-            type="button"
-            onClick={() =>
-              navigate({ name: "providers", editor: { mode: "add" } })
-            }
-          >
-            + Add
-          </button>
-          <button
-            className="btn small"
-            type="button"
-            disabled={checkingProviders}
-            onClick={() => client && void checkProviders(client)}
-          >
-            {checkingProviders ? "Checking…" : "Recheck"}
-          </button>
-        </div>
-      </div>
-      <div className="provider-list">
-        {providers.length === 0 ? (
-          <div className="empty">
-            No providers configured. Use <strong>+ Add</strong> to connect
-            OpenCode or Open WebUI.
-          </div>
-        ) : (
-          providers.map((provider) => (
-            <div className="provider-row" key={provider.id}>
-              <div className={`provider-mark provider-mark-${provider.type}`}>
-                {providerMark(provider.type)}
-              </div>
-              <div className="provider-main">
-                <strong>{provider.name}</strong>
-                <span className="mono">{provider.baseUrl}</span>
-              </div>
-              {import.meta.env.DEV && isFakeProvider(provider.baseUrl) ? (
-                <span className="dev-badge">fake</span>
-              ) : null}
-              <span className={`status-chip ${provider.status}`}>
-                <i />
-                {provider.status}
-              </span>
-              <button
-                className="btn ghost small"
-                type="button"
-                onClick={() =>
-                  navigate({
-                    name: "providers",
-                    editor: { mode: "edit", id: provider.id },
-                  })
-                }
-              >
-                Edit
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-      {providerEditor && client ? (
-        <ProviderForm
-          key={`${providerEditor.mode}:${providerEditor.provider?.id ?? "new"}`}
-          client={client}
-          provider={providerEditor.provider}
-          onClose={() => backTo({ name: "providers" })}
-          onSaved={(saved) => {
-            setProviders((current) => {
-              const index = current.findIndex((item) => item.id === saved.id);
-              if (index < 0) return [...current, saved];
-              return current.map((item) => (item.id === saved.id ? saved : item));
-            });
-            backTo({ name: "providers" });
-          }}
-        />
-      ) : null}
-    </article>
-  );
 
   const diagnosticsPanel = (
     <section className="panel diagnostics">
@@ -1268,13 +1198,11 @@ export function App() {
           <div className={`page ${chatOpen ? "page-chat" : ""}`}>
             {view === "foundation" ? (
               <>
-                <OverviewShells
-                  client={client as HubClient}
-                  events={events}
-                  providers={providers}
-                  onOpenSession={openSession}
+                <OverviewNeeds
+                  items={attentionItems}
+                  approvals={approvalItems}
+                  onOpenInbox={openInboxAll}
                 />
-                <OverviewUsage client={client as HubClient} />
 
                 {error ? (
                   <div className="alert" role="alert">
@@ -1285,67 +1213,24 @@ export function App() {
                   </div>
                 ) : null}
 
-                <section className="status-grid" aria-label="Runtime status">
-                  <article className="card">
-                    <div className="card-label">Hub</div>
-                    <strong className="card-value">{health ? "Connected" : "Waiting"}</strong>
-                    <span className="card-meta">
-                      Uptime {formatUptime(health?.uptimeMs ?? 0)} · seq {health?.eventSeq ?? 0}
-                    </span>
-                  </article>
-                  <article className="card">
-                    <div className="card-label">Event stream</div>
-                    <strong className="card-value">{connectionLabel(connection)}</strong>
-                    <span className="card-meta">
-                      {events.length} received · cursor {lastSeq.current}
-                    </span>
-                  </article>
-                  <article className="card">
-                    <div className="card-label">Providers</div>
-                    <strong className="card-value">
-                      {providers.filter((provider) => provider.status === "online").length} /{" "}
-                      {providers.length} online
-                    </strong>
-                    <span className="card-meta">
-                      {checkingProviders ? "Checking health…" : "Health checks"}
-                    </span>
-                  </article>
-                  <article className="card">
-                    <div className="card-label">State</div>
-                    <strong className="card-value">{diagnostics?.storage.kind ?? "—"}</strong>
-                    <span className="card-meta">Node {diagnostics?.node ?? "—"}</span>
-                  </article>
-                </section>
+                <div className="overview-grid">
+                  <OverviewShells
+                    client={client as HubClient}
+                    events={events}
+                    providers={providers}
+                    onOpenSession={openSession}
+                  />
+                  <OverviewUsage client={client as HubClient} />
+                </div>
 
-                <section className="grid-two">
-                  {providerPanel}
-                  <article className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Event stream</h2>
-                        <p>Authenticated SSE with replay and heartbeat.</p>
-                      </div>
-                      <span className="mono">after={lastSeq.current}</span>
-                    </div>
-                    {events.length === 0 ? (
-                      <div className="empty">
-                        Connected. New hub events will appear here as the provider slices land.
-                      </div>
-                    ) : (
-                      <div className="event-list">
-                        {events.slice(0, 12).map((event) => (
-                          <div className="event-row" key={`${event.seq}-${event.type}`}>
-                            <span className="event-seq">#{event.seq}</span>
-                            <span className="event-type">{event.type}</span>
-                            <span className="event-time">{formatTime(event.at)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                </section>
-
-                {diagnosticsPanel}
+                <OverviewHealth
+                  health={health}
+                  diagnostics={diagnostics}
+                  providers={providers}
+                  checking={checkingProviders}
+                  onRecheck={() => client && void checkProviders(client)}
+                  onManage={() => navigate({ name: "providers" })}
+                />
               </>
             ) : view === "inbox" ? (
               <InboxView
@@ -1431,7 +1316,28 @@ export function App() {
               />
             ) : view === "providers" ? (
               <div className="providers-layout">
-                {providerPanel}
+                <ProvidersPanel
+                  client={client as HubClient}
+                  providers={providers}
+                  checking={checkingProviders}
+                  editor={providerEditor}
+                  onAdd={() =>
+                    navigate({ name: "providers", editor: { mode: "add" } })
+                  }
+                  onEdit={(provider) =>
+                    navigate({
+                      name: "providers",
+                      editor: { mode: "edit", id: provider.id },
+                    })
+                  }
+                  onCloseEditor={() => backTo({ name: "providers" })}
+                  onSaved={(saved) => {
+                    mergeProvider(saved);
+                    backTo({ name: "providers" });
+                  }}
+                  onChanged={mergeProvider}
+                  onRecheck={() => client && void checkProviders(client)}
+                />
                 {diagnosticsPanel}
               </div>
             ) : view === "settings" ? (

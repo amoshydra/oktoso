@@ -7,8 +7,9 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { Icon } from "./Icon";
-import { formatDuration } from "./metrics";
+import { formatElapsed } from "./metrics";
 import { providerLabel, safeExternalURL } from "./app-helpers";
+import { copyTextToClipboard } from "./clipboard";
 import { useRouteDataKey } from "./history";
 import { readRouteCache, writeRouteCache } from "./route-cache";
 import { useRevalidationIndicator } from "./revalidation";
@@ -116,10 +117,8 @@ export function OverviewShells(props: {
         setWarnings(page.warnings ?? []);
         setError(undefined);
         writeRouteCache(key, "overview-shells", page.data);
-      } catch (reason) {
-        setError(
-          reason instanceof Error ? reason.message : "Unable to load shells",
-        );
+      } catch {
+        setError("Unable to load running commands");
       } finally {
         setLoading(false);
         setChecking(false);
@@ -141,11 +140,9 @@ export function OverviewShells(props: {
         setWarnings(page.warnings ?? []);
         writeRouteCache(key, "overview-shells", page.data);
       })
-      .catch((reason: unknown) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(
-          reason instanceof Error ? reason.message : "Unable to load shells",
-        );
+        setError("Unable to load running commands");
       })
       .finally(() => {
         if (cancelled) return;
@@ -175,6 +172,13 @@ export function OverviewShells(props: {
   const links = useMemo(() => linksFor(shells), [shells]);
   const running = shells.filter((shell) => shell.status === "running").length;
   const providerCount = new Set(shells.map((shell) => shell.providerID)).size;
+  const handleStopped = useCallback(
+    (id: string) => {
+      setShells((current) => current.filter((shell) => shell.id !== id));
+      void refresh(false);
+    },
+    [refresh],
+  );
 
   return (
     <section className="panel overview-shells" aria-labelledby="overview-shells-title">
@@ -183,9 +187,9 @@ export function OverviewShells(props: {
           <h2 id="overview-shells-title">Shells</h2>
           <p>
             {loading && shells.length === 0
-              ? "Loading running commands…"
+              ? "Checking running commands…"
               : running === 0
-                ? "No shells are running across your agents."
+                ? "Across every provider."
                 : `${running} running across ${providerCount} provider${providerCount === 1 ? "" : "s"}.`}
           </p>
         </div>
@@ -205,7 +209,7 @@ export function OverviewShells(props: {
 
       {error ? (
         <p className="form-note" role="alert">
-          {error}
+          Couldn’t load every running command. The list may be incomplete.
           <button
             className="text-button"
             type="button"
@@ -237,10 +241,12 @@ export function OverviewShells(props: {
             <ShellOverviewRow
               key={shell.id}
               shell={shell}
+              client={props.client}
               provider={props.providers.find(
                 (entry) => entry.id === shell.providerID,
               )}
               onOpenSession={props.onOpenSession}
+              onStopped={handleStopped}
             />
           ))}
         </ul>
@@ -281,20 +287,54 @@ export function OverviewShells(props: {
 
 function ShellOverviewRow(props: {
   shell: Shell;
+  client: HubClient;
   provider?: Provider;
   onOpenSession: (ref: string) => void;
+  onStopped: (id: string) => void;
 }) {
   const { shell } = props;
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const running = shell.status === "running";
+
+  useEffect(() => {
+    if (!running || shell.startedAt === undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running, shell.startedAt]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
   const elapsed =
     shell.startedAt !== undefined
-      ? formatDuration(
-          (shell.completedAt ?? (running ? Date.now() : shell.startedAt)) -
+      ? formatElapsed(
+          (shell.completedAt ?? (running ? now : shell.startedAt)) -
             shell.startedAt,
         )
       : undefined;
   const output = shell.output ? preview(shell.output) : "";
+
+  const stop = async () => {
+    setStopping(true);
+    setStopError(false);
+    try {
+      await props.client.stopShell(shell.id, {
+        ...(shell.sessionRef ? { sessionRef: shell.sessionRef } : {}),
+      });
+      props.onStopped(shell.id);
+    } catch {
+      setStopError(true);
+    } finally {
+      setStopping(false);
+    }
+  };
 
   return (
     <li className="shell-item">
@@ -305,7 +345,8 @@ function ShellOverviewRow(props: {
         <code className="shell-item-command" title={shell.command}>
           {shell.command}
         </code>
-        <span className={`tool-status ${running ? "running" : ""}`}>
+        <span className={`status-chip ${running ? "running" : shell.status}`}>
+          <i />
           {running ? "running" : shell.status}
         </span>
         {elapsed ? <span className="shell-item-time">{elapsed}</span> : null}
@@ -323,8 +364,8 @@ function ShellOverviewRow(props: {
         ) : null}
         {shell.cwd ? <span className="mono">{shell.cwd}</span> : null}
       </div>
-      {output ? (
-        <div className="shell-item-output-wrap">
+      <div className="shell-item-actions">
+        {output ? (
           <button
             className="text-button shell-item-toggle"
             type="button"
@@ -333,9 +374,37 @@ function ShellOverviewRow(props: {
           >
             {open ? "Hide output" : "Show output"}
           </button>
-          {open ? (
-            <pre className="shell-item-output">{output}</pre>
-          ) : null}
+        ) : null}
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => {
+            void copyTextToClipboard(shell.command).then((ok) => {
+              if (ok) setCopied(true);
+            });
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+        {running ? (
+          <button
+            className="text-button shell-item-stop"
+            type="button"
+            disabled={stopping}
+            onClick={() => void stop()}
+          >
+            {stopping ? "Stopping…" : "Stop"}
+          </button>
+        ) : null}
+      </div>
+      {stopError ? (
+        <p className="form-note" role="alert">
+          Couldn’t stop this command.
+        </p>
+      ) : null}
+      {output ? (
+        <div className="shell-item-output-wrap">
+          {open ? <pre className="shell-item-output">{output}</pre> : null}
           {shell.outputTruncated ? (
             <span className="shell-item-output-note">
               Showing the latest output preview
