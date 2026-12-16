@@ -1,12 +1,13 @@
-# Design Lock — v1.126
+# Design Lock — v1.127
 
 Status: **frozen**.
 
-- Version: `design-v1.126`
-- Parent: `design-v1.125`
-- Date: 2026-12-15
-- Git tag: `design-v1.126`
+- Version: `design-v1.127`
+- Parent: `design-v1.126`
+- Date: 2026-12-17
+- Git tag: `design-v1.127`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.127 scope: design themes as CSS variables (Flight Deck, Broadside, Prism on top of the shipped Oktoso tokens, each with dark and light palettes) and the Settings → Appearance design picker.
 - v1.126 scope: provider state rows, the enable switch, the edit dialog, and disabled providers never being health-checked.
 - v1.125 scope: the Overview composition: a needs-you strip, Shells and Usage side by side, and one closed Hub health disclosure.
 - v1.124 scope: the chat sidebar holds its order while the pointer or keyboard focus is inside.
@@ -2588,3 +2589,41 @@ The `design-v1.116` relay-target revision adds a quiet 11px status line below th
 The `design-v1.117` inline-composer revision makes the picker caret-aware and gives it a second mode. The relay picker is open only while the caret is inside the first target token, so typing the body closes it and moving the caret back into the target reopens the full list with the current target active. A complete target is a starting point, not a filter: the other sessions stay visible so the target can be changed. `@` at the start of a word opens the same picker as **Reference a session**; choosing inserts `<provider>:<session-id>` at the caret, keeps the sentence around it, includes the current session, and does not gate Send because the destination has not changed. The `⋯` menu exposes both actions and inserts the missing `/relay ` or `@` first. Selection replaces only the token, is one `execCommand("insertText")` edit so native undo restores `/relay <query>` or `@query`, and pasting a full command over an empty or partial command replaces it instead of duplicating the prefix. The draft highlight is a mirror layer behind the textarea that paints token backgrounds and underlines only; the textarea keeps the real glyphs, caret, and selection. That rejects the prototype's transparent-textarea-over-mirror order, which made selected text invisible, while keeping refs colored across wrapping and code-aware: fenced and inline code are never highlighted. No type, spacing, radius, or color token changed; the picker, status, and 44px mobile targets are unchanged.
 
 The `design-v1.118` media-viewing revision answers the most common reading failure in a session: a wide diagram, chart, or table is technically present but cannot be inspected. One full-screen viewer now serves diagrams, images, and wide tables. Its pinned 52px bar carries the title, a tabular zoom percentage, Zoom out, Zoom in, Fit to screen, and Close. The content sits on the page background at natural size, fitted to the viewport on open; tables instead open at 100% on a phone so their first columns are readable, while diagrams and images open fitted so their whole shape is visible. Drag pans, a two-pointer gesture pinches, the wheel zooms at the cursor, double-tap toggles fit and detail, and arrow keys, `+`, `-`, and `0` work from the keyboard. The stage locks the page scroll and traps focus; Escape closes it and focus returns to the opener. The controls are 36px on desktop and 44px on mobile, and the hint line states the gestures. No type, spacing, radius, or colour token was added; the viewer reuses the page, surface, border, accent, and shadow grammar. A rendered diagram is now contained by width and height (`max-width: 100%`, `max-height: min(56vh, 560px)`) instead of being painted at natural size with a horizontal scroll; the whole shape is visible in the message, and a quiet `Expand` action under the panel opens the viewer (clicking the diagram does too). Markdown tables are wrapped in a focusable horizontal scroll region with a `Scroll to see all columns` hint and an `Expand` action only while the table actually overflows. Every image inside message Markdown or a tool-output strip is a keyboard-reachable button that opens the viewer; image attachments and the file-preview image do the same. The viewer keeps the `design-v1.117` interaction model elsewhere: it is a modal surface, not a new route, and the inline transcript layout is otherwise unchanged. It was reviewed in a harness at 1440, 1024, 390, and 320px with a 1500x700 diagram, an image, and a five-column table, and in both themes at 1440 and 390px; the document reported no horizontal overflow and the console stayed clean, wheel and keyboard zoom held the cursor point, double-click toggled fit and 201%, and Escape closed the surface and restored the page scroll. A separate 1608x1442 flowchart was checked in a 638px message column: it fits at 562x504 with no sideways scroll instead of painting a cropped 1608px slice. Ten unit tests cover fit, zoom-around-point, clamping, and pan bounds.
+
+## Design themes as CSS variables (v1.127)
+
+The shipped Oktoso palette remains the default (`data-design` absent or
+`oktoso`). Three selectable design themes join it, each with a dark and a light
+token set in `packages/ui/src/tokens.css`:
+
+- **Flight Deck** — dark-first control surface. Amber signal accent, square
+  instrument radii, mono micro-labels and primary buttons, and a 24px dotted
+  instrument grid on the transcript field.
+- **Broadside** — editorial paper. Warm paper surfaces, ink rules, vermilion
+  accent, serif display titles (`Instrument Serif`, bundled in
+  `apps/web/src/fonts/`), a double-rule topbar, square chips, and an ink primary
+  button. This is the one deliberate addition to the font contract; the display
+  face applies only to titles in this design, while body and control text stay
+  on Inter and Plex.
+- **Prism** — ambient glass. Pastel mesh backdrop, frosted chrome and panels,
+  indigo accent, larger radii, soft shadows, a gradient primary button, a
+  right-aligned reply bubble, and a gradient Needs-you strip.
+
+`html[data-theme]` continues to own polarity (`dark` or `light`) and
+`html[data-design]` owns the visual system, so the topbar mode toggle works with
+every design. The contract gained `--font-display` and `--app-backdrop` as
+shared tokens, and Prism adds `--glass-bg`, `--glass-bg-strong`, and
+`--glass-edge`. Radii, shadows, palette, and type roles otherwise come from the
+existing tokens. Settings → Appearance presents the four designs as buttons
+with `aria-pressed`, a preview swatch, and a name-and-description pair; the
+choice is stored locally under `oktoso-design` and applied before the app
+mounts beside `oktoso-theme`. The type scale, spacing steps, information
+architecture, routes, and interactions are unchanged.
+
+All six design × polarity combinations were measured: muted and faint text
+clear 4.5:1 on their surfaces, `border-strong` clears 3:1 on the card surface,
+and `--on-accent` clears 4.5:1 on accent and accent-strong. The themes were
+reviewed with `ui:review --designs` at 1440 and 390px across the main views with
+no horizontal overflow, console errors, or page errors; the accessibility e2e
+covers the picker's names, pressed state, persistence, display font, mode-toggle
+retention, and phone-width overflow on the main views.

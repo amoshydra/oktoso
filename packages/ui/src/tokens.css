@@ -24,6 +24,10 @@
   --syn-string: #a3d9a5;
   --font-ui: "Inter Variable", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Display face for editorial themes. The default themes keep the UI face. */
+  --font-display: var(--font-ui);
+  /* Body backdrop. Themes that need a mesh or grid override this. */
+  --app-backdrop: var(--bg);
   --text-2xs: 10px;
   --text-xs: 11px;
   --text-sm: 12px;
@@ -73,4 +77,222 @@ html[data-theme="light"] {
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 7%);
   --shadow-md: 0 12px 32px rgb(15 23 42 / 10%);
   --shadow-lg: 0 22px 70px rgb(15 23 42 / 16%);
+}
+
+/* Design themes.
+ *
+ * `data-theme` still owns polarity (dark | light). `data-design` owns the
+ * visual system (flight | broadside | prism); an absent or "oktoso" design
+ * keeps the shipped tokens above. Each design block carries the dark palette
+ * and its `[data-theme="light"]` companion carries the light palette. Every
+ * text tier clears 4.5:1 on its surface and border-strong clears 3:1 on the
+ * card surface in all six combinations.
+ */
+
+/* Flight Deck — dark-first control surface, amber signal, instrument rules. */
+html[data-design="flight"] {
+  color-scheme: dark;
+  --bg: #070809;
+  --rail: #0a0c0d;
+  --sidebar: #0c0e10;
+  --surface: #111416;
+  --surface-2: #14181a;
+  --surface-3: #1b1f22;
+  --border: #3a4146;
+  --border-subtle: #23282b;
+  --border-strong: #59636a;
+  --text: #eae7df;
+  --muted: #a8b0b6;
+  --faint: #8a9399;
+  --accent: #ff9b3d;
+  --accent-strong: #ffb36b;
+  --on-accent: #100c07;
+  --success: #5fe2a4;
+  --warning: #ff9b3d;
+  --danger: #ff7070;
+  --opencode: #7ee2b8;
+  --openwebui: #79b8ff;
+  --hermes: #ffd166;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 3px;
+  --shadow-sm: 0 1px 0 rgb(0 0 0 / 36%);
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 42%);
+  --shadow-lg: 0 22px 70px rgb(0 0 0 / 58%);
+  --app-backdrop: radial-gradient(rgb(255 255 255 / 3%) 1px, transparent 1px) 0 0 / 24px 24px, var(--bg);
+}
+
+html[data-design="flight"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f1ec;
+  --rail: #faf9f5;
+  --sidebar: #fbfaf6;
+  --surface: #ffffff;
+  --surface-2: #f3f2ed;
+  --surface-3: #e9e7e0;
+  --border: #b6b2a6;
+  --border-subtle: #d6d2c6;
+  --border-strong: #7a766a;
+  --text: #1a1b18;
+  --muted: #4c4e46;
+  --faint: #5f6259;
+  --accent: #a24d08;
+  --accent-strong: #7f3b04;
+  --on-accent: #ffffff;
+  --success: #1f6b45;
+  --warning: #7a4800;
+  --danger: #a3221a;
+  --opencode: #1f6b45;
+  --openwebui: #2f4fb5;
+  --hermes: #7a4800;
+  --shadow-sm: 0 1px 0 rgb(26 27 24 / 8%);
+  --shadow-md: 0 12px 32px rgb(26 27 24 / 12%);
+  --shadow-lg: 0 22px 70px rgb(26 27 24 / 18%);
+  --app-backdrop: radial-gradient(rgb(26 27 24 / 5%) 1px, transparent 1px) 0 0 / 24px 24px, var(--bg);
+}
+
+/* Broadside — editorial paper, serif display titles, ink rules, vermilion. */
+html[data-design="broadside"] {
+  color-scheme: dark;
+  --bg: #181511;
+  --rail: #1d1914;
+  --sidebar: #1d1914;
+  --surface: #221d17;
+  --surface-2: #29231b;
+  --surface-3: #322a20;
+  --border: #5a4e3d;
+  --border-subtle: #3a3227;
+  --border-strong: #8a7a62;
+  --text: #f2ead9;
+  --muted: #c7bca6;
+  --faint: #a99c84;
+  --accent: #f08a6e;
+  --accent-strong: #ffa78e;
+  --on-accent: #20120d;
+  --success: #82c49d;
+  --warning: #e6aa55;
+  --danger: #ff8f80;
+  --opencode: #82c49d;
+  --openwebui: #8fb4f0;
+  --hermes: #e6aa55;
+  --font-display: "Instrument Serif", "Iowan Old Style", Palatino, Georgia, serif;
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --shadow-sm: none;
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 18%);
+  --shadow-lg: 0 22px 70px rgb(0 0 0 / 28%);
+  --app-backdrop: var(--bg);
+}
+
+html[data-design="broadside"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3eee1;
+  --rail: #f7f2e6;
+  --sidebar: #f6f1e4;
+  --surface: #faf6ec;
+  --surface-2: #ebe4d2;
+  --surface-3: #e2d9c3;
+  --border: #b9ad93;
+  --border-subtle: #d3c9b3;
+  --border-strong: #756a58;
+  --text: #1b1813;
+  --muted: #5c5346;
+  --faint: #6b6151;
+  --accent: #b23a26;
+  --accent-strong: #8f2c1b;
+  --on-accent: #faf6ec;
+  --success: #356247;
+  --warning: #7a4800;
+  --danger: #a53023;
+  --opencode: #356247;
+  --openwebui: #2f4fb5;
+  --hermes: #7a4800;
+  --shadow-sm: none;
+  --shadow-md: 0 12px 32px rgb(27 24 19 / 10%);
+  --shadow-lg: 0 22px 70px rgb(27 24 19 / 16%);
+  --app-backdrop: var(--bg);
+}
+
+/* Prism — ambient mesh, frosted glass, indigo accent, soft depth. */
+html[data-design="prism"] {
+  color-scheme: dark;
+  --bg: #0c0e1e;
+  --rail: #101226;
+  --sidebar: #11132a;
+  --surface: #151833;
+  --surface-2: #1b1f3f;
+  --surface-3: #23284f;
+  --border: #4a5080;
+  --border-subtle: #2c3158;
+  --border-strong: #6d75a8;
+  --text: #eef0ff;
+  --muted: #b8bde2;
+  --faint: #9aa0c8;
+  --accent: #9b9cf8;
+  --accent-strong: #b3b4ff;
+  --on-accent: #0d0b24;
+  --success: #6fe3b4;
+  --warning: #f5c469;
+  --danger: #ff9494;
+  --opencode: #6fe3b4;
+  --openwebui: #9bb6ff;
+  --hermes: #f5c469;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(3 4 16 / 24%), 0 10px 24px -14px rgb(80 86 220 / 36%);
+  --shadow-md: 0 18px 40px -18px rgb(3 4 16 / 58%);
+  --shadow-lg: 0 28px 80px -22px rgb(3 4 16 / 70%);
+  --glass-bg: rgb(21 24 51 / 64%);
+  --glass-bg-strong: rgb(27 31 63 / 78%);
+  --glass-edge: rgb(255 255 255 / 12%);
+  --app-backdrop:
+    radial-gradient(60vw 60vw at 8% -8%, #1d2468 0%, transparent 62%),
+    radial-gradient(52vw 52vw at 96% 6%, #40216b 0%, transparent 60%),
+    radial-gradient(56vw 56vw at 72% 100%, #0f3c55 0%, transparent 62%),
+    radial-gradient(42vw 42vw at 18% 92%, #221a5c 0%, transparent 60%),
+    #0c0e1e;
+}
+
+html[data-design="prism"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f0f3fc;
+  --rail: #f5f7fe;
+  --sidebar: #f5f6fd;
+  --surface: #ffffff;
+  --surface-2: #eef0fb;
+  --surface-3: #e4e7f8;
+  --border: #b9bfdc;
+  --border-subtle: #d9ddf0;
+  --border-strong: #6e769f;
+  --text: #14172b;
+  --muted: #4e5574;
+  --faint: #5f6685;
+  --accent: #4f50c8;
+  --accent-strong: #3f40ad;
+  --on-accent: #ffffff;
+  --success: #0b7a55;
+  --warning: #7a4800;
+  --danger: #a92a2a;
+  --opencode: #0b7a55;
+  --openwebui: #2f4fb5;
+  --hermes: #7a4800;
+  --shadow-sm: 0 1px 2px rgb(30 38 90 / 5%), 0 10px 24px -14px rgb(30 38 90 / 24%);
+  --shadow-md: 0 2px 2px rgb(30 38 90 / 5%), 0 24px 48px -18px rgb(30 38 90 / 28%);
+  --shadow-lg: 0 2px 2px rgb(30 38 90 / 6%), 0 32px 80px -24px rgb(30 38 90 / 34%);
+  --glass-bg: rgb(255 255 255 / 62%);
+  --glass-bg-strong: rgb(255 255 255 / 80%);
+  --glass-edge: rgb(255 255 255 / 80%);
+  --app-backdrop:
+    radial-gradient(60vw 60vw at 8% -8%, #c9d4ff 0%, transparent 62%),
+    radial-gradient(52vw 52vw at 96% 6%, #ffd9e8 0%, transparent 60%),
+    radial-gradient(56vw 56vw at 72% 100%, #c8f4e2 0%, transparent 62%),
+    radial-gradient(42vw 42vw at 18% 92%, #d9d2ff 0%, transparent 60%),
+    #f3f5fd;
 }

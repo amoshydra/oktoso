@@ -1,11 +1,29 @@
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+}
+
 .login-page {
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: var(--space-5);
-  background:
-    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
-    var(--bg);
+  background: radial-gradient(
+    circle at 50% 0%,
+    color-mix(in srgb, var(--accent) 8%, transparent),
+    transparent 42%
+  );
 }
 
 .login-card {
@@ -313,7 +331,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg);
+  background: transparent;
 }
 
 .topbar {
@@ -11669,4 +11687,330 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   .new-session-dialog .form-actions .btn {
     min-height: 44px;
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * Design theme character
+ *
+ * Palette, type, radii, shadows, and backdrop arrive from the CSS variables in
+ * @amoshydra/oktoso-ui/tokens.css. These rules are the few flourishes a token
+ * cannot express: the display face on titles, mono instrument labels, editorial
+ * rules, and frosted panels. An absent or "oktoso" data-design leaves every
+ * selector inert.
+ */
+
+.topbar-title,
+.hero h2,
+.panel-head h2,
+.overview-health-summary h2,
+.overview-needs-copy strong,
+.attention-title,
+.card-value {
+  font-family: var(--font-display);
+}
+
+/* Flight Deck: mono readouts, instrument primary buttons, gridded transcript. */
+html[data-design="flight"] .eyebrow,
+html[data-design="flight"] .card-label,
+html[data-design="flight"] .field-label,
+html[data-design="flight"] .rail-label,
+html[data-design="flight"] .chat-sidebar-label,
+html[data-design="flight"] .detail > span,
+html[data-design="flight"] .overview-health-label,
+html[data-design="flight"] .status-chip,
+html[data-design="flight"] .chat-message-role,
+html[data-design="flight"] .chat-date-separator,
+html[data-design="flight"] .session-list-facts,
+html[data-design="flight"] .type-badge {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+html[data-design="flight"] .rail-label {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+html[data-design="flight"] .btn.primary {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html[data-design="flight"] .chat-transcript {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--text) 4%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+
+/* Broadside: serif display titles, double top rule, ink primary, square chips. */
+html[data-design="broadside"] .topbar {
+  border-bottom: 3px double var(--text);
+}
+
+html[data-design="broadside"] .topbar-title {
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+}
+
+html[data-design="broadside"] .panel-head {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-design="broadside"] .panel-head h2,
+html[data-design="broadside"] .hero h2,
+html[data-design="broadside"] .overview-health-summary h2 {
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+html[data-design="broadside"] .attention-title {
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+html[data-design="broadside"] .overview-needs-copy strong {
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+html[data-design="broadside"] .card-value {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+html[data-design="broadside"] .chip {
+  border-radius: 0;
+}
+
+html[data-design="broadside"] .chip.active {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+html[data-design="broadside"] .status-chip {
+  border-radius: 0;
+  background: transparent;
+}
+
+html[data-design="broadside"] .btn.primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+html[data-design="broadside"] .btn.primary:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+html[data-design="broadside"] .overview-needs {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+/* Prism: frosted chrome and panels, indigo gradient primary, bubble reply. */
+html[data-design="prism"] .rail,
+html[data-design="prism"] .topbar,
+html[data-design="prism"] .chat-sidebar,
+html[data-design="prism"] .panel,
+html[data-design="prism"] .card,
+html[data-design="prism"] .hero,
+html[data-design="prism"] .chat-transcript,
+html[data-design="prism"] .login-card {
+  background: var(--glass-bg);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+}
+
+html[data-design="prism"] .chat-composer {
+  background: var(--glass-bg-strong);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+}
+
+html[data-design="prism"] .chip.active {
+  border-color: var(--glass-edge);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  box-shadow: 0 2px 8px -2px rgb(30 38 90 / 20%);
+}
+
+html[data-design="prism"] .btn.primary {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+}
+
+html[data-design="prism"] .btn.primary:hover {
+  border-color: var(--accent-strong);
+  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+  filter: brightness(1.06);
+}
+
+html[data-design="prism"] .chat-message.user .chat-message-parts {
+  width: fit-content;
+  max-width: 88%;
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: var(--radius-lg) var(--radius-lg) 6px var(--radius-lg);
+  background: linear-gradient(
+    180deg,
+    var(--glass-bg-strong),
+    color-mix(in srgb, var(--surface) 86%, transparent)
+  );
+  box-shadow: 0 8px 24px -14px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+html[data-design="prism"] .overview-needs {
+  border-color: rgb(255 255 255 / 22%);
+  background: linear-gradient(135deg, #4444bd 0%, #5646d4 55%, #5f4cd8 100%);
+  color: #fff;
+  box-shadow: 0 24px 48px -18px rgb(68 68 189 / 60%);
+}
+
+html[data-design="prism"] .overview-needs-parts {
+  color: rgb(255 255 255 / 86%);
+}
+
+html[data-design="prism"] .overview-needs-open {
+  color: #fff;
+}
+
+/* Appearance panel: mode switch and the design theme picker. */
+.appearance-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.appearance-block + .appearance-block {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.appearance-label {
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.theme-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2);
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+}
+
+.theme-option:hover {
+  background: var(--surface-3);
+}
+
+.theme-option.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  box-shadow: inset 2px 0 0 var(--accent), var(--shadow-sm);
+}
+
+.theme-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-swatch {
+  flex: none;
+  width: 42px;
+  height: 28px;
+  border: 1px solid rgb(0 0 0 / 16%);
+  border-radius: 6px;
+  background-repeat: no-repeat;
+}
+
+.swatch-oktoso {
+  background-color: #0d0f13;
+  background-image:
+    linear-gradient(#a9bdff, #a9bdff),
+    linear-gradient(#2a2f38, #2a2f38),
+    linear-gradient(#2a2f38, #2a2f38);
+  background-position: 7px 7px, 7px 13px, 7px 18px;
+  background-size: 12px 3px, 28px 2px, 20px 2px;
+}
+
+.swatch-flight {
+  background-color: #070809;
+  background-image:
+    linear-gradient(#ff9b3d, #ff9b3d),
+    linear-gradient(#2b3135, #2b3135),
+    linear-gradient(#2b3135, #2b3135);
+  background-position: 7px 7px, 7px 13px, 7px 18px;
+  background-size: 12px 3px, 28px 2px, 20px 2px;
+}
+
+.swatch-broadside {
+  background-color: #f3eee1;
+  background-image:
+    linear-gradient(#bf3b27, #bf3b27),
+    linear-gradient(#1b1813, #1b1813),
+    linear-gradient(#b9ad93, #b9ad93);
+  background-position: 7px 7px, 7px 13px, 7px 19px;
+  background-size: 14px 4px, 28px 2px, 28px 1px;
+}
+
+.swatch-prism {
+  background-color: #f3f5fd;
+  background-image:
+    linear-gradient(135deg, #c9d4ff, #ffd9e8 55%, #c8f4e2),
+    linear-gradient(#5b5bd6, #5b5bd6),
+    linear-gradient(#5b5bd6, #5b5bd6);
+  background-position: 0 0, 7px 7px, 7px 15px;
+  background-size: 100% 100%, 12px 4px, 24px 3px;
+}
+
+.theme-option-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.theme-option-copy strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.theme-option-copy span {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
 }

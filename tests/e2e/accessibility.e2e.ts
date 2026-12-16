@@ -256,6 +256,81 @@ describe("access credential", () => {
   });
 });
 
+describe("design themes", () => {
+  it("switches, persists, and keeps the mode toggle on the chosen design", async () => {
+    const current = requirePage();
+    await current.goto(`${BASE_URL}/settings`);
+    const group = current.getByRole("group", { name: "Design theme" });
+    await group.waitFor({ timeout: 15_000 });
+
+    const oktoso = group.getByRole("button", { name: /^Oktoso/ });
+    const broadside = group.getByRole("button", { name: /^Broadside/ });
+    await expect(group.getByRole("button").count()).resolves.toBe(4);
+    await expect(oktoso.getAttribute("aria-pressed")).resolves.toBe("true");
+
+    await broadside.click();
+    await expect(current.evaluate(() => document.documentElement.dataset.design)).resolves.toBe(
+      "broadside",
+    );
+    await expect(current.evaluate(() => localStorage.getItem("oktoso-design"))).resolves.toBe(
+      "broadside",
+    );
+    await expect(broadside.getAttribute("aria-pressed")).resolves.toBe("true");
+
+    await current.reload();
+    await group.waitFor({ timeout: 15_000 });
+    await expect(broadside.getAttribute("aria-pressed")).resolves.toBe("true");
+    await expect(
+      current.evaluate(() => getComputedStyle(document.querySelector(".topbar-title")!).fontFamily),
+    ).resolves.toContain("Instrument Serif");
+
+    const themeBefore = await current.evaluate(() => document.documentElement.dataset.theme);
+    await current.getByRole("button", { name: /Use (light|dark) theme/ }).click();
+    await expect(current.evaluate(() => document.documentElement.dataset.theme)).resolves.not.toBe(
+      themeBefore,
+    );
+    await expect(current.evaluate(() => document.documentElement.dataset.design)).resolves.toBe(
+      "broadside",
+    );
+
+    await current.evaluate(() => localStorage.removeItem("oktoso-design"));
+  });
+
+  it("keeps every design inside a phone viewport across the main views", async () => {
+    const current = requirePage();
+    await current.setViewportSize({ width: 390, height: 844 });
+    const overflow = () =>
+      current.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+    for (const [id, label] of [
+      ["flight", "Flight Deck"],
+      ["broadside", "Broadside"],
+      ["prism", "Prism"],
+    ] as const) {
+      await current.goto(`${BASE_URL}/settings`);
+      await current.evaluate((value) => localStorage.setItem("oktoso-design", value), id);
+      await current.reload();
+      const option = current
+        .getByRole("group", { name: "Design theme" })
+        .getByRole("button", { name: new RegExp(`^${label}`) });
+      await option.waitFor({ timeout: 15_000 });
+      await expect(option.getAttribute("aria-pressed")).resolves.toBe("true");
+      expect(await overflow(), `${id} /settings`).toBeLessThanOrEqual(0);
+
+      for (const route of ["/inbox", "/sessions", "/providers"]) {
+        await current.goto(`${BASE_URL}${route}`);
+        await current.locator(".topbar-title").waitFor({ timeout: 15_000 });
+        expect(await overflow(), `${id} ${route}`).toBeLessThanOrEqual(0);
+      }
+
+      await openSession("Fix auth race in gateway");
+      expect(await overflow(), `${id} chat`).toBeLessThanOrEqual(0);
+    }
+
+    await current.evaluate(() => localStorage.removeItem("oktoso-design"));
+  });
+});
+
 describe("handoff policy panel", () => {
   it("stays inside narrow widths and names its controls", async () => {
     const current = requirePage();

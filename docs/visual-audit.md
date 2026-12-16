@@ -4350,3 +4350,50 @@ check and returned `online`. The Overview read `2 / 2 providers online · 1
 disabled · up 7m · v0.3.5`. Unit tests cover a disabled provider never being
 probed by `check`, `checkDue`, or `checkAll`, the status clearing on disable,
 adding disabled without a check, and re-enabling checking once.
+
+## Design themes as CSS variables
+
+Three exploratory design concepts now ship as selectable themes on top of the
+existing semantic tokens. `html[data-theme]` keeps owning polarity (`dark` or
+`light`); `html[data-design]` owns the visual system: `oktoso` (the shipped
+look, also the fallback when the attribute is absent), `flight`, `broadside`,
+and `prism`. Settings → Appearance stores the choice in `oktoso-design` and
+applies it before the app mounts, beside the existing `oktoso-theme` key. Every
+design has a dark and a light token set in `packages/ui/src/tokens.css`, so the
+topbar mode toggle continues to work with any design selected.
+
+The shared token contract gained two variables for values the old palette could
+not express: `--font-display` (UI face by default, Instrument Serif for
+Broadside) and `--app-backdrop` (solid canvas by default, the subtle instrument
+grid for Flight Deck and the pastel mesh for Prism). Existing tokens carry the
+rest of each identity: radii and shadows become square or soft, borders become
+instrument hairlines or editorial rules, and accent/state colors follow the
+concept. Prism also defines `--glass-bg`, `--glass-bg-strong`, and `--glass-edge`
+for its frosted surfaces.
+
+Only four kinds of component rules sit outside the variables, scoped by
+`data-design` in `apps/web/src/styles.css`: Flight Deck sets mono micro-labels
+and primary buttons plus a dotted transcript field; Broadside uses the display
+face on titles, a double topbar rule, square chips and an ink primary button;
+Prism gives chrome, panels, and the composer frosted glass, adds the indigo
+gradient primary, the right-aligned reply bubble, and the gradient needs-you
+strip. The default `oktoso` design leaves all of those selectors inert.
+
+**Contrast.** Text tiers and controls were measured for all six design ×
+polarity combinations: muted and faint text stay at or above 4.5:1 on their
+surfaces, `border-strong` clears 3:1 on the card surface, and `--on-accent`
+clears 4.5:1 on both accent and accent-strong.
+
+**Verification.** `ui:review` gained `--designs` (defaulting to `oktoso`) and
+was run against the live hub on Overview and Settings in every design at 1440px
+in dark and light, plus Settings at 390px in dark and light for the three new
+designs: no horizontal overflow, console errors, or page errors. A fixture hub
+sweep then captured Overview, Inbox, Sessions, Search, Providers, Settings, and
+Chat for every design at 1440px in dark and light, and Overview, Inbox,
+Settings, and Chat at 390px in both modes: 88 captures, all with zero document
+overflow and zero console or page errors. The accessibility e2e covers the
+picker's names, pressed state, `oktoso-design` persistence, the Broadside
+display font, mode-toggle retention, and phone-width overflow on Settings,
+Inbox, Sessions, Providers, and Chat across the three new designs. The
+Appearance picker wraps to one column at 390px; each option is a button with
+`aria-pressed`, a preview swatch, and a name-and-description pair.

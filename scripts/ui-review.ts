@@ -30,6 +30,7 @@ interface Options {
   routes: string[];
   widths: number[];
   themes: string[];
+  designs: string[];
   out: string;
   token?: string;
   config?: string;
@@ -42,6 +43,7 @@ interface Options {
 interface Capture {
   route: string;
   theme: string;
+  design: string;
   width: number;
   file: string;
   overflow: number;
@@ -58,6 +60,7 @@ function usage(): string {
     "  --route <path>        Route to capture; repeatable (default /)",
     "  --widths <list>       Comma-separated widths (default 1440,1024,390,320)",
     "  --themes <list>       Comma-separated color schemes (default dark,light)",
+    "  --designs <list>      Comma-separated design themes (default oktoso)",
     "  --out <dir>           Screenshot directory (default <tmp>/oktoso-ui-review)",
     "  --token <token>       Owner token (default OKTOSO_TOKEN or the hub config)",
     "  --config <path>       Hub config holding the owner token",
@@ -75,6 +78,7 @@ export function parseOptions(argv: string[]): Options {
     routes: [],
     widths: DEFAULT_WIDTHS,
     themes: [...DEFAULT_THEMES],
+    designs: ["oktoso"],
     out: join(tmpdir(), "oktoso-ui-review"),
     token: process.env.OKTOSO_TOKEN,
     failFast: false,
@@ -105,6 +109,12 @@ export function parseOptions(argv: string[]): Options {
         options.themes = take()
           .split(",")
           .map((theme) => theme.trim())
+          .filter(Boolean);
+        break;
+      case "--designs":
+        options.designs = take()
+          .split(",")
+          .map((design) => design.trim())
           .filter(Boolean);
         break;
       case "--out":
@@ -205,6 +215,7 @@ async function capture(
   sessionToken: string,
   route: string,
   theme: string,
+  design: string,
   width: number,
 ): Promise<Capture> {
   const context = await browser.newContext({
@@ -229,13 +240,20 @@ async function capture(
   // The app resolves its theme from localStorage, not prefers-color-scheme, so
   // colorScheme emulation alone captures the same theme twice. Seed the stored
   // preference before any page script runs; the app applies it on boot.
-  await context.addInitScript((value: string) => {
-    try {
-      window.localStorage.setItem("oktoso-theme", value);
-    } catch {
-      // Storage can be unavailable; the app then falls back to dark.
-    }
-  }, theme === "light" ? "light" : "dark");
+  await context.addInitScript(
+    (value: { theme: string; design: string }) => {
+      try {
+        window.localStorage.setItem("oktoso-theme", value.theme);
+        window.localStorage.setItem("oktoso-design", value.design);
+      } catch {
+        // Storage can be unavailable; the app then falls back to dark / oktoso.
+      }
+    },
+    {
+      theme: theme === "light" ? "light" : "dark",
+      design: design || "oktoso",
+    },
+  );
 
   const page: Page = await context.newPage();
   const consoleErrors: string[] = [];
@@ -245,9 +263,10 @@ async function capture(
   });
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
+  const designSuffix = design && design !== "oktoso" ? `-${design}` : "";
   const file = join(
     options.out,
-    `${route.replace(/\W+/g, "-").replace(/^-+|-+$/g, "") || "root"}-${theme}-${width}.png`,
+    `${route.replace(/\W+/g, "-").replace(/^-+|-+$/g, "") || "root"}${designSuffix}-${theme}-${width}.png`,
   );
   try {
     await page.goto(`${options.base}${route}`, { waitUntil: "domcontentloaded" });
@@ -259,14 +278,15 @@ async function capture(
     );
     const probe = options.probe ? await page.evaluate(options.probe) : undefined;
     await page.screenshot({ path: file, fullPage: options.fullPage });
-    return { route, theme, width, file, overflow, consoleErrors, pageErrors, probe };
+    return { route, theme, design, width, file, overflow, consoleErrors, pageErrors, probe };
   } finally {
     await context.close();
   }
 }
 
 function describe(capture: Capture): string[] {
-  const label = `${capture.route} ${capture.theme} ${capture.width}px`;
+  const design = capture.design && capture.design !== "oktoso" ? ` ${capture.design}` : "";
+  const label = `${capture.route}${design} ${capture.theme} ${capture.width}px`;
   const lines = [`${label}: ${capture.file}`];
   if (capture.overflow > 0) lines.push(`  overflow: ${capture.overflow}px past the viewport`);
   for (const message of capture.pageErrors) lines.push(`  page error: ${message}`);
@@ -285,13 +305,23 @@ async function main(): Promise<void> {
   const failures: string[] = [];
   try {
     for (const route of options.routes) {
-      for (const theme of options.themes) {
-        for (const width of options.widths) {
-          const result = await capture(browser, options, sessionToken, route, theme, width);
-          captures.push(result);
-          if (result.overflow > 0 || result.pageErrors.length > 0) {
-            failures.push(`${result.route} ${result.theme} ${result.width}px`);
-            if (options.failFast) throw new Error(describe(result).join("\n"));
+      for (const design of options.designs) {
+        for (const theme of options.themes) {
+          for (const width of options.widths) {
+            const result = await capture(
+              browser,
+              options,
+              sessionToken,
+              route,
+              theme,
+              design,
+              width,
+            );
+            captures.push(result);
+            if (result.overflow > 0 || result.pageErrors.length > 0) {
+              failures.push(`${result.route} ${result.design} ${result.theme} ${result.width}px`);
+              if (options.failFast) throw new Error(describe(result).join("\n"));
+            }
           }
         }
       }

@@ -238,6 +238,9 @@ import {
   Placeholder,
   providerErrorMessage,
   providerLabel,
+  DESIGN_KEY,
+  DESIGN_THEMES,
+  isDesignTheme,
   RAIL_VIEWS,
   relativeTime,
   roleTag,
@@ -252,6 +255,7 @@ import {
   VIEW_META,
   viewForRoute,
   type AuthState,
+  type DesignTheme,
   type SearchState,
   type View,
 } from "./app-helpers";
@@ -332,6 +336,10 @@ export function App() {
   const [theme, setTheme] = useState(
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
+  const [design, setDesign] = useState<DesignTheme>(() => {
+    const stored = document.documentElement.dataset.design;
+    return isDesignTheme(stored) ? stored : "oktoso";
+  });
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "");
   const [auth, setAuth] = useState<AuthState>("checking");
   const [authIdentity, setAuthIdentity] = useState<AuthCheck["auth"]>();
@@ -972,6 +980,12 @@ export function App() {
     localStorage.setItem(THEME_KEY, next);
   };
 
+  const selectDesign = (next: DesignTheme) => {
+    setDesign(next);
+    document.documentElement.dataset.design = next;
+    localStorage.setItem(DESIGN_KEY, next);
+  };
+
   const current = VIEW_META[view];
   const pageTitle = chatOpen ? activeSession?.title ?? "Session" : current.label;
   const pageSub = chatOpen
@@ -1350,9 +1364,43 @@ export function App() {
                         <p>Theme is stored locally in this browser.</p>
                       </div>
                     </div>
-                    <button className="btn small" type="button" onClick={toggleTheme}>
-                      Use {theme === "dark" ? "light" : "dark"} theme
-                    </button>
+                    <div className="appearance-block">
+                      <span className="appearance-label">Mode</span>
+                      <div>
+                        <button className="btn small" type="button" onClick={toggleTheme}>
+                          Use {theme === "dark" ? "light" : "dark"} theme
+                        </button>
+                      </div>
+                    </div>
+                    <div className="appearance-block">
+                      <span className="appearance-label" id="design-theme-label">
+                        Design theme
+                      </span>
+                      <div
+                        className="theme-picker"
+                        role="group"
+                        aria-labelledby="design-theme-label"
+                      >
+                        {DESIGN_THEMES.map((option) => (
+                          <button
+                            key={option.id}
+                            className={`theme-option${design === option.id ? " active" : ""}`}
+                            type="button"
+                            aria-pressed={design === option.id}
+                            onClick={() => selectDesign(option.id)}
+                          >
+                            <span
+                              className={`theme-swatch swatch-${option.id}`}
+                              aria-hidden="true"
+                            />
+                            <span className="theme-option-copy">
+                              <strong>{option.label}</strong>
+                              <span>{option.description}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </article>
                   <article className="panel">
                     <div className="panel-head">

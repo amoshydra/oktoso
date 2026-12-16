@@ -14,9 +14,12 @@ import {
   HistoryProvider,
 } from "./app/history";
 import { registerServiceWorker } from "./pwa";
+import { DESIGN_KEY, isDesignTheme } from "./app/app-helpers";
 
 const savedTheme = localStorage.getItem("oktoso-theme");
 document.documentElement.dataset.theme = savedTheme === "light" ? "light" : "dark";
+const savedDesign = localStorage.getItem(DESIGN_KEY);
+document.documentElement.dataset.design = isDesignTheme(savedDesign) ? savedDesign : "oktoso";
 
 bootstrapBrowserHistory();
 registerServiceWorker();

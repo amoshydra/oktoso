@@ -16,6 +16,40 @@ import { isSessionUnread } from "./session-unread";
 
 export const TOKEN_KEY = "oktoso-token";
 export const THEME_KEY = "oktoso-theme";
+export const DESIGN_KEY = "oktoso-design";
+export type DesignTheme = "oktoso" | "flight" | "broadside" | "prism";
+
+export const DESIGN_THEMES: readonly {
+  id: DesignTheme;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "oktoso",
+    label: "Oktoso",
+    description: "The shipped dark and light interface.",
+  },
+  {
+    id: "flight",
+    label: "Flight Deck",
+    description: "Control surface · instrument rules and mono readouts.",
+  },
+  {
+    id: "broadside",
+    label: "Broadside",
+    description: "Editorial · paper, serif titles, ink rules.",
+  },
+  {
+    id: "prism",
+    label: "Prism",
+    description: "Ambient · glass panels and indigo glow.",
+  },
+];
+
+export function isDesignTheme(value: string | null | undefined): value is DesignTheme {
+  return DESIGN_THEMES.some((theme) => theme.id === value);
+}
+
 export const SESSION_REFRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type AuthState = "checking" | "signed-out" | "signed-in";
