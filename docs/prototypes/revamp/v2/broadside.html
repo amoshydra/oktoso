@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Broadside — Oktoso concept</title>
+    <link rel="stylesheet" href="./broadside.css" />
+    <link rel="stylesheet" href="./lab.css" />
+    <script src="./lab.js" defer></script>
+  </head>
+  <body data-screen="chat">
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13h4l1.5 2.6h5L16 13h4v4.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13l2.4-7.4A2 2 0 0 1 8.3 4.2h7.4a2 2 0 0 1 1.9 1.4L20 13"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="6" rx="1"/><rect x="3.5" y="13.5" width="17" height="6" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-term" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+    </svg>
+
+    <header class="masthead">
+      <div class="mh-rule">
+        <span>Vol. 03 · No. 128</span>
+        <span>Thursday, 17 December 2026</span>
+        <span>14:32 UTC</span>
+      </div>
+      <div class="mh-main">
+        <div class="mh-brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="10.4" y="10.4" width="3.2" height="3.2" fill="currentColor"/></svg>
+          <span>Oktoso</span>
+        </div>
+        <div class="mh-stats">
+          <span><b>3</b> providers online</span>
+          <span><b>02</b> running</span>
+          <span class="hot"><b>06</b> need you</span>
+          <span><b>$18.42</b> today</span>
+        </div>
+        <div class="mh-right">
+          <button class="keycap">Search ⌘K</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="deck">
+      <nav class="rail" aria-label="Global">
+        <div class="rail-items">
+          <button class="rbtn" aria-current="page">
+            <svg class="ic"><use href="#i-grid" /></svg><span>OVERVIEW</span>
+          </button>
+          <button class="rbtn">
+            <svg class="ic"><use href="#i-inbox" /></svg><span>INBOX</span><em class="rbadge">6</em>
+          </button>
+          <button class="rbtn">
+            <svg class="ic"><use href="#i-list" /></svg><span>SESSIONS</span>
+          </button>
+          <button class="rbtn">
+            <svg class="ic"><use href="#i-search" /></svg><span>SEARCH</span>
+          </button>
+          <button class="rbtn">
+            <svg class="ic"><use href="#i-server" /></svg><span>PROVIDERS</span>
+          </button>
+          <button class="rbtn">
+            <svg class="ic"><use href="#i-settings" /></svg><span>SETTINGS</span>
+          </button>
+        </div>
+        <div class="rail-foot">
+          <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 15a8 8 0 0 1 16 0M12 15v4M8 9l1.5 1.5M16 9l-1.5 1.5"/></svg>
+          <span>UPLINK</span>
+        </div>
+      </nav>
+
+      <aside class="side">
+        <div class="side-head">
+          <span class="eyebrow">SESSIONS</span>
+          <span class="eyebrow num">128</span>
+        </div>
+        <div class="side-search">
+          <svg class="ic"><use href="#i-search" /></svg>
+          <input placeholder="Filter sessions…" />
+          <kbd>/</kbd>
+        </div>
+        <div class="side-scope">
+          <button class="scope on">ALL</button>
+          <button class="scope">OC</button>
+          <button class="scope">OWU</button>
+          <button class="scope">HMS</button>
+        </div>
+        <div class="side-scroll">
+          <div class="sgroup"><span>TODAY</span><i></i><b>03</b></div>
+          <button class="sitem on">
+            <span class="sdot run"></span>
+            <span class="smain">
+              <span class="stitle">Fix auth race in gateway</span>
+              <span class="smeta">OPENCODE · build · 2 subagents</span>
+            </span>
+            <span class="stime">2m</span>
+          </button>
+          <button class="sitem">
+            <span class="sdot idle"></span>
+            <span class="smain">
+              <span class="stitle unread">Q4 planning</span>
+              <span class="smeta">OPEN WEBUI · Product</span>
+            </span>
+            <span class="stime unread">18m</span>
+          </button>
+          <button class="sitem">
+            <span class="sq">?</span>
+            <span class="smain">
+              <span class="stitle">Pi deployment notes</span>
+              <span class="smeta">HERMES · infra</span>
+            </span>
+            <span class="stime">1h</span>
+          </button>
+          <button class="sitem">
+            <span class="sdot idle"></span>
+            <span class="smain">
+              <span class="stitle">Refactor attachment proxy</span>
+              <span class="smeta">OPENCODE · oktoso</span>
+            </span>
+            <span class="stime">3h</span>
+          </button>
+          <div class="sgroup"><span>YESTERDAY</span><i></i><b>02</b></div>
+          <button class="sitem">
+            <span class="sdot idle"></span>
+            <span class="smain">
+              <span class="stitle">Storyboard review</span>
+              <span class="smeta">OPEN WEBUI · docs</span>
+            </span>
+            <span class="stime">22h</span>
+          </button>
+          <button class="sitem">
+            <span class="sdot err"></span>
+            <span class="smain">
+              <span class="stitle">Cron: nightly export</span>
+              <span class="smeta">OPENCODE · scripts</span>
+            </span>
+            <span class="stime">1d</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="stage">
+        <!-- CHAT -->
+        <section class="screen screen-chat">
+          <div class="run-head">
+            <div class="run-title">
+              <div class="eyebrow">SESSION 01 / OPENCODE / BUILD</div>
+              <div class="title-row">
+                <h1>Fix auth race in gateway</h1>
+                <span class="status live"><i></i>RUNNING 04:12</span>
+              </div>
+            </div>
+            <div class="run-actions">
+              <button class="tbtn">Ask</button>
+              <button class="tbtn">Open provider</button>
+              <button class="tbtn sq" aria-label="Details"><svg class="ic"><use href="#i-dots" /></svg></button>
+            </div>
+          </div>
+
+          <div class="chat-grid">
+            <div class="log-scroll">
+              <div class="log-inner">
+                <div class="dayrule"><span>17 DEC 2026</span></div>
+
+                <article class="log user">
+                  <span class="mark"></span>
+                  <header><b>USER</b><time>14:12:04</time></header>
+                  <p>The gateway drops sessions after a token refresh. Two writers rotate the refresh token at once. Can you find the race and fix it?</p>
+                </article>
+
+                <article class="log agent">
+                  <span class="mark"></span>
+                  <header><b>AGENT</b><time>14:15:22</time><span class="model">claude-sonnet-4.5</span></header>
+                  <p>The race is in <code>refresh.ts</code>. Both callers read the token, then rotate it, so the second write wins and the first client keeps a token that no longer exists.</p>
+                  <div class="code">
+                    <div class="code-head"><span>refresh.ts</span><span>TS</span><button>COPY</button></div>
+                    <pre><code>const current = await store.read(id);
+if (current.expiresAt &gt; now) return current;
+const next = await rotate(id);</code></pre>
+                  </div>
+                  <p>I will serialize rotation behind a per-session lock and re-read after acquiring it.</p>
+
+                  <div class="act">
+                    <span class="act-label">AGENT ACTIVITY</span>
+                    <span class="act-meta">14 STEPS · 2 ERR · 02:15</span>
+                    <span class="stamp"><i style="--c:var(--fam-reason)"></i><i style="--c:var(--fam-read)"></i><i style="--c:var(--fam-read)"></i><i style="--c:var(--fam-edit)"></i><i style="--c:var(--fam-shell)"></i><i style="--c:var(--fam-edit)"></i><i style="--c:var(--fam-edit)"></i><i style="--c:var(--fam-shell)"></i><i style="--c:var(--fam-read)"></i><i style="--c:var(--fam-reason)"></i><i style="--c:var(--fam-shell)"></i><i style="--c:var(--fam-read)"></i><i style="--c:var(--fam-edit)"></i><i style="--c:var(--fam-shell)"></i></span>
+                    <svg class="ic chev"><use href="#i-chev" /></svg>
+                  </div>
+                  <div class="log-actions"><button>Copy</button><button>Retry</button><button>View source</button></div>
+                </article>
+
+                <article class="log gate">
+                  <span class="mark"></span>
+                  <header><b>APPROVAL GATE</b><time>14:15:40</time><span class="gate-tag">PERMISSION</span></header>
+                  <p class="gate-line">OpenCode requests a shell command</p>
+                  <div class="cmdline"><span>$</span> git push origin main</div>
+                  <div class="gate-actions">
+                    <button class="btn solid">ALLOW ONCE</button>
+                    <button class="btn">ALWAYS</button>
+                    <button class="btn danger">DENY</button>
+                    <span class="gate-note">gate 01 · blocks run</span>
+                  </div>
+                </article>
+
+                <article class="log agent">
+                  <span class="mark"></span>
+                  <header><b>AGENT</b><time>14:16:02</time><span class="model">claude-sonnet-4.5</span></header>
+                  <p>The lock is in place and the regression test passes. I added a second test that fires two rotations in the same tick.</p>
+                  <div class="shellrow">
+                    <svg class="ic"><use href="#i-term" /></svg>
+                    <span class="mono">pnpm test auth</span>
+                    <span class="status live"><i></i>RUNNING</span>
+                    <span class="mono dim">0:12</span>
+                    <button>Show output</button>
+                  </div>
+                  <div class="log-actions"><button>Copy</button><button>Retry</button></div>
+                </article>
+              </div>
+            </div>
+
+            <aside class="monitor" aria-label="Run monitor">
+              <div class="mon-sec">
+                <div class="mon-head"><span>RUN MONITOR</span><span class="status live"><i></i>LIVE</span></div>
+                <div class="progress">
+                  <span>STEP 09 / 14</span>
+                  <div class="ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                </div>
+              </div>
+              <div class="mon-sec">
+                <div class="mon-label">TIMELINE</div>
+                <ol class="timeline">
+                  <li><time>14:14:02</time><span class="ev">read refresh.ts</span><em class="ok">OK</em></li>
+                  <li><time>14:14:19</time><span class="ev">search rotate(</span><em class="ok">4</em></li>
+                  <li><time>14:14:31</time><span class="ev">edit refresh.ts</span><em class="ok">+18−6</em></li>
+                  <li><time>14:14:47</time><span class="ev">edit refresh.ts</span><em class="ok">+4−2</em></li>
+                  <li><time>14:14:58</time><span class="ev">shell pnpm test</span><em class="ok">EXIT 0</em></li>
+                  <li><time>14:15:12</time><span class="ev">shell git status</span><em class="ok">CLEAN</em></li>
+                  <li class="pending"><time>14:15:40</time><span class="ev">gate pending</span><em>WAIT</em></li>
+                  <li class="dim"><time>14:15:44</time><span class="ev">push origin main</span><em>QUEUED</em></li>
+                </ol>
+              </div>
+              <div class="mon-sec">
+                <div class="mon-label">TELEMETRY</div>
+                <div class="telem">
+                  <div><span>CONTEXT</span><b>62%</b></div>
+                  <div class="meter"><i style="width: 62%"></i></div>
+                  <div class="telem-row"><span>TOKENS</span><b>12,412</b></div>
+                  <div class="telem-row"><span>SPEND</span><b>$0.42</b></div>
+                  <div class="telem-row"><span>ELAPSED</span><b>04:12</b></div>
+                  <div class="telem-row"><span>SUPPLY</span><b>claude-sonnet-4.5</b></div>
+                </div>
+              </div>
+              <div class="mon-sec">
+                <div class="mon-label">TARGET</div>
+                <div class="kv"><span>PROVIDER</span><b>OpenCode</b></div>
+                <div class="kv"><span>HOST</span><b>desktop-opencode</b></div>
+                <div class="kv"><span>PROJECT</span><b>oktoso</b></div>
+                <div class="kv"><span>PATH</span><b>/home/me/project</b></div>
+                <div class="kv"><span>AGENT</span><b>build</b></div>
+              </div>
+              <div class="mon-sec">
+                <div class="mon-label">LINEAGE</div>
+                <button class="lin"><span>root</span> oktoso</button>
+                <button class="lin on"><span>fork</span> Fix auth race in gateway</button>
+                <button class="lin"><span>sub</span> Read gateway auth module</button>
+              </div>
+            </aside>
+          </div>
+
+          <div class="composer">
+            <div class="composer-in">
+              <textarea rows="2" placeholder="Reply to session…"></textarea>
+              <div class="composer-bar">
+                <button class="sel">AGENT <b>build</b> ▾</button>
+                <button class="sel">MODEL <b>claude-sonnet</b> ▾</button>
+                <button class="sel">EFFORT <b>high</b> ▾</button>
+                <span class="hint">⌘↵ STEER</span>
+                <button class="cact">Suggest</button>
+                <button class="cact">Attach</button>
+                <button class="send" aria-label="Send"><svg class="ic"><use href="#i-up" /></svg></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- INBOX -->
+        <section class="screen screen-inbox">
+          <div class="page">
+            <div class="page-head">
+              <div>
+                <div class="eyebrow">INBOX / QUEUE</div>
+                <h1>Needs you</h1>
+                <p class="lede">6 items · 1 approval gate blocking a run · oldest 1h</p>
+              </div>
+              <div class="head-actions">
+                <button class="tbtn">Refresh</button>
+                <button class="tbtn accent">+ New session</button>
+              </div>
+            </div>
+
+            <div class="qtabs">
+              <button class="on">ALL <b>06</b></button>
+              <button>APPROVALS <b>01</b></button>
+              <button>QUESTIONS <b>01</b></button>
+              <button>UNREAD <b>02</b></button>
+              <button>ERRORS <b>02</b></button>
+            </div>
+
+            <div class="qgroup"><span>BLOCKING</span><i></i><b>02</b></div>
+            <div class="qgrid">
+              <article class="qcard hot">
+                <div class="qtop"><span class="qtag amber">PERMISSION</span><span class="qmeta">OPENCODE · 2m</span></div>
+                <h2>Fix auth race in gateway</h2>
+                <p>Run shell command</p>
+                <div class="cmdline small"><span>$</span> git push origin main</div>
+                <div class="qactions">
+                  <button class="btn solid">ALLOW ONCE</button>
+                  <button class="btn">ALWAYS</button>
+                  <button class="btn danger">DENY</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+
+              <article class="qcard hot">
+                <div class="qtop"><span class="qtag amber">QUESTION</span><span class="qmeta">HERMES · 14m</span></div>
+                <h2>Pi deployment notes</h2>
+                <p>Which model should the gateway use?</p>
+                <div class="opts">
+                  <button class="opt on"><i></i>Hermes 3 70B</button>
+                  <button class="opt"><i></i>Hermes 3 8B</button>
+                  <button class="opt"><i></i>Custom</button>
+                </div>
+                <div class="qactions">
+                  <button class="btn solid">ANSWER</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+            </div>
+
+            <div class="qgroup"><span>UNREAD &amp; ERRORS</span><i></i><b>03</b></div>
+            <div class="qgrid">
+              <article class="qcard">
+                <div class="qtop"><span class="qtag">REPLY</span><span class="qmeta">OPEN WEBUI · 18m</span></div>
+                <h2>Q4 planning</h2>
+                <p class="quote">“I pulled the launch risks into three buckets…”</p>
+                <div class="qactions">
+                  <button class="btn">MARK READ</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+              <article class="qcard">
+                <div class="qtop"><span class="qtag">REPLY</span><span class="qmeta">OPEN WEBUI · 42m</span></div>
+                <h2>Storyboard review</h2>
+                <p class="quote">“The second beat lands better if we cut the wide first…”</p>
+                <div class="qactions">
+                  <button class="btn">MARK READ</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+              <article class="qcard bad">
+                <div class="qtop"><span class="qtag red">ERROR</span><span class="qmeta">OPENCODE · 1h</span></div>
+                <h2>Cron: nightly export</h2>
+                <p>Provider returned 502 after 3 retries.</p>
+                <div class="qactions">
+                  <button class="btn">RETRY RUN</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+              <article class="qcard bad">
+                <div class="qtop"><span class="qtag red">ERROR</span><span class="qmeta">HERMES · 2h</span></div>
+                <h2>Pi deployment notes</h2>
+                <p>Stream closed before first token. Last good turn 12m ago.</p>
+                <div class="qactions">
+                  <button class="btn">RETRY RUN</button>
+                  <button class="qlink">OPEN →</button>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- OVERVIEW -->
+        <section class="screen screen-overview">
+          <div class="page">
+            <div class="page-head">
+              <div>
+                <div class="eyebrow">OVERVIEW / FLEET BOARD</div>
+                <h1>Fleet board</h1>
+                <p class="lede">Thursday 17 Dec 2026 · 14:32 UTC · desktop-opencode</p>
+              </div>
+              <div class="head-actions">
+                <button class="tbtn">Recheck</button>
+                <button class="tbtn accent">+ New session</button>
+              </div>
+            </div>
+
+            <div class="board-tiles">
+              <a class="tile needs" href="#">
+                <div class="tile-top"><span class="tl">NEEDS YOU</span><span class="tl right">BLOCKING FIRST</span></div>
+                <div class="tile-num">06</div>
+                <div class="tile-sub">1 approval · 1 question · 2 unread · 2 errors</div>
+                <div class="tile-cta">OPEN INBOX →</div>
+              </a>
+              <div class="tile">
+                <div class="tile-top"><span class="tl">RUNNING</span><span class="lamp mint"></span></div>
+                <div class="tile-num">02</div>
+                <div class="tile-sub">SHELLS ACROSS 2 PROVIDERS</div>
+              </div>
+              <div class="tile">
+                <div class="tile-top"><span class="tl">SPEND TODAY</span><span class="tl right">USD</span></div>
+                <div class="tile-num">$18<small>.42</small></div>
+                <div class="tile-sub">4.2M TOKENS · 31 SESSIONS</div>
+              </div>
+              <div class="tile">
+                <div class="tile-top"><span class="tl">PROVIDERS</span><span class="lamp mint"></span></div>
+                <div class="tile-num">3<small>/3</small></div>
+                <div class="tile-sub">UPTIME 4d 02h · V0.3.5</div>
+              </div>
+            </div>
+
+            <div class="board-cols">
+              <section class="tile panel">
+                <div class="panel-head">
+                  <span class="tl">LIVE SHELLS</span>
+                  <span class="eyebrow num">02 RUNNING</span>
+                </div>
+                <div class="srow2">
+                  <span class="lamp mint"></span>
+                  <div class="srow2-main">
+                    <span class="cmd">pnpm dev:web</span>
+                    <span class="smeta">oktoso · /home/me/project</span>
+                  </div>
+                  <span class="elapsed">04:12</span>
+                  <button class="tbtn tiny">OUTPUT</button>
+                  <button class="tbtn tiny danger">STOP</button>
+                </div>
+                <div class="srow2">
+                  <span class="lamp mint"></span>
+                  <div class="srow2-main">
+                    <span class="cmd">python -m http.server 4174</span>
+                    <span class="smeta">docs · /home/me/project/docs</span>
+                  </div>
+                  <span class="elapsed">18:03</span>
+                  <button class="tbtn tiny">OUTPUT</button>
+                  <button class="tbtn tiny danger">STOP</button>
+                </div>
+                <div class="serving">
+                  <span class="tl">SERVING</span>
+                  <button class="port">127.0.0.1:5173</button>
+                  <button class="port">127.0.0.1:4174</button>
+                </div>
+              </section>
+
+              <section class="tile panel">
+                <div class="panel-head">
+                  <span class="tl">USAGE</span>
+                  <span class="eyebrow num">128 SESSIONS</span>
+                </div>
+                <div class="utabs">
+                  <button class="on">PROVIDER</button><button>PROJECT</button><button>MODEL</button><button>DAY</button>
+                </div>
+                <div class="ubars">
+                  <div class="ubar">
+                    <span class="uname">OpenCode</span>
+                    <div class="utrack"><i style="width: 100%"></i></div>
+                    <span class="uval">18.4M</span>
+                    <span class="ucost">$42.10</span>
+                  </div>
+                  <div class="ubar">
+                    <span class="uname">Open WebUI</span>
+                    <div class="utrack"><i style="width: 50%"></i></div>
+                    <span class="uval">9.2M</span>
+                    <span class="ucost">$18.44</span>
+                  </div>
+                  <div class="ubar">
+                    <span class="uname">Hermes</span>
+                    <div class="utrack"><i style="width: 21%"></i></div>
+                    <span class="uval">3.8M</span>
+                    <span class="ucost">$6.02</span>
+                  </div>
+                </div>
+                <div class="totalrow">
+                  <span>REPORTED TOTAL</span>
+                  <span>31.4M</span>
+                  <span>$66.56</span>
+                </div>
+                <p class="note">4 sessions did not report tokens · 6 did not report cost.</p>
+              </section>
+            </div>
+
+            <div class="tile health">
+              <div class="health-left"><span class="lamp mint"></span><b>HUB HEALTH</b><span class="health-meta">3 providers online · uptime 4d 2h · v0.3.5 · node 24.1 · event seq 8,412</span></div>
+              <div class="health-right"><span class="mini">OPENCODE 42ms</span><span class="mini">OPEN WEBUI 61ms</span><span class="mini">HERMES 88ms</span><svg class="ic chev"><use href="#i-chev" /></svg></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="labbar">
+      <span class="lab-label">Concept</span>
+      <div class="lab-seg">
+        <a href="./flight-deck.html">Flight Deck</a>
+        <a href="./broadside.html" class="on">Broadside</a>
+        <a href="./prism.html">Prism</a>
+      </div>
+      <span class="lab-label">Screen</span>
+      <div class="lab-seg">
+        <button data-lab-screen="chat">Chat</button>
+        <button data-lab-screen="inbox">Inbox</button>
+        <button data-lab-screen="overview">Overview</button>
+      </div>
+    </div>
+    <script>
+      document.querySelectorAll("[data-lab-screen]").forEach((b) => {
+        b.addEventListener("click", () => {
+          location.search = `?screen=${b.dataset.labScreen}`;
+        });
+      });
+    </script>
+  </body>
+</html>

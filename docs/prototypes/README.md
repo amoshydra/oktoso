@@ -25,6 +25,32 @@ Open <http://127.0.0.1:4174>.
 - Resize the browser to a phone width to see the mobile navigation.
 - On mobile, open a session and tap the details icon.
 
+## Design concepts (UI revamp)
+
+Three full visual concepts over the same mock data and frozen IA, each with
+Chat, Inbox, and Overview screens. Switch concept and screen from the floating
+bar, or deep-link with `?screen=inbox`. Add `&clean=1` to hide the bar for
+screenshots.
+
+- [Flight Deck](revamp/v2/flight-deck.html) — a control surface. Dark,
+  instrument-like, with a live fleet ticker, an amber signal accent, a
+  run-monitor column with a timeline and telemetry, and a stamped activity
+  ledger in the transcript.
+- [Broadside](revamp/v2/broadside.html) — an editorial broadside. Warm paper,
+  ink rules instead of cards, Instrument Serif display titles, vermilion
+  accents, a masthead and numbered index rail, and a marginalia column beside
+  the transcript.
+- [Prism](revamp/v2/prism.html) — an ambient glass workspace. Cool pastel
+  mesh background, frosted panels, soft depth and 20px radii, indigo accent,
+  chat bubbles, and a gradient hero tile on the overview.
+
+The earlier token-swap pass is kept for reference at
+[Design directions](revamp/index.html) (**A · Ink**, **B · Paper**,
+**C · Studio**; `?dir=paper&screen=inbox&theme=dark`).
+
+These are exploratory proposals; they do not change the frozen prototype or the
+product.
+
 ## Demo pages
 
 - [Markup in messages](markup-rendering.html) — side-by-side “today” vs
