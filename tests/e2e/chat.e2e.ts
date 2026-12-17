@@ -1671,6 +1671,19 @@ describe("session artifacts", () => {
           ),
         )
         .toBe("Close viewer");
+      // Arrow keys traverse the gallery; a boundary key does nothing.
+      await page!.keyboard.press("ArrowLeft");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "hero.png",
+      );
+      await page!.keyboard.press("ArrowRight");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "alt.png",
+      );
+      await page!.keyboard.press("ArrowLeft");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "hero.png",
+      );
       const nextImage = viewer.getByRole("button", { name: "Next image" });
       await nextImage.focus();
       await page!.keyboard.press("Enter");

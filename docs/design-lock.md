@@ -2658,7 +2658,8 @@ right-hand slot, not a new route or rail destination.
   Images and Files page in batches of 48 and 50 with `Show more`.
 - **Shared surfaces.** A thumbnail opens the existing pan-and-zoom media viewer
   with an artifact footer (`n of N`, meta, `Show in chat`) and edge previous /
-  next buttons while adjacent images exist. A file row opens the file-preview
+  next buttons while adjacent images exist; Left/Right traverse adjacent images
+  instead of panning, and the hint line names the keys while a pager exists. A file row opens the file-preview
   sheet grammar with the snapshot or unified diff, a payload stub above 64 KB,
   and a pinned `Show in chat` footer. Scrollable code and diff bodies are
   keyboard-focusable with the accent outline; a nested payload reader owns

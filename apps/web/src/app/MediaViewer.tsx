@@ -192,6 +192,15 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         trapTabKey(event, surfaceRef.current);
         return;
       }
+      if (
+        request.artifact &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      ) {
+        event.preventDefault();
+        if (event.key === "ArrowLeft") request.artifact.onPrev?.();
+        else request.artifact.onNext?.();
+        return;
+      }
       const stage = stageRef.current;
       if (!stage) return;
       const center = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 };
@@ -516,7 +525,9 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         </div>
       ) : null}
       <p className="media-viewer-hint" id="media-viewer-hint">
-        Drag to pan · Pinch or scroll to zoom · Double-tap to fit
+        {request.artifact?.onPrev || request.artifact?.onNext
+          ? "Drag to pan · Pinch or scroll to zoom · ← → switch images · Double-tap to fit"
+          : "Drag to pan · Pinch or scroll to zoom · Double-tap to fit"}
       </p>
     </div>
   );
