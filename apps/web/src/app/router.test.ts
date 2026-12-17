@@ -82,6 +82,40 @@ describe("parseRoute", () => {
     });
   });
 
+  it("carries the artifacts panel flag on a chat route", () => {
+    expect(
+      parseRoute(
+        "/sessions/desktop-opencode%3Ases_auth",
+        "?artifacts=1",
+      ),
+    ).toEqual({
+      name: "chat",
+      ref: "desktop-opencode:ses_auth",
+      details: false,
+      artifacts: true,
+    });
+    expect(
+      routeHref({
+        name: "chat",
+        ref: "desktop-opencode:ses_auth",
+        details: false,
+        artifacts: true,
+      }),
+    ).toBe(
+      "/sessions/desktop-opencode%3Ases_auth?artifacts=1",
+    );
+    expect(
+      routeHref({
+        name: "chat",
+        ref: "desktop-opencode:ses_auth",
+        details: true,
+        artifacts: true,
+      }),
+    ).toBe(
+      "/sessions/desktop-opencode%3Ases_auth?details=1&artifacts=1",
+    );
+  });
+
   it("carries a notification attention deep link", () => {
     expect(
       parseRoute(

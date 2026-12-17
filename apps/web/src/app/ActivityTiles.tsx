@@ -38,6 +38,10 @@ export interface ActivityTilesProps<T> {
    * must only release its own ownership.
    */
   onStepOpenChange?: (ownerID: string, open: boolean) => void;
+  /** Step part to expand and highlight, e.g. from the session artifacts panel. */
+  focusPartId?: string;
+  /** Changes on every locate request so the same step can be targeted twice. */
+  focusToken?: number;
   renderDetail: (context: ActivityDetailContext<T>) => ReactNode;
 }
 
@@ -55,6 +59,7 @@ export interface ActivityTilesProps<T> {
 export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
   const [expanded, setExpanded] = useState(false);
   const [openId, setOpenId] = useState<string>();
+  const [located, setLocated] = useState<{ id: string; token: number }>();
   const [perRow, setPerRow] = useState(Math.max(1, props.items.length));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const ownerID = useId();
@@ -86,6 +91,48 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
     observer.observe(grid);
     return () => observer.disconnect();
   }, [flat.length, expanded]);
+
+  useEffect(() => {
+    if (!props.focusPartId || props.focusToken === undefined) {
+      setLocated(undefined);
+      return;
+    }
+    const match = flat.find(({ item }) => {
+      const data = item.data as { part?: { type?: string; id?: string } } | undefined;
+      return data?.part?.type === "tool" && data.part.id === props.focusPartId;
+    });
+    if (!match) return;
+    setExpanded(true);
+    setOpenId(undefined);
+    setLocated({ id: match.item.id, token: props.focusToken });
+  }, [flat, props.focusPartId, props.focusToken]);
+
+  useEffect(() => {
+    if (!expanded || !located) return;
+    const grid = gridRef.current;
+    if (!grid) return;
+    const tile = Array.from(
+      grid.querySelectorAll<HTMLElement>(".activity-tile"),
+    ).find((node) => node.dataset.stepId === located.id);
+    if (!tile) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = requestAnimationFrame(() => {
+      tile.scrollIntoView({
+        block: "center",
+        behavior: reduced ? "auto" : "smooth",
+      });
+      tile.focus({ preventScroll: true });
+    });
+    const timer = window.setTimeout(() => {
+      setLocated((current) =>
+        current?.token === located.token ? undefined : current,
+      );
+    }, 2800);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [expanded, located]);
 
   useEffect(() => {
     onStepOpenChangeRef.current?.(ownerID, openId !== undefined);
@@ -195,6 +242,8 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
                   data-icon={ACTIVITY_ICONS[item.kind]}
                   data-status={item.status}
                   data-open={open ? "true" : "false"}
+                  data-step-id={item.id}
+                  {...(located?.id === item.id ? { "data-located": "true" } : {})}
                   {...(depth > 0 ? { "data-depth": depth } : {})}
                   aria-expanded={open}
                   aria-label={[

@@ -1,12 +1,13 @@
-# Design Lock — v1.127
+# Design Lock — v1.128
 
 Status: **frozen**.
 
-- Version: `design-v1.127`
-- Parent: `design-v1.126`
-- Date: 2026-12-17
-- Git tag: `design-v1.127`
+- Version: `design-v1.128`
+- Parent: `design-v1.127`
+- Date: 2026-12-18
+- Git tag: `design-v1.128`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.128 scope: the session Artifacts panel and topbar toggle for images and files from loaded agent activity, shared-viewer paging and locate, and the reusable snapshot sheet.
 - v1.127 scope: design themes as CSS variables (Flight Deck, Broadside, Prism on top of the shipped Oktoso tokens, each with dark and light palettes) and the Settings → Appearance design picker.
 - v1.126 scope: provider state rows, the enable switch, the edit dialog, and disabled providers never being health-checked.
 - v1.125 scope: the Overview composition: a needs-you strip, Shells and Usage side by side, and one closed Hub health disclosure.
@@ -2627,3 +2628,55 @@ reviewed with `ui:review --designs` at 1440 and 390px across the main views with
 no horizontal overflow, console errors, or page errors; the accessibility e2e
 covers the picker's names, pressed state, persistence, display font, mode-toggle
 retention, and phone-width overflow on the main views.
+
+
+## Session artifacts panel (v1.128)
+
+The session chat gains one read-only review surface for what the agent read,
+wrote, or edited in the loaded transcript. It is a new panel on the existing
+right-hand slot, not a new route or rail destination.
+
+- **Topbar entry.** The chat topbar carries `Artifacts` with a layers icon and
+  the count of images and files from loaded activity (count omitted at zero).
+  The toggle exposes `aria-expanded` and `aria-controls`, saves
+  `?artifacts=1` on the chat route, and is mutually exclusive with Details; Ask
+  closes both. Opening Artifacts from an open Details replaces the previous
+  panel entry instead of stacking columns.
+- **Breakpoints.** 340px column at 1320px and above, 360px right overlay at
+  761–1319px, and bottom sheet capped at 86dvh at 760px and below. Opening
+  moves focus to the close control; overlay layouts are modal dialogs that trap
+  Tab and return focus to the toggle on close. Deliberate Details closes also
+  return focus to the Details toggle; switching panels leaves focus on the
+  newly activated control.
+- **Content.** Images are read tool outputs rendered from the bytes the tool
+  returned, deduplicated by path with the newest bytes and a read count. Files
+  are read/write/edit tool paths resolved against the session directory (or
+  kept absolute outside it); a changed file surfaces its latest write or edit,
+  otherwise its latest read. `All`, `Images`, and `Files` are pressed-state
+  chips with counts; a search field filters by name, path, MIME type, or
+  operation. All previews six newest images and seven files with `View all`;
+  Images and Files page in batches of 48 and 50 with `Show more`.
+- **Shared surfaces.** A thumbnail opens the existing pan-and-zoom media viewer
+  with an artifact footer (`n of N`, meta, `Show in chat`) and edge previous /
+  next buttons while adjacent images exist. A file row opens the file-preview
+  sheet grammar with the snapshot or unified diff, a payload stub above 64 KB,
+  and a pinned `Show in chat` footer. Scrollable code and diff bodies are
+  keyboard-focusable with the accent outline; a nested payload reader owns
+  Escape and Tab.
+- **Show in chat.** Closes the viewer or sheet; below 1320px it also closes the
+  drawer. The transcript expands the matching Agent activity group, scrolls the
+  exact step tile to center, focuses it, and rings it with the 2px accent inset
+  for 2.8 seconds. A new locate clears the previous ring.
+- **No new token.** The panel reuses the sidebar surface, border ladder, 8px/4px
+  radii, type roles, chip grammar, activity family hues for read/write/edit,
+  payload stub, file preview, media viewer, and reduced-motion rules.
+
+**Verification.** `ui:review` against a local fixture hub captured Overview,
+Inbox, Sessions, New session, Search, Providers, Settings, Chat with Details,
+and Chat with Artifacts at 1440, 1024, 390, and 320px in dark and light (72
+captures, zero overflow, console, or page errors). The chat e2e adds pointer
+and keyboard-only flows for the panel, filters, search Escape, viewer paging,
+diff preview, overlay Tab trapping, focus return, and locate-to-activity focus;
+unit tests cover the derivation (`session-artifacts.test.ts`). The prototype is
+`docs/prototypes/session-artifacts.html`. All 1,505 unit tests and the
+accessibility e2e pass.

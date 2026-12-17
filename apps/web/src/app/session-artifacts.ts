@@ -1,0 +1,452 @@
+import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
+import {
+  artifactPathFromToolPart,
+  resolveArtifactPath,
+} from "@amoshydra/oktoso-contracts";
+import { diffLines } from "./line-diff";
+import { compactNumber, formatBytes, formatDiff } from "./metrics";
+import { lineCount } from "./payload";
+import { collectToolImages, toolOutputText } from "./tool-images";
+
+export type ArtifactOp = "read" | "write" | "edit";
+
+export interface ArtifactStepRef {
+  messageId: string;
+  partId: string;
+}
+
+export interface SessionImageArtifact {
+  kind: "image";
+  id: string;
+  name: string;
+  /** Absolute path when it resolves, otherwise the raw tool input path. */
+  path: string;
+  /** Path relative to the session directory when inside it. */
+  displayPath: string;
+  folder: string;
+  url: string;
+  mimeType?: string;
+  op: "read";
+  at: number;
+  count: number;
+  ref: ArtifactStepRef;
+}
+
+export interface SessionFileArtifact {
+  kind: "file";
+  id: string;
+  name: string;
+  path: string;
+  displayPath: string;
+  folder: string;
+  op: ArtifactOp;
+  at: number;
+  count: number;
+  metric: string;
+  /** Snapshot text for a read result or a write call. */
+  content?: string;
+  /** Edit tool old/new blocks. */
+  oldText?: string;
+  newText?: string;
+  language?: string;
+  ref: ArtifactStepRef;
+}
+
+export type SessionArtifact = SessionImageArtifact | SessionFileArtifact;
+
+export interface SessionArtifacts {
+  images: SessionImageArtifact[];
+  files: SessionFileArtifact[];
+  total: number;
+}
+
+const TOOL_OPS: Record<string, ArtifactOp> = {
+  read: "read",
+  write: "write",
+  edit: "edit",
+};
+
+const IMAGE_PATH =
+  /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?)(?:[?#]|$)/i;
+
+interface RawImageEvent {
+  kind: "image";
+  rawPath: string;
+  url: string;
+  mimeType?: string;
+  partId: string;
+  messageId: string;
+  at: number;
+  index: number;
+}
+
+interface RawFileEvent {
+  kind: "file";
+  op: ArtifactOp;
+  rawPath: string;
+  content?: string;
+  oldText?: string;
+  newText?: string;
+  partId: string;
+  messageId: string;
+  at: number;
+}
+
+type RawArtifactEvent = RawImageEvent | RawFileEvent;
+
+const eventCache = new WeakMap<Message, RawArtifactEvent[]>();
+
+function partTime(part: Extract<MessagePart, { type: "tool" }>, message: Message): number {
+  return part.completedAt ?? part.startedAt ?? message.createdAt;
+}
+
+function inputString(input: unknown, keys: readonly string[]): string | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const record = input as Record<string, unknown>;
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string") return value;
+  }
+  return undefined;
+}
+
+function eventsForMessage(message: Message): RawArtifactEvent[] {
+  const cached = eventCache.get(message);
+  if (cached) return cached;
+  const events: RawArtifactEvent[] = [];
+  for (const part of message.parts) {
+    if (part.type !== "tool") continue;
+    const op = TOOL_OPS[part.name.toLowerCase()];
+    const rawPath = artifactPathFromToolPart(part);
+    if (!op || !rawPath) continue;
+    const at = partTime(part, message);
+    const partId = part.id;
+
+    if (op === "read") {
+      const images = collectToolImages(part.output);
+      if (images.length > 0) {
+        images.forEach((image, index) => {
+          events.push({
+            kind: "image",
+            rawPath,
+            url: image.url,
+            ...(image.mimeType ? { mimeType: image.mimeType } : {}),
+            partId,
+            messageId: message.id,
+            at,
+            index,
+          });
+        });
+        continue;
+      }
+      const content = toolOutputText(part.output);
+      events.push({
+        kind: "file",
+        op,
+        rawPath,
+        ...(content !== undefined ? { content } : {}),
+        partId,
+        messageId: message.id,
+        at,
+      });
+      continue;
+    }
+
+    if (op === "write") {
+      const content = inputString(part.input, ["content", "text", "body"]);
+      events.push({
+        kind: "file",
+        op,
+        rawPath,
+        ...(content !== undefined ? { content } : {}),
+        partId,
+        messageId: message.id,
+        at,
+      });
+      continue;
+    }
+
+    const oldText = inputString(part.input, ["oldString", "old_string", "old"]);
+    const newText = inputString(part.input, ["newString", "new_string", "new"]);
+    events.push({
+      kind: "file",
+      op,
+      rawPath,
+      ...(oldText !== undefined ? { oldText } : {}),
+      ...(newText !== undefined ? { newText } : {}),
+      partId,
+      messageId: message.id,
+      at,
+    });
+  }
+  eventCache.set(message, events);
+  return events;
+}
+
+function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+function displayPathFor(absolute: string, raw: string, directory?: string): string {
+  const root = directory?.trim().replace(/\/+$/, "");
+  if (root && absolute === root) return baseName(root);
+  if (root && absolute.startsWith(`${root}/`)) {
+    return absolute.slice(root.length + 1);
+  }
+  return absolute || raw;
+}
+
+function folderFor(displayPath: string): string {
+  const normalized = displayPath.replace(/\\/g, "/");
+  const slash = normalized.lastIndexOf("/");
+  return slash > 0 ? normalized.slice(0, slash) : slash === 0 ? "/" : "";
+}
+
+function languageFor(name: string): string | undefined {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0 || dot === name.length - 1) return undefined;
+  const extension = name.slice(dot + 1).toLowerCase();
+  const language: Record<string, string> = {
+    ts: "typescript",
+    tsx: "tsx",
+    js: "javascript",
+    jsx: "jsx",
+    mjs: "javascript",
+    cjs: "javascript",
+    json: "json",
+    py: "python",
+    sh: "bash",
+    bash: "bash",
+    zsh: "bash",
+    yml: "yaml",
+    yaml: "yaml",
+    md: "markdown",
+    markdown: "markdown",
+    css: "css",
+    scss: "css",
+    html: "html",
+    htm: "html",
+    xml: "xml",
+    go: "go",
+    rs: "rust",
+    sql: "sql",
+    diff: "diff",
+    patch: "diff",
+  };
+  return language[extension] ?? extension;
+}
+
+function linesLabel(content: string | undefined): string {
+  if (content === undefined) return "—";
+  const lines = lineCount(content);
+  return `${compactNumber(lines)} ${lines === 1 ? "line" : "lines"}`;
+}
+
+function imageMime(url: string, mimeType?: string): string | undefined {
+  if (mimeType) return mimeType;
+  const match = /^data:(image\/[a-z0-9.+-]+);/i.exec(url);
+  return match?.[1];
+}
+
+interface FileAccumulator {
+  path: string;
+  displayPath: string;
+  name: string;
+  folder: string;
+  count: number;
+  lastRead?: Extract<RawFileEvent, { kind: "file" }>;
+  lastWrite?: Extract<RawFileEvent, { kind: "file" }>;
+  lastEdit?: Extract<RawFileEvent, { kind: "file" }>;
+}
+
+interface FileDetails {
+  metric: string;
+  content?: string;
+  oldText?: string;
+  newText?: string;
+  language?: string;
+}
+
+const fileDetailsCache = new WeakMap<RawFileEvent, FileDetails>();
+
+function fileDetailsFor(chosen: RawFileEvent, name: string): FileDetails {
+  const cached = fileDetailsCache.get(chosen);
+  if (cached) return cached;
+  const op = chosen.op;
+  const language = languageFor(name);
+  let metric = "—";
+  let content: string | undefined;
+  let oldText: string | undefined;
+  let newText: string | undefined;
+  if (op === "edit") {
+    oldText = chosen.oldText;
+    newText = chosen.newText;
+    if (oldText !== undefined || newText !== undefined) {
+      const diff = diffLines(oldText ?? "", newText ?? "");
+      metric = formatDiff(diff.adds, diff.removes);
+    }
+  } else {
+    content = chosen.content;
+    if (op === "write") {
+      const bytes = new TextEncoder().encode(content ?? "").byteLength;
+      metric = formatBytes(bytes);
+    } else {
+      metric = linesLabel(content);
+    }
+  }
+  const details: FileDetails = {
+    metric,
+    ...(content !== undefined ? { content } : {}),
+    ...(oldText !== undefined ? { oldText } : {}),
+    ...(newText !== undefined ? { newText } : {}),
+    ...(language ? { language } : {}),
+  };
+  fileDetailsCache.set(chosen, details);
+  return details;
+}
+
+function fileArtifactFrom(accumulator: FileAccumulator): SessionFileArtifact | undefined {
+  const changedOp =
+    accumulator.lastWrite && accumulator.lastEdit
+      ? accumulator.lastEdit.at >= accumulator.lastWrite.at
+        ? accumulator.lastEdit
+        : accumulator.lastWrite
+      : accumulator.lastEdit ?? accumulator.lastWrite;
+  const chosen = changedOp ?? accumulator.lastRead;
+  if (!chosen) return undefined;
+  const details = fileDetailsFor(chosen, accumulator.name);
+  return {
+    kind: "file",
+    id: accumulator.path,
+    name: accumulator.name,
+    path: accumulator.path,
+    displayPath: accumulator.displayPath,
+    folder: accumulator.folder,
+    op: chosen.op,
+    at: chosen.at,
+    count: accumulator.count,
+    metric: details.metric,
+    ...(details.content !== undefined ? { content: details.content } : {}),
+    ...(details.oldText !== undefined ? { oldText: details.oldText } : {}),
+    ...(details.newText !== undefined ? { newText: details.newText } : {}),
+    ...(details.language ? { language: details.language } : {}),
+    ref: { messageId: chosen.messageId, partId: chosen.partId },
+  };
+}
+
+/**
+ * Derive the session-level image and file artifacts from loaded transcript
+ * messages.
+ *
+ * Per-message work is cached by message identity, matching the other
+ * whole-transcript derivations: a streaming update only re-parses the changed
+ * message. Images are keyed by read path; files keep their read/write/edit
+ * history and surface the latest change, or the latest read when untouched.
+ */
+export function deriveSessionArtifacts(
+  messages: readonly Message[],
+  directory: string | undefined,
+): SessionArtifacts {
+  const images = new Map<string, SessionImageArtifact>();
+  const files = new Map<string, FileAccumulator>();
+
+  // Keep raw events stable across calls so the message id can be attached
+  // without re-parsing the message.
+  const rawEvents: RawArtifactEvent[] = [];
+  for (const message of messages) {
+    for (const event of eventsForMessage(message)) rawEvents.push(event);
+  }
+
+  for (const event of rawEvents) {
+    if (event.kind === "image") {
+      const absolute = resolveArtifactPath(directory, event.rawPath) ?? event.rawPath.trim();
+      const displayPath = displayPathFor(absolute, event.rawPath, directory);
+      const id =
+        event.index > 0 ? `${absolute}#${event.index}` : absolute;
+      const existing = images.get(id);
+      const name = baseName(displayPath) || baseName(absolute) || `Image ${event.index + 1}`;
+      const mimeType = imageMime(event.url, event.mimeType);
+      if (existing) {
+        existing.count += 1;
+        if (event.at >= existing.at) {
+          existing.at = event.at;
+          existing.url = event.url;
+          existing.name = name;
+          existing.displayPath = displayPath;
+          existing.folder = folderFor(displayPath);
+          existing.ref = {
+            messageId: event.messageId,
+            partId: event.partId,
+          };
+          if (mimeType) existing.mimeType = mimeType;
+        }
+      } else {
+        images.set(id, {
+          kind: "image",
+          id,
+          name,
+          path: absolute,
+          displayPath,
+          folder: folderFor(displayPath),
+          url: event.url,
+          ...(mimeType ? { mimeType } : {}),
+          op: "read",
+          at: event.at,
+          count: 1,
+          ref: { messageId: event.messageId, partId: event.partId },
+        });
+      }
+      continue;
+    }
+
+    const absolute = resolveArtifactPath(directory, event.rawPath) ?? event.rawPath.trim();
+    const displayPath = displayPathFor(absolute, event.rawPath, directory);
+    const name = baseName(displayPath) || baseName(absolute);
+    if (IMAGE_PATH.test(name)) {
+      // A read of an image without image bytes in the output still stays out of
+      // the files list; it has no renderable thumbnail to show.
+      continue;
+    }
+    const existing = files.get(absolute);
+    const accumulator =
+      existing ??
+      ({
+        path: absolute,
+        displayPath,
+        name,
+        folder: folderFor(displayPath),
+        count: 0,
+      } satisfies FileAccumulator);
+    accumulator.count += 1;
+    if (event.op === "read") accumulator.lastRead = event;
+    else if (event.op === "write") accumulator.lastWrite = event;
+    else accumulator.lastEdit = event;
+    files.set(absolute, accumulator);
+  }
+
+  const imageList = [...images.values()].sort(
+    (left, right) => right.at - left.at || left.name.localeCompare(right.name),
+  );
+  const fileList: SessionFileArtifact[] = [];
+  for (const accumulator of files.values()) {
+    const artifact = fileArtifactFrom(accumulator);
+    if (artifact) fileList.push(artifact);
+  }
+  fileList.sort((left, right) => {
+    const leftChanged = left.op === "read" ? 1 : 0;
+    const rightChanged = right.op === "read" ? 1 : 0;
+    if (leftChanged !== rightChanged) return leftChanged - rightChanged;
+    return right.at - left.at || left.name.localeCompare(right.name);
+  });
+
+  return {
+    images: imageList,
+    files: fileList,
+    total: imageList.length + fileList.length,
+  };
+}
+
+/** Whether a file name looks like a raster image path. */
+export function isImagePath(value: string): boolean {
+  return IMAGE_PATH.test(value);
+}

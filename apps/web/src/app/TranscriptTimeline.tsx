@@ -63,6 +63,8 @@ export interface TranscriptTimelineProps {
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   speechEnabled: boolean;
   handoffBusy?: string;
+  /** Expand and highlight a step when the artifacts panel jumps to it. */
+  artifactFocus?: { messageId: string; partId: string; token: number };
   actions: TranscriptActions;
 }
 
@@ -123,6 +125,12 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
         onStepOpenChange={actions.stepOpenChange}
         subagentStatus={props.subagentStatus}
         speechEnabled={props.speechEnabled}
+        {...(props.artifactFocus?.messageId === item.message.id
+          ? {
+              focusPartId: props.artifactFocus.partId,
+              focusToken: props.artifactFocus.token,
+            }
+          : {})}
       />
     ) : item.kind === "compaction" ? (
       <div
@@ -188,6 +196,15 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
           onOpenSession={actions.openSession}
           onStepOpenChange={actions.stepOpenChange}
           subagentStatus={props.subagentStatus}
+          {...(props.artifactFocus &&
+          item.messages.some(
+            (message) => message.id === props.artifactFocus!.messageId,
+          )
+            ? {
+                focusPartId: props.artifactFocus.partId,
+                focusToken: props.artifactFocus.token,
+              }
+            : {})}
           header={{
             label: "Agent activity",
             at: item.messages[0]?.createdAt ?? 0,

@@ -24,6 +24,7 @@ Open <http://127.0.0.1:4174>.
 - Toggle the theme with the sun/moon button.
 - Resize the browser to a phone width to see the mobile navigation.
 - On mobile, open a session and tap the details icon.
+- Open **Artifacts** in a session to glance at the images and files the agent read, wrote, or edited. It is a right sidebar above 1320px, a right drawer at 761–1320px, and a bottom sheet below 760px. Try the theme toggle, filters, image viewer, and file diff; each preview links back to its step in Agent activity.
 
 ## Design concepts (UI revamp)
 
@@ -93,6 +94,15 @@ product.
   opens a fresh-chat dialog prefilled with this session's provider, project,
   agent, and model; **Fork session** stays separate in the footer and copies the
   conversation. Includes the shared-checkout note and the mobile sheet.
+- [Session artifacts](session-artifacts.html) — a session-level review surface
+  for what the agent touched: image reads as a thumbnail grid and read, written,
+  and edited files as a compact list with operation badges. It is a right
+  sidebar on wide screens, a right drawer on tablets, and a bottom sheet on
+  phones. Filters and search cover the whole list; a thumbnail opens the image
+  viewer, a file row opens a code or unified-diff sheet, and **Show in chat**
+  expands and highlights the matching step in Agent activity. Append
+  `?panel=1` or `?filter=files` to deep-link the open drawer or a filter.
+  Synthetic data only.
 - [Missing workspace chat](worktree-lifecycle.html) — the Phase 1 and 2
   workspace lifecycle: the transcript stays readable, a warning banner explains
   the removed checkout, and the composer pauses. **Move session** opens a dialog

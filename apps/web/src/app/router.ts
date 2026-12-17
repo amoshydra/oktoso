@@ -11,6 +11,8 @@ export type Route =
       name: "chat";
       ref: string;
       details: boolean;
+      /** Session artifacts panel, distinct from the details column. */
+      artifacts?: boolean;
       preview?: string;
       attention?: string;
       /** Focus this message in the transcript, e.g. from search or the assistant. */
@@ -92,6 +94,7 @@ export function parseRoute(pathname: string, search = ""): Route | null {
         name: "chat",
         ref,
         details: params.get("details") === "1",
+        ...(params.get("artifacts") === "1" ? { artifacts: true } : {}),
         ...(preview ? { preview } : {}),
         ...(attention ? { attention } : {}),
         ...(message && message.length <= 200 ? { message } : {}),
@@ -153,6 +156,7 @@ export function routeHref(route: Route): string {
     case "chat": {
       const params = new URLSearchParams();
       if (route.details) params.set("details", "1");
+      if (route.artifacts) params.set("artifacts", "1");
       if (route.preview) params.set("preview", route.preview);
       if (route.attention) params.set("attention", route.attention);
       if (route.message) params.set("message", route.message);

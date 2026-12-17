@@ -1433,6 +1433,356 @@ describe("chat undo and redo", () => {
   });
 });
 
+const ARTIFACT_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+async function installArtifactFixture(now: number): Promise<RegExp> {
+  const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+  await page!.route(messagesRoute, async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: unknown[] };
+    body.data.unshift({
+      id: "msg_e2e_artifacts",
+      sessionRef: "desktop-opencode:ses_auth",
+      role: "assistant",
+      createdAt: now,
+      completedAt: now,
+      parts: [
+        {
+          type: "tool",
+          id: "call_e2e_artifact_image",
+          name: "read",
+          status: "completed",
+          input: { path: "assets/hero.png" },
+          output: [
+            { type: "text", text: "Image read successfully" },
+            {
+              type: "file",
+              name: "assets/hero.png",
+              mimeType: "image/png",
+              url: ARTIFACT_PNG,
+            },
+          ],
+          startedAt: now - 2_000,
+          completedAt: now - 1_000,
+        },
+        {
+          type: "tool",
+          id: "call_e2e_artifact_image_alt",
+          name: "read",
+          status: "completed",
+          input: { path: "assets/alt.png" },
+          output: [
+            { type: "text", text: "Image read successfully" },
+            {
+              type: "file",
+              name: "assets/alt.png",
+              mimeType: "image/png",
+              url: ARTIFACT_PNG,
+            },
+          ],
+          startedAt: now - 4_000,
+          completedAt: now - 3_500,
+        },
+        {
+          type: "tool",
+          id: "call_e2e_artifact_read",
+          name: "read",
+          status: "completed",
+          input: { path: "docs/brief.md" },
+          output: [{ type: "text", text: "line one\nline two\nline three" }],
+          startedAt: now - 800,
+          completedAt: now - 500,
+        },
+      ],
+    });
+    await route.fulfill({ response, json: body });
+  });
+  return messagesRoute;
+}
+
+describe("session artifacts", () => {
+  it("opens the sidebar, previews images and files, and locates the activity step", async () => {
+    const messagesRoute = await installArtifactFixture(Date.now());
+
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const artifactsButton = page!.getByRole("button", { name: /^Artifacts/ });
+      await artifactsButton.waitFor({ timeout: 10_000 });
+      await expect(artifactsButton.getAttribute("aria-expanded")).resolves.toBe(
+        "false",
+      );
+
+      await artifactsButton.click();
+      const panel = page!.locator(".session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
+      await expect(
+        panel.locator(".session-artifacts-title").innerText(),
+      ).resolves.toBe("Artifacts");
+      await expect(artifactsButton.getAttribute("aria-expanded")).resolves.toBe(
+        "true",
+      );
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(2);
+      expect(await panel.locator(".artifact-file").count()).toBe(3);
+
+      await panel.locator(".artifact-thumb").first().click();
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "hero.png",
+      );
+      await expect(
+        viewer.locator(".media-viewer-artifact-count").innerText(),
+      ).resolves.toBe("1 of 2");
+      await viewer.getByRole("button", { name: "Next image" }).click();
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "alt.png",
+      );
+      await expect(
+        viewer.locator(".media-viewer-artifact-count").innerText(),
+      ).resolves.toBe("2 of 2");
+      await viewer.getByRole("button", { name: "Previous image" }).click();
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "hero.png",
+      );
+      await viewer.getByRole("button", { name: "Show in chat" }).click();
+      await viewer.waitFor({ state: "detached", timeout: 5_000 });
+      const located = page!.locator('.activity-tile[data-located="true"]');
+      await located.waitFor({ state: "visible", timeout: 5_000 });
+      await expect(located.getAttribute("aria-label")).resolves.toContain("Read");
+      await expect(panel.isVisible()).resolves.toBe(true);
+
+      await panel
+        .locator(".artifact-file")
+        .filter({ hasText: "auth.ts" })
+        .click();
+      const preview = page!.locator(".artifact-preview-sheet");
+      await preview.waitFor({ timeout: 10_000 });
+      await expect(
+        preview.locator(".artifact-preview-title-row").innerText(),
+      ).resolves.toContain("Edited");
+      await expect(
+        preview.locator(".activity-diff-line.add").innerText(),
+      ).resolves.toContain("rotateOnce");
+      await page!.keyboard.press("Escape");
+      await preview.waitFor({ state: "detached", timeout: 5_000 });
+
+      const search = panel.locator(".artifact-search-input");
+      await search.fill("hero");
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(1);
+      await expect(panel.locator(".artifact-file").count()).resolves.toBe(0);
+      await search.fill("");
+      await panel.getByRole("button", { name: /^Files/ }).click();
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(0);
+      await expect(panel.locator(".artifact-file").count()).resolves.toBe(3);
+
+      await page!.setViewportSize({ width: 390, height: 844 });
+      const drawer = page!.locator("#session-artifacts");
+      await drawer.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => drawer.getAttribute("role"), { timeout: 5_000 })
+        .toBe("dialog");
+      expect(
+        await page!.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+
+      await drawer.getByRole("button", { name: /^All/ }).click();
+      await drawer
+        .locator(".artifact-file")
+        .filter({ hasText: "auth.ts" })
+        .click();
+      const mobilePreview = page!.locator(".artifact-preview-sheet");
+      await mobilePreview.waitFor({ timeout: 10_000 });
+      await mobilePreview
+        .getByRole("button", { name: "Show in chat" })
+        .click();
+      await page!.locator(".session-artifacts").waitFor({
+        state: "detached",
+        timeout: 5_000,
+      });
+      await page!
+        .locator('.activity-tile[data-located="true"]')
+        .waitFor({ state: "visible", timeout: 5_000 });
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
+  it("drives artifacts entirely from the keyboard", async () => {
+    const messagesRoute = await installArtifactFixture(Date.now());
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const artifactsButton = page!.getByRole("button", { name: /^Artifacts/ });
+      await artifactsButton.waitFor({ timeout: 10_000 });
+      await artifactsButton.focus();
+      await page!.keyboard.press("Enter");
+      const panel = page!.locator(".session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
+
+      // Escape closes the sidebar shortcut and returns focus to its toggle.
+      await page!.keyboard.press("Escape");
+      await panel.waitFor({ state: "detached", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.classList.contains("topbar-artifacts"),
+          ),
+        )
+        .toBe(true);
+      await page!.keyboard.press("Enter");
+      await panel.waitFor({ timeout: 10_000 });
+
+      // Filter chips are toggle buttons with pressed state.
+      const imagesChip = panel.locator(".artifact-chip").filter({ hasText: "Images" });
+      await imagesChip.focus();
+      await page!.keyboard.press("Enter");
+      await expect
+        .poll(() => imagesChip.getAttribute("aria-pressed"))
+        .toBe("true");
+
+      // The search field clears on Escape without closing the sidebar.
+      const search = panel.locator(".artifact-search-input");
+      await search.focus();
+      await page!.keyboard.type("hero");
+      await expect(search.inputValue()).resolves.toBe("hero");
+      await page!.keyboard.press("Escape");
+      await expect(search.inputValue()).resolves.toBe("");
+      await expect(panel.isVisible()).resolves.toBe(true);
+
+      // Thumbnails open the shared viewer; its focused close button is the
+      // first tab stop and its pager and locate actions work with Enter.
+      const thumb = panel.locator(".artifact-thumb").first();
+      await thumb.focus();
+      await page!.keyboard.press("Enter");
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("aria-label"),
+          ),
+        )
+        .toBe("Close viewer");
+      const nextImage = viewer.getByRole("button", { name: "Next image" });
+      await nextImage.focus();
+      await page!.keyboard.press("Enter");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "alt.png",
+      );
+      const showInChat = viewer.getByRole("button", { name: "Show in chat" });
+      await showInChat.focus();
+      await page!.keyboard.press("Enter");
+      await viewer.waitFor({ state: "detached", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("data-located"),
+          ),
+        )
+        .toBe("true");
+
+      // A file row opens the preview sheet. Tab is trapped in the sheet and
+      // Shift+Tab wraps, while Escape closes it back to the row.
+      await panel.locator(".artifact-chip").filter({ hasText: "Files" }).focus();
+      await page!.keyboard.press("Enter");
+      const fileRow = panel
+        .locator(".artifact-file")
+        .filter({ hasText: "auth.ts" });
+      await fileRow.focus();
+      await page!.keyboard.press("Enter");
+      const preview = page!.locator(".artifact-preview-sheet");
+      await preview.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("aria-label"),
+          ),
+        )
+        .toBe("Close preview");
+      await page!.keyboard.press("Shift+Tab");
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.closest(".artifact-preview-sheet")),
+          ),
+        )
+        .toBe(true);
+      const previewLocate = preview.getByRole("button", { name: "Show in chat" });
+      await previewLocate.focus();
+      await page!.keyboard.press("Enter");
+      await preview.waitFor({ state: "detached", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("data-located"),
+          ),
+        )
+        .toBe("true");
+      // Move focus back into the panel's own controls; the preview is closed.
+      const filesChip = panel.locator(".artifact-chip").filter({ hasText: "Files" });
+      await filesChip.focus();
+
+      // At phone width the sidebar becomes a modal dialog that traps Tab and
+      // closes on Escape, returning focus to the topbar toggle.
+      await page!.setViewportSize({ width: 390, height: 844 });
+      const drawer = page!.locator("#session-artifacts");
+      await expect
+        .poll(() => drawer.getAttribute("role"), { timeout: 5_000 })
+        .toBe("dialog");
+      await filesChip.focus();
+      await page!.keyboard.press("Tab");
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.closest(".session-artifacts")),
+          ),
+        )
+        .toBe(true);
+      await page!.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.classList.contains("topbar-artifacts"),
+          ),
+        )
+        .toBe(true);
+      // Reopen from the keyboard on the overlay, then locate a file.
+      await page!.keyboard.press("Enter");
+      await panel.waitFor({ timeout: 10_000 });
+      await panel.locator(".artifact-chip").filter({ hasText: "Files" }).focus();
+      await page!.keyboard.press("Enter");
+      await panel.locator(".artifact-file").filter({ hasText: "auth.ts" }).focus();
+      await page!.keyboard.press("Enter");
+      const mobilePreview = page!.locator(".artifact-preview-sheet");
+      await mobilePreview.waitFor({ timeout: 10_000 });
+      const mobileLocate = mobilePreview.getByRole("button", {
+        name: "Show in chat",
+      });
+      await mobileLocate.focus();
+      await page!.keyboard.press("Enter");
+      await panel.waitFor({ state: "detached", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("data-located"),
+          ),
+        )
+        .toBe("true");
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("agent activity", () => {
   it("uses a brain for reasoning and an eye for reading", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });

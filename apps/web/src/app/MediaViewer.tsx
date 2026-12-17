@@ -434,45 +434,87 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
           </button>
         </div>
       </header>
-      <div
-        className="media-viewer-stage"
-        ref={stageRef}
-        tabIndex={0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={(event) => endPointer(event, true)}
-        onPointerCancel={(event) => endPointer(event, false)}
-      >
+      <div className="media-viewer-body">
+        {request.artifact?.onPrev ? (
+          <button
+            className="media-viewer-nav prev"
+            type="button"
+            aria-label="Previous image"
+            onClick={request.artifact.onPrev}
+          >
+            <Icon name="chevron-left" size={16} />
+          </button>
+        ) : null}
         <div
-          className="media-viewer-content"
-          ref={contentRef}
-          data-kind={request.kind}
-          data-ready={ready ? "true" : "false"}
-          style={{
-            transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
-          }}
+          className="media-viewer-stage"
+          ref={stageRef}
+          tabIndex={0}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(event) => endPointer(event, true)}
+          onPointerCancel={(event) => endPointer(event, false)}
         >
-          {request.kind === "image" ? (
-            <img
-              className="media-viewer-image"
-              src={request.src}
-              alt={request.alt ?? ""}
-              draggable={false}
-              onLoad={measure}
-            />
-          ) : request.kind === "table" ? (
-            <div
-              className="media-viewer-html"
-              dangerouslySetInnerHTML={{ __html: request.html ?? "" }}
-            />
-          ) : (
-            <div
-              className="media-viewer-svg"
-              dangerouslySetInnerHTML={{ __html: request.svg ?? "" }}
-            />
-          )}
+          <div
+            className="media-viewer-content"
+            ref={contentRef}
+            data-kind={request.kind}
+            data-ready={ready ? "true" : "false"}
+            style={{
+              transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+            }}
+          >
+            {request.kind === "image" ? (
+              <img
+                className="media-viewer-image"
+                src={request.src}
+                alt={request.alt ?? ""}
+                draggable={false}
+                onLoad={measure}
+              />
+            ) : request.kind === "table" ? (
+              <div
+                className="media-viewer-html"
+                dangerouslySetInnerHTML={{ __html: request.html ?? "" }}
+              />
+            ) : (
+              <div
+                className="media-viewer-svg"
+                dangerouslySetInnerHTML={{ __html: request.svg ?? "" }}
+              />
+            )}
+          </div>
         </div>
+        {request.artifact?.onNext ? (
+          <button
+            className="media-viewer-nav next"
+            type="button"
+            aria-label="Next image"
+            onClick={request.artifact.onNext}
+          >
+            <Icon name="chevron-right" size={16} />
+          </button>
+        ) : null}
       </div>
+      {request.artifact ? (
+        <div className="media-viewer-artifact">
+          <span className="media-viewer-artifact-count">
+            {request.artifact.index + 1} of {request.artifact.total}
+          </span>
+          <span className="media-viewer-artifact-meta">
+            {request.artifact.meta}
+          </span>
+          {request.artifact.onLocate ? (
+            <button
+              className="btn small media-viewer-locate"
+              type="button"
+              onClick={request.artifact.onLocate}
+            >
+              <Icon name="message" size={13} />
+              Show in chat
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <p className="media-viewer-hint" id="media-viewer-hint">
         Drag to pan · Pinch or scroll to zoom · Double-tap to fit
       </p>

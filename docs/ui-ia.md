@@ -56,6 +56,7 @@ Oktoso
 │  ├─ Transcript
 │  ├─ Composer
 │  ├─ Attention card
+│  ├─ Artifacts
 │  ├─ Details
 │  └─ Actions
 ├─ New session
@@ -102,7 +103,7 @@ Every screen, session, overlay, and filter change that represents navigation is 
 - **Left rail:** global destinations with icons and labels. Labels stay on one line and ellipsize inside the 64px rail; hover exposes the full name. Provider health sits at the bottom.
 - **Session sidebar:** search, filters, provider groups, project groups, session rows. This is the main browsing surface.
 - **Main area:** inbox, session list, chat, provider settings, or search results.
-- **Right details panel:** session metadata, provider link, model, agent, cost, tokens, parent session, and destructive actions.
+- **Right details panel:** session metadata, provider link, model, agent, cost, tokens, parent session, and destructive actions. The Artifacts toggle opens the session artifacts panel in the same right-hand slot; the two panels are mutually exclusive.
 
 ### Tablet
 
@@ -115,7 +116,7 @@ Every screen, session, overlay, and filter change that represents navigation is 
 - Bottom navigation: Overview, Inbox, Sessions, Search, Settings. The bar holds five items; a sixth requires shortening every label or moving to icons only.
 - Sessions is the home list.
 - Chat opens as a full-screen route.
-- Details and filters open as bottom sheets.
+- Details, Artifacts, and filters open as bottom sheets.
 - New session is a page-level action on Sessions and Inbox; it opens the inline panel.
 - Providers live inside Settings on mobile.
 
@@ -173,7 +174,7 @@ Every screen, session, overlay, and filter change that represents navigation is 
 - The topbar and page content share one horizontal gutter: 24 px on desktop and 16 px on mobile. The topbar owns the page title; product pages do not repeat it in a hero card or in the transcript.
 - List pages use a 1320px content field. Sessions and search results become a table at 1100px and above: status dot, title, provider, project and agent, then time. Inbox and Providers use two columns at wide widths; below their breakpoints they collapse to one.
 - Where a screen has page-level actions, they sit with a compact page lead in a toolbar above the first panel, not in a separate card.
-- At widths below 1320 px, details becomes a right-side overlay behind a button. At 1320 px and above it is a column.
+- At widths below 1320 px, details becomes a right-side overlay behind a button. At 1320 px and above it is a column. Artifacts follows the same breakpoints: at 1320 px and above it is a 340px column beside the transcript, at 761–1319 px a right-side drawer, and at 760 px and below a bottom sheet.
 - At widths below 761 px, use the mobile layout: single column, bottom navigation, and full-screen chat.
 - At 761–1100 px, the session sidebar narrows to 300 px and session rows return to the two-line title-and-facts layout.
 
@@ -325,7 +326,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 
 ### Header
 
-- The fixed topbar owns the session title as the page `h1`, plus the provider and status subline, back action, and details toggle. It also carries the Ask action that opens the read-only assistant dock. It is the only title in the view.
+- The fixed topbar owns the session title as the page `h1`, plus the provider and status subline, back action, and details toggle. It also carries the Ask action that opens the read-only assistant dock and the Artifacts toggle with a count of images and files in the loaded activity. It is the only title in the view. Opening Ask or Details closes Artifacts, and opening Artifacts or Ask closes Details; opening Artifacts from Details replaces the previous panel entry rather than stacking both.
 - The transcript opens with a quiet context strip: project, agent, model, and the status chip. It has no document title and no second sticky header.
 - Details, open in provider, the reference copy control, interrupt, and mark read live in the details panel and composer.
 - Details carries a **Data** row with `Export Markdown` and `Export JSON` links, right-aligned. The format is the choice, so there is no menu; the note says attachment files are listed, not embedded.
@@ -482,7 +483,21 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - `Compact context` in the footer when the provider exposes the `compact` capability. It queues a manual compaction through `POST /api/v1/sessions/:ref/compact`, reads `Compacting…` while the request runs, and shows `Compaction queued.` in the footer notice. It is disabled while the session runs, with `Compact waits for the current run to finish`; a provider refusal stays inline in the footer. The transcript then shows the same live compaction row the provider would emit for an automatic compaction.
 - Interrupt and mark read.
 - Provider-specific actions.
-- The overlay traps Tab within the panel, re-enters the panel if focus escapes it, closes on Escape or the scrim, and returns focus to the details toggle. Below 1320px it exposes `role="dialog"` and `aria-modal="true"`; above 1320px it is a labelled column, and Escape still closes it as a shortcut.
+- The overlay traps Tab within the panel, re-enters the panel if focus escapes it, closes on Escape or the scrim, and returns focus to the details toggle. Below 1320px it exposes `role="dialog"` and `aria-modal="true"`; above 1320px it is a labelled column, and Escape still closes it as a shortcut. Deliberate closes return focus to the Details toggle; switching from Details to Artifacts or Ask leaves focus on the newly activated control rather than pulling it back to an older opener.
+
+### Artifacts panel
+
+The Artifacts panel is a read-only glance at what the agent read, wrote, or edited in the loaded transcript. It is derived entirely from loaded messages, with no new provider endpoint.
+
+- **Entry and surface.** The chat topbar carries an `Artifacts` button with a layers icon and the count of images and files in the loaded activity (the count is omitted at zero). It exposes `aria-expanded` and `aria-controls`; opening it saves `?artifacts=1` on the chat URL. Its placement follows the breakpoints above: 340px column at 1320px and above, 360px right drawer at 761–1319px, and bottom sheet capped at 86dvh at 760px and below. Artifacts and Details are mutually exclusive; opening either closes the other and Ask closes both. The panel title is `Artifacts`, the subtitle reads `Images and files from agent activity`, and the close control is one icon button.
+- **Derivation and scope.** Each tool part contributes zero or more artifacts from the real provider payload. A `read` tool output that contains image content (data URL, base64 source, or image URL) contributes an image artifact from the bytes the tool returned, not a disk fetch; the same path read again updates the newest bytes and increments its count without adding a duplicate thumbnail. Non-image `read`, `write`, and `edit` tool parts contribute a file artifact keyed by absolute path (resolved against the session directory when relative). A file with any write or edit is shown as changed using its latest change (`Edited` or `Wrote`); otherwise it uses its latest `Read`. Operations earlier in the loaded window are summarized in the row count but the newest operation drives the preview. Only the loaded transcript window is included; the panel says `Loading activity…` while the transcript is still arriving and shows an empty state only when loaded activity has nothing to show.
+- **Controls.** A wrapping chip row reads `All`, `Images`, and `Files` with counts, each a toggle button with `aria-pressed`; the row is a labelled group. Below it a search field filters by filename, display path, MIME type, or operation label. The filter chips are 32px targets on mobile; the search field is 32px on desktop and 44px on mobile with 16px text. Changing a filter or query resets paging. A polite live region announces filtered counts and the empty `No matches` state offers `Clear search`.
+- **Images section.** Section heading `Images n` and a three-column thumbnail grid at every width. Each thumbnail is a 16:10 button with the image bytes, a one-line filename, a title with the relative path, and an accessible name including its read age. The All tab previews the six newest images with `View all n`; the Images tab pages in batches of 48 with `Show more`. A thumbnail is disabled while its image bytes are resolving and shows `Unavailable` when they cannot load.
+- **Files section.** Section heading `Files n` with `n changed · n read` on the right. Each row is one button: a 30px kind-tinted icon tile (eye for read, file-plus for written, pencil for edited), the filename, a mono `folder · metric` line, and a right-side operation label (`Read`, `Wrote`, `Edited`) with relative age. Root files show `root`. The All tab previews seven files with `View all n`; the Files tab pages in batches of 50 with `Show more`. Read metrics use line counts, write metrics use byte sizes, and edit metrics use `+N −M` line deltas.
+- **Image viewing.** A thumbnail opens the shared full-screen viewer (the same pan-and-zoom surface as message images and diagrams) with an artifact footer below the stage: `n of N`, `Read · mime · age ago` plus a read count when repeated, and `Show in chat`. Previous and next buttons sit at the stage edges only while an adjacent image exists; the viewer bar, zoom, fit, pan, and Escape behavior are unchanged. Closing returns focus to the thumbnail.
+- **File snapshot preview.** A file row opens the existing sheet grammar with the filename, operation label, display path, a scrolling body, and a footer reading `Operation · metric · age ago` with `Show in chat`. An edit renders the shared unified line diff (file header, `+N −M`, old/new line numbers, add/remove washes). A read or write renders its recorded snapshot text as preformatted text with lazy token coloring for known languages. A snapshot over 64 KB is not mounted inline: it shows a payload stub with `Open`, which uses the existing full-output reader (capped at 1 MB). Escape, the scrim, and the close control close the sheet; Tab stays inside it, focus returns to the file row, and a nested payload reader owns Escape and Tab while it is open.
+- **Show in chat.** Activating `Show in chat` in the viewer or snapshot sheet closes that layer. Below 1320px it also closes the Artifacts drawer; above 1320px the column stays open. The transcript expands the Agent activity group that contains the artifact's step (the exact message and tool part), scrolls the matching tile to the center of the transcript, focuses it, and rings it with the 2px accent inset for about 2.8 seconds. Repeating the action re-targets the same tile. Focus never lands behind the closed panel.
+- **Keyboard and accessibility.** Opening the panel moves focus to its close control on every layout. On the overlay layouts the panel is a `role="dialog"` with `aria-modal="true"`, traps Tab, re-enters if focus escapes, closes on Escape or the scrim, and returns focus to the Artifacts toggle. On desktop the close control and Escape close the column and return focus to the toggle; switching panels leaves focus on the button the user activated instead of restoring an older panel's opener. Escape in the search field clears the query before any close shortcut. Every tile, file row, filter chip, section action, viewer control, and footer action is a native button; focus rings use the single 2px accent outline; scrollable code and diff regions are focusable with a visible focus outline. The viewer keeps its focus trap and Escape handling; the snapshot sheet traps Tab. `prefers-reduced-motion` disables thumbnail transitions and smooth scrolling.
 
 ### Assistant dock
 

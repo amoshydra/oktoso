@@ -47,6 +47,7 @@ export function ActivityDiff(props: {
           className="activity-diff-body"
           role="group"
           aria-label={`Diff for ${props.path ?? "edited block"}`}
+          tabIndex={0}
         >
           {diff.lines.map((line, index) => (
             <div

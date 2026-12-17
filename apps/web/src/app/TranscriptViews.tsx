@@ -677,6 +677,8 @@ function TranscriptMessageImpl(props: {
   onStepOpenChange?: (ownerID: string, open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   speechEnabled?: boolean;
+  focusPartId?: string;
+  focusToken?: number;
 }) {
   const message = props.message;
   // Keep the provider's part order. A final answer is normally emitted after
@@ -836,6 +838,12 @@ function TranscriptMessageImpl(props: {
                       onOpenSession={props.onOpenSession}
                       onStepOpenChange={props.onStepOpenChange}
                       subagentStatus={props.subagentStatus}
+                      {...(props.focusPartId !== undefined
+                        ? { focusPartId: props.focusPartId }
+                        : {})}
+                      {...(props.focusToken !== undefined
+                        ? { focusToken: props.focusToken }
+                        : {})}
                       header={{
                         label: "Agent activity",
                         at: message.createdAt,
@@ -1045,6 +1053,8 @@ function ActivityTilesImpl(props: {
   onStepOpenChange?: (ownerID: string, open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   header?: { label: string; at?: number; endAt?: number };
+  focusPartId?: string;
+  focusToken?: number;
 }) {
   const resolved = useMemo(
     () =>
@@ -1077,6 +1087,12 @@ function ActivityTilesImpl(props: {
         : {})}
       {...(props.onStepOpenChange
         ? { onStepOpenChange: props.onStepOpenChange }
+        : {})}
+      {...(props.focusPartId !== undefined
+        ? { focusPartId: props.focusPartId }
+        : {})}
+      {...(props.focusToken !== undefined
+        ? { focusToken: props.focusToken }
         : {})}
       renderDetail={({ item, index, total, onClose, onPrev, onNext }) => (
         <StepPanel
@@ -1982,7 +1998,6 @@ export const SessionDetails = memo(function SessionDetails(props: {
   const moveButtonRef = useRef<HTMLButtonElement | null>(null);
   const asideRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const restoreOnClose = useRef(false);
   const [overlay, setOverlay] = useState(() =>
     window.matchMedia("(max-width: 1319px)").matches,
   );
@@ -2052,18 +2067,12 @@ export const SessionDetails = memo(function SessionDetails(props: {
   }, []);
 
   useEffect(() => {
-    const previous = document.activeElement;
-    // Restore the opener in both layouts. Above 1320px details is a column,
-    // but the X and Escape still unmount it and should return focus.
-    restoreOnClose.current = true;
+    // The overlay is a modal sheet and takes focus when it opens. Returning
+    // focus after a deliberate close belongs to the route owner, so switching
+    // to another panel does not pull focus back to an older opener.
     if (window.matchMedia("(max-width: 1319px)").matches) {
       closeRef.current?.focus();
     }
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
-    };
   }, []);
 
   useEffect(() => {

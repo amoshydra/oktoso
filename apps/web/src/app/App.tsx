@@ -296,6 +296,11 @@ import {
   TranscriptTimeline,
   type TranscriptActions,
 } from "./TranscriptTimeline";
+import {
+  deriveSessionArtifacts,
+  SessionArtifactsPanel,
+  type SessionArtifact,
+} from "./SessionArtifacts";
 import { useStableHandlers } from "./use-stable-handlers";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
 import {
@@ -331,6 +336,8 @@ export function App() {
   const selectedSessionRef = route.name === "chat" ? route.ref : undefined;
   const chatOpen = route.name === "chat";
   const detailsOpen = route.name === "chat" ? route.details : false;
+  const artifactsOpen =
+    route.name === "chat" ? route.artifacts === true && !route.details : false;
   const previewPath = route.name === "chat" ? route.preview : undefined;
 
   const [theme, setTheme] = useState(
@@ -354,6 +361,7 @@ export function App() {
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const queuedCount = useSendQueue(client, connection);
   const [events, setEvents] = useState<HubEvent[]>([]);
+  const [artifactCount, setArtifactCount] = useState(0);
 
   // The sessions list and sidebar only need the tip of the stream, not the
   // array. Passing numbers keeps an unrelated event from re-rendering them.
@@ -424,10 +432,14 @@ export function App() {
   const soundSeeded = useRef(false);
   const contentRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const detailsToggleRef = useRef<HTMLButtonElement | null>(null);
+  const focusDetailsOnClose = useRef(false);
+  const detailsWasOpen = useRef(detailsOpen);
   const routeRef = useRef(route);
   routeRef.current = route;
   const autoDetailsKey = useRef<string | undefined>(undefined);
   const detailsPushed = useRef(false);
+  const artifactsPushed = useRef(false);
 
   useEffect(() => installSoundUnlock(), []);
 
@@ -475,9 +487,11 @@ export function App() {
     if (route.name !== "chat") {
       autoDetailsKey.current = undefined;
       detailsPushed.current = false;
+      artifactsPushed.current = false;
       return;
     }
-    if (route.details) {
+    if (!route.artifacts) artifactsPushed.current = false;
+    if (route.details || route.artifacts) {
       autoDetailsKey.current = routeKey;
       return;
     }
@@ -488,6 +502,20 @@ export function App() {
     if (!window.matchMedia("(min-width: 1320px)").matches) return;
     navigate({ ...route, details: true }, { replace: true });
   }, [route, routeKey, navigationType, navigate]);
+
+  useEffect(() => {
+    setArtifactCount(0);
+  }, [selectedSessionRef]);
+
+  useEffect(() => {
+    const wasOpen = detailsWasOpen.current;
+    detailsWasOpen.current = detailsOpen;
+    if (wasOpen && !detailsOpen && focusDetailsOnClose.current) {
+      focusDetailsOnClose.current = false;
+      detailsToggleRef.current?.focus({ preventScroll: true });
+    }
+    if (!detailsOpen) focusDetailsOnClose.current = false;
+  }, [detailsOpen]);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1319px)");
@@ -657,11 +685,19 @@ export function App() {
   const openAssistant = useCallback(
     (next: AssistantHistoryState) => {
       const current = routeRef.current;
-      const details =
-        current.name === "chat" && current.details ? current : undefined;
-      navigate(details ? { ...details, details: false } : current, {
+      const swapped = Boolean(
+        current.name === "chat" &&
+          (current.details || current.artifacts),
+      );
+      let base: Route = current;
+      if (current.name === "chat") {
+        if (current.artifacts) artifactsPushed.current = false;
+        const { artifacts: _artifacts, ...withoutArtifacts } = current;
+        base = { ...withoutArtifacts, details: false };
+      }
+      navigate(base, {
         assistant: next,
-        ...(details ? { replace: true } : {}),
+        ...(swapped ? { replace: true } : {}),
       });
     },
     [navigate],
@@ -684,18 +720,58 @@ export function App() {
       const current = routeRef.current;
       if (current.name !== "chat") return;
       const wide = window.matchMedia("(min-width: 1320px)").matches;
+      if (open && current.artifacts) {
+        const { artifacts: _artifacts, ...withoutArtifacts } = current;
+        artifactsPushed.current = false;
+        detailsPushed.current = false;
+        focusDetailsOnClose.current = false;
+        navigate({ ...withoutArtifacts, details: true }, { replace: true });
+        return;
+      }
       const next = { ...current, details: open };
       if (open) {
+        focusDetailsOnClose.current = false;
         detailsPushed.current = !wide;
         navigate(next, { replace: wide });
         return;
       }
+      focusDetailsOnClose.current = true;
       if (detailsPushed.current) {
         detailsPushed.current = false;
         backTo({ name: "chat", ref: current.ref, details: false });
         return;
       }
       navigate(next, { replace: true });
+    },
+    [backTo, navigate],
+  );
+
+  const setArtifactsOpen = useCallback(
+    (open: boolean) => {
+      const current = routeRef.current;
+      if (current.name !== "chat") return;
+      const wide = window.matchMedia("(min-width: 1320px)").matches;
+      if (open) {
+        const swappedFromDetails = current.details;
+        if (swappedFromDetails) detailsPushed.current = false;
+        artifactsPushed.current = !swappedFromDetails && !wide;
+        navigate(
+          {
+            ...current,
+            details: false,
+            artifacts: true,
+          },
+          { replace: swappedFromDetails || wide },
+        );
+        return;
+      }
+      const { artifacts: _artifacts, ...withoutArtifacts } = current;
+      if (artifactsPushed.current) {
+        artifactsPushed.current = false;
+        backTo(withoutArtifacts);
+        return;
+      }
+      navigate(withoutArtifacts, { replace: true });
     },
     [backTo, navigate],
   );
@@ -1165,8 +1241,37 @@ export function App() {
           ) : null}
           {chatOpen && activeSession ? (
             <button
+              className="btn small topbar-artifacts"
+              type="button"
+              aria-expanded={artifactsOpen}
+              aria-controls={artifactsOpen ? "session-artifacts" : undefined}
+              aria-label={
+                artifactCount > 0
+                  ? `Artifacts, ${artifactCount} ${artifactCount === 1 ? "item" : "items"}`
+                  : "Artifacts"
+              }
+              title="Images and files from agent activity"
+              onClick={() => {
+                if (artifactsOpen) {
+                  setArtifactsOpen(false);
+                  return;
+                }
+                if (assistant) closeAssistant();
+                setArtifactsOpen(true);
+              }}
+            >
+              <Icon name="layers" size={14} />
+              <span className="topbar-artifacts-label">Artifacts</span>
+              {artifactCount > 0 ? (
+                <span className="topbar-artifacts-count">{artifactCount}</span>
+              ) : null}
+            </button>
+          ) : null}
+          {chatOpen && activeSession ? (
+            <button
               className="btn small topbar-details"
               type="button"
+              ref={detailsToggleRef}
               aria-expanded={detailsOpen}
               aria-controls={detailsOpen ? "session-details" : undefined}
               onClick={() => {
@@ -1281,6 +1386,7 @@ export function App() {
                     events={sessionEvents}
                     providers={providers}
                     detailsOpen={detailsOpen}
+                    artifactsOpen={artifactsOpen}
                     previewPath={previewPath}
                     onPreviewClose={
                       route.name === "chat"
@@ -1292,6 +1398,8 @@ export function App() {
                         : undefined
                     }
                     onDetailsOpenChange={setDetailsOpen}
+                    onArtifactsOpenChange={setArtifactsOpen}
+                    onArtifactCountChange={setArtifactCount}
                     onSessionChange={setActiveSession}
                     onOpenSession={openSession}
                     attentionID={route.name === "chat" ? route.attention : undefined}
@@ -1754,9 +1862,12 @@ function SessionDetail(props: {
   events: HubEvent[];
   providers: Provider[];
   detailsOpen: boolean;
+  artifactsOpen: boolean;
   previewPath?: string;
   onPreviewClose?: () => void;
   onDetailsOpenChange: (open: boolean) => void;
+  onArtifactsOpenChange: (open: boolean) => void;
+  onArtifactCountChange: (count: number) => void;
   onSessionChange: (session: Session | undefined) => void;
   onOpenSession: (ref: string) => void;
   attentionID?: string;
@@ -4805,6 +4916,33 @@ function SessionDetail(props: {
     () => groupTranscript(transcriptMessages),
     [transcriptMessages],
   );
+  const sessionArtifacts = useMemo(
+    () => deriveSessionArtifacts(transcriptMessages, session?.directory),
+    [transcriptMessages, session?.directory],
+  );
+  const artifactFocusToken = useRef(0);
+  const [artifactFocus, setArtifactFocus] = useState<{
+    messageId: string;
+    partId: string;
+    token: number;
+  }>();
+  const locateArtifact = useCallback(
+    (artifact: SessionArtifact) => {
+      artifactFocusToken.current += 1;
+      if (window.matchMedia("(max-width: 1319px)").matches) {
+        props.onArtifactsOpenChange(false);
+      }
+      setArtifactFocus({
+        messageId: artifact.ref.messageId,
+        partId: artifact.ref.partId,
+        token: artifactFocusToken.current,
+      });
+    },
+    [props.onArtifactsOpenChange],
+  );
+  useEffect(() => {
+    props.onArtifactCountChange(sessionArtifacts.total);
+  }, [props.onArtifactCountChange, sessionArtifacts.total]);
   const sentHandoffs = useMemo(
     () => handoffs.filter((handoff) => handoff.status === "sent"),
     [handoffs],
@@ -5144,7 +5282,9 @@ function SessionDetail(props: {
   ]);
 
   return (
-    <div className={`chat-layout ${props.detailsOpen && session ? "details-open" : ""}`}>
+    <div
+      className={`chat-layout ${props.detailsOpen && session ? "details-open" : ""} ${props.artifactsOpen && session ? "artifacts-open" : ""}`}
+    >
       <div className="chat-main">
         {loading && !session ? (
           <div className="empty chat-loading" aria-busy="true">
@@ -5295,6 +5435,7 @@ function SessionDetail(props: {
                   subagentStatus={childStatus}
                   speechEnabled={speechEnabled}
                   handoffBusy={handoffBusy}
+                  {...(artifactFocus ? { artifactFocus } : {})}
                   actions={transcriptActions}
                 />
               )}
@@ -6512,6 +6653,17 @@ function SessionDetail(props: {
           </>
         ) : null}
       </div>
+
+      {session && props.artifactsOpen ? (
+        <SessionArtifactsPanel
+          artifacts={sessionArtifacts}
+          client={props.client}
+          resource={resource}
+          loading={loading || checking || phase === "loading"}
+          onClose={() => props.onArtifactsOpenChange(false)}
+          onLocate={locateArtifact}
+        />
+      ) : null}
 
       {session && props.detailsOpen ? (
         <>

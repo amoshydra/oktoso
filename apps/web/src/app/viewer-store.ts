@@ -2,6 +2,15 @@ import { useSyncExternalStore } from "react";
 
 export type ViewerKind = "diagram" | "image" | "table";
 
+export interface ViewerArtifactNav {
+  index: number;
+  total: number;
+  meta: string;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onLocate?: () => void;
+}
+
 export interface ViewerRequest {
   /** Changes on every open so the surface resets its pan and zoom. */
   id: number;
@@ -14,6 +23,8 @@ export interface ViewerRequest {
   alt?: string;
   /** Sanitized table markup. */
   html?: string;
+  /** Session artifact navigation and context, when opened from the artifacts panel. */
+  artifact?: ViewerArtifactNav;
 }
 
 let current: ViewerRequest | null = null;
