@@ -95,6 +95,57 @@ interface RawFileEvent {
 type RawArtifactEvent = RawImageEvent | RawFileEvent;
 
 const eventCache = new WeakMap<Message, RawArtifactEvent[]>();
+const messageDescriptorCache = new WeakMap<Message, string>();
+let descriptorSequence = 0;
+
+interface ResolvedArtifactPath {
+  directory: string | undefined;
+  absolute: string;
+  displayPath: string;
+  name: string;
+  folder: string;
+}
+
+const resolvedPathCache = new WeakMap<RawArtifactEvent, ResolvedArtifactPath>();
+
+function resolvedPathFor(
+  event: RawArtifactEvent,
+  directory: string | undefined,
+): ResolvedArtifactPath {
+  const cached = resolvedPathCache.get(event);
+  if (cached && cached.directory === directory) return cached;
+  const absolute =
+    resolveArtifactPath(directory, event.rawPath) ?? event.rawPath.trim();
+  const displayPath = displayPathFor(absolute, event.rawPath, directory);
+  const resolved: ResolvedArtifactPath = {
+    directory,
+    absolute,
+    displayPath,
+    name: baseName(displayPath) || baseName(absolute),
+    folder: folderFor(displayPath),
+  };
+  resolvedPathCache.set(event, resolved);
+  return resolved;
+}
+
+/**
+ * Exact descriptor for one message's artifact-affecting events.
+ *
+ * Messages are immutable in the client, so a text-only streaming update gets a
+ * new message object whose descriptor is empty; messages carrying tool events
+ * receive a fresh sequence number, which invalidates any aggregate fingerprint.
+ */
+function artifactMessageDescriptor(message: Message): string {
+  const cached = messageDescriptorCache.get(message);
+  if (cached !== undefined) return cached;
+  const events = eventsForMessage(message);
+  const descriptor =
+    events.length > 0
+      ? `${message.id}:${++descriptorSequence}:${events.length}`
+      : "";
+  messageDescriptorCache.set(message, descriptor);
+  return descriptor;
+}
 
 function partTime(part: Extract<MessagePart, { type: "tool" }>, message: Message): number {
   return part.completedAt ?? part.startedAt ?? message.createdAt;
@@ -359,12 +410,11 @@ export function deriveSessionArtifacts(
 
   for (const event of rawEvents) {
     if (event.kind === "image") {
-      const absolute = resolveArtifactPath(directory, event.rawPath) ?? event.rawPath.trim();
-      const displayPath = displayPathFor(absolute, event.rawPath, directory);
-      const id =
-        event.index > 0 ? `${absolute}#${event.index}` : absolute;
+      const resolved = resolvedPathFor(event, directory);
+      const { absolute, displayPath, folder } = resolved;
+      const id = event.index > 0 ? `${absolute}#${event.index}` : absolute;
       const existing = images.get(id);
-      const name = baseName(displayPath) || baseName(absolute) || `Image ${event.index + 1}`;
+      const name = resolved.name || `Image ${event.index + 1}`;
       const mimeType = imageMime(event.url, event.mimeType);
       if (existing) {
         existing.count += 1;
@@ -373,7 +423,7 @@ export function deriveSessionArtifacts(
           existing.url = event.url;
           existing.name = name;
           existing.displayPath = displayPath;
-          existing.folder = folderFor(displayPath);
+          existing.folder = folder;
           existing.ref = {
             messageId: event.messageId,
             partId: event.partId,
@@ -387,7 +437,7 @@ export function deriveSessionArtifacts(
           name,
           path: absolute,
           displayPath,
-          folder: folderFor(displayPath),
+          folder,
           url: event.url,
           ...(mimeType ? { mimeType } : {}),
           op: "read",
@@ -399,9 +449,8 @@ export function deriveSessionArtifacts(
       continue;
     }
 
-    const absolute = resolveArtifactPath(directory, event.rawPath) ?? event.rawPath.trim();
-    const displayPath = displayPathFor(absolute, event.rawPath, directory);
-    const name = baseName(displayPath) || baseName(absolute);
+    const resolved = resolvedPathFor(event, directory);
+    const { absolute, displayPath, name, folder } = resolved;
     if (IMAGE_PATH.test(name)) {
       // A read of an image without image bytes in the output still stays out of
       // the files list; it has no renderable thumbnail to show.
@@ -414,7 +463,7 @@ export function deriveSessionArtifacts(
         path: absolute,
         displayPath,
         name,
-        folder: folderFor(displayPath),
+        folder,
         count: 0,
       } satisfies FileAccumulator);
     accumulator.count += 1;
@@ -443,6 +492,47 @@ export function deriveSessionArtifacts(
     images: imageList,
     files: fileList,
     total: imageList.length + fileList.length,
+  };
+}
+
+export interface SessionArtifactsTracker {
+  /**
+   * Re-derive artifacts only when an artifact-bearing message or the session
+   * directory changed. Text-only stream updates return the previous object
+   * identity, so the memoized panel does not re-render.
+   */
+  update(
+    messages: readonly Message[],
+    directory: string | undefined,
+  ): SessionArtifacts;
+}
+
+/**
+ * Per-session tracker for the memoized artifacts panel.
+ *
+ * The transcript is a live list: every streaming delta produces a new message
+ * object. Scanning messages for their cached descriptor is cheap, and when the
+ * descriptor list and directory match the previous update, the previous result
+ * is returned unchanged. It is safe for one tracker to live for one session
+ * view; directory changes and any tool-event change invalidate it.
+ */
+export function createSessionArtifactsTracker(): SessionArtifactsTracker {
+  let lastKey: string | undefined;
+  let lastArtifacts: SessionArtifacts | undefined;
+  return {
+    update(messages, directory) {
+      const descriptors: string[] = [];
+      for (const message of messages) {
+        const descriptor = artifactMessageDescriptor(message);
+        if (descriptor) descriptors.push(descriptor);
+      }
+      const key = JSON.stringify([directory ?? null, descriptors]);
+      if (lastArtifacts && key === lastKey) return lastArtifacts;
+      const next = deriveSessionArtifacts(messages, directory);
+      lastKey = key;
+      lastArtifacts = next;
+      return next;
+    },
   };
 }
 

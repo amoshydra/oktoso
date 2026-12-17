@@ -470,6 +470,14 @@ describe("session assistant", () => {
     await mention.click();
     const sheet = page!.locator(".file-preview");
     await sheet.waitFor({ timeout: 15_000 });
+    await expect(
+      sheet.evaluate(
+        (node) =>
+          node instanceof HTMLDialogElement &&
+          node.open &&
+          node.matches(":modal"),
+      ),
+    ).resolves.toBe(true);
     expect(await sheet.locator(".file-preview-title").innerText()).toBe(
       "chart.png",
     );

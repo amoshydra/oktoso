@@ -55,7 +55,7 @@ export function MediaViewer() {
 }
 
 function ViewerSheet({ request }: { request: ViewerRequest }) {
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLDialogElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -142,6 +142,15 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
     },
     [clamp, viewport],
   );
+
+  useLayoutEffect(() => {
+    const dialog = surfaceRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     measure();
@@ -392,13 +401,15 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         : "Image";
 
   return (
-    <div
+    <dialog
       className="media-viewer"
-      role="dialog"
-      aria-modal="true"
       aria-labelledby="media-viewer-title"
       aria-describedby="media-viewer-hint"
       ref={surfaceRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeViewer();
+      }}
     >
       <header className="media-viewer-bar">
         <h2 className="media-viewer-title" id="media-viewer-title">
@@ -529,6 +540,6 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
           ? "Drag to pan · Pinch or scroll to zoom · ← → switch images · Double-tap to fit"
           : "Drag to pan · Pinch or scroll to zoom · Double-tap to fit"}
       </p>
-    </div>
+    </dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HubError, type HubClient } from "@amoshydra/oktoso-client";
 import { Markdown } from "./Markdown";
 import { TicketMedia } from "./TicketMedia";
@@ -35,7 +35,7 @@ export function FilePreview(props: {
     | { status: "error"; message: string }
   >({ status: "loading" });
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const previewRef = useRef<HTMLElement | null>(null);
+  const previewRef = useRef<HTMLDialogElement | null>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
 
@@ -46,10 +46,24 @@ export function FilePreview(props: {
       ? state.kind
       : previewKind(props.path);
 
+  useLayoutEffect(() => {
+    const dialog = previewRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
   useEffect(() => {
     const previous = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof Element) {
+        const owner = event.target.closest("dialog");
+        // A nested viewer or reader owns Escape and Tab while it is open.
+        if (owner && owner !== previewRef.current) return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         // Keep the sheet's Escape from also closing the details panel behind it.
@@ -138,15 +152,18 @@ export function FilePreview(props: {
   }, [props.client, props.path, sessionRef]);
 
   return (
-    <>
-      <div className="file-preview-scrim" aria-hidden="true" onClick={props.onClose} />
-      <section
-        className={`file-preview ${kind === "text" || kind === "markdown" ? "" : "file-preview-media"}`.trim()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="file-preview-title"
-        ref={previewRef}
-      >
+    <dialog
+      className={`file-preview ${kind === "text" || kind === "markdown" ? "" : "file-preview-media"}`.trim()}
+      aria-labelledby="file-preview-title"
+      ref={previewRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose.current();
+      }}
+      onClick={(event) => {
+        if (event.target === previewRef.current) onClose.current();
+      }}
+    >
         <header className="file-preview-head">
           <div className="file-preview-titles">
             <h2 className="file-preview-title" id="file-preview-title">
@@ -251,8 +268,7 @@ export function FilePreview(props: {
             />
           )}
         </div>
-      </section>
-    </>
+    </dialog>
   );
 }
 

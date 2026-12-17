@@ -1533,6 +1533,25 @@ describe("session artifacts", () => {
       await panel.locator(".artifact-thumb").first().click();
       const viewer = page!.locator(".media-viewer");
       await viewer.waitFor({ timeout: 10_000 });
+      // The viewer is a native modal dialog: background content is inert.
+      await expect(
+        viewer.evaluate(
+          (node) =>
+            node instanceof HTMLDialogElement &&
+            node.open &&
+            node.matches(":modal"),
+        ),
+      ).resolves.toBe(true);
+      await page!.evaluate(() =>
+        document.querySelector<HTMLElement>(".topbar-title")?.focus(),
+      );
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.closest(".media-viewer")),
+          ),
+        )
+        .toBe(true);
       await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
         "hero.png",
       );
@@ -1564,6 +1583,24 @@ describe("session artifacts", () => {
       const preview = page!.locator(".artifact-preview-sheet");
       await preview.waitFor({ timeout: 10_000 });
       await expect(
+        preview.evaluate(
+          (node) =>
+            node instanceof HTMLDialogElement &&
+            node.open &&
+            node.matches(":modal"),
+        ),
+      ).resolves.toBe(true);
+      await page!.evaluate(() =>
+        document.querySelector<HTMLElement>(".topbar-title")?.focus(),
+      );
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.closest(".artifact-preview-sheet")),
+          ),
+        )
+        .toBe(true);
+      await expect(
         preview.locator(".artifact-preview-title-row").innerText(),
       ).resolves.toContain("Edited");
       await expect(
@@ -1571,6 +1608,18 @@ describe("session artifacts", () => {
       ).resolves.toContain("rotateOnce");
       await page!.keyboard.press("Escape");
       await preview.waitFor({ state: "detached", timeout: 5_000 });
+
+      // A native dialog's backdrop is part of the dialog; clicking outside
+      // the sheet closes it without reaching the panel behind it.
+      await panel
+        .locator(".artifact-file")
+        .filter({ hasText: "plan.md" })
+        .click();
+      const backdropPreview = page!.locator(".artifact-preview-sheet");
+      await backdropPreview.waitFor({ timeout: 10_000 });
+      await page!.mouse.click(10, 10);
+      await backdropPreview.waitFor({ state: "detached", timeout: 5_000 });
+      await expect(panel.isVisible()).resolves.toBe(true);
 
       const search = panel.locator(".artifact-search-input");
       await search.fill("hero");
@@ -1664,6 +1713,14 @@ describe("session artifacts", () => {
       await page!.keyboard.press("Enter");
       const viewer = page!.locator(".media-viewer");
       await viewer.waitFor({ timeout: 10_000 });
+      await expect(
+        viewer.evaluate(
+          (node) =>
+            node instanceof HTMLDialogElement &&
+            node.open &&
+            node.matches(":modal"),
+        ),
+      ).resolves.toBe(true);
       await expect
         .poll(() =>
           page!.evaluate(() =>
@@ -1713,6 +1770,14 @@ describe("session artifacts", () => {
       await page!.keyboard.press("Enter");
       const preview = page!.locator(".artifact-preview-sheet");
       await preview.waitFor({ timeout: 10_000 });
+      await expect(
+        preview.evaluate(
+          (node) =>
+            node instanceof HTMLDialogElement &&
+            node.open &&
+            node.matches(":modal"),
+        ),
+      ).resolves.toBe(true);
       await expect
         .poll(() =>
           page!.evaluate(() =>

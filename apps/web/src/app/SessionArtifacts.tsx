@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
 import { Icon, type IconName } from "./Icon";
@@ -224,19 +232,31 @@ function ArtifactPreviewSheet(props: {
   onLocate: (artifact: SessionFileArtifact) => void;
 }) {
   const { artifact } = props;
-  const sheetRef = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
   const label = OP_LABEL[artifact.op];
 
+  useLayoutEffect(() => {
+    const dialog = sheetRef.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
   useEffect(() => {
     const previous = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      // A payload reader opened from this sheet is a native modal dialog; it
-      // owns Escape and Tab while open.
-      if (document.querySelector("dialog[open]")) return;
+      // A payload reader opened from this sheet is a native modal dialog above
+      // it; it owns Escape and Tab while open.
+      if (event.target instanceof Element) {
+        const owner = event.target.closest("dialog");
+        if (owner && owner !== sheetRef.current) return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -328,18 +348,17 @@ function ArtifactPreviewSheet(props: {
   }
 
   return (
-    <>
-      <div
-        className="file-preview-scrim"
-        aria-hidden="true"
-        onClick={props.onClose}
-      />
-      <section
+      <dialog
         className="file-preview artifact-preview-sheet"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="artifact-preview-title"
         ref={sheetRef}
+        onCancel={(event) => {
+          event.preventDefault();
+          onCloseRef.current();
+        }}
+        onClick={(event) => {
+          if (event.target === sheetRef.current) onCloseRef.current();
+        }}
       >
         <header className="file-preview-head">
           <div className="file-preview-titles">
@@ -380,8 +399,7 @@ function ArtifactPreviewSheet(props: {
             Show in chat
           </button>
         </footer>
-      </section>
-    </>
+      </dialog>
   );
 }
 
@@ -394,7 +412,9 @@ export interface SessionArtifactsPanelProps {
   onLocate: (artifact: SessionArtifact) => void;
 }
 
-export function SessionArtifactsPanel(props: SessionArtifactsPanelProps) {
+export const SessionArtifactsPanel = memo(function SessionArtifactsPanel(
+  props: SessionArtifactsPanelProps,
+) {
   const { artifacts } = props;
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -791,4 +811,4 @@ export function SessionArtifactsPanel(props: SessionArtifactsPanelProps) {
       ) : null}
     </>
   );
-}
+});

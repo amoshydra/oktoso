@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
 import {
+  createSessionArtifactsTracker,
   deriveSessionArtifacts,
   isImagePath,
 } from "./session-artifacts";
@@ -247,6 +248,82 @@ describe("deriveSessionArtifacts", () => {
     const second = deriveSessionArtifacts(messages, DIRECTORY);
     expect(second).toEqual(first);
     expect(first.files[0]?.content).toBe("one\ntwo\nthree");
+  });
+});
+
+describe("createSessionArtifactsTracker", () => {
+  it("keeps the previous object identity across text-only stream updates", () => {
+    const tracker = createSessionArtifactsTracker();
+    const messages = [
+      message("m1", [
+        tool("read_1", "read", { path: "auth.ts" }, { output: "one\ntwo", startedAt: 100 }),
+      ]),
+    ];
+    const first = tracker.update(messages, DIRECTORY);
+    expect(tracker.update(messages, DIRECTORY)).toBe(first);
+
+    const streaming = [
+      ...messages,
+      message("m2", [{ type: "text", text: "Partial answer" }], 200),
+    ];
+    expect(tracker.update(streaming, DIRECTORY)).toBe(first);
+    const streamedAgain = [
+      ...messages,
+      message("m2", [{ type: "text", text: "Partial answer, continued" }], 200),
+    ];
+    expect(tracker.update(streamedAgain, DIRECTORY)).toBe(first);
+  });
+
+  it("returns new artifacts when a tool event arrives or its bytes change", () => {
+    const tracker = createSessionArtifactsTracker();
+    const base = [
+      message("m1", [
+        tool(
+          "img_1",
+          "read",
+          { path: "chart.png" },
+          { output: [{ type: "file", uri: "data:image/png;base64,OLD" }], startedAt: 100 },
+        ),
+      ]),
+    ];
+    const first = tracker.update(base, DIRECTORY);
+    const changedImage = [
+      message("m1", [
+        tool(
+          "img_1",
+          "read",
+          { path: "chart.png" },
+          { output: [{ type: "file", uri: "data:image/png;base64,NEW" }], startedAt: 100 },
+        ),
+      ]),
+    ];
+    const updatedImage = tracker.update(changedImage, DIRECTORY);
+    expect(updatedImage).not.toBe(first);
+    expect(updatedImage.images[0]?.url).toBe("data:image/png;base64,NEW");
+
+    const withTool = [
+      ...changedImage,
+      message("m2", [
+        tool("write_1", "write", { path: "notes/a.md", content: "hello" }, { startedAt: 200 }),
+      ]),
+    ];
+    const updated = tracker.update(withTool, DIRECTORY);
+    expect(updated).not.toBe(updatedImage);
+    expect(updated.files.map((item) => item.name)).toEqual(["a.md"]);
+  });
+
+  it("invalidates when the session directory changes", () => {
+    const tracker = createSessionArtifactsTracker();
+    const messages = [
+      message("m1", [tool("read_1", "read", { path: "docs/a.md" }, { output: "hi", startedAt: 100 })]),
+    ];
+    const first = tracker.update(messages, "/home/me/one");
+    expect(first.files[0]?.displayPath).toBe("docs/a.md");
+    const second = tracker.update(messages, "/home/me/two");
+    expect(second).not.toBe(first);
+    expect(second.files[0]?.path).toBe("/home/me/two/docs/a.md");
+    expect(second.files[0]?.displayPath).toBe("docs/a.md");
+    expect(tracker.update(messages, "/home/me/two")).toBe(second);
   });
 });
 

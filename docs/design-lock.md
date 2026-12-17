@@ -2659,11 +2659,22 @@ right-hand slot, not a new route or rail destination.
 - **Shared surfaces.** A thumbnail opens the existing pan-and-zoom media viewer
   with an artifact footer (`n of N`, meta, `Show in chat`) and edge previous /
   next buttons while adjacent images exist; Left/Right traverse adjacent images
-  instead of panning, and the hint line names the keys while a pager exists. A file row opens the file-preview
-  sheet grammar with the snapshot or unified diff, a payload stub above 64 KB,
-  and a pinned `Show in chat` footer. Scrollable code and diff bodies are
-  keyboard-focusable with the accent outline; a nested payload reader owns
-  Escape and Tab.
+  instead of panning, and the hint line names the keys while a pager exists. A
+  file row opens the file-preview sheet grammar with the snapshot or unified
+  diff, a payload stub above 64 KB, and a pinned `Show in chat` footer.
+  Scrollable code and diff bodies are keyboard-focusable with the accent
+  outline; a nested payload reader owns Escape and Tab.
+- **Native modal surfaces.** The shared media viewer, transcript file preview,
+  and artifact snapshot sheet are native modal `<dialog>` elements opened with
+  `showModal()`. Their `::backdrop` replaces the hand-rolled scrim, so the page
+  behind them is inert for pointer, focus, and the screen-reader virtual cursor;
+  Escape, backdrop click, focus return, and nested dialog stacking remain
+  deterministic.
+- **Derivation stability.** Resolved paths, metrics, and snapshots are cached
+  per message identity. A per-session tracker fingerprints only messages with
+  artifact-affecting tool events and returns the previous artifact object when
+  a streaming update touches only text/reasoning, so the memoized panel and
+  topbar count effect do not re-run for every stream delta.
 - **Show in chat.** Closes the viewer or sheet; below 1320px it also closes the
   drawer. The transcript expands the matching Agent activity group, scrolls the
   exact step tile to center, focuses it, and rings it with the 2px accent inset
@@ -2677,7 +2688,11 @@ Inbox, Sessions, New session, Search, Providers, Settings, Chat with Details,
 and Chat with Artifacts at 1440, 1024, 390, and 320px in dark and light (72
 captures, zero overflow, console, or page errors). The chat e2e adds pointer
 and keyboard-only flows for the panel, filters, search Escape, viewer paging,
-diff preview, overlay Tab trapping, focus return, and locate-to-activity focus;
-unit tests cover the derivation (`session-artifacts.test.ts`). The prototype is
-`docs/prototypes/session-artifacts.html`. All 1,505 unit tests and the
+diff preview, overlay Tab trapping, focus return, locate-to-activity focus,
+native `:modal` assertions, inert-background focus checks, and backdrop close;
+unit tests cover the derivation and tracker identity/invalidation
+(`session-artifacts.test.ts`). The benchmark measured 0.233 ms → 0.036 ms pure
+stream derivation and 15.9 ms → 0.5 ms for 100 production-bundle panel updates
+with 1,100 images and 80 files. The prototype is
+`docs/prototypes/session-artifacts.html`. All 1,508 unit tests and the
 accessibility e2e pass.

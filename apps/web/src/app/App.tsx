@@ -297,10 +297,10 @@ import {
   type TranscriptActions,
 } from "./TranscriptTimeline";
 import {
-  deriveSessionArtifacts,
   SessionArtifactsPanel,
   type SessionArtifact,
 } from "./SessionArtifacts";
+import { createSessionArtifactsTracker } from "./session-artifacts";
 import { useStableHandlers } from "./use-stable-handlers";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
 import {
@@ -4916,9 +4916,14 @@ function SessionDetail(props: {
     () => groupTranscript(transcriptMessages),
     [transcriptMessages],
   );
+  const [artifactsTracker] = useState(() => createSessionArtifactsTracker());
   const sessionArtifacts = useMemo(
-    () => deriveSessionArtifacts(transcriptMessages, session?.directory),
-    [transcriptMessages, session?.directory],
+    () => artifactsTracker.update(transcriptMessages, session?.directory),
+    [artifactsTracker, transcriptMessages, session?.directory],
+  );
+  const closeArtifacts = useCallback(
+    () => props.onArtifactsOpenChange(false),
+    [props.onArtifactsOpenChange],
   );
   const artifactFocusToken = useRef(0);
   const [artifactFocus, setArtifactFocus] = useState<{
@@ -6660,7 +6665,7 @@ function SessionDetail(props: {
           client={props.client}
           resource={resource}
           loading={loading || checking || phase === "loading"}
-          onClose={() => props.onArtifactsOpenChange(false)}
+          onClose={closeArtifacts}
           onLocate={locateArtifact}
         />
       ) : null}
