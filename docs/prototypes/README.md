@@ -25,6 +25,7 @@ Open <http://127.0.0.1:4174>.
 - Resize the browser to a phone width to see the mobile navigation.
 - On mobile, open a session and tap the details icon.
 - Open **Artifacts** in a session to glance at the images and files the agent read, wrote, or edited. It is a right sidebar above 1320px, a right drawer at 761–1320px, and a bottom sheet below 760px. Try the theme toggle, filters, image viewer, and file diff; each preview links back to its step in Agent activity.
+- Open **Session work review** to try the proposed Inspector tabs, loaded-transcript scope, unified image viewer, occurrence history, and Open step round trip.
 
 ## Design concepts (UI revamp)
 
@@ -102,6 +103,18 @@ product.
   viewer, a file row opens a code or unified-diff sheet, and **Show in chat**
   expands and highlights the matching step in Agent activity. Append
   `?panel=1` or `?filter=files` to deep-link the open drawer or a filter.
+  Synthetic data only.
+- [Session work review](session-work-review.html) — a detailed interactive
+  proposal for the audit's work-review revisions. Compare **Inspector tabs**
+  (Details and Artifacts share one right-slot Inspector) with **Two doors**
+  (separate Ask, Artifacts, and Details topbar controls). The Artifacts tab
+  states its loaded-transcript scope and offers **Load older activity**;
+  repeated paths show `×2` or `Edited ×3`, with occurrence arrows in the unified
+  image viewer and an edit-history navigator in the file preview. **Open step**
+  expands the exact Agent activity group, opens and focuses the inline step,
+  and on overlay layouts closes the Inspector into a **Back to Artifacts** bar
+  that restores filter, search, and scroll. Includes the **Audit notes** panel,
+  native dialogs, and responsive desktop, drawer, and bottom-sheet layouts.
   Synthetic data only.
 - [Missing workspace chat](worktree-lifecycle.html) — the Phase 1 and 2
   workspace lifecycle: the transcript stays readable, a warning banner explains
