@@ -2916,6 +2916,81 @@ describe("inline markdown media", () => {
       await page!.unroute(messagesRoute);
     }
   });
+
+  it("opens previewable session-file links in the preview sheet instead of downloading", async () => {
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_markdown_file_link",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: Date.now(),
+        parts: [
+          {
+            type: "text",
+            text: "See the [rendered report](reports/report.html) and the [plan](notes/plan.md).",
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    let downloads = 0;
+    const onDownload = () => {
+      downloads += 1;
+    };
+    page!.on("download", onDownload);
+    try {
+      await openSession("Fix auth race in gateway");
+      const reportLink = page!
+        .locator('a[data-session-path="reports/report.html"]')
+        .last();
+      await reportLink.waitFor({ timeout: 15_000 });
+      await reportLink.click();
+      const sheet = page!.locator(".file-preview");
+      await sheet.waitFor({ timeout: 10_000 });
+      expect(await sheet.locator(".file-preview-title").innerText()).toBe(
+        "report.html",
+      );
+      const frame = sheet.locator("iframe.file-preview-frame");
+      await frame.waitFor({ timeout: 10_000 });
+      expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
+      await expect
+        .poll(() => frame.getAttribute("src"))
+        .toMatch(/^\/preview\/[0-9a-f-]+\/report\.html$/);
+      expect(downloads).toBe(0);
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      await page!
+        .locator('a[data-session-path="notes/plan.md"]')
+        .last()
+        .click();
+      await sheet.waitFor({ timeout: 10_000 });
+      expect(await sheet.locator(".file-preview-title").innerText()).toBe(
+        "plan.md",
+      );
+      await expect
+        .poll(() =>
+          sheet
+            .locator(".file-preview-body")
+            .getByRole("heading", { name: "Plan" })
+            .count(),
+        )
+        .toBe(1);
+      expect(downloads).toBe(0);
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+    } finally {
+      page!.off("download", onDownload);
+      await page!.unroute(messagesRoute);
+    }
+  });
 });
 
 describe("session search", () => {

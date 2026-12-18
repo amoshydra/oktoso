@@ -2010,7 +2010,9 @@ competing history buttons.
   generated HTML file renders without granting its sibling directory.
 - Inline Markdown images, video, audio, and session-file links use the same
   validated route. Images load as authenticated blobs, never a provider URL;
-  unknown absolute images keep the existing missing-image placeholder.
+  unknown absolute images keep the existing missing-image placeholder. A
+  previewable session-file link opens the file preview sheet; a link without a
+  preview kind downloads.
 - No new visual token. The path gate is invisible until it succeeds; failures
   use the existing inline preview error.
 - Verified live: the session roots returned 10 OpenCode worktrees plus its
@@ -4418,3 +4420,26 @@ The session transcript already showed images and file edits inside collapsed Age
 **Modal semantics.** The shared media viewer, transcript file preview, and artifact snapshot sheet are native modal `<dialog>` elements opened with `showModal()`, with `::backdrop` replacing the hand-rolled scrim. The browser now makes the rest of the page inert for pointer, focus, and the screen-reader virtual cursor; e2e asserts each surface matches `:modal`, blocks programmatic focus from moving to the topbar title behind it, closes on backdrop click, and keeps nested dialogs (payload reader over snapshot) owning Escape and Tab.
 
 **Verification.** `ui:review` ran against a local fixture hub for Overview, Inbox, Sessions, the New-session panel, Search, Providers, Settings, Chat with Details, and Chat with Artifacts at 1440, 1024, 390, and 320px in dark and light: 72 captures, zero horizontal overflow, zero console or page errors. The chat e2e covers the panel with two image reads and three file artifacts: filter chips, search, image viewer paging, the diff preview, refocus-to-activity, and a second keyboard-only test for Enter/Escape, Escape-clears-search, overlay Tab trapping, viewer paging by keyboard, preview Tab trapping, nested-focus return, locate focus, and native modal `:modal` / inert background assertions. `accessibility.e2e.ts` passes, including the updated Details close-focus path; the assistant e2e asserts the transcript preview sheet's native modal state. Unit tests cover artifact derivation, deduplication, changed-over-read precedence, relative and outside paths, and tracker identity/invalidation, and 1,508 tests pass in total.
+
+## Markdown session-file links (2026-12-18)
+
+A Markdown link such as `[rendered report](reports/report.html)` already
+resolved to the session file through the validated route, but clicking it
+always downloaded the bytes. It now opens the existing file preview sheet when
+the target has a preview kind, matching the file mentions in message prose.
+HTML renders in the sandboxed preview frame through the directory-scoped ticket,
+Markdown renders as a document, and images, PDF, audio, and video use their
+existing preview bodies.
+
+**No new visual token.** The preview sheet, its native modal dialog, Escape and
+backdrop close, focus return to the clicked link, and the mobile bottom-sheet
+layout are unchanged. A session-file link without a preview kind still
+downloads through the validated session-file route; unknown or out-of-scope
+absolute paths stay plain links. Contexts without a preview handler keep the
+download fallback.
+
+**Verification.** The chat e2e clicks Markdown links to a synthetic
+`reports/report.html` and `notes/plan.md`: the file preview sheet opens with
+the matching title, the HTML frame carries `sandbox="allow-scripts"` and a
+`/preview/…/report.html` ticket URL, no download event fires, and Escape closes
+the sheet.

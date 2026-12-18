@@ -448,7 +448,9 @@ constraint, not a product toggle. The Settings screen explains the requirement.
 - Inline Markdown images, video, audio, and session-file links use the same
   `/files` and preview-ticket paths, not a direct provider URL. A path outside
   the roots/artifacts is never requested; the image keeps its missing
-  placeholder and the link stays plain.
+  placeholder and the link stays plain. A previewable session-file link opens
+  the file preview sheet; a link without a preview kind downloads through the
+  route.
 - The hub streams the provider body instead of buffering it, and forwards a
   single `bytes=` range. Seeking a video asks the provider for that slice
   rather than downloading the clip again. A provider that answers `206` is
@@ -462,9 +464,10 @@ constraint, not a product toggle. The Settings screen explains the requirement.
 - The transcript renders by content type, with the extension as fallback: source
   for text, Markdown as a document, images inline, video and audio with native
   controls, HTML in a frame with `sandbox=""`, and PDF in a frame.
-- The transcript uses this for the file preview: a mention in message prose and
-  the file name on a written-file card. Markdown links inside message prose keep
-  their existing resolver.
+- The transcript uses this for the file preview: a mention in message prose, a
+  previewable session-file link, and the file name on a written-file card. A
+  session-file link without a preview kind still downloads through the
+  validated route.
 
 `GET /api/v1/sessions/{ref}/files/roots`
 
@@ -712,7 +715,9 @@ Assistant retrieval (internal to the hub; no public route)
 - Markdown bodies render as Markdown; other bodies render as preformatted text;
   bodies over 50,000 characters are truncated with a note.
 - A mention opens the preview only when the provider exposes `files`; a plain
-  mention stays an inline code span otherwise.
+  mention stays an inline code span otherwise. A previewable Markdown session
+  file link opens the same preview sheet instead of downloading; a link to a
+  non-previewable session file still downloads.
 - Images, video, audio, PDF, and HTML open in the preview; unknown extensions do
   not become buttons.
 - HTML gets a ten-minute ticket at `/preview/<ticket>/<path>` so its relative

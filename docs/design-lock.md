@@ -1,13 +1,13 @@
-# Design Lock — v1.128
+# Design Lock — v1.129
 
 Status: **frozen**.
 
-- Version: `design-v1.128`
-- Parent: `design-v1.127`
+- Version: `design-v1.129`
+- Parent: `design-v1.128`
 - Date: 2026-12-18
-- Git tag: `design-v1.128`
+- Git tag: `design-v1.129`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
-- v1.128 scope: the session Artifacts panel and topbar toggle for images and files from loaded agent activity, shared-viewer paging and locate, and the reusable snapshot sheet.
+- v1.129 scope: previewable session-file links in Markdown open the validated file preview sheet instead of downloading; links without a preview kind still download.
 - v1.127 scope: design themes as CSS variables (Flight Deck, Broadside, Prism on top of the shipped Oktoso tokens, each with dark and light palettes) and the Settings → Appearance design picker.
 - v1.126 scope: provider state rows, the enable switch, the edit dialog, and disabled providers never being health-checked.
 - v1.125 scope: the Overview composition: a needs-you strip, Shells and Usage side by side, and one closed Hub health disclosure.
@@ -2696,3 +2696,27 @@ stream derivation and 15.9 ms → 0.5 ms for 100 production-bundle panel updates
 with 1,100 images and 80 files. The prototype is
 `docs/prototypes/session-artifacts.html`. All 1,508 unit tests and the
 accessibility e2e pass.
+
+## Previewable Markdown file links (v1.129)
+
+A Markdown link to a session file used to download its bytes even when the
+file had a preview kind. Previewable session-file links now open the existing
+file preview sheet, matching the file mentions in message prose:
+
+- **HTML** opens in the sandboxed `allow-scripts` frame through the
+  directory-scoped preview ticket, so a generated report keeps its relative
+  assets in an opaque origin.
+- **Markdown** renders as a document; text and code render as preformatted
+  source; images, PDF, audio, and video use their existing preview bodies.
+- **Fallback.** A session-file link without a preview kind (for example an
+  archive) still downloads through the validated session-file route. A link
+  outside the preview roots and artifacts stays plain, and a context without a
+  preview handler keeps the download fallback.
+- **No new visual token.** The preview sheet's native modal dialog, focus trap,
+  Escape/backdrop close, focus return to the clicked link, and mobile bottom
+  sheet are unchanged.
+
+**Verification.** The chat e2e clicks Markdown links to `reports/report.html`
+and `notes/plan.md`: the preview sheet opens with the matching title, the HTML
+iframe carries `sandbox="allow-scripts"` and a `/preview/…/report.html` ticket
+URL, no download event fires, and Escape closes the sheet.

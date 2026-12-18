@@ -16,7 +16,7 @@ import {
   renderMermaidIn,
   subscribeMermaidTheme,
 } from "./mermaid";
-import type { ResourceContext } from "./urls";
+import { previewableFilePath, type ResourceContext } from "./urls";
 import { openViewer } from "./viewer-store";
 
 const codeCopyTimers = new WeakMap<HTMLButtonElement, number>();
@@ -530,6 +530,20 @@ export function Markdown(props: {
           const path = sessionAnchor.dataset.sessionPath;
           const sessionRef = props.resource.sessionRef;
           if (!path || !sessionRef) return;
+          // Previewable session links open the same sheet as file mentions.
+          // Links without a preview kind keep the download fallback.
+          const previewPath = props.onPreviewFile
+            ? previewableFilePath(
+                path,
+                props.resource.directory,
+                props.resource.previewRoots,
+                props.resource.artifactPaths,
+              )
+            : undefined;
+          if (previewPath) {
+            props.onPreviewFile?.(previewPath);
+            return;
+          }
           void props.client
             .sessionFile(sessionRef, path)
             .then((blob) =>
