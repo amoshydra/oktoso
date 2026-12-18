@@ -4460,21 +4460,24 @@ right-slot Inspector with a two-tab bar and one topbar **Inspector** toggle.
   the tab bar shows `Details` and `Artifacts n`. The wrapper reuses the existing
   surface, border, chip, type, and radius tokens; Details and Artifacts content
   is unchanged.
-- **Tabs and state.** Both tabpanels stay mounted while the Inspector is open
+- **Tabs and state.** A tab mounts on first activation and stays mounted while
+  the Inspector is open, so the hidden tab does no fetching before it is opened,
   and the inactive one is `hidden`; the wrapper remembers each panel's scroll
   position across tab switches. Switching tabs replaces the current history
-  entry instead of pushing another, so Back still closes an overlay Inspector.
-  Closing unmounts the panel and reopening restores the last active tab. Wide
-  sessions auto-open on Details. Canonical links use
+  entry instead of pushing another, so Back still closes an overlay Inspector;
+  closing via the toggle, Escape, or the scrim on an overlay returns to the
+  prior chat entry. Closing unmounts the panel and reopening restores the last
+  active tab. Wide sessions auto-open on Details. Canonical links use
   `?inspector=details|artifacts`; legacy `?details=1` and `?artifacts=1` links
   still resolve to the matching tab.
 - **Focus and keyboard.** Overlay Inspector is a labelled `role="dialog"` with
-  `aria-modal="true"`, moves focus to Close inspector on open, traps Tab across
-  visible controls only, closes on Escape or the scrim, and returns focus to the
-  topbar Inspector toggle. Desktop opens without moving focus and Escape closes
-  back to the toggle. ArrowLeft/Right/Home/End move tab selection and focus;
-  Escape cancels inline Rename or Move before closing the panel, and Escape in
-  the Artifacts search field clears the query first.
+  `aria-modal="true"`, moves focus to Close inspector on open or when an open
+  column is narrowed into an overlay, traps Tab across visible controls only,
+  closes on Escape or the scrim, and returns focus to the topbar Inspector
+  toggle. Desktop opens without moving focus and Escape closes back to the
+  toggle. ArrowLeft/Right/Home/End move tab selection and focus; Escape cancels
+  inline Rename or Move before closing the panel even if focus has left the
+  form, and Escape in the Artifacts search field clears the query first.
 
 **Verification.** The chat e2e adds a single-door test for the one topbar
 control, tab switching with preserved filter, search, inline rename draft and

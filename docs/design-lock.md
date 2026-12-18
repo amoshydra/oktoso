@@ -2730,27 +2730,31 @@ layers icon and the artifact count when nonzero; Ask remains its own control.
 
 - **Tabs and state.** The Inspector header reads `Inspector` with the active
   tab's subtitle (`Session details` or `Images and files from agent activity`),
-  one close control, and a two-tab bar (`Details`, `Artifacts n`). Both
-  tabpanels stay mounted while the Inspector is open. Switching tabs uses a
-  replace navigation and preserves filters, search, paging, inline Details
-  forms, and scroll positions; closing unmounts the Inspector and reopening
+  one close control, and a two-tab bar (`Details`, `Artifacts n`). A tab mounts
+  on first activation and stays mounted while the Inspector is open; only the
+  active tab fetches or renders content, and switching tabs preserves filters,
+  search, paging, inline Details forms, and scroll positions. Switching tabs
+  uses a replace navigation; closing unmounts the Inspector and reopening
   restores the last active tab. On wide screens the Inspector auto-opens on
-  Details; closing it stays closed for that history entry.
+  Details (unless an assistant entry is active); closing it stays closed for
+  that history entry.
 - **Surface.** Above 1320px it is a 340px column beside the transcript; at
   761–1319px a 360px right overlay with a scrim; at 760px and below a bottom
   sheet capped at 86dvh. Overlay Inspector is `role="dialog"` with
-  `aria-modal="true"`, focuses `Close inspector` on open, traps Tab across
-  visible controls only (the hidden tabpanel is skipped), closes on Escape or
-  the scrim, and returns focus to the Inspector toggle. Desktop opens without
-  moving focus; Escape closes it back to the toggle. Inline Rename and Move
-  forms consume Escape first; Escape in the Artifacts search field clears the
+  `aria-modal="true"`, focuses `Close inspector` on open or when an open column
+  is resized into an overlay, traps Tab across visible controls only (the
+  hidden tabpanel is skipped), closes on Escape or the scrim, and returns focus
+  to the Inspector toggle. Desktop opens without moving focus; Escape closes it
+  back to the toggle. Inline Rename and Move forms consume Escape first even
+  when focus has left the form; Escape in the Artifacts search field clears the
   query first. ArrowLeft/Right/Home/End move tab selection with focus.
 - **Routing.** Canonical chat links use `?inspector=details` or
   `?inspector=artifacts`; legacy `?details=1` and `?artifacts=1` still resolve
   to the matching tab, and `?inspector=1&tab=artifacts` is accepted. Opening
-  from the topbar on an overlay pushes one history entry so Back closes the
-  Inspector; switching tabs, closing on desktop, and closing via the toggle
-  replace. Ask closes the Inspector by replacing its entry.
+  from the topbar on an overlay pushes one history entry, so Back, the toggle,
+  Escape, and the scrim close by returning to the prior chat entry; switching
+  tabs and closing on desktop replace. Ask replaces an open Inspector entry and
+  closes the Inspector.
 - **Unchanged.** Details and Artifacts content, actions, the native viewer and
   preview dialogs, Show in chat locate ring, provider APIs, and visual tokens
   are unchanged. The new `.session-inspector` wrapper reuses the sidebar

@@ -433,11 +433,11 @@ export function App() {
   const soundSeeded = useRef(false);
   const contentRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const inspectorToggleRef = useRef<HTMLButtonElement | null>(null);
   const lastInspectorTabRef = useRef<InspectorTab>(inspectorTab ?? "details");
   const routeRef = useRef(route);
   routeRef.current = route;
   const autoInspectorKey = useRef<string | undefined>(undefined);
+  const pushedInspectorEntries = useRef<Set<string>>(new Set());
   const inspectorPushed = useRef(false);
 
   useEffect(() => installSoundUnlock(), []);
@@ -491,15 +491,24 @@ export function App() {
     if (route.inspector) {
       autoInspectorKey.current = routeKey;
       lastInspectorTabRef.current = route.inspector;
+      if (navigationType === "push") {
+        pushedInspectorEntries.current.add(routeKey);
+        inspectorPushed.current = true;
+      } else if (navigationType === "pop") {
+        inspectorPushed.current = pushedInspectorEntries.current.has(routeKey);
+      }
       return;
     }
     if (autoInspectorKey.current === routeKey) return;
     autoInspectorKey.current = routeKey;
     inspectorPushed.current = false;
     if (navigationType === "pop") return;
+    // An assistant entry on the same chat URL must not be replaced by the
+    // wide-screen auto-open.
+    if (historyAssistant) return;
     if (!window.matchMedia("(min-width: 1320px)").matches) return;
     navigate({ ...route, inspector: "details" }, { replace: true });
-  }, [route, routeKey, navigationType, navigate]);
+  }, [route, routeKey, navigationType, navigate, historyAssistant]);
 
   useEffect(() => {
     setArtifactCount(0);
@@ -1192,7 +1201,6 @@ export function App() {
             <button
               className="btn small topbar-inspector"
               type="button"
-              ref={inspectorToggleRef}
               aria-expanded={inspectorOpen}
               aria-controls={inspectorOpen ? "session-inspector" : undefined}
               aria-label={

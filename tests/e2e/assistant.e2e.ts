@@ -411,6 +411,24 @@ describe("session assistant", () => {
   });
 
 
+  it("keeps Ask open after closing the Inspector on a wide screen", async () => {
+    await page!.setViewportSize({ width: 1440, height: 900 });
+    const inspectorToggle = page!.getByRole("button", { name: /^Inspector/ });
+    await inspectorToggle.click();
+    const inspector = page!.locator("#session-inspector");
+    await inspector.waitFor({ timeout: 10_000 });
+    await inspectorToggle.click();
+    await inspector.waitFor({ state: "hidden" });
+
+    await page!.getByRole("button", { name: "Ask", exact: true }).click();
+    await page!.locator("#session-assistant").waitFor({ timeout: 10_000 });
+    await page!.waitForTimeout(300);
+    await expect(
+      page!.locator("#session-inspector").isVisible().catch(() => false),
+    ).resolves.toBe(false);
+    expect(new URL(page!.url()).search).not.toContain("inspector");
+  });
+
   it("renders an answer as Markdown and opens a mentioned file", async () => {
     await page!
       .getByRole("button", { name: "Ask", exact: true })

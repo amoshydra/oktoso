@@ -37,6 +37,10 @@ export function SessionInspector(props: {
   const [overlay, setOverlay] = useState(() =>
     window.matchMedia("(max-width: 1319px)").matches,
   );
+  const [visitedTabs, setVisitedTabs] = useState<Set<InspectorTab>>(
+    () => new Set([props.tab]),
+  );
+  const previousOverlay = useRef(overlay);
   const asideRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const detailsTabRef = useRef<HTMLButtonElement | null>(null);
@@ -65,6 +69,22 @@ export function SessionInspector(props: {
       closeRef.current?.focus({ preventScroll: true });
     }
   }, []);
+
+  useEffect(() => {
+    const wasOverlay = previousOverlay.current;
+    previousOverlay.current = overlay;
+    if (overlay && !wasOverlay) {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [overlay]);
+
+  // Mount a tab the first time it is activated; after that it stays mounted
+  // so filters, inline forms, and scroll survive tab switches.
+  useEffect(() => {
+    setVisitedTabs((current) =>
+      current.has(props.tab) ? current : new Set(current).add(props.tab),
+    );
+  }, [props.tab]);
 
   useLayoutEffect(() => {
     const body =
@@ -108,6 +128,17 @@ export function SessionInspector(props: {
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         if (isNestedModalOpen()) return;
+        const inlineForm = asideRef.current?.querySelector<HTMLFormElement>(
+          ".session-rename-form, .session-move-form",
+        );
+        if (inlineForm) {
+          event.preventDefault();
+          const cancel = Array.from(
+            inlineForm.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
+          ).find((button) => !button.disabled);
+          cancel?.click();
+          return;
+        }
         event.preventDefault();
         closePanel();
         return;
@@ -234,7 +265,7 @@ export function SessionInspector(props: {
           aria-labelledby="session-inspector-tab-details"
           hidden={props.tab !== "details"}
         >
-          {props.details}
+          {visitedTabs.has("details") ? props.details : null}
         </section>
         <section
           className="session-inspector-panel inspector-artifacts"
@@ -243,7 +274,7 @@ export function SessionInspector(props: {
           aria-labelledby="session-inspector-tab-artifacts"
           hidden={props.tab !== "artifacts"}
         >
-          {props.artifacts}
+          {visitedTabs.has("artifacts") ? props.artifacts : null}
         </section>
       </aside>
     </>

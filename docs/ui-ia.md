@@ -465,7 +465,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 
 ### Details panel
 
-Details is a tab inside the shared right-slot Inspector. The Inspector auto-opens on Details at 1320px and above, remembers the last active tab across toggles, and keeps both tabpanels mounted while open so switching tabs preserves filter, search, paging, inline forms, and scroll.
+Details is a tab inside the shared right-slot Inspector. The Inspector auto-opens on Details at 1320px and above, remembers the last active tab across toggles, mounts a tab on first activation, and keeps it mounted while the Inspector is open so switching tabs preserves filter, search, paging, inline forms, and scroll.
 
 - Above 1320px, the Inspector is a 340px column beside the transcript.
 - Between 761px and 1319px, the Inspector opens as a right-side overlay with a scrim.

@@ -145,10 +145,16 @@ async function openSession(title: string): Promise<void> {
 async function ensureInspector(tab: "details" | "artifacts" = "details"): Promise<void> {
   if (!page) throw new Error("The E2E page is not ready");
   const inspector = page.locator("#session-inspector");
-  if (!(await inspector.isVisible().catch(() => false))) {
-    await page.getByRole("button", { name: /^Inspector/ }).click();
-    await inspector.waitFor({ timeout: 10_000 });
+  const toggle = page.getByRole("button", { name: /^Inspector/ });
+  await toggle.waitFor({ timeout: 10_000 });
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    if (await inspector.isVisible().catch(() => false)) break;
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+      await toggle.click();
+    }
+    await page.waitForTimeout(100);
   }
+  await inspector.waitFor({ timeout: 10_000 });
   const tabButton = inspector.getByRole("tab", {
     name: tab === "details" ? "Details" : /^Artifacts/,
   });
@@ -1978,6 +1984,10 @@ describe("single-door Inspector", () => {
         );
         if (body) body.scrollTop = 240;
       });
+      // The hidden Artifacts tab has not mounted its panel or fetched images.
+      await expect(
+        page!.locator("#session-artifacts .artifact-thumb").count(),
+      ).resolves.toBe(0);
       await artifactsTab.click();
       await expect(artifactsTab.getAttribute("aria-selected")).resolves.toBe(
         "true",
@@ -2005,8 +2015,9 @@ describe("single-door Inspector", () => {
         .evaluate((node) => node.scrollTop);
       expect(restoredDetailsScroll).toBeGreaterThan(100);
 
-      // Escape cancels the inline form before closing the Inspector.
-      await page!.locator("#session-rename-input").focus();
+      // Escape cancels the inline form even when focus left the form, and
+      // does not close the Inspector.
+      await page!.locator("#session-inspector .session-inspector-close").focus();
       await page!.keyboard.press("Escape");
       await expect(page!.locator("#session-rename-input").count()).resolves.toBe(
         0,
@@ -2051,21 +2062,85 @@ describe("single-door Inspector", () => {
     }
   });
 
-  it("honors a deep link to either Inspector tab", async () => {
-    await page!.goto(
-      `${BASE_URL}/sessions/desktop-opencode%3Ases_auth?inspector=artifacts`,
-      { waitUntil: "domcontentloaded" },
-    );
+  it("honors deep links to either Inspector tab and legacy panel links", async () => {
     const inspector = page!.locator("#session-inspector");
-    await inspector.waitFor({ timeout: 15_000 });
-    await expect(
-      inspector.getByRole("tab", { name: /^Artifacts/ }).getAttribute(
-        "aria-selected",
-      ),
-    ).resolves.toBe("true");
-    await expect(
-      page!.locator("#session-artifacts").isVisible(),
-    ).resolves.toBe(true);
+    for (const [query, tab] of [
+      ["?inspector=artifacts", "artifacts"],
+      ["?inspector=details", "details"],
+      ["?inspector=1&tab=artifacts", "artifacts"],
+      ["?artifacts=1", "artifacts"],
+      ["?details=1", "details"],
+    ] as const) {
+      await page!.goto(
+        `${BASE_URL}/sessions/desktop-opencode%3Ases_auth${query}`,
+        { waitUntil: "domcontentloaded" },
+      );
+      await inspector.waitFor({ timeout: 15_000 });
+      await expect(
+        inspector
+          .getByRole("tab", { name: tab === "details" ? "Details" : /^Artifacts/ })
+          .getAttribute("aria-selected"),
+      ).resolves.toBe("true");
+      await expect(
+        page!.locator(`#session-${tab}`).isVisible(),
+      ).resolves.toBe(true);
+    }
+  });
+
+  it("turns the open desktop column into a focused overlay on narrow resize", async () => {
+    await page!.setViewportSize({ width: 1440, height: 900 });
+    await openSession("Fix auth race in gateway");
+    const inspector = page!.locator("#session-inspector");
+    await inspector.waitFor({ timeout: 10_000 });
+    await page!.locator(".chat-composer textarea").focus();
+
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => inspector.getAttribute("role")).toBe("dialog");
+    await expect.poll(() => inspector.getAttribute("aria-modal")).toBe("true");
+    await expect
+      .poll(() => page!.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+      .toBe("Close inspector");
+    const style = await page!.evaluate(() => {
+      const sheet = document.getElementById("session-inspector")!;
+      const tab = sheet.querySelector<HTMLElement>("[role=tab]")!;
+      const scrim = document.querySelector<HTMLElement>(
+        ".session-inspector-scrim",
+      )!;
+      return {
+        tabHeight: Math.round(tab.getBoundingClientRect().height),
+        borderLeft: getComputedStyle(sheet).borderLeftWidth,
+        scrimLeft: Math.round(scrim.getBoundingClientRect().left),
+        scrimTop: Math.round(scrim.getBoundingClientRect().top),
+      };
+    });
+    expect(style.tabHeight).toBeGreaterThanOrEqual(44);
+    expect(style.borderLeft).toBe("0px");
+    expect(style.scrimLeft).toBe(0);
+    expect(style.scrimTop).toBeLessThan(80);
+  });
+
+  it("keeps overlay history clean across Back, Forward, and close", async () => {
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await openSession("Fix auth race in gateway");
+    await page!.getByRole("button", { name: /^Inspector/ }).click();
+    const inspector = page!.locator("#session-inspector");
+    await inspector.waitFor({ timeout: 10_000 });
+    expect(new URL(page!.url()).search).toContain("inspector=details");
+
+    await page!.goBack();
+    await inspector.waitFor({ state: "hidden" });
+    expect(new URL(page!.url()).search).not.toContain("inspector");
+
+    await page!.goForward();
+    await inspector.waitFor({ timeout: 10_000 });
+    await page!.keyboard.press("Escape");
+    await inspector.waitFor({ state: "hidden" });
+    expect(new URL(page!.url()).search).not.toContain("inspector");
+
+    // Closing a restored Inspector entry goes Back to the prior chat entry,
+    // so one more Back leaves chat for the Sessions list.
+    await page!.goBack();
+    await expect.poll(() => new URL(page!.url()).pathname).toBe("/sessions");
   });
 });
 

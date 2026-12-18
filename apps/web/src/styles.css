@@ -8350,21 +8350,6 @@ button.lineage-group-header:active {
   }
 }
 
-.inspector-details .detail {
-  padding-top: var(--space-2);
-}
-
-.inspector-details .detail strong {
-  overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.inspector-details .detail > .status-chip,
-.inspector-details .detail > .detail-chip {
-  align-self: flex-start;
-}
-
 .session-rename-row {
   display: flex;
   align-items: flex-start;
@@ -8875,27 +8860,6 @@ button.lineage-group-header:active {
 
   .chat-jump-float {
     right: var(--space-3);
-    min-height: 44px;
-  }
-
-  .session-inspector {
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: auto;
-    max-height: 86dvh;
-    border-top: 1px solid var(--border);
-    border-left: 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-
-  .session-inspector-scrim {
-    top: 52px;
-    left: 0;
-  }
-
-  .session-inspector-tab {
     min-height: 44px;
   }
 
@@ -12676,6 +12640,26 @@ html[data-theme="light"] .artifact-preview-sheet [data-op="edit"] {
 }
 
 @media (max-width: 760px) {
+  .session-inspector {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 86dvh;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .session-inspector-scrim {
+    inset: 52px 0 0 0;
+  }
+
+  .session-inspector-tab {
+    min-height: 44px;
+  }
+
   .session-inspector-head {
     align-items: center;
     padding: 12px 8px 10px var(--space-4);
