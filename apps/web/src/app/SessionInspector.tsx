@@ -265,7 +265,9 @@ export function SessionInspector(props: {
           aria-labelledby="session-inspector-tab-details"
           hidden={props.tab !== "details"}
         >
-          {visitedTabs.has("details") ? props.details : null}
+          {visitedTabs.has("details") || props.tab === "details"
+            ? props.details
+            : null}
         </section>
         <section
           className="session-inspector-panel inspector-artifacts"
@@ -274,7 +276,9 @@ export function SessionInspector(props: {
           aria-labelledby="session-inspector-tab-artifacts"
           hidden={props.tab !== "artifacts"}
         >
-          {visitedTabs.has("artifacts") ? props.artifacts : null}
+          {visitedTabs.has("artifacts") || props.tab === "artifacts"
+            ? props.artifacts
+            : null}
         </section>
       </aside>
     </>

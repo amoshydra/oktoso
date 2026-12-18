@@ -4406,9 +4406,9 @@ The session transcript already showed images and file edits inside collapsed Age
 
 **No new visual token.** The panel reuses the sidebar surface, `--border`/`--border-subtle` edges, 8px control and 4px badge radii, the 16px title / 11px metadata / 10px section-label type roles, the existing chip grammar, the 30px activity-style kind icon tile, the existing payload stub, and the shared media viewer and file-preview sheet grammar. Operation identity uses the activity family hues already shipped for read (cyan), write (indigo), and edit (green), including their light-theme overrides; warning and error still keep their semantic meaning. Images are shown as a 16:10 cover thumbnail in a 1px-subtle-bordered interactive tile, filename beneath at 11px with ellipsis, and full relative path in the title. File rows use the existing list rhythm: an icon tile, a 12px/600 filename, a mono `folder · metric` line, and a right-aligned operation label with relative age.
 
-- **Layout.** At 1320px and above the panel is a 340px column beside the transcript, matching the Details column slot and mutually exclusive with it. At 761–1319px it is a 360px right-side drawer over a scrim starting below the topbar; at 760px and below it is a bottom sheet capped at 86dvh with 16px top radii and a safe-area inset. The three-column thumbnail grid keeps the same density at every width: 97px tiles in the sidebar and 107–120px on a phone. The All tab previews six images and seven files before `View all`; the Images and Files tabs page in batches (48 images, 50 files).
+- **Layout.** At 1320px and above the panel is a 340px column beside the transcript, matching the Details column slot and mutually exclusive with it. At 761–1319px it is a 360px right-side drawer over a scrim starting below the topbar; at 760px and below it is a bottom sheet capped at 86dvh with 16px top radii and a safe-area inset. The three-column thumbnail grid keeps the same density at every width: 97px tiles in the sidebar and 107–120px on a phone. The All tab previews six images and seven files before `View all`; the Images and Files tabs page in batches (48 images, 50 files) with a bottom `Show N more` button after the grid or list.
 - **Why a sidebar instead of a second transcript pane.** The transcript is already the permanent reading column. Artifacts is a temporary glance surface that can open over the same right-hand slot as Details, closes when the user jumps back to the chat, and does not compete with the transcript's reading width. On narrow screens the same surface becomes a drawer rather than a new route.
-- **Image handling.** Image reads render from the bytes the tool returned, not a disk read, so a read of a path outside the preview roots still has a thumbnail. Thumbnails use `loading="lazy"` and `decoding="async"`; the shared viewer keeps its pan-and-zoom model and gains a compact artifact footer plus edge pager buttons only while adjacent images exist; Left/Right traverse adjacent images in gallery mode rather than panning, with the hint line naming the keys.
+- **Image handling.** Image reads render from the bytes the tool returned, not a disk read, so a read of a path outside the preview roots still has a thumbnail. Thumbnails stay a pulsing image-icon skeleton with `aria-busy` until their source is near the panel viewport; an IntersectionObserver with a 160px root margin activates only those tiles, keeping large data-URL sets from decoding all at once, and recorded attachments fetch through a four-at-a-time queue. On load the image fades in; a broken or failed image shows `Unavailable`. The shared viewer keeps its pan-and-zoom model and gains a compact artifact footer plus edge pager buttons only while adjacent images exist; Left/Right traverse adjacent images in gallery mode rather than panning, with the hint line naming the keys.
 - **File snapshots.** Read and write rows show the recorded text snapshot; edits render the same `ActivityDiff` unified diff as the activity step. A snapshot above 64 KB becomes the existing payload stub with an `Open` button into the full-output reader instead of mounting the bytes inline. The sheet reuses the file-preview header, path, scrolling body, scrim, and mobile bottom-sheet behavior, with a pinned footer carrying the operation, metric, age, and `Show in chat`.
 - **Locate ring.** `Show in chat` expands the containing Agent activity group, scrolls the matching tile to the transcript center, moves focus to it, and paints a 2px accent inset for 2.8 seconds. It is the same inset language as focused rows and active details. A new locate clears the previous ring.
 - **Focus grammar.** Opening the panel moves focus to its close control on every layout. Overlay layouts are modal (`role="dialog"`, `aria-modal="true"`), trap Tab, close on Escape or the scrim, and return focus to the Artifacts toggle. Desktop closes return focus to the toggle as well; switching to Details or Ask keeps focus on the newly activated control instead of restoring an older opener. A nested payload reader owns Escape and Tab while open. Scrollable code and diff regions are keyboard-focusable with the single 2px accent focus outline.
@@ -4487,3 +4487,48 @@ renamed Inspector controls, and the accessibility e2e verifies the overlay
 modal focus trap skips the hidden tabpanel. Unit tests, accessibility e2e, and
 live review at 1440, 1024, 390, and 320px in dark and light pass with no
 horizontal overflow or application console/page errors.
+
+## Artifact paging and lazy image loading (v1.131)
+
+A live audit of a large session (141 images in the loaded window) exposed two
+UX problems in the Artifacts panel. Show more worked as a counter — 48, then
+96, then 141 and the control disappeared — but it sat in the section header
+above the grid: clicking it appended rows below the fold with no visible
+change, and once scrolled to the bottom the control was offscreen. The batch
+also mounted and decoded all 48 data-URL images immediately, blocking the main
+thread with 93–128ms long tasks and leaving 34MB of base64 image strings in
+live `<img>` elements at 141 images.
+
+- **Batch control.** `Show more` is now a secondary `.btn.small` below the grid
+  or file list, centered in `.artifact-section-more`. Its label states the next
+  batch (`Show 48 more`, or the partial remainder) and carries a screen-reader
+  noun. The header keeps only `View all n` on the All preview. Clicking appends
+  in place, leaves the control at the bottom for the next batch, and removes it
+  when everything is shown. The polite status line reports shown/matching
+  counts (`Showing 48 of 141 images`) and updates after each expansion.
+- **Lazy thumbnails.** An IntersectionObserver rooted at the scrolling panel
+  body with a 160px margin activates tiles only as they approach the viewport;
+  offscreen tiles render a pulsing image-icon skeleton on `--surface-3` with
+  `aria-busy`. Once active, direct data URLs get their `src` and decode, while
+  recorded attachments fetch through a four-at-a-time queue. Loaded images fade
+  in over 140ms; decode or fetch failures become `Unavailable`. Reduced motion
+  removes the fade and pulse.
+- **No new visual tokens.** The skeleton reuses the transcript skeleton pulse
+  and existing surface/faint tokens; Show more reuses the existing secondary
+  button. The active Inspector tab now mounts its panel on the same render as
+  the tab click.
+
+**Measured.** On the same live 141-image session, `View all` went from 1,054ms
+with three long tasks (93–128ms) to 67ms with no long tasks; only 27 of 48
+thumbnails were assigned/decoded until scrolled. Each Show more click took
+60ms with 39 of the new tiles still skeletons; at 141 images, 90 images
+(20.1MB of data URLs) were assigned instead of all 141 (34.1MB). `ui:review`
+captured the live Artifacts Inspector at 1440, 1024, 390, and 320px in dark
+and light (8 captures, zero overflow, page, or console errors; 6 compact
+thumbnails in each capture).
+
+**Verification.** Chat artifact e2e (3 tests) covers compact All preview,
+bottom Show 48 more, offscreen skeleton/`aria-busy`, scroll-triggered load,
+partial final batch Show 4 more, status counts, and the Files tab batch; the
+existing artifact viewer, preview, and keyboard tests and accessibility e2e
+pass. `ui:review` and `brand:screens` were re-run with this stylesheet change.

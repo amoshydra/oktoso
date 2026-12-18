@@ -1530,6 +1530,68 @@ async function installArtifactFixture(now: number): Promise<RegExp> {
   return messagesRoute;
 }
 
+async function installLargeArtifactFixture(
+  now: number,
+  counts: { images: number; files: number },
+): Promise<RegExp> {
+  const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+  await page!.route(messagesRoute, async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: unknown[] };
+    const parts: unknown[] = [];
+    for (let index = 0; index < counts.images; index += 1) {
+      const number = String(index + 1).padStart(3, "0");
+      const at = now - index * 10;
+      parts.push({
+        type: "tool",
+        id: `call_e2e_many_image_${number}`,
+        name: "read",
+        status: "completed",
+        input: { path: `assets/frame-${number}.png` },
+        output: [
+          { type: "text", text: "Image read successfully" },
+          {
+            type: "file",
+            name: `assets/frame-${number}.png`,
+            mimeType: "image/png",
+            url: ARTIFACT_PNG,
+          },
+        ],
+        startedAt: at - 1,
+        completedAt: at,
+      });
+    }
+    for (let index = 0; index < counts.files; index += 1) {
+      const number = String(index + 1).padStart(3, "0");
+      const at = now - index * 10 - 100_000;
+      parts.push({
+        type: "tool",
+        id: `call_e2e_many_file_${number}`,
+        name: "read",
+        status: "completed",
+        input: { path: `docs/note-${number}.md` },
+        output: [{ type: "text", text: `line one\nline ${number}` }],
+        startedAt: at - 1,
+        completedAt: at,
+      });
+    }
+    body.data.unshift({
+      id: "msg_e2e_large_artifacts",
+      sessionRef: "desktop-opencode:ses_auth",
+      role: "assistant",
+      createdAt: now,
+      completedAt: now,
+      parts,
+    });
+    await route.fulfill({ response, json: body });
+  });
+  return messagesRoute;
+}
+
 describe("session artifacts", () => {
   it("opens the sidebar, previews images and files, and locates the activity step", async () => {
     const messagesRoute = await installArtifactFixture(Date.now());
@@ -1565,6 +1627,7 @@ describe("session artifacts", () => {
       ).resolves.toBe("Images and files from agent activity");
       const panel = page!.locator("#session-artifacts");
       await panel.waitFor({ timeout: 10_000 });
+      await panel.locator(".artifact-thumb").first().waitFor({ timeout: 10_000 });
       await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(2);
       expect(await panel.locator(".artifact-file").count()).toBe(3);
 
@@ -1702,6 +1765,91 @@ describe("session artifacts", () => {
     }
   });
 
+  it("pages large artifact sets at the bottom and defers offscreen thumbnails", async () => {
+    const messagesRoute = await installLargeArtifactFixture(Date.now(), {
+      images: 100,
+      files: 60,
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const inspector = page!.locator("#session-inspector");
+      await inspector.waitFor({ timeout: 10_000 });
+      await inspector.getByRole("tab", { name: /^Artifacts/ }).click();
+      const panel = page!.locator("#session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
+      await panel.locator(".artifact-thumb").first().waitFor({ timeout: 10_000 });
+
+      // The All tab keeps its compact preview.
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(6);
+      await panel.getByRole("button", { name: "View all 100" }).click();
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(48);
+      await expect(panel.locator('[role="status"]').innerText()).resolves.toBe(
+        "Showing 48 of 100 images.",
+      );
+
+      // Show more sits after the grid, not in the section header.
+      await expect(
+        panel.locator(".artifact-grid + .artifact-section-more .artifact-show-more").count(),
+      ).resolves.toBe(1);
+      const showMore = panel.getByRole("button", {
+        name: "Show 48 more images",
+      });
+      await expect(showMore.count()).resolves.toBe(1);
+
+      // Only thumbnails near the viewport receive their image bytes.
+      await expect
+        .poll(() => panel.locator(".artifact-thumb img").count())
+        .toBeGreaterThan(0);
+      const lastThumb = panel.locator(".artifact-thumb").last();
+      await expect(lastThumb.locator("img").count()).resolves.toBe(0);
+      await expect(lastThumb.getAttribute("aria-busy")).resolves.toBe("true");
+      await expect(
+        lastThumb.locator(".artifact-thumb-skeleton").count(),
+      ).resolves.toBe(1);
+
+      await panel
+        .locator(".session-artifacts-body")
+        .evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+      await expect.poll(() => lastThumb.locator("img").count()).toBe(1);
+      await expect
+        .poll(() => lastThumb.getAttribute("aria-busy"))
+        .toBeNull();
+
+      await showMore.click();
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(96);
+      await expect(panel.locator('[role="status"]').innerText()).resolves.toBe(
+        "Showing 96 of 100 images.",
+      );
+      await panel.getByRole("button", { name: "Show 4 more images" }).click();
+      await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(100);
+      await expect(panel.locator('[role="status"]').innerText()).resolves.toBe(
+        "Showing 100 of 100 images.",
+      );
+      await expect(panel.locator(".artifact-show-more").count()).resolves.toBe(0);
+
+      // Files use the same bottom batch control.
+      await panel
+        .locator(".artifact-chip")
+        .filter({ hasText: "Files" })
+        .click();
+      await expect(panel.locator(".artifact-file").count()).resolves.toBe(50);
+      await expect(panel.locator('[role="status"]').innerText()).resolves.toBe(
+        "Showing 50 of 62 files.",
+      );
+      await panel.getByRole("button", { name: "Show 12 more files" }).click();
+      await expect(panel.locator(".artifact-file").count()).resolves.toBe(62);
+      await expect(panel.locator('[role="status"]').innerText()).resolves.toBe(
+        "Showing 62 of 62 files.",
+      );
+      await expect(panel.locator(".artifact-show-more").count()).resolves.toBe(0);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
   it("drives artifacts entirely from the keyboard", async () => {
     const messagesRoute = await installArtifactFixture(Date.now());
     try {
@@ -1778,6 +1926,7 @@ describe("session artifacts", () => {
       // Thumbnails open the shared viewer; its focused close button is the
       // first tab stop and its pager and locate actions work with Enter.
       const thumb = panel.locator(".artifact-thumb").first();
+      await expect.poll(() => thumb.isEnabled()).toBe(true);
       await thumb.focus();
       await page!.keyboard.press("Enter");
       const viewer = page!.locator(".media-viewer");

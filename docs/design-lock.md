@@ -1,12 +1,13 @@
-# Design Lock — v1.130
+# Design Lock — v1.131
 
 Status: **frozen**.
 
-- Version: `design-v1.130`
-- Parent: `design-v1.129`
+- Version: `design-v1.131`
+- Parent: `design-v1.130`
 - Date: 2026-12-18
-- Git tag: `design-v1.130`
+- Git tag: `design-v1.131`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.131 scope: Artifact thumbnail lazy loading with skeletons, bottom `Show N more` batch paging, and shown-count live announcements.
 - v1.130 scope: one right-slot Inspector with Details and Artifacts tabs and a single topbar toggle, replacing the separate Details and Artifacts controls.
 - v1.129 scope: previewable session-file links in Markdown open the validated file preview sheet instead of downloading; links without a preview kind still download.
 - v1.127 scope: design themes as CSS variables (Flight Deck, Broadside, Prism on top of the shipped Oktoso tokens, each with dark and light palettes) and the Settings → Appearance design picker.
@@ -2772,3 +2773,42 @@ hidden tabpanel, and the unit suite passes 1,508 tests. The Inspector was
 reviewed live at 1440, 1024, 390, and 320px in dark and light: no horizontal
 overflow, no console or page errors, and the active tabpanel and close control
 stay inside the viewport.
+
+## Artifact paging and lazy thumbnails (v1.131)
+
+The Artifacts panel's batch control moved out of the section header to a
+centered secondary button below the items, labeled with the next batch count
+(`Show 48 more`, or the partial remainder like `Show 4 more`) and given a
+screen-reader noun (`images` or `files`). The header keeps only `View all n`
+for the All tab preview. Clicking Show more appends the next batch in place;
+the button moves down with the list and disappears when the final batch is
+shown. The polite status region now reports shown counts (`Showing 48 of 141
+images`) and updates on batch expansion.
+
+Thumbnails load lazily inside the scrolling panel: an IntersectionObserver with
+a 160px root margin in `.session-artifacts-body` activates a tile only when it
+nears the visible area. Inactive and decoding tiles render the same 16:10 frame
+with a pulsing image-icon skeleton, `aria-busy="true"`, and a disabled button;
+onto-viewport data URLs get their `src` and decode as they enter view,
+recorded attachments queue through a four-at-a-time fetcher, and the image
+fades in on load. A
+recorded image that fails to decode or fetch becomes the `Unavailable` state
+instead of a broken image icon. A tab's content now mounts on the same render
+as its tab switch rather than one effect later.
+
+**No new token.** The skeleton reuses `--surface-3` and `--faint` with the
+existing `skeleton-pulse` keyframes, and Show more reuses `.btn.small`; only
+layout/focus selectors (`.artifact-section-more`, `.artifact-show-more`) are
+added.
+
+**Verification.** `apps/web` unit tests, the accessibility e2e, and the chat
+artifact e2e pass; the new e2e covers 100 synthetic images and 60 files with
+lazy offscreen placeholders, bottom Show more labels, final partial batches,
+status counts, and the Files tab. `ui:review` captured the live Artifacts
+Inspector at 1440, 1024, 390, and 320px in dark and light (8 captures, zero
+overflow, page, or console errors; 6 compact thumbnails in each capture). Live
+audit on a 141-image session measured `View all` dropping from
+1,054ms with 93–128ms long tasks to 67ms with none, and only 27 of 48
+thumbnails assigned/decoded until scrolled; at Show more the click took 60ms
+with 39 of the new 48 tiles still skeletons, and at 141 images 90 were assigned
+(20.1MB of data URLs) instead of all 141 (34.1MB).

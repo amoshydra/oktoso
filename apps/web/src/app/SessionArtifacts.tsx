@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -33,6 +34,69 @@ const ALL_IMAGE_PREVIEW = 6;
 const ALL_FILE_PREVIEW = 7;
 const IMAGE_PAGE = 48;
 const FILE_PAGE = 50;
+const IMAGE_NEAR_MARGIN = "160px 0px";
+const IMAGE_FETCH_CONCURRENCY = 4;
+
+let activeImageFetches = 0;
+const queuedImageFetches: Array<{ cancelled: boolean; start: () => void }> = [];
+
+function pumpImageFetches(): void {
+  while (activeImageFetches < IMAGE_FETCH_CONCURRENCY) {
+    const job = queuedImageFetches.shift();
+    if (!job) return;
+    if (job.cancelled) continue;
+    activeImageFetches += 1;
+    job.start();
+  }
+}
+
+function enqueueImageFetch(run: () => Promise<void>): () => void {
+  const job = {
+    cancelled: false,
+    start: () => {
+      void run()
+        .catch(() => undefined)
+        .finally(() => {
+          activeImageFetches -= 1;
+          pumpImageFetches();
+        });
+    },
+  };
+  queuedImageFetches.push(job);
+  pumpImageFetches();
+  return () => {
+    job.cancelled = true;
+  };
+}
+
+function useNearViewport(root: {
+  current: HTMLElement | null;
+}): { nodeRef: (node: HTMLElement | null) => void; near: boolean } {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const [near, setNear] = useState(false);
+  const nodeRef = useCallback(
+    (next: HTMLElement | null) => setNode(next),
+    [],
+  );
+  useEffect(() => {
+    if (near || !node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { root: root.current, rootMargin: IMAGE_NEAR_MARGIN },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near, node, root]);
+  return { nodeRef, near };
+}
 
 const OP_LABEL: Record<ArtifactOp, string> = {
   read: "Read",
@@ -67,19 +131,19 @@ function useArtifactImageSource(
   artifact: SessionImageArtifact,
   client: HubClient,
   resource: ResourceContext,
+  enabled: boolean,
 ): { src?: string; failed?: boolean } {
   const resolved = useMemo(
     () => resolveSessionResource(artifact.url, resource, "image"),
     [artifact.url, resource],
   );
   const direct = resolved.attachment ? undefined : resolved.url;
-  const [state, setState] = useState<{ src?: string; failed?: boolean }>(() =>
-    direct ? { src: direct } : {},
-  );
+  const [state, setState] = useState<{ src?: string; failed?: boolean }>({});
 
   useEffect(() => {
+    if (!enabled) return;
     if (direct) {
-      setState((current) => (current.src === direct ? current : { src: direct }));
+      setState({ src: direct });
       return;
     }
     if (!resolved.attachment) {
@@ -89,7 +153,8 @@ function useArtifactImageSource(
     let cancelled = false;
     let objectUrl: string | undefined;
     setState({});
-    const load = async () => {
+    const cancelQueued = enqueueImageFetch(async () => {
+      if (cancelled) return;
       try {
         let blob: Blob;
         if (resolved.sessionPath && resource.sessionRef) {
@@ -108,16 +173,17 @@ function useArtifactImageSource(
       } catch {
         if (!cancelled) setState({ failed: true });
       }
-    };
-    void load();
+    });
     return () => {
       cancelled = true;
+      cancelQueued();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [
     artifact.url,
     client,
     direct,
+    enabled,
     resolved.attachment,
     resolved.sessionPath,
     resolved.url,
@@ -133,16 +199,26 @@ function ArtifactThumb(props: {
   index: number;
   client: HubClient;
   resource: ResourceContext;
+  root: { current: HTMLElement | null };
   onOpen: (index: number, source: string) => void;
 }) {
-  const { src, failed } = useArtifactImageSource(
+  const { nodeRef, near } = useNearViewport(props.root);
+  const { src, failed: sourceFailed } = useArtifactImageSource(
     props.artifact,
     props.client,
     props.resource,
+    near,
   );
+  const [loadedSrc, setLoadedSrc] = useState<string>();
+  const [brokenSrc, setBrokenSrc] = useState<string>();
+  const failed =
+    sourceFailed || (src !== undefined && brokenSrc === src);
+  const loaded = src !== undefined && loadedSrc === src;
+
   if (failed) {
     return (
       <span
+        ref={nodeRef}
         className="artifact-thumb artifact-thumb-unavailable"
         title={props.artifact.displayPath}
       >
@@ -155,21 +231,36 @@ function ArtifactThumb(props: {
   }
   return (
     <button
+      ref={nodeRef}
       className="artifact-thumb"
       type="button"
       disabled={!src}
+      aria-busy={loaded ? undefined : true}
       title={props.artifact.displayPath}
-      aria-label={`Open ${props.artifact.name}, read ${relativeTime(props.artifact.at)} ago`}
+      aria-label={
+        src
+          ? `Open ${props.artifact.name}, read ${relativeTime(props.artifact.at)} ago`
+          : `Loading ${props.artifact.name}`
+      }
       onClick={() => {
         if (src) props.onOpen(props.index, src);
       }}
     >
       <span className="artifact-thumb-frame">
         {src ? (
-          <img src={src} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <span className="artifact-thumb-pending" aria-hidden="true">
-            …
+          <img
+            className={loaded ? "is-loaded" : undefined}
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoadedSrc(src)}
+            onError={() => setBrokenSrc(src)}
+          />
+        ) : null}
+        {loaded ? null : (
+          <span className="artifact-thumb-skeleton" aria-hidden="true">
+            <Icon name="image" size={16} />
           </span>
         )}
       </span>
@@ -415,6 +506,7 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
   const [fileLimit, setFileLimit] = useState(FILE_PAGE);
   const [previewId, setPreviewId] = useState<string>();
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   const trimmedQuery = query.trim();
   const images = artifacts.images;
@@ -441,6 +533,9 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
     filter === "all" && !trimmedQuery ? ALL_FILE_PREVIEW : fileLimit;
   const visibleImages = matchingImages.slice(0, imageCap);
   const visibleFiles = matchingFiles.slice(0, fileCap);
+  const showingAllTab = filter === "all" && !trimmedQuery;
+  const remainingImages = matchingImages.length - visibleImages.length;
+  const remainingFiles = matchingFiles.length - visibleFiles.length;
   const imageIndex = useMemo(
     () => new Map(images.map((artifact, index) => [artifact.id, index])),
     [images],
@@ -490,14 +585,25 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
     });
   };
 
+  const statusParts = [
+    matchingImages.length > 0
+      ? `${visibleImages.length} of ${matchingImages.length} images`
+      : null,
+    matchingFiles.length > 0
+      ? `${visibleFiles.length} of ${matchingFiles.length} files`
+      : null,
+  ].filter((part): part is string => Boolean(part));
   const statusText = trimmedQuery
-    ? `${matchingImages.length + matchingFiles.length} ${matchingImages.length + matchingFiles.length === 1 ? "artifact matches" : "artifacts match"} “${trimmedQuery}”.`
-    : `${matchingImages.length} images, ${matchingFiles.length} files.`;
+    ? statusParts.length > 0
+      ? `Showing ${statusParts.join(" and ")} matching “${trimmedQuery}”.`
+      : `0 artifacts matching “${trimmedQuery}”.`
+    : statusParts.length > 0
+      ? `Showing ${statusParts.join(" and ")}.`
+      : "No artifacts.";
 
   const sections: ReactElement[] = [];
   if (showImages && visibleImages.length > 0) {
     const truncated = matchingImages.length > visibleImages.length;
-    const showingAllTab = filter === "all" && !trimmedQuery;
     sections.push(
       <section
         className="session-artifact-section"
@@ -514,19 +620,13 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
               {matchingImages.length}
             </span>
           </h3>
-          {truncated ? (
+          {truncated && showingAllTab ? (
             <button
               className="artifact-section-action"
               type="button"
-              onClick={() =>
-                showingAllTab
-                  ? changeFilter("images")
-                  : setImageLimit((current) => current + IMAGE_PAGE)
-              }
+              onClick={() => changeFilter("images")}
             >
-              {showingAllTab
-                ? `View all ${matchingImages.length}`
-                : "Show more"}
+              View all {matchingImages.length}
             </button>
           ) : null}
         </div>
@@ -538,16 +638,28 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
               index={imageIndex.get(artifact.id) ?? 0}
               client={props.client}
               resource={props.resource}
+              root={bodyRef}
               onOpen={openImageAt}
             />
           ))}
         </div>
+        {truncated && !showingAllTab ? (
+          <div className="artifact-section-more">
+            <button
+              className="btn small artifact-show-more"
+              type="button"
+              onClick={() => setImageLimit((current) => current + IMAGE_PAGE)}
+            >
+              Show {Math.min(IMAGE_PAGE, remainingImages)} more
+              <span className="sr-only"> images</span>
+            </button>
+          </div>
+        ) : null}
       </section>,
     );
   }
   if (showFiles && visibleFiles.length > 0) {
     const truncated = matchingFiles.length > visibleFiles.length;
-    const showingAllTab = filter === "all" && !trimmedQuery;
     sections.push(
       <section
         className="session-artifact-section"
@@ -567,17 +679,13 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
           <span className="artifact-section-note">
             {changedCount} changed · {readCount} read
           </span>
-          {truncated ? (
+          {truncated && showingAllTab ? (
             <button
               className="artifact-section-action"
               type="button"
-              onClick={() =>
-                showingAllTab
-                  ? changeFilter("files")
-                  : setFileLimit((current) => current + FILE_PAGE)
-              }
+              onClick={() => changeFilter("files")}
             >
-              {showingAllTab ? `View all ${matchingFiles.length}` : "Show more"}
+              View all {matchingFiles.length}
             </button>
           ) : null}
         </div>
@@ -611,6 +719,18 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
             </button>
           ))}
         </div>
+        {truncated && !showingAllTab ? (
+          <div className="artifact-section-more">
+            <button
+              className="btn small artifact-show-more"
+              type="button"
+              onClick={() => setFileLimit((current) => current + FILE_PAGE)}
+            >
+              Show {Math.min(FILE_PAGE, remainingFiles)} more
+              <span className="sr-only"> files</span>
+            </button>
+          </div>
+        ) : null}
       </section>,
     );
   }
@@ -663,7 +783,7 @@ export const SessionArtifactsContent = memo(function SessionArtifactsContent(
           />
         </label>
       </div>
-      <div className="session-artifacts-body">
+      <div className="session-artifacts-body" ref={bodyRef}>
         <span className="sr-only" role="status" aria-live="polite">
           {statusText}
         </span>
