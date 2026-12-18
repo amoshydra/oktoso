@@ -141,6 +141,25 @@ async function openSession(title: string): Promise<void> {
     .waitFor({ timeout: 10_000 });
 }
 
+/** Open the single Inspector if needed and select one of its tabs. */
+async function ensureInspector(tab: "details" | "artifacts" = "details"): Promise<void> {
+  if (!page) throw new Error("The E2E page is not ready");
+  const inspector = page.locator("#session-inspector");
+  if (!(await inspector.isVisible().catch(() => false))) {
+    await page.getByRole("button", { name: /^Inspector/ }).click();
+    await inspector.waitFor({ timeout: 10_000 });
+  }
+  const tabButton = inspector.getByRole("tab", {
+    name: tab === "details" ? "Details" : /^Artifacts/,
+  });
+  if ((await tabButton.getAttribute("aria-selected")) !== "true") {
+    await tabButton.click();
+  }
+  await page
+    .locator(tab === "details" ? "#session-details" : "#session-artifacts")
+    .waitFor({ timeout: 10_000 });
+}
+
 async function sendPrompt(text: string): Promise<void> {
   if (!page) throw new Error("The E2E page is not ready");
   await page.locator(".chat-composer textarea").fill(text);
@@ -1512,21 +1531,34 @@ describe("session artifacts", () => {
     try {
       await page!.setViewportSize({ width: 1440, height: 900 });
       await openSession("Fix auth race in gateway");
-      const artifactsButton = page!.getByRole("button", { name: /^Artifacts/ });
-      await artifactsButton.waitFor({ timeout: 10_000 });
-      await expect(artifactsButton.getAttribute("aria-expanded")).resolves.toBe(
-        "false",
-      );
-
-      await artifactsButton.click();
-      const panel = page!.locator(".session-artifacts");
-      await panel.waitFor({ timeout: 10_000 });
-      await expect(
-        panel.locator(".session-artifacts-title").innerText(),
-      ).resolves.toBe("Artifacts");
-      await expect(artifactsButton.getAttribute("aria-expanded")).resolves.toBe(
+      const inspectorToggle = page!.getByRole("button", { name: /^Inspector/ });
+      await inspectorToggle.waitFor({ timeout: 10_000 });
+      const inspector = page!.locator("#session-inspector");
+      await inspector.waitFor({ timeout: 10_000 });
+      await expect(inspectorToggle.getAttribute("aria-expanded")).resolves.toBe(
         "true",
       );
+      const detailsTab = inspector.getByRole("tab", { name: "Details" });
+      const artifactsTab = inspector.getByRole("tab", { name: /^Artifacts/ });
+      await expect(detailsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+
+      await artifactsTab.click();
+      await expect(artifactsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+      await expect(detailsTab.getAttribute("aria-selected")).resolves.toBe(
+        "false",
+      );
+      await expect(inspectorToggle.getAttribute("aria-expanded")).resolves.toBe(
+        "true",
+      );
+      await expect(
+        inspector.locator(".session-inspector-sub").innerText(),
+      ).resolves.toBe("Images and files from agent activity");
+      const panel = page!.locator("#session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
       await expect(panel.locator(".artifact-thumb").count()).resolves.toBe(2);
       expect(await panel.locator(".artifact-file").count()).toBe(3);
 
@@ -1631,7 +1663,7 @@ describe("session artifacts", () => {
       await expect(panel.locator(".artifact-file").count()).resolves.toBe(3);
 
       await page!.setViewportSize({ width: 390, height: 844 });
-      const drawer = page!.locator("#session-artifacts");
+      const drawer = page!.locator("#session-inspector");
       await drawer.waitFor({ timeout: 10_000 });
       await expect
         .poll(() => drawer.getAttribute("role"), { timeout: 5_000 })
@@ -1652,7 +1684,7 @@ describe("session artifacts", () => {
       await mobilePreview
         .getByRole("button", { name: "Show in chat" })
         .click();
-      await page!.locator(".session-artifacts").waitFor({
+      await page!.locator("#session-inspector").waitFor({
         state: "detached",
         timeout: 5_000,
       });
@@ -1669,24 +1701,55 @@ describe("session artifacts", () => {
     try {
       await page!.setViewportSize({ width: 1440, height: 900 });
       await openSession("Fix auth race in gateway");
-      const artifactsButton = page!.getByRole("button", { name: /^Artifacts/ });
-      await artifactsButton.waitFor({ timeout: 10_000 });
-      await artifactsButton.focus();
-      await page!.keyboard.press("Enter");
-      const panel = page!.locator(".session-artifacts");
-      await panel.waitFor({ timeout: 10_000 });
+      const inspectorToggle = page!.getByRole("button", { name: /^Inspector/ });
+      await inspectorToggle.waitFor({ timeout: 10_000 });
+      const inspector = page!.locator("#session-inspector");
+      await inspector.waitFor({ timeout: 10_000 });
 
-      // Escape closes the sidebar shortcut and returns focus to its toggle.
-      await page!.keyboard.press("Escape");
-      await panel.waitFor({ state: "detached", timeout: 5_000 });
+      // Escape closes the desktop Inspector and returns focus to its toggle.
+      await inspectorToggle.focus();
+      await page!.keyboard.press("Enter");
+      await inspector.waitFor({ state: "hidden", timeout: 5_000 });
       await expect
         .poll(() =>
           page!.evaluate(() =>
-            document.activeElement?.classList.contains("topbar-artifacts"),
+            document.activeElement?.classList.contains("topbar-inspector"),
           ),
         )
         .toBe(true);
       await page!.keyboard.press("Enter");
+      await inspector.waitFor({ timeout: 10_000 });
+
+      // Arrow keys move across the Inspector tabs; Artifacts opens in place.
+      const detailsTab = inspector.getByRole("tab", { name: "Details" });
+      await detailsTab.focus();
+      await page!.keyboard.press("ArrowRight");
+      const artifactsTab = inspector.getByRole("tab", { name: /^Artifacts/ });
+      await expect
+        .poll(() => artifactsTab.getAttribute("aria-selected"))
+        .toBe("true");
+      const panel = page!.locator("#session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
+
+      // Escape while Artifacts is active closes and remembers that tab.
+      await page!.keyboard.press("Escape");
+      await inspector.waitFor({ state: "hidden", timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.classList.contains("topbar-inspector"),
+          ),
+        )
+        .toBe(true);
+      await page!.keyboard.press("Enter");
+      await inspector.waitFor({ timeout: 10_000 });
+      await artifactsTab.focus();
+      if ((await artifactsTab.getAttribute("aria-selected")) !== "true") {
+        await page!.keyboard.press("Enter");
+      }
+      await expect
+        .poll(() => artifactsTab.getAttribute("aria-selected"))
+        .toBe("true");
       await panel.waitFor({ timeout: 10_000 });
 
       // Filter chips are toggle buttons with pressed state.
@@ -1808,10 +1871,10 @@ describe("session artifacts", () => {
       const filesChip = panel.locator(".artifact-chip").filter({ hasText: "Files" });
       await filesChip.focus();
 
-      // At phone width the sidebar becomes a modal dialog that traps Tab and
+      // At phone width the Inspector becomes a modal dialog that traps Tab and
       // closes on Escape, returning focus to the topbar toggle.
       await page!.setViewportSize({ width: 390, height: 844 });
-      const drawer = page!.locator("#session-artifacts");
+      const drawer = page!.locator("#session-inspector");
       await expect
         .poll(() => drawer.getAttribute("role"), { timeout: 5_000 })
         .toBe("dialog");
@@ -1820,21 +1883,29 @@ describe("session artifacts", () => {
       await expect
         .poll(() =>
           page!.evaluate(() =>
-            Boolean(document.activeElement?.closest(".session-artifacts")),
+            Boolean(document.activeElement?.closest("#session-inspector")),
           ),
         )
         .toBe(true);
       await page!.keyboard.press("Escape");
-      await drawer.waitFor({ state: "detached", timeout: 5_000 });
+      await drawer.waitFor({ state: "hidden", timeout: 5_000 });
       await expect
         .poll(() =>
           page!.evaluate(() =>
-            document.activeElement?.classList.contains("topbar-artifacts"),
+            document.activeElement?.classList.contains("topbar-inspector"),
           ),
         )
         .toBe(true);
       // Reopen from the keyboard on the overlay, then locate a file.
       await page!.keyboard.press("Enter");
+      await drawer.waitFor({ timeout: 10_000 });
+      const reopenedArtifactsTab = drawer.getByRole("tab", {
+        name: /^Artifacts/,
+      });
+      await reopenedArtifactsTab.focus();
+      if ((await reopenedArtifactsTab.getAttribute("aria-selected")) !== "true") {
+        await page!.keyboard.press("Enter");
+      }
       await panel.waitFor({ timeout: 10_000 });
       await panel.locator(".artifact-chip").filter({ hasText: "Files" }).focus();
       await page!.keyboard.press("Enter");
@@ -1847,7 +1918,7 @@ describe("session artifacts", () => {
       });
       await mobileLocate.focus();
       await page!.keyboard.press("Enter");
-      await panel.waitFor({ state: "detached", timeout: 5_000 });
+      await drawer.waitFor({ state: "hidden", timeout: 5_000 });
       await expect
         .poll(() =>
           page!.evaluate(() =>
@@ -1858,6 +1929,143 @@ describe("session artifacts", () => {
     } finally {
       await page!.unroute(messagesRoute);
     }
+  });
+});
+
+describe("single-door Inspector", () => {
+  it("switches tabs in place and keeps each tab's state", async () => {
+    const messagesRoute = await installArtifactFixture(Date.now());
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const toggle = page!.getByRole("button", { name: /^Inspector/ });
+      await toggle.waitFor({ timeout: 10_000 });
+      const inspector = page!.locator("#session-inspector");
+      await inspector.waitFor({ timeout: 10_000 });
+
+      // The topbar has one control for both panels.
+      await expect(
+        page!.getByRole("button", { name: "Details", exact: true }).count(),
+      ).resolves.toBe(0);
+      await expect(
+        page!.getByRole("button", { name: /^Artifacts/ }).count(),
+      ).resolves.toBe(0);
+
+      const detailsTab = inspector.getByRole("tab", { name: "Details" });
+      const artifactsTab = inspector.getByRole("tab", { name: /^Artifacts/ });
+      await expect(detailsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+      await expect(page!.locator("#session-details").isVisible()).resolves.toBe(
+        true,
+      );
+      await expect(
+        page!.locator("#session-artifacts").isVisible(),
+      ).resolves.toBe(false);
+      await expect(detailsTab.getAttribute("aria-controls")).resolves.toBe(
+        "session-details",
+      );
+      await expect(artifactsTab.getAttribute("aria-controls")).resolves.toBe(
+        "session-artifacts",
+      );
+
+      // Start an inline Details form, then switch to Artifacts.
+      await page!.getByRole("button", { name: "Rename", exact: true }).click();
+      await page!.locator("#session-rename-input").fill("Draft keeps");
+      await page!.evaluate(() => {
+        const body = document.querySelector<HTMLElement>(
+          "#session-details .chat-details-body",
+        );
+        if (body) body.scrollTop = 240;
+      });
+      await artifactsTab.click();
+      await expect(artifactsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+      await expect(
+        page!.locator("#session-details").isVisible(),
+      ).resolves.toBe(false);
+      await expect(
+        page!.locator("#session-artifacts").isVisible(),
+      ).resolves.toBe(true);
+
+      // Artifacts filter and search stay in this panel while hidden.
+      await page!.locator("#session-artifacts .artifact-search-input").fill("hero");
+      await expect(
+        page!.locator("#session-artifacts .artifact-thumb").count(),
+      ).resolves.toBe(1);
+
+      await detailsTab.click();
+      await page!.locator("#session-details").waitFor();
+      await expect(page!.locator("#session-rename-input").inputValue()).resolves.toBe(
+        "Draft keeps",
+      );
+      const restoredDetailsScroll = await page!
+        .locator("#session-details .chat-details-body")
+        .evaluate((node) => node.scrollTop);
+      expect(restoredDetailsScroll).toBeGreaterThan(100);
+
+      // Escape cancels the inline form before closing the Inspector.
+      await page!.locator("#session-rename-input").focus();
+      await page!.keyboard.press("Escape");
+      await expect(page!.locator("#session-rename-input").count()).resolves.toBe(
+        0,
+      );
+      await expect(inspector.isVisible()).resolves.toBe(true);
+
+      // The Artifacts tab kept its search text.
+      await artifactsTab.click();
+      await expect(
+        page!.locator("#session-artifacts .artifact-search-input").inputValue(),
+      ).resolves.toBe("hero");
+      await expect(
+        page!.locator("#session-artifacts .artifact-thumb").count(),
+      ).resolves.toBe(1);
+      await expect(
+        artifactsTab.locator(".session-inspector-tab-count").innerText(),
+      ).resolves.toBe("5");
+
+      // Arrow keys move between tabs and the inactive panel is hidden.
+      await detailsTab.focus();
+      await page!.keyboard.press("ArrowRight");
+      await expect(artifactsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+      await expect(
+        page!.locator("#session-details").isVisible(),
+      ).resolves.toBe(false);
+
+      // Toggling the topbar control closes, then reopens the last tab.
+      await toggle.click();
+      await inspector.waitFor({ state: "hidden" });
+      await toggle.click();
+      await inspector.waitFor();
+      await expect(artifactsTab.getAttribute("aria-selected")).resolves.toBe(
+        "true",
+      );
+      await expect(
+        page!.locator("#session-artifacts").isVisible(),
+      ).resolves.toBe(true);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
+  it("honors a deep link to either Inspector tab", async () => {
+    await page!.goto(
+      `${BASE_URL}/sessions/desktop-opencode%3Ases_auth?inspector=artifacts`,
+      { waitUntil: "domcontentloaded" },
+    );
+    const inspector = page!.locator("#session-inspector");
+    await inspector.waitFor({ timeout: 15_000 });
+    await expect(
+      inspector.getByRole("tab", { name: /^Artifacts/ }).getAttribute(
+        "aria-selected",
+      ),
+    ).resolves.toBe("true");
+    await expect(
+      page!.locator("#session-artifacts").isVisible(),
+    ).resolves.toBe(true);
   });
 });
 
@@ -3120,7 +3328,8 @@ describe("missing workspace", () => {
     await banner.waitFor({ timeout: 15_000 });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("button", { name: /^Inspector/ }).click();
+    await page.locator("#session-inspector").waitFor();
     await page.locator("#session-details").waitFor();
     expect(
       await page
@@ -3128,8 +3337,8 @@ describe("missing workspace", () => {
         .isVisible(),
     ).toBe(true);
     await page
-      .locator("#session-details")
-      .getByRole("button", { name: "Close details" })
+      .locator("#session-inspector")
+      .getByRole("button", { name: "Close inspector" })
       .click();
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3215,7 +3424,7 @@ describe("new session from details", () => {
   it("creates a fresh chat prefilled from the open session", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     await openSession("Fix auth race in gateway");
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await ensureInspector("details");
     const details = page.locator("#session-details");
     await details.waitFor({ timeout: 10_000 });
     expect(
@@ -3278,18 +3487,18 @@ describe("navigation history", () => {
     await page!.setViewportSize({ width: 390, height: 844 });
     await openSession("Fix auth race in gateway");
 
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
+    await page!.getByRole("button", { name: /^Inspector/ }).click();
     await page!.locator("#session-details").waitFor();
-    expect(currentPath()).toContain("details=1");
+    expect(currentPath()).toContain("inspector=details");
 
     await page!.goBack();
     await page!.locator("#session-details").waitFor({ state: "hidden" });
     await page!.locator(".chat-composer textarea").waitFor();
-    expect(currentPath()).not.toContain("details=1");
+    expect(currentPath()).not.toContain("inspector=details");
 
     await page!.goForward();
     await page!.locator("#session-details").waitFor();
-    expect(currentPath()).toContain("details=1");
+    expect(currentPath()).toContain("inspector=details");
   });
 
   it("renames a session from the details panel", async () => {
@@ -3429,7 +3638,7 @@ describe("navigation history", () => {
       .waitFor({ timeout: 2_000 });
 
     const alignment = await page!.evaluate(() => {
-      const row = [...document.querySelectorAll(".chat-details .detail")].find(
+      const row = [...document.querySelectorAll(".inspector-details .detail")].find(
         (item) => item.querySelector("span")?.textContent === "Directory",
       );
       const value = row?.querySelector("strong");
@@ -3467,7 +3676,7 @@ describe("navigation history", () => {
         .click();
       await page!.waitForFunction(
         (expected) => {
-          const rows = [...document.querySelectorAll(".chat-details .detail")];
+          const rows = [...document.querySelectorAll(".inspector-details .detail")];
           const row = rows.find(
             (item) => item.querySelector("span")?.textContent === "Directory",
           );
@@ -3496,17 +3705,19 @@ describe("navigation history", () => {
   it("closes the desktop details column with Escape and restores focus", async () => {
     await page!.setViewportSize({ width: 1440, height: 900 });
     await openSession("Fix auth race in gateway");
-    // Above 1320px the column opens automatically with the session.
+    // Above 1320px the Inspector opens automatically with the session.
+    const inspector = page!.locator("#session-inspector");
+    const toggle = page!.getByRole("button", { name: /^Inspector/ });
     await page!.locator("#session-details").waitFor();
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator("#session-details").waitFor({ state: "hidden" });
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator("#session-details").waitFor();
+    await toggle.click();
+    await inspector.waitFor({ state: "hidden" });
+    await toggle.click();
+    await inspector.waitFor();
     await page!.keyboard.press("Escape");
-    await page!.locator("#session-details").waitFor({ state: "hidden" });
+    await inspector.waitFor({ state: "hidden" });
     expect(
       await page!.evaluate(() =>
-        document.activeElement?.classList.contains("topbar-details"),
+        document.activeElement?.classList.contains("topbar-inspector"),
       ),
     ).toBe(true);
   });
@@ -4641,8 +4852,8 @@ describe("local data", () => {
 describe("session export", () => {
   it("downloads a markdown transcript from the details panel", async () => {
     await openSession("Fix auth race in gateway");
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator(".chat-details").waitFor();
+    await ensureInspector("details");
+    await page!.locator("#session-details").waitFor();
 
     const [download] = await Promise.all([
       page!.waitForEvent("download"),
@@ -4662,8 +4873,8 @@ describe("session export", () => {
 describe("manual compaction", () => {
   it("queues a compaction from the details panel", async () => {
     await openSession("Fix auth race in gateway");
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator(".chat-details").waitFor();
+    await ensureInspector("details");
+    await page!.locator("#session-details").waitFor();
 
     await page!.getByRole("button", { name: "Compact context" }).click();
     await page!
@@ -4791,8 +5002,8 @@ describe("provider state", () => {
 describe("session lineage", () => {
   it("shows a fork under its parent and opens the parent", async () => {
     await openSession("Fix auth race in gateway");
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator(".chat-details").waitFor();
+    await ensureInspector("details");
+    await page!.locator("#session-inspector").waitFor();
     await page!.getByRole("button", { name: "Fork session" }).click();
 
     // Forking opens the new session and closes the sheet. The toggle state can
@@ -4800,13 +5011,24 @@ describe("session lineage", () => {
     await page!.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
     await page!.waitForTimeout(500);
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (await page!.locator(".chat-details").isVisible().catch(() => false)) break;
+      if (
+        await page!.locator("#session-inspector").isVisible().catch(() => false)
+      ) {
+        break;
+      }
       await page!
-        .getByRole("button", { name: "Details", exact: true })
+        .getByRole("button", { name: /^Inspector/ })
         .click();
       await page!.waitForTimeout(300);
     }
-    await page!.locator(".chat-details").waitFor({ timeout: 15_000 });
+    await page!.locator("#session-inspector").waitFor({ timeout: 15_000 });
+    const forkDetailsTab = page!.locator("#session-inspector").getByRole("tab", {
+      name: "Details",
+    });
+    if ((await forkDetailsTab.getAttribute("aria-selected")) !== "true") {
+      await forkDetailsTab.click();
+    }
+    await page!.locator("#session-details").waitFor({ timeout: 15_000 });
 
     // Wait for the panel to switch to the fork before reading the tree, or the
     // stale render for the parent is what gets clicked.
@@ -4935,8 +5157,7 @@ describe("session lineage", () => {
       },
     );
 
-    await page!.getByRole("button", { name: "Details", exact: true }).click();
-    await page!.locator(".chat-details").waitFor();
+    await ensureInspector("details");
     const group = page!.locator(".lineage-group-header");
     await group.waitFor({ timeout: 10_000 });
     await expect(group.getAttribute("aria-expanded")).resolves.toBe("false");
@@ -6492,8 +6713,8 @@ describe("archive session from details", () => {
     const current = page;
     const title = "Port hub to Rust";
     await openSession(title);
-    await current.getByRole("button", { name: "Details", exact: true }).click();
-    const details = current.locator("#session-details");
+    await ensureInspector("details");
+    const details = page!.locator("#session-details");
     await details.waitFor({ timeout: 10_000 });
 
     await details.getByRole("button", { name: "Archive", exact: true }).click();
@@ -6507,7 +6728,10 @@ describe("archive session from details", () => {
       )
       .toBe(1);
 
-    await details.getByRole("button", { name: "Close details" }).click();
+    await current
+      .locator("#session-inspector")
+      .getByRole("button", { name: "Close inspector" })
+      .click();
     await current.getByRole("button", { name: "Sessions", exact: true }).click();
     await expect
       .poll(
@@ -6536,7 +6760,7 @@ describe("archive session from details", () => {
       .first()
       .click();
     await current.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
-    await current.getByRole("button", { name: "Details", exact: true }).click();
+    await ensureInspector("details");
     const reopened = current.locator("#session-details");
     await reopened.waitFor({ timeout: 10_000 });
     await reopened.getByRole("button", { name: "Unarchive", exact: true }).click();
@@ -6550,7 +6774,10 @@ describe("archive session from details", () => {
       )
       .toBe(1);
 
-    await reopened.getByRole("button", { name: "Close details" }).click();
+    await current
+      .locator("#session-inspector")
+      .getByRole("button", { name: "Close inspector" })
+      .click();
     await current.getByRole("button", { name: "Sessions", exact: true }).click();
     await expect
       .poll(
@@ -6635,7 +6862,7 @@ describe("delete session from details", () => {
     if (!page) throw new Error("The E2E page is not ready");
     const current = page;
     await openSession("Fix auth race in gateway");
-    await current.getByRole("button", { name: "Details", exact: true }).click();
+    await ensureInspector("details");
     const details = current.locator("#session-details");
     await details.waitFor({ timeout: 10_000 });
 

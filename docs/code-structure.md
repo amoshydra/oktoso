@@ -727,7 +727,7 @@ Query parameters carry state that should survive reload, back, and forward:
 |---|---|
 | `/inbox` | `filter=all\|approval\|question\|unread\|error` |
 | `/sessions` | `new=1` opens the new-session panel |
-| `/sessions/:ref` | `details=1` opens the details panel or sheet |
+| `/sessions/:ref` | `inspector=details\|artifacts` opens the Inspector on that tab (`details=1` and `artifacts=1` also resolve) |
 | `/providers` | `add=1`, `edit=<providerID>` |
 | `/search` | `q`, `provider`, `status` |
 | `/login` | `next=/internal/path` |

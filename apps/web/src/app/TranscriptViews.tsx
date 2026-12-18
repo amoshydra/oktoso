@@ -46,7 +46,6 @@ import {
 import { messageCopyText } from "./chat-actions";
 import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
-import { trapTabKey } from "./focus";
 import { Icon } from "./Icon";
 import { buildLineageTree, type LineageKind, type LineageTreeNode } from "./lineage-tree";
 import { QuestionAnswerCard } from "./InboxView";
@@ -1951,7 +1950,6 @@ export const SessionDetails = memo(function SessionDetails(props: {
   interrupting: boolean;
   /** Prompt tokens of the newest turn, when the provider reported them. */
   context?: ContextReading;
-  onClose: () => void;
   onMarkRead: () => void;
   onInterrupt: () => void;
   onSessionUpdated: (session: Session) => void;
@@ -1996,11 +1994,6 @@ export const SessionDetails = memo(function SessionDetails(props: {
   const [moveError, setMoveError] = useState<string>();
   const renameButtonRef = useRef<HTMLButtonElement | null>(null);
   const moveButtonRef = useRef<HTMLButtonElement | null>(null);
-  const asideRef = useRef<HTMLElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-  const [overlay, setOverlay] = useState(() =>
-    window.matchMedia("(max-width: 1319px)").matches,
-  );
   const providerUrl =
     safeExternalURL(session.nativeUrl) ?? safeExternalURL(provider?.baseUrl);
   const tokens = session.tokens;
@@ -2058,60 +2051,6 @@ export const SessionDetails = memo(function SessionDetails(props: {
       cancelled = true;
     };
   }, [moving, props.client, provider?.capabilities.options, session.providerID]);
-
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 1319px)");
-    const onChange = () => setOverlay(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    // The overlay is a modal sheet and takes focus when it opens. Returning
-    // focus after a deliberate close belongs to the route owner, so switching
-    // to another panel does not pull focus back to an older opener.
-    if (window.matchMedia("(max-width: 1319px)").matches) {
-      closeRef.current?.focus();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!overlay) return;
-    // The overlay is a modal sheet. Escape closes it; the FilePreview and
-    // composer sheets stop their own Escape before it reaches this listener.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      props.onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [overlay, props.onClose]);
-
-  useEffect(() => {
-    if (!overlay) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      // A sheet opened above details owns Tab until it closes.
-      if (document.querySelector(".file-preview, .composer-sheet")) return;
-      trapTabKey(event, asideRef.current);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [overlay]);
-
-  useEffect(() => {
-    if (overlay) return;
-    // Above 1320px details is a column, not a modal, but Escape remains a
-    // shortcut. Nested previews and composer sheets stop their own Escape
-    // before it reaches this listener.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      props.onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [overlay, props.onClose]);
 
   const copyReference = async () => {
     setNotice(undefined);
@@ -2328,29 +2267,7 @@ export const SessionDetails = memo(function SessionDetails(props: {
   };
 
   return (
-    <aside
-      className="chat-details"
-      id="session-details"
-      role={overlay ? "dialog" : undefined}
-      aria-modal={overlay ? true : undefined}
-      aria-labelledby="session-details-title"
-      ref={asideRef}
-    >
-      <div className="chat-details-head">
-        <div className="chat-details-title" id="session-details-title">
-          Session details
-        </div>
-        <button
-          className="icon-btn"
-          type="button"
-          onClick={props.onClose}
-          aria-label="Close details"
-          ref={closeRef}
-        >
-          <Icon name="x" size={16} />
-        </button>
-      </div>
-
+    <>
       <div className="chat-details-body">
         {provider?.capabilities.rename ? (
           <section className="chat-details-section">
@@ -2905,7 +2822,7 @@ export const SessionDetails = memo(function SessionDetails(props: {
           {compactError ?? exportError ?? forkError ?? notice ?? ""}
         </span>
       </div>
-    </aside>
+    </>
   );
 });
 

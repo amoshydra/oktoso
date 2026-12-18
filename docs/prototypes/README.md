@@ -106,8 +106,9 @@ product.
   Synthetic data only.
 - [Session work review](session-work-review.html) — a detailed interactive
   proposal for the audit's work-review revisions. Compare **Inspector tabs**
-  (Details and Artifacts share one right-slot Inspector) with **Two doors**
-  (separate Ask, Artifacts, and Details topbar controls). The Details tab
+  (Details and Artifacts share one right-slot Inspector; shipped as
+  `design-v1.130`) with **Two doors** (the earlier separate Ask, Artifacts, and
+  Details topbar controls). The Details tab
   mirrors the current session details panel: inline Rename, Connection with
   reference copy, Working context with Move session / New session, Data
   exports, Lineage tree, State, Usage, Lifecycle archive, Danger delete

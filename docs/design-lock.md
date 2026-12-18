@@ -1,12 +1,13 @@
-# Design Lock — v1.129
+# Design Lock — v1.130
 
 Status: **frozen**.
 
-- Version: `design-v1.129`
-- Parent: `design-v1.128`
+- Version: `design-v1.130`
+- Parent: `design-v1.129`
 - Date: 2026-12-18
-- Git tag: `design-v1.129`
+- Git tag: `design-v1.130`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.130 scope: one right-slot Inspector with Details and Artifacts tabs and a single topbar toggle, replacing the separate Details and Artifacts controls.
 - v1.129 scope: previewable session-file links in Markdown open the validated file preview sheet instead of downloading; links without a preview kind still download.
 - v1.127 scope: design themes as CSS variables (Flight Deck, Broadside, Prism on top of the shipped Oktoso tokens, each with dark and light palettes) and the Settings → Appearance design picker.
 - v1.126 scope: provider state rows, the enable switch, the edit dialog, and disabled providers never being health-checked.
@@ -2720,3 +2721,50 @@ file preview sheet, matching the file mentions in message prose:
 and `notes/plan.md`: the preview sheet opens with the matching title, the HTML
 iframe carries `sandbox="allow-scripts"` and a `/preview/…/report.html` ticket
 URL, no download event fires, and Escape closes the sheet.
+
+## Single-door Inspector (v1.130)
+
+The session chat now has one right-slot Inspector instead of separate Details
+and Artifacts controls. The topbar carries one `Inspector` button with the
+layers icon and the artifact count when nonzero; Ask remains its own control.
+
+- **Tabs and state.** The Inspector header reads `Inspector` with the active
+  tab's subtitle (`Session details` or `Images and files from agent activity`),
+  one close control, and a two-tab bar (`Details`, `Artifacts n`). Both
+  tabpanels stay mounted while the Inspector is open. Switching tabs uses a
+  replace navigation and preserves filters, search, paging, inline Details
+  forms, and scroll positions; closing unmounts the Inspector and reopening
+  restores the last active tab. On wide screens the Inspector auto-opens on
+  Details; closing it stays closed for that history entry.
+- **Surface.** Above 1320px it is a 340px column beside the transcript; at
+  761–1319px a 360px right overlay with a scrim; at 760px and below a bottom
+  sheet capped at 86dvh. Overlay Inspector is `role="dialog"` with
+  `aria-modal="true"`, focuses `Close inspector` on open, traps Tab across
+  visible controls only (the hidden tabpanel is skipped), closes on Escape or
+  the scrim, and returns focus to the Inspector toggle. Desktop opens without
+  moving focus; Escape closes it back to the toggle. Inline Rename and Move
+  forms consume Escape first; Escape in the Artifacts search field clears the
+  query first. ArrowLeft/Right/Home/End move tab selection with focus.
+- **Routing.** Canonical chat links use `?inspector=details` or
+  `?inspector=artifacts`; legacy `?details=1` and `?artifacts=1` still resolve
+  to the matching tab, and `?inspector=1&tab=artifacts` is accepted. Opening
+  from the topbar on an overlay pushes one history entry so Back closes the
+  Inspector; switching tabs, closing on desktop, and closing via the toggle
+  replace. Ask closes the Inspector by replacing its entry.
+- **Unchanged.** Details and Artifacts content, actions, the native viewer and
+  preview dialogs, Show in chat locate ring, provider APIs, and visual tokens
+  are unchanged. The new `.session-inspector` wrapper reuses the sidebar
+  surface, border ladder, chip grammar, type roles, and radii.
+- **Prototype.** The single-door Inspector and full Details tab remain
+  demonstrated in `docs/prototypes/session-work-review.html`.
+
+**Verification.** The chat e2e adds a single-door test covering one topbar
+control, tab switching with state preservation (filter, search, inline rename
+draft, Details scroll), Escape precedence, arrow-key tab changes, last-tab
+reopen, and deep links to either tab; the existing artifact and Details suites
+drive the renamed Inspector controls and overlay Tab trap. Accessibility e2e
+passes all 19 tests, including the Inspector modal focus trap skipping the
+hidden tabpanel, and the unit suite passes 1,508 tests. The Inspector was
+reviewed live at 1440, 1024, 390, and 320px in dark and light: no horizontal
+overflow, no console or page errors, and the active tabpanel and close control
+stay inside the viewport.

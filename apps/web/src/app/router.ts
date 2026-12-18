@@ -2,6 +2,7 @@ import type { SessionStatus } from "@amoshydra/oktoso-contracts";
 
 export type SearchStatus = SessionStatus | "all";
 export type SearchScope = "sessions" | "messages";
+export type InspectorTab = "details" | "artifacts";
 
 export type Route =
   | { name: "foundation" }
@@ -10,9 +11,8 @@ export type Route =
   | {
       name: "chat";
       ref: string;
-      details: boolean;
-      /** Session artifacts panel, distinct from the details column. */
-      artifacts?: boolean;
+      /** Right-slot Inspector tab; absent when the Inspector is closed. */
+      inspector?: InspectorTab;
       preview?: string;
       attention?: string;
       /** Focus this message in the transcript, e.g. from search or the assistant. */
@@ -90,11 +90,27 @@ export function parseRoute(pathname: string, search = ""): Route | null {
           : undefined;
       const attention = params.get("attention");
       const message = params.get("message");
+      const legacyDetails = params.get("details") === "1";
+      const legacyArtifacts = params.get("artifacts") === "1";
+      const rawInspector = params.get("inspector");
+      const inspector: InspectorTab | undefined =
+        rawInspector === "details" || rawInspector === "artifacts"
+          ? rawInspector
+          : rawInspector === "1" || rawInspector === ""
+            ? params.get("tab") === "artifacts"
+              ? "artifacts"
+              : "details"
+            : rawInspector !== null
+              ? undefined
+              : legacyDetails
+                ? "details"
+                : legacyArtifacts
+                  ? "artifacts"
+                  : undefined;
       return {
         name: "chat",
         ref,
-        details: params.get("details") === "1",
-        ...(params.get("artifacts") === "1" ? { artifacts: true } : {}),
+        ...(inspector ? { inspector } : {}),
         ...(preview ? { preview } : {}),
         ...(attention ? { attention } : {}),
         ...(message && message.length <= 200 ? { message } : {}),
@@ -155,8 +171,7 @@ export function routeHref(route: Route): string {
     }
     case "chat": {
       const params = new URLSearchParams();
-      if (route.details) params.set("details", "1");
-      if (route.artifacts) params.set("artifacts", "1");
+      if (route.inspector) params.set("inspector", route.inspector);
       if (route.preview) params.set("preview", route.preview);
       if (route.attention) params.set("attention", route.attention);
       if (route.message) params.set("message", route.message);

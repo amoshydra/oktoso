@@ -4443,3 +4443,44 @@ download fallback.
 the matching title, the HTML frame carries `sandbox="allow-scripts"` and a
 `/preview/…/report.html` ticket URL, no download event fires, and Escape closes
 the sheet.
+
+## Single-door Inspector (2026-12-18)
+
+The session chat had two separate topbar controls and two separate right-slot
+panels: **Artifacts** and **Details**. Only one could be open at a time, and
+switching between them unmounted the previous panel, losing its filter, search,
+paging, and inline form state. The single-door revision merges them into one
+right-slot Inspector with a two-tab bar and one topbar **Inspector** toggle.
+
+- **Topbar and surface.** The layers-icon `Inspector` button replaces both
+  controls; its artifact count is omitted at zero and Ask stays separate.
+  Above 1320px the Inspector is a 340px column, at 761–1319px a 360px right
+  overlay, and at 760px and below a bottom sheet capped at 86dvh. The header
+  carries the title `Inspector`, the active tab subtitle, and one close control;
+  the tab bar shows `Details` and `Artifacts n`. The wrapper reuses the existing
+  surface, border, chip, type, and radius tokens; Details and Artifacts content
+  is unchanged.
+- **Tabs and state.** Both tabpanels stay mounted while the Inspector is open
+  and the inactive one is `hidden`; the wrapper remembers each panel's scroll
+  position across tab switches. Switching tabs replaces the current history
+  entry instead of pushing another, so Back still closes an overlay Inspector.
+  Closing unmounts the panel and reopening restores the last active tab. Wide
+  sessions auto-open on Details. Canonical links use
+  `?inspector=details|artifacts`; legacy `?details=1` and `?artifacts=1` links
+  still resolve to the matching tab.
+- **Focus and keyboard.** Overlay Inspector is a labelled `role="dialog"` with
+  `aria-modal="true"`, moves focus to Close inspector on open, traps Tab across
+  visible controls only, closes on Escape or the scrim, and returns focus to the
+  topbar Inspector toggle. Desktop opens without moving focus and Escape closes
+  back to the toggle. ArrowLeft/Right/Home/End move tab selection and focus;
+  Escape cancels inline Rename or Move before closing the panel, and Escape in
+  the Artifacts search field clears the query first.
+
+**Verification.** The chat e2e adds a single-door test for the one topbar
+control, tab switching with preserved filter, search, inline rename draft and
+Details scroll, Escape precedence, arrow-key tab changes, last-tab reopen, and
+deep links to either tab; existing artifact and Details tests now drive the
+renamed Inspector controls, and the accessibility e2e verifies the overlay
+modal focus trap skips the hidden tabpanel. Unit tests, accessibility e2e, and
+live review at 1440, 1024, 390, and 320px in dark and light pass with no
+horizontal overflow or application console/page errors.

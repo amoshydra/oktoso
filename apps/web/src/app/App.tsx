@@ -103,6 +103,7 @@ import {
   DEFAULT_ROUTE,
   isInternalNext,
   parseRouteHref,
+  type InspectorTab,
   type Route,
   type SearchScope,
 } from "./router";
@@ -297,9 +298,10 @@ import {
   type TranscriptActions,
 } from "./TranscriptTimeline";
 import {
-  SessionArtifactsPanel,
+  SessionArtifactsContent,
   type SessionArtifact,
 } from "./SessionArtifacts";
+import { SessionInspector } from "./SessionInspector";
 import { createSessionArtifactsTracker } from "./session-artifacts";
 import { useStableHandlers } from "./use-stable-handlers";
 import { LiveWorkStatus, type LiveWorkItem } from "./LiveWorkStatus";
@@ -335,9 +337,8 @@ export function App() {
   const view = viewForRoute(route);
   const selectedSessionRef = route.name === "chat" ? route.ref : undefined;
   const chatOpen = route.name === "chat";
-  const detailsOpen = route.name === "chat" ? route.details : false;
-  const artifactsOpen =
-    route.name === "chat" ? route.artifacts === true && !route.details : false;
+  const inspectorTab = route.name === "chat" ? route.inspector : undefined;
+  const inspectorOpen = inspectorTab !== undefined;
   const previewPath = route.name === "chat" ? route.preview : undefined;
 
   const [theme, setTheme] = useState(
@@ -432,14 +433,12 @@ export function App() {
   const soundSeeded = useRef(false);
   const contentRef = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const detailsToggleRef = useRef<HTMLButtonElement | null>(null);
-  const focusDetailsOnClose = useRef(false);
-  const detailsWasOpen = useRef(detailsOpen);
+  const inspectorToggleRef = useRef<HTMLButtonElement | null>(null);
+  const lastInspectorTabRef = useRef<InspectorTab>(inspectorTab ?? "details");
   const routeRef = useRef(route);
   routeRef.current = route;
-  const autoDetailsKey = useRef<string | undefined>(undefined);
-  const detailsPushed = useRef(false);
-  const artifactsPushed = useRef(false);
+  const autoInspectorKey = useRef<string | undefined>(undefined);
+  const inspectorPushed = useRef(false);
 
   useEffect(() => installSoundUnlock(), []);
 
@@ -485,50 +484,26 @@ export function App() {
 
   useEffect(() => {
     if (route.name !== "chat") {
-      autoDetailsKey.current = undefined;
-      detailsPushed.current = false;
-      artifactsPushed.current = false;
+      autoInspectorKey.current = undefined;
+      inspectorPushed.current = false;
       return;
     }
-    if (!route.artifacts) artifactsPushed.current = false;
-    if (route.details || route.artifacts) {
-      autoDetailsKey.current = routeKey;
+    if (route.inspector) {
+      autoInspectorKey.current = routeKey;
+      lastInspectorTabRef.current = route.inspector;
       return;
     }
-    if (autoDetailsKey.current === routeKey) return;
-    autoDetailsKey.current = routeKey;
-    detailsPushed.current = false;
+    if (autoInspectorKey.current === routeKey) return;
+    autoInspectorKey.current = routeKey;
+    inspectorPushed.current = false;
     if (navigationType === "pop") return;
     if (!window.matchMedia("(min-width: 1320px)").matches) return;
-    navigate({ ...route, details: true }, { replace: true });
+    navigate({ ...route, inspector: "details" }, { replace: true });
   }, [route, routeKey, navigationType, navigate]);
 
   useEffect(() => {
     setArtifactCount(0);
   }, [selectedSessionRef]);
-
-  useEffect(() => {
-    const wasOpen = detailsWasOpen.current;
-    detailsWasOpen.current = detailsOpen;
-    if (wasOpen && !detailsOpen && focusDetailsOnClose.current) {
-      focusDetailsOnClose.current = false;
-      detailsToggleRef.current?.focus({ preventScroll: true });
-    }
-    if (!detailsOpen) focusDetailsOnClose.current = false;
-  }, [detailsOpen]);
-
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 1319px)");
-    const onChange = () => {
-      if (!query.matches) return;
-      const current = routeRef.current;
-      if (current.name !== "chat" || !current.details) return;
-      detailsPushed.current = false;
-      navigate({ ...current, details: false }, { replace: true });
-    };
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, [navigate]);
 
   useEffect(() => {
     const query = window.matchMedia("(min-width: 761px)");
@@ -565,7 +540,7 @@ export function App() {
     if (current.name === "search") return;
     if (
       current.name === "chat" &&
-      current.details &&
+      current.inspector &&
       window.matchMedia("(max-width: 1319px)").matches
     ) {
       return;
@@ -638,7 +613,6 @@ export function App() {
         {
           name: "chat",
           ref,
-          details: false,
           ...(options?.message ? { message: options.message } : {}),
           ...(options?.attention ? { attention: options.attention } : {}),
         },
@@ -685,15 +659,12 @@ export function App() {
   const openAssistant = useCallback(
     (next: AssistantHistoryState) => {
       const current = routeRef.current;
-      const swapped = Boolean(
-        current.name === "chat" &&
-          (current.details || current.artifacts),
-      );
+      const swapped = current.name === "chat" && Boolean(current.inspector);
       let base: Route = current;
-      if (current.name === "chat") {
-        if (current.artifacts) artifactsPushed.current = false;
-        const { artifacts: _artifacts, ...withoutArtifacts } = current;
-        base = { ...withoutArtifacts, details: false };
+      if (current.name === "chat" && current.inspector) {
+        const { inspector: _inspector, ...withoutInspector } = current;
+        base = withoutInspector;
+        inspectorPushed.current = false;
       }
       navigate(base, {
         assistant: next,
@@ -715,66 +686,44 @@ export function App() {
     backTo({ name: "sessions" });
   }, [assistant, backTo, closeAssistant]);
 
-  const setDetailsOpen = useCallback(
-    (open: boolean) => {
+  const openInspector = useCallback(
+    (tab: InspectorTab) => {
       const current = routeRef.current;
       if (current.name !== "chat") return;
+      lastInspectorTabRef.current = tab;
+      if (current.inspector === tab) return;
+      const next = { ...current, inspector: tab };
+      if (current.inspector) {
+        // Switching tabs replaces the open Inspector entry instead of
+        // stacking another history step.
+        navigate(next, { replace: true });
+        return;
+      }
       const wide = window.matchMedia("(min-width: 1320px)").matches;
-      if (open && current.artifacts) {
-        const { artifacts: _artifacts, ...withoutArtifacts } = current;
-        artifactsPushed.current = false;
-        detailsPushed.current = false;
-        focusDetailsOnClose.current = false;
-        navigate({ ...withoutArtifacts, details: true }, { replace: true });
-        return;
-      }
-      const next = { ...current, details: open };
-      if (open) {
-        focusDetailsOnClose.current = false;
-        detailsPushed.current = !wide;
-        navigate(next, { replace: wide });
-        return;
-      }
-      focusDetailsOnClose.current = true;
-      if (detailsPushed.current) {
-        detailsPushed.current = false;
-        backTo({ name: "chat", ref: current.ref, details: false });
-        return;
-      }
-      navigate(next, { replace: true });
+      inspectorPushed.current = !wide;
+      navigate(next, { replace: wide });
     },
-    [backTo, navigate],
+    [navigate],
   );
 
-  const setArtifactsOpen = useCallback(
-    (open: boolean) => {
-      const current = routeRef.current;
-      if (current.name !== "chat") return;
-      const wide = window.matchMedia("(min-width: 1320px)").matches;
-      if (open) {
-        const swappedFromDetails = current.details;
-        if (swappedFromDetails) detailsPushed.current = false;
-        artifactsPushed.current = !swappedFromDetails && !wide;
-        navigate(
-          {
-            ...current,
-            details: false,
-            artifacts: true,
-          },
-          { replace: swappedFromDetails || wide },
-        );
-        return;
-      }
-      const { artifacts: _artifacts, ...withoutArtifacts } = current;
-      if (artifactsPushed.current) {
-        artifactsPushed.current = false;
-        backTo(withoutArtifacts);
-        return;
-      }
-      navigate(withoutArtifacts, { replace: true });
+  const setInspectorTab = useCallback(
+    (tab: InspectorTab) => {
+      openInspector(tab);
     },
-    [backTo, navigate],
+    [openInspector],
   );
+
+  const closeInspector = useCallback(() => {
+    const current = routeRef.current;
+    if (current.name !== "chat" || !current.inspector) return;
+    const { inspector: _inspector, ...withoutInspector } = current;
+    if (inspectorPushed.current) {
+      inspectorPushed.current = false;
+      backTo(withoutInspector);
+      return;
+    }
+    navigate(withoutInspector, { replace: true });
+  }, [backTo, navigate]);
 
   const signOut = useCallback(() => {
     signingOut.current = true;
@@ -1241,45 +1190,31 @@ export function App() {
           ) : null}
           {chatOpen && activeSession ? (
             <button
-              className="btn small topbar-artifacts"
+              className="btn small topbar-inspector"
               type="button"
-              aria-expanded={artifactsOpen}
-              aria-controls={artifactsOpen ? "session-artifacts" : undefined}
+              ref={inspectorToggleRef}
+              aria-expanded={inspectorOpen}
+              aria-controls={inspectorOpen ? "session-inspector" : undefined}
               aria-label={
                 artifactCount > 0
-                  ? `Artifacts, ${artifactCount} ${artifactCount === 1 ? "item" : "items"}`
-                  : "Artifacts"
+                  ? `Inspector, ${artifactCount} ${artifactCount === 1 ? "item" : "items"}`
+                  : "Inspector"
               }
-              title="Images and files from agent activity"
+              title="Session details and artifacts"
               onClick={() => {
-                if (artifactsOpen) {
-                  setArtifactsOpen(false);
+                if (inspectorOpen) {
+                  closeInspector();
                   return;
                 }
                 if (assistant) closeAssistant();
-                setArtifactsOpen(true);
+                openInspector(lastInspectorTabRef.current);
               }}
             >
               <Icon name="layers" size={14} />
-              <span className="topbar-artifacts-label">Artifacts</span>
+              <span className="topbar-inspector-label">Inspector</span>
               {artifactCount > 0 ? (
-                <span className="topbar-artifacts-count">{artifactCount}</span>
+                <span className="topbar-inspector-count">{artifactCount}</span>
               ) : null}
-            </button>
-          ) : null}
-          {chatOpen && activeSession ? (
-            <button
-              className="btn small topbar-details"
-              type="button"
-              ref={detailsToggleRef}
-              aria-expanded={detailsOpen}
-              aria-controls={detailsOpen ? "session-details" : undefined}
-              onClick={() => {
-                if (!detailsOpen && assistant) closeAssistant();
-                setDetailsOpen(!detailsOpen);
-              }}
-            >
-              Details
             </button>
           ) : null}
           <span className={`status-chip topbar-live ${connectionClass(connection)}`}>
@@ -1385,8 +1320,7 @@ export function App() {
                     sessionRef={selectedSessionRef}
                     events={sessionEvents}
                     providers={providers}
-                    detailsOpen={detailsOpen}
-                    artifactsOpen={artifactsOpen}
+                    inspectorTab={inspectorTab}
                     previewPath={previewPath}
                     onPreviewClose={
                       route.name === "chat"
@@ -1397,8 +1331,8 @@ export function App() {
                             )
                         : undefined
                     }
-                    onDetailsOpenChange={setDetailsOpen}
-                    onArtifactsOpenChange={setArtifactsOpen}
+                    onInspectorTabChange={setInspectorTab}
+                    onInspectorClose={closeInspector}
                     onArtifactCountChange={setArtifactCount}
                     onSessionChange={setActiveSession}
                     onOpenSession={openSession}
@@ -1587,9 +1521,7 @@ export function App() {
                 <PlaybackSettingsPanel />
                 <AutomationSettingsPanel
                   client={client as HubClient}
-                  onOpenSession={(ref) =>
-                    navigate({ name: "chat", ref, details: false })
-                  }
+                  onOpenSession={(ref) => navigate({ name: "chat", ref })}
                 />
                 {diagnosticsPanel}
               </>
@@ -1861,12 +1793,12 @@ function SessionDetail(props: {
   sessionRef: string;
   events: HubEvent[];
   providers: Provider[];
-  detailsOpen: boolean;
-  artifactsOpen: boolean;
+  /** Active Inspector tab, or undefined when the Inspector is closed. */
+  inspectorTab?: InspectorTab;
   previewPath?: string;
   onPreviewClose?: () => void;
-  onDetailsOpenChange: (open: boolean) => void;
-  onArtifactsOpenChange: (open: boolean) => void;
+  onInspectorTabChange: (tab: InspectorTab) => void;
+  onInspectorClose: () => void;
   onArtifactCountChange: (count: number) => void;
   onSessionChange: (session: Session | undefined) => void;
   onOpenSession: (ref: string) => void;
@@ -4921,10 +4853,6 @@ function SessionDetail(props: {
     () => artifactsTracker.update(transcriptMessages, session?.directory),
     [artifactsTracker, transcriptMessages, session?.directory],
   );
-  const closeArtifacts = useCallback(
-    () => props.onArtifactsOpenChange(false),
-    [props.onArtifactsOpenChange],
-  );
   const artifactFocusToken = useRef(0);
   const [artifactFocus, setArtifactFocus] = useState<{
     messageId: string;
@@ -4935,7 +4863,7 @@ function SessionDetail(props: {
     (artifact: SessionArtifact) => {
       artifactFocusToken.current += 1;
       if (window.matchMedia("(max-width: 1319px)").matches) {
-        props.onArtifactsOpenChange(false);
+        props.onInspectorClose();
       }
       setArtifactFocus({
         messageId: artifact.ref.messageId,
@@ -4943,7 +4871,7 @@ function SessionDetail(props: {
         token: artifactFocusToken.current,
       });
     },
-    [props.onArtifactsOpenChange],
+    [props.onInspectorClose],
   );
   useEffect(() => {
     props.onArtifactCountChange(sessionArtifacts.total);
@@ -5052,7 +4980,6 @@ function SessionDetail(props: {
 
   // Stable callbacks for the memoized details panel, same reason.
   const detailsActions = useStableHandlers({
-    close: () => props.onDetailsOpenChange(false),
     markRead: () => void markRead(),
     interrupt: () => void interrupt(),
     updated: (next: Session) => {
@@ -5288,7 +5215,7 @@ function SessionDetail(props: {
 
   return (
     <div
-      className={`chat-layout ${props.detailsOpen && session ? "details-open" : ""} ${props.artifactsOpen && session ? "artifacts-open" : ""}`}
+      className={`chat-layout ${props.inspectorTab && session ? "inspector-open" : ""}`}
     >
       <div className="chat-main">
         {loading && !session ? (
@@ -6659,41 +6586,39 @@ function SessionDetail(props: {
         ) : null}
       </div>
 
-      {session && props.artifactsOpen ? (
-        <SessionArtifactsPanel
-          artifacts={sessionArtifacts}
-          client={props.client}
-          resource={resource}
-          loading={loading || checking || phase === "loading"}
-          onClose={closeArtifacts}
-          onLocate={locateArtifact}
+      {session && props.inspectorTab ? (
+        <SessionInspector
+          tab={props.inspectorTab}
+          artifactCount={sessionArtifacts.total}
+          onTabChange={props.onInspectorTabChange}
+          onClose={props.onInspectorClose}
+          details={
+            <SessionDetails
+              client={props.client}
+              session={session}
+              provider={sessionProvider}
+              markingRead={markingRead}
+              interrupting={interrupting}
+              context={contextReading}
+              onMarkRead={detailsActions.markRead}
+              onInterrupt={detailsActions.interrupt}
+              onSessionUpdated={detailsActions.updated}
+              onSessionDeleted={detailsActions.deleted}
+              onMoveSession={detailsActions.move}
+              onNewSession={detailsActions.newSession}
+              onOpenSession={props.onOpenSession}
+            />
+          }
+          artifacts={
+            <SessionArtifactsContent
+              artifacts={sessionArtifacts}
+              client={props.client}
+              resource={resource}
+              loading={loading || checking || phase === "loading"}
+              onLocate={locateArtifact}
+            />
+          }
         />
-      ) : null}
-
-      {session && props.detailsOpen ? (
-        <>
-          <div
-            className="chat-details-scrim"
-            aria-hidden="true"
-            onClick={() => props.onDetailsOpenChange(false)}
-          />
-          <SessionDetails
-            client={props.client}
-            session={session}
-            provider={sessionProvider}
-            markingRead={markingRead}
-            interrupting={interrupting}
-            context={contextReading}
-            onClose={detailsActions.close}
-            onMarkRead={detailsActions.markRead}
-            onInterrupt={detailsActions.interrupt}
-            onSessionUpdated={detailsActions.updated}
-            onSessionDeleted={detailsActions.deleted}
-            onMoveSession={detailsActions.move}
-            onNewSession={detailsActions.newSession}
-            onOpenSession={props.onOpenSession}
-          />
-        </>
       ) : null}
 
       {session ? (

@@ -49,12 +49,12 @@ describe("parseRoute", () => {
     expect(
       parseRoute(
         "/sessions/desktop-opencode%3Ases%2Fa%20b",
-        "?details=1",
+        "?inspector=details",
       ),
     ).toEqual({
       name: "chat",
       ref: "desktop-opencode:ses/a b",
-      details: true,
+      inspector: "details",
     });
   });
 
@@ -62,12 +62,12 @@ describe("parseRoute", () => {
     expect(
       parseRoute(
         "/sessions/openwebui%3Achat_1",
-        "?details=1&preview=reports%2Freport.html",
+        "?inspector=details&preview=reports%2Freport.html",
       ),
     ).toEqual({
       name: "chat",
       ref: "openwebui:chat_1",
-      details: true,
+      inspector: "details",
       preview: "reports/report.html",
     });
     expect(
@@ -78,62 +78,84 @@ describe("parseRoute", () => {
     ).toEqual({
       name: "chat",
       ref: "openwebui:chat_1",
-      details: false,
     });
   });
 
-  it("carries the artifacts panel flag on a chat route", () => {
+  it("carries the Inspector tab on a chat route and accepts legacy links", () => {
     expect(
       parseRoute(
         "/sessions/desktop-opencode%3Ases_auth",
-        "?artifacts=1",
+        "?inspector=artifacts",
       ),
     ).toEqual({
       name: "chat",
       ref: "desktop-opencode:ses_auth",
-      details: false,
-      artifacts: true,
+      inspector: "artifacts",
     });
     expect(
       routeHref({
         name: "chat",
         ref: "desktop-opencode:ses_auth",
-        details: false,
-        artifacts: true,
+        inspector: "artifacts",
       }),
-    ).toBe(
-      "/sessions/desktop-opencode%3Ases_auth?artifacts=1",
-    );
+    ).toBe("/sessions/desktop-opencode%3Ases_auth?inspector=artifacts");
     expect(
       routeHref({
         name: "chat",
         ref: "desktop-opencode:ses_auth",
-        details: true,
-        artifacts: true,
+        inspector: "details",
       }),
-    ).toBe(
-      "/sessions/desktop-opencode%3Ases_auth?details=1&artifacts=1",
-    );
+    ).toBe("/sessions/desktop-opencode%3Ases_auth?inspector=details");
+    expect(
+      parseRoute("/sessions/desktop-opencode%3Ases_auth", "?inspector=1&tab=artifacts"),
+    ).toEqual({
+      name: "chat",
+      ref: "desktop-opencode:ses_auth",
+      inspector: "artifacts",
+    });
+    expect(
+      parseRoute("/sessions/desktop-opencode%3Ases_auth", "?artifacts=1"),
+    ).toEqual({
+      name: "chat",
+      ref: "desktop-opencode:ses_auth",
+      inspector: "artifacts",
+    });
+    expect(
+      parseRoute("/sessions/desktop-opencode%3Ases_auth", "?details=1"),
+    ).toEqual({
+      name: "chat",
+      ref: "desktop-opencode:ses_auth",
+      inspector: "details",
+    });
   });
 
   it("carries a notification attention deep link", () => {
     expect(
       parseRoute(
         "/sessions/desktop-opencode%3Ases_auth",
-        "?attention=att_1&details=1",
+        "?attention=att_1&inspector=details",
       ),
     ).toEqual({
       name: "chat",
       ref: "desktop-opencode:ses_auth",
       attention: "att_1",
-      details: true,
+      inspector: "details",
     });
 
     expect(
       routeHref({
         name: "chat",
         ref: "desktop-opencode:ses_auth",
-        details: false,
+        inspector: "details",
+        attention: "att_1",
+      }),
+    ).toBe(
+      "/sessions/desktop-opencode%3Ases_auth?inspector=details&attention=att_1",
+    );
+    expect(
+      routeHref({
+        name: "chat",
+        ref: "desktop-opencode:ses_auth",
         attention: "att_1",
       }),
     ).toBe("/sessions/desktop-opencode%3Ases_auth?attention=att_1");
@@ -148,7 +170,6 @@ describe("parseRoute", () => {
     ).toEqual({
       name: "chat",
       ref: "desktop-opencode:ses_auth",
-      details: false,
       message: "msg_2167f1db5001WhDT9YJYPDxK0k",
     });
 
@@ -156,7 +177,6 @@ describe("parseRoute", () => {
       routeHref({
         name: "chat",
         ref: "desktop-opencode:ses_auth",
-        details: false,
         message: "msg_2167f1db5001WhDT9YJYPDxK0k",
       }),
     ).toBe(
@@ -234,7 +254,7 @@ describe("routeHref", () => {
       { name: "inbox", filter: "unread" },
       { name: "sessions", newSession: true },
       { name: "sessions", newSession: false },
-      { name: "chat", ref: "openwebui:chat_1", details: true },
+      { name: "chat", ref: "openwebui:chat_1", inspector: "details" },
       {
         name: "search",
         query: "auth race",
@@ -278,13 +298,12 @@ describe("routeHref", () => {
 
   it("encodes session references", () => {
     expect(
-      routeHref({ name: "chat", ref: "desktop-opencode:ses/a b", details: true }),
-    ).toBe("/sessions/desktop-opencode%3Ases%2Fa%20b?details=1");
+      routeHref({ name: "chat", ref: "desktop-opencode:ses/a b", inspector: "details" }),
+    ).toBe("/sessions/desktop-opencode%3Ases%2Fa%20b?inspector=details");
     expect(
       routeHref({
         name: "chat",
         ref: "openwebui:chat_1",
-        details: false,
         preview: "reports/report.html",
       }),
     ).toBe(

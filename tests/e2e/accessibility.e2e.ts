@@ -485,23 +485,23 @@ describe("inbox filters", () => {
 });
 
 describe("modal focus handling", () => {
-  it("traps Tab in the details sheet and restores focus to its opener", async () => {
+  it("traps Tab in the Inspector sheet and restores focus to its opener", async () => {
     const current = requirePage();
     await current.setViewportSize({ width: 390, height: 844 });
     await openSession("Fix auth race in gateway");
 
-    const toggle = current.getByRole("button", { name: "Details", exact: true });
+    const toggle = current.getByRole("button", { name: /^Inspector/ });
     await toggle.focus();
     await toggle.click();
 
-    const sheet = current.getByRole("dialog", { name: "Session details" });
+    const sheet = current.getByRole("dialog", { name: "Inspector" });
     await sheet.waitFor({ timeout: 3_000 });
     await expect(sheet.getAttribute("aria-modal")).resolves.toBe("true");
     await expect(
       current.evaluate(() =>
         Boolean(
           document
-            .querySelector("#session-details")
+            .querySelector("#session-inspector")
             ?.contains(document.activeElement),
         ),
       ),
@@ -513,17 +513,38 @@ describe("modal focus handling", () => {
       current.evaluate(() =>
         Boolean(
           document
-            .querySelector("#session-details")
+            .querySelector("#session-inspector")
             ?.contains(document.activeElement),
         ),
       ),
     ).resolves.toBe(true);
 
+    // Forward from the last visible Details control wraps to the close
+    // control; controls in the hidden Artifacts tab are skipped.
+    const detailsPanel = current.locator("#session-details");
+    await detailsPanel.getByRole("button", { name: "Mark read" }).focus();
+    await current.keyboard.press("Tab");
+    await expect
+      .poll(() =>
+        current.evaluate(() => ({
+          inside: Boolean(
+            document
+              .querySelector("#session-inspector")
+              ?.contains(document.activeElement),
+          ),
+          hiddenArtifacts: Boolean(
+            document.activeElement?.closest("#session-artifacts"),
+          ),
+          name: document.activeElement?.getAttribute("aria-label"),
+        })),
+      )
+      .toEqual({ inside: true, hiddenArtifacts: false, name: "Close inspector" });
+
     await current.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden", timeout: 3_000 });
     await expect(
       current.evaluate(() =>
-        Boolean(document.activeElement?.classList.contains("topbar-details")),
+        Boolean(document.activeElement?.classList.contains("topbar-inspector")),
       ),
     ).resolves.toBe(true);
   });
@@ -583,11 +604,11 @@ describe("accessible names", () => {
     ).resolves.toBe(1);
 
     await current.setViewportSize({ width: 390, height: 844 });
-    await current.getByRole("button", { name: "Details", exact: true }).click();
-    await current.getByRole("dialog", { name: "Session details" }).waitFor();
-    await expect(unnamedControls(), "details icon-only controls").resolves.toEqual([]);
+    await current.getByRole("button", { name: /^Inspector/ }).click();
+    await current.getByRole("dialog", { name: "Inspector" }).waitFor();
+    await expect(unnamedControls(), "inspector icon-only controls").resolves.toEqual([]);
     await expect(
-      current.getByRole("button", { name: "Close details" }).count(),
+      current.getByRole("button", { name: "Close inspector" }).count(),
     ).resolves.toBe(1);
   });
 

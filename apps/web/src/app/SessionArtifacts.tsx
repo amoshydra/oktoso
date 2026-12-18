@@ -63,12 +63,6 @@ function artifactMatches(artifact: SessionArtifact, query: string): boolean {
   );
 }
 
-function isModalOpen(): boolean {
-  return Boolean(
-    document.querySelector(".file-preview, .media-viewer, .composer-sheet"),
-  );
-}
-
 function useArtifactImageSource(
   artifact: SessionImageArtifact,
   client: HubClient,
@@ -403,17 +397,16 @@ function ArtifactPreviewSheet(props: {
   );
 }
 
-export interface SessionArtifactsPanelProps {
+export interface SessionArtifactsContentProps {
   artifacts: SessionArtifacts;
   client: HubClient;
   resource: ResourceContext;
   loading?: boolean;
-  onClose: () => void;
   onLocate: (artifact: SessionArtifact) => void;
 }
 
-export const SessionArtifactsPanel = memo(function SessionArtifactsPanel(
-  props: SessionArtifactsPanelProps,
+export const SessionArtifactsContent = memo(function SessionArtifactsContent(
+  props: SessionArtifactsContentProps,
 ) {
   const { artifacts } = props;
   const [filter, setFilter] = useState<Filter>("all");
@@ -421,76 +414,7 @@ export const SessionArtifactsPanel = memo(function SessionArtifactsPanel(
   const [imageLimit, setImageLimit] = useState(IMAGE_PAGE);
   const [fileLimit, setFileLimit] = useState(FILE_PAGE);
   const [previewId, setPreviewId] = useState<string>();
-  const [overlay, setOverlay] = useState(() =>
-    window.matchMedia("(max-width: 1319px)").matches,
-  );
-  const asideRef = useRef<HTMLElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const openerRef = useRef<HTMLElement | null>(
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
-  const onCloseRef = useRef(props.onClose);
-  onCloseRef.current = props.onClose;
-
-  useEffect(() => {
-    // The panel opens from an explicit action, so it takes focus for keyboard
-    // users in both the sidebar and the overlay layouts.
-    closeRef.current?.focus();
-  }, []);
-
-  const closePanel = () => {
-    const opener = openerRef.current;
-    const focusableOpener =
-      opener &&
-      opener.isConnected &&
-      opener.matches(
-        'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      )
-        ? opener
-        : null;
-    onCloseRef.current();
-    const target =
-      focusableOpener ?? document.querySelector<HTMLElement>(".topbar-artifacts");
-    target?.focus({ preventScroll: true });
-  };
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 1319px)");
-    const onChange = () => setOverlay(media.matches);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (isModalOpen()) return;
-      if (document.activeElement === searchRef.current && query) {
-        event.preventDefault();
-        setQuery("");
-        setImageLimit(IMAGE_PAGE);
-        setFileLimit(FILE_PAGE);
-        return;
-      }
-      event.preventDefault();
-      closePanel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [query]);
-
-  useEffect(() => {
-    if (!overlay) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || isModalOpen()) return;
-      trapTabKey(event, asideRef.current);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [overlay]);
 
   const trimmedQuery = query.trim();
   const images = artifacts.images;
@@ -693,115 +617,87 @@ export const SessionArtifactsPanel = memo(function SessionArtifactsPanel(
 
   return (
     <>
-      <div
-        className="session-artifacts-scrim"
-        aria-hidden="true"
-        onClick={closePanel}
-      />
-      <aside
-        className="session-artifacts"
-        id="session-artifacts"
-        aria-label="Artifacts"
-        {...(overlay
-          ? { role: "dialog", "aria-modal": true, "aria-labelledby": "session-artifacts-title" }
-          : {})}
-        ref={asideRef}
-      >
-        <header className="session-artifacts-head">
-          <div className="session-artifacts-head-main">
-            <h2 className="session-artifacts-title" id="session-artifacts-title">
-              Artifacts
-            </h2>
-            <p className="session-artifacts-sub">
-              Images and files from agent activity
+      <div className="session-artifacts-controls">
+        <div
+          className="artifact-filters"
+          role="group"
+          aria-label="Filter artifacts"
+        >
+          {(
+            [
+              ["all", "All", artifacts.total],
+              ["images", "Images", artifacts.images.length],
+              ["files", "Files", artifacts.files.length],
+            ] as const
+          ).map(([value, label, count]) => (
+            <button
+              className={`chip artifact-chip${filter === value ? " active" : ""}`}
+              type="button"
+              key={value}
+              aria-pressed={filter === value}
+              onClick={() => changeFilter(value)}
+            >
+              {label}
+              <span className="artifact-chip-count">{count}</span>
+            </button>
+          ))}
+        </div>
+        <label className="artifact-search">
+          <Icon name="search" size={14} />
+          <input
+            className="artifact-search-input"
+            ref={searchRef}
+            type="search"
+            value={query}
+            placeholder="Filter by name or path"
+            aria-label="Filter artifacts by name or path"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => changeQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !query) return;
+              event.preventDefault();
+              event.stopPropagation();
+              changeQuery("");
+            }}
+          />
+        </label>
+      </div>
+      <div className="session-artifacts-body">
+        <span className="sr-only" role="status" aria-live="polite">
+          {statusText}
+        </span>
+        {sections.length > 0 ? (
+          sections
+        ) : props.loading && !trimmedQuery ? (
+          <div className="session-artifacts-empty" aria-busy="true">
+            <Icon name="search" size={22} />
+            <p>Loading activity…</p>
+          </div>
+        ) : (
+          <div className="session-artifacts-empty">
+            <Icon name="search" size={22} />
+            <h3>{trimmedQuery ? "No matches" : "Nothing yet"}</h3>
+            <p>
+              {trimmedQuery
+                ? `Nothing in loaded activity matches “${trimmedQuery}”.`
+                : "Images and files the agent reads, writes, or edits in the loaded transcript will appear here."}
             </p>
-          </div>
-          <button
-            className="icon-btn session-artifacts-close"
-            type="button"
-            ref={closeRef}
-            aria-label="Close artifacts"
-            onClick={closePanel}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </header>
-        <div className="session-artifacts-controls">
-          <div
-            className="artifact-filters"
-            role="group"
-            aria-label="Filter artifacts"
-          >
-            {(
-              [
-                ["all", "All", artifacts.total],
-                ["images", "Images", artifacts.images.length],
-                ["files", "Files", artifacts.files.length],
-              ] as const
-            ).map(([value, label, count]) => (
+            {trimmedQuery ? (
               <button
-                className={`chip artifact-chip${filter === value ? " active" : ""}`}
+                className="btn small"
                 type="button"
-                key={value}
-                aria-pressed={filter === value}
-                onClick={() => changeFilter(value)}
+                onClick={() => {
+                  changeQuery("");
+                  searchRef.current?.focus();
+                }}
               >
-                {label}
-                <span className="artifact-chip-count">{count}</span>
+                Clear search
               </button>
-            ))}
+            ) : null}
           </div>
-          <label className="artifact-search">
-            <Icon name="search" size={14} />
-            <input
-              className="artifact-search-input"
-              ref={searchRef}
-              type="search"
-              value={query}
-              placeholder="Filter by name or path"
-              aria-label="Filter artifacts by name or path"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => changeQuery(event.currentTarget.value)}
-            />
-          </label>
-        </div>
-        <div className="session-artifacts-body">
-          <span className="sr-only" role="status" aria-live="polite">
-            {statusText}
-          </span>
-          {sections.length > 0 ? (
-            sections
-          ) : props.loading && !trimmedQuery ? (
-            <div className="session-artifacts-empty" aria-busy="true">
-              <Icon name="search" size={22} />
-              <p>Loading activity…</p>
-            </div>
-          ) : (
-            <div className="session-artifacts-empty">
-              <Icon name="search" size={22} />
-              <h3>{trimmedQuery ? "No matches" : "Nothing yet"}</h3>
-              <p>
-                {trimmedQuery
-                  ? `Nothing in loaded activity matches “${trimmedQuery}”.`
-                  : "Images and files the agent reads, writes, or edits in the loaded transcript will appear here."}
-              </p>
-              {trimmedQuery ? (
-                <button
-                  className="btn small"
-                  type="button"
-                  onClick={() => {
-                    changeQuery("");
-                    searchRef.current?.focus();
-                  }}
-                >
-                  Clear search
-                </button>
-              ) : null}
-            </div>
-          )}
-        </div>
-      </aside>
+        )}
+      </div>
       {preview ? (
         <ArtifactPreviewSheet
           artifact={preview}

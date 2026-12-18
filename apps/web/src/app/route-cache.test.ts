@@ -21,11 +21,15 @@ describe("routeDataKey", () => {
   });
 
   it("keeps chat and search state distinct but stable", () => {
+    expect(routeDataKey({ name: "chat", ref: "desktop:ses/a b" })).toBe(
+      "/sessions/desktop%3Ases%2Fa%20b",
+    );
     expect(
-      routeDataKey({ name: "chat", ref: "desktop:ses/a b", details: false }),
-    ).toBe("/sessions/desktop%3Ases%2Fa%20b");
-    expect(
-      routeDataKey({ name: "chat", ref: "desktop:ses/a b", details: true }),
+      routeDataKey({
+        name: "chat",
+        ref: "desktop:ses/a b",
+        inspector: "artifacts",
+      }),
     ).toBe("/sessions/desktop%3Ases%2Fa%20b");
 
     const first = searchDataKey({
