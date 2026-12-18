@@ -770,117 +770,37 @@
         display: none !important;
       }
 
-      /* Details tab */
+      /* Details tab: the current production Details grammar. */
       .details-body {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 14px var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+        padding: var(--space-4);
       }
 
-      .details-section + .details-section {
-        margin-top: 18px;
-        padding-top: 14px;
-        border-top: 1px solid var(--border-subtle);
+      .details-body .detail {
+        padding-top: var(--space-2);
       }
 
-      .details-label {
-        margin: 0 0 8px;
-        color: var(--muted);
-        font-size: var(--text-2xs);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
-      .details-card {
-        display: grid;
-        gap: 8px;
-        padding: 10px 12px;
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-sm);
-        background: var(--surface);
-      }
-
-      .details-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
+      .details-body .detail strong {
+        overflow-wrap: anywhere;
         font-size: var(--text-sm);
+        line-height: 1.5;
       }
 
-      .details-row dt {
+      .details-body .detail > .status-chip,
+      .details-body .detail > .detail-chip {
+        align-self: flex-start;
+      }
+
+      .details-body .chat-details-section:last-child {
+        margin-bottom: 0;
+      }
+
+      .inspector-panel > .chat-details-actions {
+        position: static;
         flex: 0 0 auto;
-        color: var(--faint);
-        font-size: var(--text-xs);
-      }
-
-      .details-row dd {
-        min-width: 0;
-        margin: 0;
-        overflow: hidden;
-        color: var(--text);
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-        text-align: right;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .details-note {
-        margin: 0;
-        color: var(--muted);
-        font-size: var(--text-xs);
-        line-height: 1.55;
-      }
-
-      .details-summary {
-        display: grid;
-        gap: 10px;
-      }
-
-      .details-counts {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
-
-      .details-count {
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        padding: 8px 10px;
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius-sm);
-        background: var(--surface);
-      }
-
-      .details-count strong {
-        color: var(--text);
-        font-size: var(--text-lg);
-        font-weight: 600;
-        line-height: 1.2;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .details-count span {
-        color: var(--faint);
-        font-size: var(--text-2xs);
-        font-weight: 500;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-
-      .details-handoff {
-        display: grid;
-        justify-items: start;
-        gap: 8px;
-      }
-
-      .details-handoff .btn {
-        min-height: 32px;
       }
 
       /* ------------------------------------------------------------------
@@ -2463,39 +2383,8 @@
         </div>
 
         <section class="inspector-panel" id="panel-details" role="tabpanel" aria-labelledby="tab-details">
-          <div class="details-body">
-            <section class="details-section" aria-labelledby="details-context-label">
-              <h3 class="details-label" id="details-context-label">Working context</h3>
-              <dl class="details-card">
-                <div class="details-row"><dt>Project</dt><dd title="/home/me/reef-campaign">/home/me/reef-campaign</dd></div>
-                <div class="details-row"><dt>Branch</dt><dd>main</dd></div>
-                <div class="details-row"><dt>Provider</dt><dd>OpenCode</dd></div>
-                <div class="details-row"><dt>Agent</dt><dd>build</dd></div>
-                <div class="details-row"><dt>Model</dt><dd>sonnet</dd></div>
-                <div class="details-row"><dt>Status</dt><dd>idle</dd></div>
-              </dl>
-            </section>
-
-            <section class="details-section" aria-labelledby="details-review-label">
-              <h3 class="details-label" id="details-review-label">Work to review</h3>
-              <div class="details-summary">
-                <div class="details-counts" id="details-counts"></div>
-                <p class="details-note" id="details-scope-note"></p>
-                <div class="details-handoff">
-                  <button class="btn small" type="button" id="details-review-btn">Review artifacts</button>
-                </div>
-              </div>
-            </section>
-
-            <section class="details-section" aria-labelledby="details-session-label">
-              <h3 class="details-label" id="details-session-label">About this prototype</h3>
-              <p class="details-note">
-                Details and Artifacts share one right-slot Inspector here, so this summary can hand off to the review
-                surface without a third topbar control. Switch to <strong>Two doors</strong> in the top bar to compare
-                the separate buttons.
-              </p>
-            </section>
-          </div>
+          <div class="details-body" id="details-body"></div>
+          <footer class="chat-details-actions" id="details-actions"></footer>
         </section>
 
         <section class="inspector-panel" id="panel-artifacts" role="tabpanel" aria-labelledby="tab-artifacts" hidden>
@@ -2656,7 +2545,7 @@
           <li>
             <h3>From two doors to one Inspector</h3>
             <p class="note-row"><span class="note-tag">Old</span>Ask, Artifacts, and Details were separate topbar controls; only one right slot could be open, and at 320px the row crowded the title.</p>
-            <p class="note-row is-fix"><span class="note-tag">Now</span>Details and Artifacts share one right-slot Inspector with tabs; Ask stays separate. Switch to Two doors to compare.</p>
+            <p class="note-row is-fix"><span class="note-tag">Now</span>Details and Artifacts share one right-slot Inspector with tabs; Ask stays separate. The Details tab keeps the full current panel: rename, connection, working context, export, lineage, state, usage, lifecycle, danger, and pinned actions. Switch to Two doors to compare.</p>
             <p class="note-try"><strong>Try:</strong> switch modes, then open Inspector and flip tabs.</p>
           </li>
           <li>
@@ -2751,6 +2640,12 @@
         x: '<path d="M18 6 6 18M6 6l12 12"/>',
         "chevron-right": '<path d="m9 18 6-6-6-6"/>',
         "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+        "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+        copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        check: '<path d="m5 12 4 4L19 6"/>',
+        fork: '<circle cx="7" cy="5" r="2.1"/><circle cx="7" cy="19" r="2.1"/><circle cx="17" cy="9" r="2.1"/><path d="M7 7.1v9.8M17 11.1v2.9a4 4 0 0 1-4 4H9"/>',
+        subagent:
+          '<rect x="6" y="8.4" width="12" height="10" rx="2.4"/><path d="M12 8.4V5.6"/><circle cx="12" cy="4.4" r="1.6"/><path d="M9.4 13.2h.01M14.6 13.2h.01"/>',
         message:
           '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>',
       };
@@ -2792,6 +2687,52 @@
         if (hours < 24) return `${hours}h`;
         const days = Math.floor(hours / 24);
         return `${days}d`;
+      }
+
+      function formatDateTime(at) {
+        return new Date(at).toLocaleString([], {
+          dateStyle: "medium",
+          timeStyle: "short",
+        });
+      }
+
+      function fileDateStamp(at) {
+        const date = new Date(at);
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${date.getFullYear()}-${month}-${day}`;
+      }
+
+      function slugify(value) {
+        return (
+          String(value ?? "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "session"
+        );
+      }
+
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          // Clipboard writes can be blocked in a sandboxed preview frame.
+        }
+        try {
+          const field = document.createElement("textarea");
+          field.value = text;
+          field.setAttribute("readonly", "");
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.append(field);
+          field.select();
+          const copied = document.execCommand("copy");
+          field.remove();
+          return copied;
+        } catch {
+          return false;
+        }
       }
 
       const OP_META = {
@@ -3535,6 +3476,56 @@ reef_shark,Carcharhinus,28,cruiser`;
         item.latestAgo = latest?.ago ?? 0;
       }
 
+      const SESSION_DETAILS = {
+        sessionRef: "desktop-opencode:ses_reef",
+        nativeID: "ses_reef",
+        provider: "OpenCode",
+        origin: "Telegram",
+        endpoint: "http://127.0.0.1:4096",
+        project: "/home/me/reef-campaign",
+        directory: "/home/me/reef-campaign",
+        directories: ["/home/me/reef-campaign", "/home/me/reef-campaign/worktrees/poster-pass"],
+        agent: "build",
+        model: "sonnet",
+        parentRef: "desktop-opencode:ses_brief",
+        cost: "$0.42",
+        tokens: "14,200 in · 1,380 out · 15,580 total",
+        context: "16k of 200k · 8%",
+        createdAt: NOW - 56 * 60_000,
+        updatedAt: NOW - 60_000,
+      };
+
+      const INITIAL_TITLE = "Reef campaign poster set";
+
+      const details = {
+        title: INITIAL_TITLE,
+        renaming: false,
+        titleDraft: "",
+        renameBusy: false,
+        renameError: "",
+        directory: SESSION_DETAILS.directory,
+        moving: false,
+        moveDraft: "",
+        moveBusy: false,
+        moveError: "",
+        archived: false,
+        archiveBusy: false,
+        archiveError: "",
+        deleteOpen: false,
+        deleteBusy: false,
+        deleteError: "",
+        copied: false,
+        copyTimer: null,
+        notice: "",
+        noticeTimer: null,
+        compacting: false,
+        markingRead: false,
+        forking: false,
+        subagentsOpen: false,
+        timers: [],
+        escapeHandledAt: 0,
+      };
+
       // ---------------------------------------------------------------------
       // State
       // ---------------------------------------------------------------------
@@ -3546,6 +3537,7 @@ reef_shark,Carcharhinus,28,cruiser`;
         filter: "all", // "all" | "images" | "files"
         query: "",
         artifactsScrollTop: 0,
+        detailsScrollTop: 0,
         olderLoaded: false,
         loadingOlder: false,
         expanded: new Set(),
@@ -3572,9 +3564,8 @@ reef_shark,Carcharhinus,28,cruiser`;
         artifactsScope: document.getElementById("artifacts-scope"),
         artifactsBody: document.getElementById("artifacts-body"),
         searchInput: document.getElementById("artifact-search"),
-        detailsCounts: document.getElementById("details-counts"),
-        detailsScopeNote: document.getElementById("details-scope-note"),
-        detailsReviewBtn: document.getElementById("details-review-btn"),
+        detailsBody: document.getElementById("details-body"),
+        detailsActions: document.getElementById("details-actions"),
         topbarControls: document.getElementById("topbar-controls"),
         transcript: document.getElementById("chat-transcript"),
         transcriptInner: document.getElementById("transcript-inner"),
@@ -4042,21 +4033,540 @@ reef_shark,Carcharhinus,28,cruiser`;
         return String(value ?? "").toLowerCase().includes(query);
       }
 
-      function renderDetails() {
-        const imageCount = imageEntries().length;
-        const files = fileEntries();
-        const changed = files.filter((entry) => entry.latestVersion.op !== "read").length;
-        const total = imageCount + files.length;
-        elements.detailsCounts.innerHTML = `
-          <div class="details-count"><strong>${imageCount}</strong><span>Images</span></div>
-          <div class="details-count"><strong>${files.length}</strong><span>Files</span></div>
-          <div class="details-count"><strong>${changed}</strong><span>Changed</span></div>`;
-        elements.detailsScopeNote.textContent = state.olderLoaded
-          ? `Full transcript loaded · ${TOTAL_MESSAGES} messages. All work in this session is in scope.`
-          : `From loaded transcript · ${LOADED_MESSAGES} messages. ${TOTAL_MESSAGES - LOADED_MESSAGES} older messages may hold more work.`;
-        const openAtArtifacts = state.inspectorOpen && state.activeTab === "artifacts";
-        elements.detailsReviewBtn.disabled = openAtArtifacts;
-        elements.detailsReviewBtn.textContent = openAtArtifacts ? "Artifacts open" : `Review artifacts (${total})`;
+      const SESSION_LINEAGE = {
+        root: { ref: "desktop-opencode:ses_brief", title: "Reef campaign brief", project: "reef-campaign" },
+        subagents: [{ ref: "desktop-opencode:ses_audit", title: "Render contrast audit" }],
+        forks: [
+          { ref: "desktop-opencode:ses_reef", title: "Reef campaign poster set", current: true },
+          { ref: "desktop-opencode:ses_type", title: "Reef poster type pass", current: false },
+        ],
+      };
+
+      function detailsLater(fn, ms) {
+        const id = window.setTimeout(() => {
+          details.timers = details.timers.filter((timer) => timer !== id);
+          fn();
+        }, ms);
+        details.timers.push(id);
+        return id;
+      }
+
+      function detailRow(label, value, mono = true) {
+        return `<div class="detail"><span>${esc(label)}</span><strong${mono ? ' class="mono"' : ""}>${esc(value)}</strong></div>`;
+      }
+
+      function setDetailsNotice(text, options = {}) {
+        const { clearAfter } = options;
+        details.notice = text;
+        const node = document.getElementById("details-notice");
+        if (node) node.textContent = text;
+        if (details.noticeTimer) {
+          clearTimeout(details.noticeTimer);
+          details.noticeTimer = null;
+        }
+        if (clearAfter) {
+          const expected = text;
+          details.noticeTimer = window.setTimeout(() => {
+            if (details.notice === expected) {
+              details.notice = "";
+              const liveNode = document.getElementById("details-notice");
+              if (liveNode) liveNode.textContent = "";
+            }
+            details.noticeTimer = null;
+          }, clearAfter);
+        }
+      }
+
+      function updateCopyButton() {
+        const button = elements.detailsBody.querySelector('[data-detail-action="copy"]');
+        if (!button) return;
+        button.classList.toggle("copied", details.copied);
+        button.setAttribute(
+          "aria-label",
+          details.copied ? "Session reference copied" : "Copy session reference",
+        );
+        button.title = details.copied ? "Copied" : "Copy session reference";
+        button.innerHTML = icon(details.copied ? "check" : "copy", 16);
+      }
+
+      function lineageHtml() {
+        const root = SESSION_LINEAGE.root;
+        const subagents = SESSION_LINEAGE.subagents;
+        const forks = SESSION_LINEAGE.forks;
+        const singular = subagents.length === 1;
+        const groupLabel = singular ? "Subagent" : "Subagents";
+        const noun = singular ? "subagent" : "subagents";
+        const groupId = "lineage-subagent-group";
+        return `<ul class="lineage-tree">
+          <li class="lineage-item lineage-item-root">
+            <button class="lineage-node lineage-root" type="button" aria-label="Root session: ${esc(root.title)}" title="${esc(root.ref)}" data-lineage-ref="${esc(root.ref)}">
+              <span class="lineage-copy">
+                <span class="lineage-title">${esc(root.title)}</span>
+                <span class="lineage-meta">root · ${esc(root.project)}</span>
+              </span>
+            </button>
+            <ul class="lineage-children">
+              <li class="lineage-item lineage-group">
+                <button class="lineage-group-header" type="button" aria-expanded="${details.subagentsOpen}" aria-controls="${groupId}" aria-label="${details.subagentsOpen ? "Hide" : "Show"} ${subagents.length} ${noun} of ${esc(root.title)}" data-detail-action="toggle-subagents">
+                  <span class="lineage-group-label">${groupLabel}</span>
+                  <span class="lineage-group-count">${subagents.length}</span>
+                  <span class="lineage-group-chevron" aria-hidden="true">${icon(details.subagentsOpen ? "chevron-down" : "chevron-right", 12)}</span>
+                </button>
+                <div class="lineage-subagent-body" id="${groupId}" role="group" aria-label="${groupLabel} of ${esc(root.title)}"${details.subagentsOpen ? "" : " hidden"}>
+                  ${subagents
+                    .map(
+                      (agent) => `<button class="lineage-node lineage-subagent" type="button" aria-label="Subagent: ${esc(agent.title)}" title="${esc(agent.ref)}" data-lineage-ref="${esc(agent.ref)}">
+                        <span class="icon lineage-type-icon subagent" aria-hidden="true">${icon("subagent", 12)}</span>
+                        <span class="lineage-copy"><span class="lineage-title">${esc(agent.title)}</span></span>
+                      </button>`,
+                    )
+                    .join("")}
+                </div>
+              </li>
+              ${forks
+                .map((fork) => {
+                  const title = fork.current ? details.title : fork.title;
+                  if (fork.current) {
+                    return `<li class="lineage-item lineage-item-fork">
+                      <div class="lineage-node lineage-fork current" aria-current="true" aria-label="Fork: ${esc(title)}" title="${esc(fork.ref)}">
+                        <span class="icon lineage-type-icon fork" aria-hidden="true">${icon("fork", 14)}</span>
+                        <span class="lineage-copy"><span class="lineage-title">${esc(title)}</span></span>
+                      </div>
+                    </li>`;
+                  }
+                  return `<li class="lineage-item lineage-item-fork">
+                    <button class="lineage-node lineage-fork" type="button" aria-label="Fork: ${esc(title)}" title="${esc(fork.ref)}" data-lineage-ref="${esc(fork.ref)}">
+                      <span class="icon lineage-type-icon fork" aria-hidden="true">${icon("fork", 14)}</span>
+                      <span class="lineage-copy"><span class="lineage-title">${esc(title)}</span></span>
+                    </button>
+                  </li>`;
+                })
+                .join("")}
+            </ul>
+          </li>
+        </ul>`;
+      }
+
+      function directoryHtml() {
+        return `<strong class="mono">${esc(details.directory)}</strong>
+          <div class="detail-action-row">
+            <button class="text-button detail-move" type="button" data-detail-action="move-start" aria-controls="session-move-form">Move session</button>
+            <button class="text-button detail-move" type="button" data-detail-action="new-session" title="Start a fresh chat with this provider, project, agent, and model">New session</button>
+          </div>`;
+      }
+
+      function moveFormHtml() {
+        const saveDisabled =
+          details.moveBusy ||
+          !details.moveDraft.trim() ||
+          details.moveDraft.trim() === details.directory;
+        return `<form id="session-move-form" class="session-move-form" data-detail-form="move" novalidate>
+          <label class="sr-only" for="session-move-input">New project directory</label>
+          <input id="session-move-input" class="session-move-input" list="session-move-directories" value="${esc(details.moveDraft)}" placeholder="/home/me/project" autocomplete="off"${details.moveBusy ? " disabled" : ""} />
+          <datalist id="session-move-directories">
+            ${SESSION_DETAILS.directories.map((directory) => `<option value="${esc(directory)}"></option>`).join("")}
+          </datalist>
+          <p class="session-move-note">The transcript stays. Future turns and file previews use this directory.</p>
+          <div class="session-rename-actions">
+            <button class="btn small primary" type="submit" data-detail-save-move${saveDisabled ? " disabled" : ""}>${details.moveBusy ? "Moving…" : "Move"}</button>
+            <button class="btn ghost small" type="button" data-detail-action="move-cancel"${details.moveBusy ? " disabled" : ""}>Cancel</button>
+          </div>
+          ${details.moveError ? `<span class="form-error" role="alert">${esc(details.moveError)}</span>` : ""}
+        </form>`;
+      }
+
+      function detailsBodyHtml() {
+        const displayTitle = details.title.trim() || "Untitled session";
+        const renameUnchanged = !details.titleDraft.trim() || details.titleDraft.trim() === details.title.trim();
+        return `<section class="chat-details-section">
+            <div class="chat-details-label">Name</div>
+            ${
+              details.renaming
+                ? `<form class="session-rename-form" data-detail-form="rename" novalidate>
+                    <label class="sr-only" for="session-rename-input">Session title</label>
+                    <input id="session-rename-input" class="session-rename-input" value="${esc(details.titleDraft)}" maxlength="200" autocomplete="off"${details.renameBusy ? " disabled" : ""} />
+                    <div class="session-rename-actions">
+                      <button class="btn small primary" type="submit" data-detail-save-rename${details.renameBusy || renameUnchanged ? " disabled" : ""}>${details.renameBusy ? "Saving…" : "Save"}</button>
+                      <button class="btn ghost small" type="button" data-detail-action="cancel-rename"${details.renameBusy ? " disabled" : ""}>Cancel</button>
+                    </div>
+                    ${details.renameError ? `<span class="form-error" role="alert">${esc(details.renameError)}</span>` : ""}
+                  </form>`
+                : `<div class="session-rename-row">
+                    <strong>${esc(displayTitle)}</strong>
+                    <button class="text-button" type="button" data-detail-action="rename">Rename</button>
+                  </div>`
+            }
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Connection</div>
+            ${detailRow("Provider", SESSION_DETAILS.provider, false)}
+            ${detailRow("Origin", SESSION_DETAILS.origin, false)}
+            ${detailRow("Endpoint", SESSION_DETAILS.endpoint)}
+            <div class="detail">
+              <span>Session reference</span>
+              <div class="detail-value-row">
+                <strong class="mono">${esc(SESSION_DETAILS.sessionRef)}</strong>
+                <button class="icon-btn detail-copy${details.copied ? " copied" : ""}" type="button" data-detail-action="copy" aria-label="${details.copied ? "Session reference copied" : "Copy session reference"}" title="${details.copied ? "Copied" : "Copy session reference"}">${icon(details.copied ? "check" : "copy", 16)}</button>
+              </div>
+            </div>
+            ${detailRow("Native ID", SESSION_DETAILS.nativeID)}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Working context</div>
+            ${detailRow("Project", SESSION_DETAILS.project, false)}
+            <div class="detail">
+              <span>${details.moving ? "Move session" : "Directory"}</span>
+              ${details.moving ? moveFormHtml() : directoryHtml()}
+            </div>
+            ${detailRow("Agent", SESSION_DETAILS.agent, false)}
+            ${detailRow("Model", SESSION_DETAILS.model)}
+            ${detailRow("Forked from", SESSION_DETAILS.parentRef)}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Data</div>
+            <div class="details-links">
+              <button class="text-button" type="button" data-detail-action="export-md">Export Markdown</button>
+              <button class="text-button" type="button" data-detail-action="export-json">Export JSON</button>
+            </div>
+            <p class="form-note">Transcript and session facts. Attachment files are listed, not embedded.</p>
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Lineage <span class="chat-details-count">4 sessions</span></div>
+            ${lineageHtml()}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">State</div>
+            <div class="detail">
+              <span>Status</span>
+              <span class="status-chip detail-chip idle"><i></i>Idle</span>
+            </div>
+            ${detailRow("Created", formatDateTime(SESSION_DETAILS.createdAt), false)}
+            ${detailRow("Updated", formatDateTime(SESSION_DETAILS.updatedAt), false)}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Usage</div>
+            ${detailRow("Cost", SESSION_DETAILS.cost, false)}
+            ${detailRow("Tokens", SESSION_DETAILS.tokens, false)}
+            ${detailRow("Context", SESSION_DETAILS.context, false)}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Lifecycle</div>
+            <div class="session-rename-row">
+              <span class="form-note">${details.archived ? "Hidden from session lists. The provider session and transcript are intact." : "Hide this session from lists. The provider session and transcript stay intact."}</span>
+              <button class="text-button detail-move" type="button" data-detail-action="archive"${details.archiveBusy ? " disabled" : ""}>${details.archiveBusy ? "Saving…" : details.archived ? "Unarchive" : "Archive"}</button>
+            </div>
+            ${details.archiveError ? `<span class="form-error" role="alert">${esc(details.archiveError)}</span>` : ""}
+          </section>
+          <section class="chat-details-section">
+            <div class="chat-details-label">Danger</div>
+            ${
+              details.deleteOpen
+                ? `<div class="session-delete-confirm" role="alertdialog" aria-label="Delete session confirmation">
+                    <p class="form-note">Delete this session and its child sessions? This cannot be undone.</p>
+                    <div class="session-rename-actions">
+                      <button class="btn small danger" type="button" data-detail-action="delete-confirm"${details.deleteBusy ? " disabled" : ""}>${details.deleteBusy ? "Deleting…" : "Delete session"}</button>
+                      <button class="btn ghost small" type="button" data-detail-action="delete-cancel"${details.deleteBusy ? " disabled" : ""}>Cancel</button>
+                    </div>
+                    ${details.deleteError ? `<span class="form-error" role="alert">${esc(details.deleteError)}</span>` : ""}
+                  </div>`
+                : `<div class="session-rename-row">
+                    <span class="form-note">Removes the transcript and its child sessions at the provider.</span>
+                    <button class="text-button detail-move" type="button" data-detail-action="delete-open">Delete…</button>
+                  </div>`
+            }
+          </section>`;
+      }
+
+      function detailsActionsHtml() {
+        return `<a class="btn small" href="${esc(SESSION_DETAILS.endpoint)}" target="_blank" rel="noreferrer" data-detail-action="open-provider">Open in provider</a>
+          <button class="btn small" type="button" data-detail-action="open-parent">Open parent</button>
+          <button class="btn small" type="button" data-detail-action="fork"${details.forking ? " disabled" : ""}>${details.forking ? "Forking…" : "Fork session"}</button>
+          <button class="btn small" type="button" data-detail-action="compact"${details.compacting ? " disabled" : ""} title="${details.compacting ? "Compacting…" : "Compact this session's context"}">${details.compacting ? "Compacting…" : "Compact context"}</button>
+          <button class="btn small" type="button" data-detail-action="mark-read"${details.markingRead ? " disabled" : ""}>${details.markingRead ? "Marking…" : "Mark read"}</button>
+          <span class="chat-details-notice" id="details-notice" aria-live="polite">${esc(details.notice)}</span>`;
+      }
+
+      function focusDetailsTarget(selector) {
+        requestAnimationFrame(() => {
+          const target =
+            elements.detailsBody.querySelector(selector) ||
+            elements.detailsActions.querySelector(selector);
+          if (target instanceof HTMLElement && target.isConnected) target.focus();
+        });
+      }
+
+      function renderDetails(focusSelector) {
+        const visible =
+          state.inspectorOpen &&
+          state.activeTab === "details" &&
+          !elements.panelDetails.hidden &&
+          elements.inspector.open;
+        elements.detailsBody.innerHTML = detailsBodyHtml();
+        elements.detailsActions.innerHTML = detailsActionsHtml();
+        if (visible) elements.detailsBody.scrollTop = state.detailsScrollTop;
+        if (focusSelector) focusDetailsTarget(focusSelector);
+      }
+
+      function startRename() {
+        details.renaming = true;
+        details.titleDraft = details.title;
+        details.renameError = "";
+        renderDetails("#session-rename-input");
+      }
+
+      function cancelRename() {
+        if (details.renameBusy) return;
+        details.renaming = false;
+        details.titleDraft = details.title;
+        details.renameError = "";
+        renderDetails('[data-detail-action="rename"]');
+      }
+
+      function saveRename() {
+        if (details.renameBusy) return;
+        const title = details.titleDraft.trim();
+        if (!title || title === details.title) return;
+        details.renameBusy = true;
+        details.renameError = "";
+        const form = elements.detailsBody.querySelector('[data-detail-form="rename"]');
+        const input = form?.querySelector("#session-rename-input");
+        const save = form?.querySelector("[data-detail-save-rename]");
+        const cancel = form?.querySelector('[data-detail-action="cancel-rename"]');
+        if (input instanceof HTMLInputElement) input.disabled = true;
+        if (save instanceof HTMLButtonElement) {
+          save.disabled = true;
+          save.textContent = "Saving…";
+        }
+        if (cancel instanceof HTMLButtonElement) cancel.disabled = true;
+        detailsLater(() => {
+          details.renameBusy = false;
+          details.title = title;
+          details.renaming = false;
+          details.titleDraft = title;
+          const heading = document.querySelector(".chat-topbar h1");
+          if (heading) heading.textContent = title;
+          setDetailsNotice("Session renamed.");
+          renderDetails('[data-detail-action="rename"]');
+        }, 240);
+      }
+
+      function startMove() {
+        details.moving = true;
+        details.moveDraft = details.directory;
+        details.moveError = "";
+        renderDetails("#session-move-input");
+      }
+
+      function cancelMove() {
+        if (details.moveBusy) return;
+        details.moving = false;
+        details.moveDraft = details.directory;
+        details.moveError = "";
+        renderDetails('[data-detail-action="move-start"]');
+      }
+
+      function saveMove() {
+        if (details.moveBusy) return;
+        const directory = details.moveDraft.trim();
+        if (!directory) {
+          details.moveError = "Enter a directory.";
+          renderDetails("#session-move-input");
+          return;
+        }
+        if (!directory.startsWith("/")) {
+          details.moveError = "Use an absolute directory path.";
+          renderDetails("#session-move-input");
+          return;
+        }
+        if (directory === details.directory) {
+          details.moveError = "The session is already in that directory.";
+          renderDetails("#session-move-input");
+          return;
+        }
+        details.moveBusy = true;
+        details.moveError = "";
+        const form = elements.detailsBody.querySelector('[data-detail-form="move"]');
+        const input = form?.querySelector("#session-move-input");
+        const save = form?.querySelector("[data-detail-save-move]");
+        const cancel = form?.querySelector('[data-detail-action="move-cancel"]');
+        if (input instanceof HTMLInputElement) input.disabled = true;
+        if (save instanceof HTMLButtonElement) {
+          save.disabled = true;
+          save.textContent = "Moving…";
+        }
+        if (cancel instanceof HTMLButtonElement) cancel.disabled = true;
+        detailsLater(() => {
+          details.moveBusy = false;
+          details.moving = false;
+          details.directory = directory;
+          details.moveDraft = directory;
+          setDetailsNotice("Session moved.");
+          renderDetails('[data-detail-action="move-start"]');
+        }, 240);
+      }
+
+      async function copySessionReference() {
+        const copied = await copyText(SESSION_DETAILS.sessionRef);
+        if (!copied) {
+          setDetailsNotice("Could not copy the session reference.");
+          return;
+        }
+        details.copied = true;
+        updateCopyButton();
+        setDetailsNotice("Session reference copied.", { clearAfter: 1500 });
+        if (details.copyTimer) clearTimeout(details.copyTimer);
+        details.copyTimer = window.setTimeout(() => {
+          details.copied = false;
+          details.copyTimer = null;
+          updateCopyButton();
+        }, 1500);
+      }
+
+      function toggleArchive() {
+        if (details.archiveBusy) return;
+        details.archiveBusy = true;
+        details.archiveError = "";
+        const button = elements.detailsBody.querySelector('[data-detail-action="archive"]');
+        if (button instanceof HTMLButtonElement) {
+          button.disabled = true;
+          button.textContent = "Saving…";
+        }
+        detailsLater(() => {
+          details.archiveBusy = false;
+          details.archived = !details.archived;
+          renderDetails('[data-detail-action="archive"]');
+        }, 220);
+      }
+
+      function exportSession(format) {
+        const extension = format === "json" ? "json" : "md";
+        const title = details.title.trim() || "Untitled session";
+        const filename = `opencode-${slugify(title)}-${fileDateStamp(NOW)}.${extension}`;
+        const visibleTurns = turns.filter(isTurnLoaded);
+        let text;
+        if (format === "json") {
+          text = `${JSON.stringify(
+            {
+              title,
+              provider: SESSION_DETAILS.provider,
+              sessionRef: SESSION_DETAILS.sessionRef,
+              nativeID: SESSION_DETAILS.nativeID,
+              project: SESSION_DETAILS.project,
+              directory: details.directory,
+              agent: SESSION_DETAILS.agent,
+              model: SESSION_DETAILS.model,
+              archived: details.archived,
+              createdAt: new Date(SESSION_DETAILS.createdAt).toISOString(),
+              updatedAt: new Date(SESSION_DETAILS.updatedAt).toISOString(),
+              messages: visibleTurns.flatMap((turn) => [
+                { role: "user", text: turn.prompt },
+                { role: "assistant", text: turn.answer.replace(/<[^>]+>/g, "") },
+              ]),
+            },
+            null,
+            2,
+          )}\n`;
+        } else {
+          const lines = [
+            `# ${title}`,
+            "",
+            `- Provider: ${SESSION_DETAILS.provider}`,
+            `- Session: ${SESSION_DETAILS.sessionRef}`,
+            `- Directory: ${details.directory}`,
+            `- Agent: ${SESSION_DETAILS.agent}`,
+            `- Model: ${SESSION_DETAILS.model}`,
+            `- Archived: ${details.archived ? "yes" : "no"}`,
+          ];
+          for (const turn of visibleTurns) {
+            lines.push("", "## User", "", turn.prompt, "", "## Agent", "", turn.answer.replace(/<[^>]+>/g, ""));
+          }
+          text = `${lines.join("\n")}\n`;
+        }
+        try {
+          const blob = new Blob([text], {
+            type: format === "json" ? "application/json" : "text/markdown",
+          });
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = filename;
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 0);
+          setDetailsNotice(`Exported ${format === "json" ? "JSON" : "Markdown"} · ${filename}`, {
+            clearAfter: 4000,
+          });
+        } catch {
+          setDetailsNotice("Unable to export the session.");
+        }
+      }
+
+      function setDetailsActionBusy(action, busy, busyLabel, idleLabel) {
+        const button = elements.detailsActions.querySelector(`[data-detail-action="${action}"]`);
+        if (!(button instanceof HTMLButtonElement)) return null;
+        button.disabled = busy;
+        button.textContent = busy ? busyLabel : idleLabel;
+        return button;
+      }
+
+      function runDetailsAction(action, busyKey, busyLabel, idleLabel, finish) {
+        if (details[busyKey]) return;
+        details[busyKey] = true;
+        const button = setDetailsActionBusy(action, true, busyLabel, idleLabel);
+        detailsLater(() => {
+          details[busyKey] = false;
+          const restored = setDetailsActionBusy(action, false, busyLabel, idleLabel);
+          (restored ?? button)?.focus();
+          finish();
+        }, 240);
+      }
+
+      function resetDetails() {
+        for (const timer of details.timers) clearTimeout(timer);
+        details.timers = [];
+        if (details.copyTimer) clearTimeout(details.copyTimer);
+        if (details.noticeTimer) clearTimeout(details.noticeTimer);
+        details.title = INITIAL_TITLE;
+        details.renaming = false;
+        details.titleDraft = "";
+        details.renameBusy = false;
+        details.renameError = "";
+        details.directory = SESSION_DETAILS.directory;
+        details.moving = false;
+        details.moveDraft = "";
+        details.moveBusy = false;
+        details.moveError = "";
+        details.archived = false;
+        details.archiveBusy = false;
+        details.archiveError = "";
+        details.deleteOpen = false;
+        details.deleteBusy = false;
+        details.deleteError = "";
+        details.copied = false;
+        details.copyTimer = null;
+        details.notice = "";
+        details.noticeTimer = null;
+        details.compacting = false;
+        details.markingRead = false;
+        details.forking = false;
+        details.subagentsOpen = false;
+        details.escapeHandledAt = 0;
+        state.detailsScrollTop = 0;
+        const heading = document.querySelector(".chat-topbar h1");
+        if (heading) heading.textContent = INITIAL_TITLE;
+      }
+
+      function cancelDetailsInline() {
+        if (details.renaming) {
+          if (!details.renameBusy) cancelRename();
+          return true;
+        }
+        if (details.moving) {
+          if (!details.moveBusy) cancelMove();
+          return true;
+        }
+        return false;
       }
 
       function renderScope() {
@@ -4189,12 +4699,12 @@ reef_shark,Carcharhinus,28,cruiser`;
           elements.inspectorTitle.textContent = "Inspector";
           elements.inspectorSub.textContent = isArtifacts
             ? "Images and files from agent activity"
-            : "Working context and session summary";
+            : "Session details";
         } else {
           elements.inspectorTitle.textContent = isArtifacts ? "Artifacts" : "Details";
           elements.inspectorSub.textContent = isArtifacts
             ? "Images and files from agent activity"
-            : "Working context and session summary";
+            : "Session details";
         }
         elements.inspectorTabs.hidden = state.mode === "doors";
         const detailsSelected = state.activeTab === "details";
@@ -4226,6 +4736,12 @@ reef_shark,Carcharhinus,28,cruiser`;
         }
       }
 
+      function restoreDetailsScroll() {
+        if (state.inspectorOpen && state.activeTab === "details" && !elements.panelDetails.hidden) {
+          elements.detailsBody.scrollTop = state.detailsScrollTop;
+        }
+      }
+
       function syncInspectorOpenState(options = {}) {
         const { focus = true } = options;
         const inspector = elements.inspector;
@@ -4236,7 +4752,10 @@ reef_shark,Carcharhinus,28,cruiser`;
             if (inspector.matches(":modal")) inspector.close();
             else inspector.removeAttribute("open");
           }
-          requestAnimationFrame(restoreArtifactsScroll);
+          requestAnimationFrame(() => {
+            restoreArtifactsScroll();
+            restoreDetailsScroll();
+          });
           return;
         }
         if (wide) {
@@ -4248,6 +4767,7 @@ reef_shark,Carcharhinus,28,cruiser`;
         }
         requestAnimationFrame(() => {
           restoreArtifactsScroll();
+          restoreDetailsScroll();
           if (focus && !wide) focusInspectorStart();
         });
       }
@@ -4266,7 +4786,12 @@ reef_shark,Carcharhinus,28,cruiser`;
         renderInspector();
         renderTopbarControls();
         syncInspectorOpenState({ focus: focus && !isWide() });
-        if (wasOpen) requestAnimationFrame(restoreArtifactsScroll);
+        if (wasOpen) {
+          requestAnimationFrame(() => {
+            restoreArtifactsScroll();
+            restoreDetailsScroll();
+          });
+        }
         if (isWide()) {
           if (focus) focusTopbarButton(topbarTriggerKind());
         } else if (!focus) {
@@ -4299,7 +4824,10 @@ reef_shark,Carcharhinus,28,cruiser`;
         state.lastTab = tab;
         renderInspector();
         renderTopbarControls();
-        requestAnimationFrame(restoreArtifactsScroll);
+        requestAnimationFrame(() => {
+          restoreArtifactsScroll();
+          restoreDetailsScroll();
+        });
         if (focusTab) {
           if (state.mode === "tabs") {
             (tab === "details" ? elements.tabDetails : elements.tabArtifacts).focus();
@@ -4814,6 +5342,7 @@ reef_shark,Carcharhinus,28,cruiser`;
         if (elements.askSheet.open) closeAsk({ restoreFocus: false });
         if (state.locateTimer) clearTimeout(state.locateTimer);
         state.locateTimer = null;
+        resetDetails();
         state.mode = "tabs";
         state.activeTab = "artifacts";
         state.lastTab = "artifacts";
@@ -4873,13 +5402,174 @@ reef_shark,Carcharhinus,28,cruiser`;
         setInspectorTab(next, { focusTab: true });
       });
 
-      elements.detailsReviewBtn.addEventListener("click", () => {
-        if (state.inspectorOpen) {
-          setInspectorTab("artifacts", { focusTab: true });
-        } else {
-          openInspector("artifacts");
+      elements.detailsBody.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const lineageButton = target.closest("[data-lineage-ref]");
+        if (lineageButton) {
+          const ref = lineageButton.dataset.lineageRef ?? "";
+          setDetailsNotice("Prototype only — lineage sessions open in the full app.");
+          showToast(`Prototype only — opening ${ref} is disabled.`);
+          return;
+        }
+        const button = target.closest("[data-detail-action]");
+        if (!button) return;
+        switch (button.dataset.detailAction) {
+          case "rename":
+            startRename();
+            break;
+          case "cancel-rename":
+            cancelRename();
+            break;
+          case "copy":
+            void copySessionReference();
+            break;
+          case "move-start":
+            startMove();
+            break;
+          case "move-cancel":
+            cancelMove();
+            break;
+          case "new-session":
+            setDetailsNotice("Prototype only — New session is disabled.");
+            showToast("Prototype only — New session is disabled.");
+            break;
+          case "export-md":
+            exportSession("md");
+            break;
+          case "export-json":
+            exportSession("json");
+            break;
+          case "archive":
+            toggleArchive();
+            break;
+          case "delete-open":
+            details.deleteOpen = true;
+            details.deleteError = "";
+            renderDetails('[data-detail-action="delete-cancel"]');
+            break;
+          case "delete-cancel":
+            if (details.deleteBusy) return;
+            details.deleteOpen = false;
+            details.deleteError = "";
+            renderDetails('[data-detail-action="delete-open"]');
+            break;
+          case "delete-confirm": {
+            if (details.deleteBusy) return;
+            details.deleteBusy = true;
+            details.deleteError = "";
+            const confirm = elements.detailsBody.querySelector('[data-detail-action="delete-confirm"]');
+            const cancel = elements.detailsBody.querySelector('[data-detail-action="delete-cancel"]');
+            if (confirm instanceof HTMLButtonElement) {
+              confirm.disabled = true;
+              confirm.textContent = "Deleting…";
+            }
+            if (cancel instanceof HTMLButtonElement) cancel.disabled = true;
+            detailsLater(() => {
+              details.deleteBusy = false;
+              details.deleteError = "Prototype only — deletion is disabled.";
+              renderDetails('[data-detail-action="delete-cancel"]');
+            }, 240);
+            break;
+          }
+          case "toggle-subagents":
+            details.subagentsOpen = !details.subagentsOpen;
+            renderDetails('[data-detail-action="toggle-subagents"]');
+            break;
+          default:
+            break;
         }
       });
+
+      elements.detailsBody.addEventListener("input", (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement)) return;
+        if (target.id === "session-rename-input") {
+          details.titleDraft = target.value;
+          const save = elements.detailsBody.querySelector("[data-detail-save-rename]");
+          if (save instanceof HTMLButtonElement) {
+            save.disabled =
+              details.renameBusy ||
+              !target.value.trim() ||
+              target.value.trim() === details.title.trim();
+          }
+        } else if (target.id === "session-move-input") {
+          details.moveDraft = target.value;
+          const save = elements.detailsBody.querySelector("[data-detail-save-move]");
+          if (save instanceof HTMLButtonElement) {
+            save.disabled =
+              details.moveBusy ||
+              !target.value.trim() ||
+              target.value.trim() === details.directory;
+          }
+        }
+      });
+
+      elements.detailsBody.addEventListener("submit", (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        event.preventDefault();
+        if (form.dataset.detailForm === "rename") saveRename();
+        else if (form.dataset.detailForm === "move") saveMove();
+      });
+
+      elements.panelDetails.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key !== "Escape") return;
+          if (!details.renaming && !details.moving) return;
+          event.preventDefault();
+          event.stopPropagation();
+          details.escapeHandledAt = Date.now();
+          cancelDetailsInline();
+        },
+        true,
+      );
+
+      elements.detailsActions.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const button = target?.closest("[data-detail-action]");
+        if (!button) return;
+        const action = button.dataset.detailAction;
+        if (action === "open-provider") {
+          event.preventDefault();
+          setDetailsNotice("Prototype only — Open in provider is disabled.");
+          showToast("Prototype only — provider links are disabled.");
+          return;
+        }
+        if (action === "open-parent") {
+          setDetailsNotice("Prototype only — opening the parent session is disabled.");
+          showToast("Prototype only — opening the parent session is disabled.");
+          return;
+        }
+        if (action === "fork") {
+          runDetailsAction("fork", "forking", "Forking…", "Fork session", () => {
+            setDetailsNotice("Prototype only — forking is disabled.");
+          });
+          return;
+        }
+        if (action === "compact") {
+          runDetailsAction("compact", "compacting", "Compacting…", "Compact context", () => {
+            setDetailsNotice("Compaction queued.");
+          });
+          return;
+        }
+        if (action === "mark-read") {
+          runDetailsAction("mark-read", "markingRead", "Marking…", "Mark read", () => {
+            setDetailsNotice("Marked read.");
+          });
+        }
+      });
+
+      elements.detailsBody.addEventListener(
+        "scroll",
+        () => {
+          if (state.inspectorOpen && state.activeTab === "details" && !elements.panelDetails.hidden) {
+            state.detailsScrollTop = elements.detailsBody.scrollTop;
+          }
+        },
+        { passive: true },
+      );
 
       elements.searchInput.addEventListener("input", () => {
         state.query = elements.searchInput.value;
@@ -5083,6 +5773,11 @@ reef_shark,Carcharhinus,28,cruiser`;
 
       elements.inspector.addEventListener("cancel", (event) => {
         event.preventDefault();
+        if (details.escapeHandledAt && Date.now() - details.escapeHandledAt < 200) {
+          details.escapeHandledAt = 0;
+          return;
+        }
+        if (cancelDetailsInline()) return;
         closeInspector();
       });
       elements.inspector.addEventListener("click", (event) => {

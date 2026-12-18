@@ -25,7 +25,7 @@ Open <http://127.0.0.1:4174>.
 - Resize the browser to a phone width to see the mobile navigation.
 - On mobile, open a session and tap the details icon.
 - Open **Artifacts** in a session to glance at the images and files the agent read, wrote, or edited. It is a right sidebar above 1320px, a right drawer at 761–1320px, and a bottom sheet below 760px. Try the theme toggle, filters, image viewer, and file diff; each preview links back to its step in Agent activity.
-- Open **Session work review** to try the proposed Inspector tabs, loaded-transcript scope, unified image viewer, occurrence history, and Open step round trip.
+- Open **Session work review** to try the proposed Inspector tabs, the current full session Details panel, loaded-transcript scope, unified image viewer, occurrence history, and Open step round trip.
 
 ## Design concepts (UI revamp)
 
@@ -107,7 +107,11 @@ product.
 - [Session work review](session-work-review.html) — a detailed interactive
   proposal for the audit's work-review revisions. Compare **Inspector tabs**
   (Details and Artifacts share one right-slot Inspector) with **Two doors**
-  (separate Ask, Artifacts, and Details topbar controls). The Artifacts tab
+  (separate Ask, Artifacts, and Details topbar controls). The Details tab
+  mirrors the current session details panel: inline Rename, Connection with
+  reference copy, Working context with Move session / New session, Data
+  exports, Lineage tree, State, Usage, Lifecycle archive, Danger delete
+  confirmation, and the pinned footer action stack. The Artifacts tab
   states its loaded-transcript scope and offers **Load older activity**;
   repeated paths show `×2` or `Edited ×3`, with occurrence arrows in the unified
   image viewer and an edit-history navigator in the file preview. **Open step**
