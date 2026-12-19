@@ -7081,6 +7081,471 @@ describe("sessions revalidation", () => {
   });
 });
 
+function windowTranscriptMessage(id: string, text: string, at: number) {
+  return {
+    id,
+    sessionRef: "desktop-opencode:ses_auth",
+    role: id.endsWith("u") ? "user" : "assistant",
+    createdAt: at,
+    completedAt: at,
+    parts: [{ type: "text", text }],
+  };
+}
+
+async function installWindowTranscriptFixture(
+  count: number,
+  options: { artifactAt?: number } = {},
+): Promise<{
+  route: RegExp;
+  requests: () => number;
+  holdNextOlder: () => { started: Promise<void>; release: () => void };
+}> {
+  const now = Date.now();
+  const day = 86_400_000;
+  const all = Array.from({ length: count }, (_, index) => {
+    const at = now - (count - index) * 60_000 + Math.floor(index / 70) * day;
+    const id = `msg_window_${index}_${index % 2 === 0 ? "u" : "a"}`;
+    if (options.artifactAt === index) {
+      return {
+        id,
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: at,
+        completedAt: at,
+        parts: [
+          {
+            type: "tool",
+            id: `call_window_${index}`,
+            name: "read",
+            status: "completed",
+            input: { path: `assets/window-${index}.png` },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: `assets/window-${index}.png`,
+                mimeType: "image/png",
+                url: ARTIFACT_PNG,
+              },
+            ],
+            startedAt: at - 100,
+            completedAt: at,
+          },
+        ],
+      };
+    }
+    const long = index % 11 === 0;
+    const text = long
+      ? `Message ${index}\n\n${"A longer paragraph that wraps over several lines to give the windowed transcript variable row heights. ".repeat(3)}\n\n- one\n- two\n- three`
+      : `Message ${index}`;
+    return windowTranscriptMessage(id, text, at);
+  });
+  let held:
+    | { started: () => void; gate: Promise<void> }
+    | undefined;
+  let requestCount = 0;
+  const route = /\/api\/v1\/sessions\/.+\/messages\?/;
+  await page!.route(route, async (handler) => {
+    if (handler.request().method() !== "GET") {
+      await handler.continue();
+      return;
+    }
+    requestCount += 1;
+    const url = new URL(handler.request().url());
+    const cursor = url.searchParams.get("cursor");
+    const limit = Number(url.searchParams.get("limit") ?? "200");
+    if (cursor && held) {
+      const current = held;
+      held = undefined;
+      current.started();
+      await current.gate;
+    }
+    const end = cursor ? Number(cursor) : count;
+    const start = Math.max(0, end - limit);
+    const data = [...all.slice(start, end)].reverse();
+    await handler.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data,
+        cursor: { next: start > 0 ? String(start) : null },
+      }),
+    });
+  });
+  return {
+    route,
+    requests: () => requestCount,
+    holdNextOlder: () => {
+      let started!: () => void;
+      let release!: () => void;
+      const startedPromise = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      held = { started, gate };
+      return { started: startedPromise, release };
+    },
+  };
+}
+
+describe("windowed transcript", () => {
+  it("mounts a bounded window and preserves the anchor while loading older pages", async () => {
+    const fixture = await installWindowTranscriptFixture(420);
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      const initialRows = await page!.locator(".chat-row").count();
+      expect(initialRows).toBeLessThan(80);
+      expect(await page!.locator(".chat-timeline-spacer").count()).toBeGreaterThan(0);
+      await page!.getByText("Message 419").first().waitFor({ timeout: 10_000 });
+
+      const held = fixture.holdNextOlder();
+      await panel.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await held.started;
+      await page!.waitForTimeout(120);
+      const before = await page!.evaluate(() => {
+        const scroller = document.querySelector(".chat-panel")!;
+        const bounds = scroller.getBoundingClientRect();
+        const row = Array.from(
+          document.querySelectorAll<HTMLElement>(".chat-row"),
+        ).find((candidate) => {
+          const rect = candidate.getBoundingClientRect();
+          return rect.bottom > bounds.top + 1 && rect.top < bounds.bottom;
+        });
+        if (!row) return null;
+        return {
+          key: row.dataset.transcriptKey,
+          top: row.getBoundingClientRect().top - bounds.top,
+          scrollHeight: scroller.scrollHeight,
+        };
+      });
+      expect(before).not.toBeNull();
+      held.release();
+      await expect
+        .poll(() => fixture.requests())
+        .toBeGreaterThan(1);
+      await expect
+        .poll(() =>
+          panel.evaluate((node) => node.scrollHeight),
+        )
+        .toBeGreaterThan(before!.scrollHeight + 1000);
+      await expect
+        .poll(() =>
+          page!.evaluate((expected) => {
+            const scroller = document.querySelector(".chat-panel")!;
+            const bounds = scroller.getBoundingClientRect();
+            const row = document.querySelector<HTMLElement>(
+              `.chat-row[data-transcript-key="${expected.key}"]`,
+            );
+            if (!row) return 999;
+            return Math.abs(
+              row.getBoundingClientRect().top - bounds.top - expected.top,
+            );
+          }, before!),
+        )
+        .toBeLessThan(4);
+      expect(await page!.locator(".chat-row").count()).toBeLessThan(80);
+
+      // Focusing a row keeps it mounted as a separate segment when the view
+      // scrolls far away.
+      const editButton = page!
+        .locator(".chat-row")
+        .filter({
+          has: page!.getByRole("button", {
+            name: "Edit message and fork the session",
+          }),
+        })
+        .first()
+        .getByRole("button", {
+          name: "Edit message and fork the session",
+        });
+      await editButton.waitFor({ timeout: 5_000 });
+      const focusKey = await editButton.evaluate(
+        (node) =>
+          node.closest<HTMLElement>(".chat-row")?.dataset.transcriptKey ?? "",
+      );
+      expect(focusKey.length).toBeGreaterThan(0);
+      await editButton.focus();
+      await panel.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      await expect
+        .poll(() =>
+          page!.evaluate(
+            (key) =>
+              document.activeElement
+                ?.closest(".chat-row")
+                ?.getAttribute("data-transcript-key") === key,
+            focusKey,
+          ),
+        )
+        .toBe(true);
+      await expect(
+        page!.locator(`.chat-row[data-transcript-key="${focusKey}"]`).count(),
+      ).resolves.toBe(1);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("mounts and centers an offscreen message deep link", async () => {
+    const fixture = await installWindowTranscriptFixture(420);
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      const targetKey = "msg_window_100_u";
+      await page!.goto(
+        `${BASE_URL}/sessions/desktop-opencode%3Ases_auth?message=${targetKey}`,
+        { waitUntil: "domcontentloaded" },
+      );
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+      const target = page!.locator(
+        `.chat-row[data-transcript-key="${targetKey}"]`,
+      );
+      await target.waitFor({ timeout: 15_000 });
+      await page!.locator(".chat-focus-bar").waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() =>
+          page!.locator(".chat-focus-target, .chat-message.is-focused").count(),
+        )
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() =>
+          target.evaluate((node) => {
+            const panel = document.querySelector(".chat-panel")!;
+            const bounds = panel.getBoundingClientRect();
+            const rect = node.getBoundingClientRect();
+            return rect.bottom > bounds.top && rect.top < bounds.bottom;
+          }),
+        )
+        .toBe(true);
+      expect(await page!.locator(".chat-row").count()).toBeLessThan(80);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("locates an artifact step in an offscreen virtualized row", async () => {
+    const fixture = await installWindowTranscriptFixture(260, {
+      artifactAt: 101,
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          page!.locator(".chat-panel").evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      const targetKey = "activity:msg_window_101_a";
+      await expect(
+        page!.locator(`.chat-row[data-transcript-key="${targetKey}"]`).count(),
+      ).resolves.toBe(0);
+
+      await ensureInspector("artifacts");
+      const panel = page!.locator("#session-artifacts");
+      await panel.waitFor({ timeout: 10_000 });
+      const thumb = panel.locator(".artifact-thumb").first();
+      await expect.poll(() => thumb.isEnabled()).toBe(true);
+      await thumb.click();
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+      await viewer.getByRole("button", { name: "Show in chat" }).click();
+      await viewer.waitFor({ state: "detached", timeout: 5_000 });
+
+      const target = page!.locator(
+        `.chat-row[data-transcript-key="${targetKey}"]`,
+      );
+      await target.waitFor({ timeout: 10_000 });
+      const located = page!.locator('.activity-tile[data-located="true"]');
+      await located.waitFor({ state: "visible", timeout: 10_000 });
+      await expect
+        .poll(() =>
+          target.evaluate((node) => {
+            const bounds = document
+              .querySelector(".chat-panel")!
+              .getBoundingClientRect();
+            const rect = node.getBoundingClientRect();
+            return rect.bottom > bounds.top && rect.top < bounds.bottom;
+          }),
+        )
+        .toBe(true);
+      await expect
+        .poll(() =>
+          page!.evaluate(
+            () =>
+              document.activeElement?.classList.contains("activity-tile") ??
+              false,
+          ),
+        )
+        .toBe(true);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("does not re-render or reflow the transcript on single-line keystrokes", async () => {
+    const fixture = await installWindowTranscriptFixture(240);
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          page!.locator(".chat-panel").evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      const composer = page!.locator(".chat-composer textarea");
+      await composer.click();
+      await page!.evaluate(() => {
+        const audit = window as Window & {
+          __OKTOSO_TRACE_TRANSCRIPT_RENDERS__?: boolean;
+          __OKTOSO_TRANSCRIPT_RENDERS__?: number;
+          __audit?: {
+            recording: boolean;
+            mutations: number;
+            reads: number;
+            textareaStyle: number;
+          };
+          __auditBaseline?: {
+            scrollTop: number;
+            scrollHeight: number;
+            clientHeight: number;
+            rect: number[];
+            textareaHeight: number;
+          };
+        };
+        const panel = document.querySelector(".chat-panel")!;
+        const textarea = document.querySelector(".chat-composer textarea")!;
+        const rect = panel.getBoundingClientRect();
+        audit.__auditBaseline = {
+          scrollTop: panel.scrollTop,
+          scrollHeight: panel.scrollHeight,
+          clientHeight: panel.clientHeight,
+          rect: [rect.x, rect.y, rect.width, rect.height],
+          textareaHeight: textarea.getBoundingClientRect().height,
+        };
+        audit.__OKTOSO_TRACE_TRANSCRIPT_RENDERS__ = true;
+        audit.__OKTOSO_TRANSCRIPT_RENDERS__ = 0;
+        const state = {
+          recording: true,
+          mutations: 0,
+          reads: 0,
+          textareaStyle: 0,
+        };
+        audit.__audit = state;
+        const ignored = (node: Node) => {
+          const element =
+            node instanceof Element ? node : node.parentElement;
+          return Boolean(element?.closest(".attention-age"));
+        };
+        new MutationObserver((records) => {
+          if (!state.recording) return;
+          for (const record of records) {
+            if (ignored(record.target)) continue;
+            state.mutations += 1;
+          }
+        }).observe(panel, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        new MutationObserver((records) => {
+          if (state.recording) state.textareaStyle += records.length;
+        }).observe(textarea, {
+          attributes: true,
+          attributeFilter: ["style"],
+        });
+        const descriptor = Object.getOwnPropertyDescriptor(
+          Element.prototype,
+          "scrollHeight",
+        )!;
+        Object.defineProperty(Element.prototype, "scrollHeight", {
+          configurable: true,
+          get() {
+            const element = this as Element;
+            if (
+              state.recording &&
+              (element.closest(".chat-composer") ||
+                element.classList.contains("chat-panel"))
+            ) {
+              state.reads += 1;
+            }
+            return descriptor.get!.call(this);
+          },
+        });
+      });
+      await composer.pressSequentially("hello");
+      await page!.waitForTimeout(150);
+      const result = await page!.evaluate(() => {
+        const audit = window as Window & {
+          __OKTOSO_TRANSCRIPT_RENDERS__?: number;
+          __audit?: {
+            recording: boolean;
+            mutations: number;
+            reads: number;
+            textareaStyle: number;
+          };
+          __auditBaseline?: {
+            scrollTop: number;
+            scrollHeight: number;
+            clientHeight: number;
+            rect: number[];
+            textareaHeight: number;
+          };
+        };
+        const state = audit.__audit!;
+        state.recording = false;
+        const panel = document.querySelector(".chat-panel")!;
+        const textarea = document.querySelector(".chat-composer textarea")!;
+        const rect = panel.getBoundingClientRect();
+        return {
+          renders: audit.__OKTOSO_TRANSCRIPT_RENDERS__,
+          mutations: state.mutations,
+          reads: state.reads,
+          textareaStyle: state.textareaStyle,
+          baseline: audit.__auditBaseline,
+          after: {
+            scrollTop: panel.scrollTop,
+            scrollHeight: panel.scrollHeight,
+            clientHeight: panel.clientHeight,
+            rect: [rect.x, rect.y, rect.width, rect.height],
+            textareaHeight: textarea.getBoundingClientRect().height,
+          },
+        };
+      });
+      expect(result.renders).toBe(0);
+      expect(result.mutations).toBe(0);
+      expect(result.reads).toBe(0);
+      expect(result.textareaStyle).toBe(0);
+      expect(result.after).toEqual(result.baseline);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+});
+
 describe("delete session from details", () => {
   it("deletes the session and leaves the chat", async () => {
     if (!page) throw new Error("The E2E page is not ready");

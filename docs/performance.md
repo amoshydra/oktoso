@@ -11,7 +11,10 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
 
 1. **Keep per-input state next to the input.** Draft text, picker state, and
    token highlighting belong to the composer. A keystroke must not re-render the
-   transcript.
+   transcript. The chat textarea sizes itself with `field-sizing: content` where
+   supported, so a single-line keystroke performs no script layout read or
+   height write; the JS auto-grow fallback runs only where the browser lacks
+   `field-sizing`.
 2. **A memo boundary needs stable props.** Inline arrows defeat `memo` on every
    render. Pass one stable action map whose entries forward to the latest
    closure, and memoise derived objects such as the resource context.
@@ -31,11 +34,13 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
 6. **Derive incrementally.** Whole-transcript derivations (activity steps,
    artifact paths, subagent refs) belong in a per-message cache keyed by object
    identity, so only the changed message recomputes.
-7. **Bound what is mounted.** Prefer a windowed transcript. Until then,
-   `content-visibility: auto` is a cheap intermediate, but its intrinsic-size
-   estimates can shift the scroll position: verify the bottom-pin and deep-link
-   cases before relying on it. Loading older pages needs a ceiling, or the
-   mounted DOM grows without limit.
+7. **Bound what is mounted.** The transcript is windowed: only top-level rows
+   within the viewport plus a fixed overscan, and rows pinned by focus, an
+   active editor, or a locate target, are mounted. Unmounted ranges sit behind
+   measured spacers; a keyed anchor preserves the reading position through
+   prepends and height corrections, and the bottom is followed only while the
+   reader was already there. Row-height caches invalidate on width changes.
+   Keep any future history expansion that bypasses the window bounded too.
 
 ## PR checklist
 

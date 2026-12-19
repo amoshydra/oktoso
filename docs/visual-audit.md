@@ -4532,3 +4532,44 @@ bottom Show 48 more, offscreen skeleton/`aria-busy`, scroll-triggered load,
 partial final batch Show 4 more, status counts, and the Files tab batch; the
 existing artifact viewer, preview, and keyboard tests and accessibility e2e
 pass. `ui:review` and `brand:screens` were re-run with this stylesheet change.
+
+## Windowed transcript and keystroke isolation (2026-12-19)
+
+A live audit confirmed the transcript mounted every loaded message and activity
+group; loading one older page could take a page from 3,444 to 5,500+ elements,
+and the DOM continued growing with each older page. The transcript now windows
+top-level rows in a `.chat-timeline` container: rows within a 600px overscan
+mount, unmounted ranges become height-measured spacers, and rows with keyboard
+focus, active editing, or a deep-link/artifact target stay mounted as separate
+segments.
+
+- **Layout and preservation.** Row heights are measured before paint and on
+  `ResizeObserver` changes, keyed by item key. A keyed anchor (key + viewport
+  delta) preserves reading position across older-page prepends and height
+  corrections; bottom-follow only runs while the reader is already at the
+  bottom and is suppressed for locate/deep-link navigation. Height caches clear
+  on width changes. The `.chat-row`/`.chat-timeline` wrappers preserve the
+  640px measure, date-separator spacing, and last-row bottom inset.
+- **Keystroke isolation.** Composer auto-grow now uses CSS
+  `field-sizing: content` where supported, with the previous JS sizing gated to
+  unsupported browsers. Single-line typing no longer runs the layout effect,
+  writes textarea style height, or reads `scrollHeight`. A temporary render
+  probe (`window.__OKTOSO_TRACE_TRANSCRIPT_RENDERS__`) proves
+  `TranscriptTimeline` does not render during typing.
+
+**Measured.** On a synthetic 180-message transcript the mounted panel dropped
+from 183 direct children / 3,444 descendants to 3 direct children / 204 panel
+elements (9 `.chat-row` rows) at the bottom window. Before the composer change,
+each character added two textarea style writes, a `scrollHeight` read, and
+~1.7–2ms layout with `LayoutCount` +3; after, single-line characters report 0
+DOM mutations, 0 JS `scrollHeight` reads, 0 style writes, unchanged panel
+geometry/scroll position, and only the browser's native textarea layout
+(`LayoutCount` +1, ~0.2ms). Newline growth still changes the transcript viewport
+by 2px and keeps bottom pinning.
+
+**Verification.** `transcript-window.test.ts` covers offsets, ranges, spacer
+segments, pinned rows, anchors, and message indexes. New chat e2e coverage
+includes the paginated 420-message anchor/focus test, offscreen deep-link
+centering, offscreen artifact locate, and the 180-message keystroke probe
+(zero transcript renders, mutations, layout reads, style writes, or geometry
+changes). Existing chat/accessibility suites and `ui:review` were re-run.

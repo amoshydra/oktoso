@@ -1604,9 +1604,12 @@ export function App() {
   );
 }
 
-type PendingScroll =
-  | { mode: "bottom" }
-  | { mode: "preserve"; height: number; top: number };
+type PendingScroll = { mode: "bottom" };
+
+const FIELD_SIZING_SUPPORTED =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("field-sizing", "content");
 
 const MESSAGE_PAGE_SIZE = 200;
 const MAX_MESSAGE_LOOKUP_PAGES = 20;
@@ -1838,7 +1841,6 @@ function SessionDetail(props: {
     "idle" | "loading" | "missing"
   >("idle");
   const lookupMessageRef = useRef<string | undefined>(undefined);
-  const scrolledMessageRef = useRef<string | undefined>(undefined);
   const [messageBarDismissed, setMessageBarDismissed] = useState(false);
   const [forkingMessageID, setForkingMessageID] = useState<string>();
   useRevalidationIndicator(checking);
@@ -2008,6 +2010,8 @@ function SessionDetail(props: {
   const dictationStopRef = useRef<() => void>(() => undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const messageIDRef = useRef(props.messageID);
+  messageIDRef.current = props.messageID;
   const transcriptRef = useRef<HTMLElement | null>(null);
   useScrollRestoration(transcriptRef, "transcript", !loading);
   const pendingScroll = useRef<PendingScroll | undefined>(undefined);
@@ -2328,6 +2332,7 @@ function SessionDetail(props: {
   }, []);
 
   useLayoutEffect(() => {
+    if (FIELD_SIZING_SUPPORTED) return;
     const input = composerInputRef.current;
     if (!input) return;
     input.style.height = "auto";
@@ -2818,7 +2823,10 @@ function SessionDetail(props: {
         }),
       ]);
       const latest = [...page.data].reverse();
-      const stick = (forceBottom || isAtBottom()) && !restoreScroll.current;
+      const stick =
+        (forceBottom || isAtBottom()) &&
+        !restoreScroll.current &&
+        !messageIDRef.current;
       setError(undefined);
       setMessages((current) =>
         replace ? latest : mergeLatestPage(current, latest),
@@ -2900,14 +2908,6 @@ function SessionDetail(props: {
 
   const loadOlder = useCallback(async () => {
     if (!olderCursor || loadingOlder) return;
-    const scroller = getScroller();
-    if (scroller) {
-      pendingScroll.current = {
-        mode: "preserve",
-        height: scroller.scrollHeight,
-        top: scroller.scrollTop,
-      };
-    }
     setLoadingOlder(true);
     setError(undefined);
     try {
@@ -2917,7 +2917,6 @@ function SessionDetail(props: {
         cursor: olderCursor,
       });
       const older = [...page.data].reverse();
-      if (older.length === 0) pendingScroll.current = undefined;
       setMessages((current) => {
         const seen = new Set(current.map((message) => message.id));
         const prepend = older.filter((message) => !seen.has(message.id));
@@ -2925,7 +2924,6 @@ function SessionDetail(props: {
       });
       setOlderCursor(page.cursor.next);
     } catch (reason) {
-      pendingScroll.current = undefined;
       setError(reason instanceof Error ? reason.message : "Unable to load older messages");
     } finally {
       setLoadingOlder(false);
@@ -2934,9 +2932,14 @@ function SessionDetail(props: {
 
   useEffect(() => {
     lookupMessageRef.current = undefined;
-    scrolledMessageRef.current = undefined;
     setMessageLookup("idle");
     setMessageBarDismissed(false);
+    if (props.messageID) {
+      // A focused message is not a bottom-following view; keep scroll intents
+      // from snapping back to the latest turn while the target loads/unrolls.
+      atBottomRef.current = false;
+      setAtBottom(false);
+    }
   }, [props.messageID]);
 
   useEffect(() => {
@@ -3010,31 +3013,6 @@ function SessionDetail(props: {
     props.messageID,
     props.sessionRef,
   ]);
-
-  useEffect(() => {
-    const target = props.messageID;
-    if (!target) {
-      scrolledMessageRef.current = undefined;
-      return;
-    }
-    if (scrolledMessageRef.current === target) return;
-    let element = document.getElementById(`message-${target}`);
-    if (!element) {
-      element = document.querySelector(`[data-message-ids~="${target}"]`);
-    }
-    if (!element) return;
-    scrolledMessageRef.current = target;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const frame = requestAnimationFrame(() => {
-      element!.scrollIntoView({
-        block: "center",
-        behavior: reduced ? "auto" : "smooth",
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [messages, props.messageID]);
 
   const forkFromMessage = useCallback(
     async (message: Message) => {
@@ -4471,7 +4449,7 @@ function SessionDetail(props: {
     setInlineAttention([]);
     setAttentionBusyID(undefined);
     setAttentionError(undefined);
-    const initialAtBottom = !restoreScroll.current;
+    const initialAtBottom = !restoreScroll.current && !props.messageID;
     atBottomRef.current = initialAtBottom;
     setAtBottom(initialAtBottom);
     setShowJump(false);
@@ -4640,12 +4618,7 @@ function SessionDetail(props: {
     if (!pending || !scroller) return;
     pendingScroll.current = undefined;
     const frame = requestAnimationFrame(() => {
-      if (pending.mode === "bottom") {
-        scroller.scrollTop = scroller.scrollHeight;
-      } else {
-        scroller.scrollTop =
-          pending.top + (scroller.scrollHeight - pending.height);
-      }
+      scroller.scrollTop = scroller.scrollHeight;
     });
     return () => cancelAnimationFrame(frame);
   }, [messages]);
@@ -4873,6 +4846,8 @@ function SessionDetail(props: {
       if (window.matchMedia("(max-width: 1319px)").matches) {
         props.onInspectorClose();
       }
+      atBottomRef.current = false;
+      setAtBottom(false);
       setArtifactFocus({
         messageId: artifact.ref.messageId,
         partId: artifact.ref.partId,
@@ -5376,6 +5351,8 @@ function SessionDetail(props: {
                   speechEnabled={speechEnabled}
                   handoffBusy={handoffBusy}
                   {...(artifactFocus ? { artifactFocus } : {})}
+                  scrollerRef={transcriptRef}
+                  followBottom={atBottom && !stepPanelOpen}
                   actions={transcriptActions}
                 />
               )}

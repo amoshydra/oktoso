@@ -1,12 +1,13 @@
-# Design Lock — v1.131
+# Design Lock — v1.132
 
 Status: **frozen**.
 
-- Version: `design-v1.131`
-- Parent: `design-v1.130`
-- Date: 2026-12-18
-- Git tag: `design-v1.131`
+- Version: `design-v1.132`
+- Parent: `design-v1.131`
+- Date: 2026-12-19
+- Git tag: `design-v1.132`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.132 scope: windowed transcript rows with measured spacers, keyed scroll anchoring, focus/editor/locate pinning, and keystroke-isolated composer sizing.
 - v1.131 scope: Artifact thumbnail lazy loading with skeletons, bottom `Show N more` batch paging, and shown-count live announcements.
 - v1.130 scope: one right-slot Inspector with Details and Artifacts tabs and a single topbar toggle, replacing the separate Details and Artifacts controls.
 - v1.129 scope: previewable session-file links in Markdown open the validated file preview sheet instead of downloading; links without a preview kind still download.
@@ -2812,3 +2813,43 @@ audit on a 141-image session measured `View all` dropping from
 thumbnails assigned/decoded until scrolled; at Show more the click took 60ms
 with 39 of the new 48 tiles still skeletons, and at 141 images 90 were assigned
 (20.1MB of data URLs) instead of all 141 (34.1MB).
+
+
+## Windowed transcript and keystroke isolation (v1.132)
+
+The transcript previously mounted every loaded message and activity group, so
+DOM size grew with each older page. It now mounts only top-level rows near the
+viewport (600px overscan) plus pinned rows, using measured height caches and
+spacer rows. `TranscriptTimeline` keeps rows in a `.chat-timeline` wrapper with
+`.chat-row` wrappers that preserve the existing 640px measure and date/last-row
+spacing; unmounted ranges are plain spacer divs.
+
+- **Windowing and anchoring.** Row heights are measured in layout and by
+  `ResizeObserver`; height caches invalidate on width changes. A keyed row
+  anchor (key + viewport delta) preserves position through prepends and
+  measurement corrections, while the bottom is followed only when the reader
+  was already there. Pinched focus, active edit, and message/artifact locate
+  targets mount as extra segments with spacers between segments.
+- **Navigation and focus.** A message deep link or artifact `Show in chat`
+  request resolves an item by message id, mounts an offscreen target, scrolls
+  it to center, and suppresses bottom-follow while it settles. Focused rows stay
+  mounted when the reader scrolls far away. An open step panel's local state
+  resets only if its row unmounts after focus leaves it.
+- **Keystroke isolation.** The chat textarea uses `field-sizing: content` where
+  supported; the previous JS auto-grow runs only as a fallback. Single-line
+  typing therefore renders no transcript row, makes zero transcript DOM
+  mutations, performs no JS `scrollHeight` read or style-height write, and
+  leaves transcript geometry unchanged. Newline or wrap growth still resizes
+  the composer and pins the bottom as before.
+- **No new visual token.** The wrapper and spacers use existing spacing and
+  surface rules; the composer keeps its 56–180px height bounds, typography, and
+  padding. The only visual change is the absence of offscreen DOM work.
+
+**Verification.** Unit tests cover offset/range math, spacer segments with
+pinned rows, anchor round-trips, and message-id indexing. Chat e2e covers a
+420-message paginated fixture (bounded mounted rows, anchor preserved while a
+held older page prepends, focus pinning), an offscreen message deep link that
+loads older pages and centers the target, an offscreen artifact locate, and a
+180-message keystroke probe asserting zero transcript renders, mutations,
+layout reads, style writes, and geometry changes. The probe is enabled only
+when `window.__OKTOSO_TRACE_TRANSCRIPT_RENDERS__` is set.
