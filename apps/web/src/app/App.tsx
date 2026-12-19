@@ -134,6 +134,7 @@ import { transcriptPhase } from "./transcript-state";
 import { OverviewUsage } from "./overview-usage";
 import { OverviewShells } from "./overview-shells";
 import { OverviewNeeds } from "./overview-needs";
+import { OverviewConnection } from "./overview-connection";
 import { OverviewHealth } from "./overview-health";
 import { ProvidersPanel } from "./providers-panel";
 import { HandoffSettingsPanel } from "./settings-handoffs";
@@ -222,8 +223,8 @@ import {
   ATTENTION_LABELS,
   BOTTOM_VIEWS,
   composeModel,
-  connectionClass,
   connectionLabel,
+  connectionTone,
   credentialLabel,
   credentialScopes,
   Detail,
@@ -1294,8 +1295,12 @@ export function App() {
           })}
         </nav>
         <div className="rail-footer">
-          <span className={`status-dot ${connection === "open" ? "online" : "offline"}`} />
-          <span>{connection === "open" ? "Live" : "Offline"}</span>
+          <span
+            className={`status-dot ${connectionTone(connection)}`}
+            role="img"
+            aria-label={`Hub connection: ${connectionLabel(connection)}`}
+            title={`Hub connection: ${connectionLabel(connection)}`}
+          />
         </div>
       </aside>
 
@@ -1391,10 +1396,6 @@ export function App() {
               ) : null}
             </button>
           ) : null}
-          <span className={`status-chip topbar-live ${connectionClass(connection)}`}>
-            <i />
-            {connectionLabel(connection)}
-          </span>
           {queuedCount > 0 ? (
             <span
               className="status-chip topbar-queued"
@@ -1458,6 +1459,11 @@ export function App() {
                   checking={checkingProviders}
                   onRecheck={() => client && void checkProviders(client)}
                   onManage={() => navigate({ name: "providers" })}
+                />
+
+                <OverviewConnection
+                  connection={connection}
+                  queuedCount={queuedCount}
                 />
               </>
             ) : view === "inbox" ? (

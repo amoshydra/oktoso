@@ -4824,3 +4824,20 @@ old attention/running/unread visibility, recent child activity for an old
 parent, and no open-row insertion. The synthetic Playwright check confirmed
 the rendered rows and `+N`/`Less` behavior on both the Sessions page and chat
 sidebar with no page errors. Typecheck and the full unit suite pass.
+
+
+## Connection status placement (2026-12-19)
+
+The topbar no longer carries a `Live` / `Reconnecting` / `Offline` text pill.
+Connection state is a 7px semantic dot in the sidebar footer with a hover title
+and an accessible `Hub connection: <state>` name, and a compact bottom status
+bar on Overview (`Hub connection`, state, detail, and optional `N queued`
+chip). The dot uses the existing success/warning/danger semantic palette and
+the bar reuses the panel surface, border, radius, and text roles; no new type,
+spacing, radius, or colour token was added.
+
+**Verification.** `pnpm ui:review` captured Overview, Inbox, Sessions, Search,
+Providers, Settings, and chat at 1440, 1024, 390, and 320px in dark and light:
+no horizontal overflow and no page or console errors; the topbar carries no
+connection chip at any width. The Overview triage e2e asserts the connection
+bar and the named sidebar dot are present and the topbar status is gone.

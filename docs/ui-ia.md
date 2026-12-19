@@ -172,7 +172,7 @@ Every screen, session, overlay, and filter change that represents navigation is 
 - Session sidebar: 300 to 360 px, resizable.
 - Inspector panel: 340 px column at 1320 px and above, 360 px right drawer at 761–1319 px, bottom sheet capped at 86dvh at 760 px and below; collapsible.
 - Main area minimum width: about 400 px.
-- The topbar and page content share one horizontal gutter: 24 px on desktop and 16 px on mobile. The topbar owns the page title; product pages do not repeat it in a hero card or in the transcript.
+- The topbar and page content share one horizontal gutter: 24 px on desktop and 16 px on mobile. The topbar owns the page title; product pages do not repeat it in a hero card or in the transcript. It has no connection-status pill; connection state lives in the sidebar dot and the Overview connection bar.
 - List pages use a 1320px content field. Sessions and search results become a table at 1100px and above: status dot, title, provider, project and agent, then time. Inbox and Providers use two columns at wide widths; below their breakpoints they collapse to one.
 - Where a screen has page-level actions, they sit with a compact page lead in a toolbar above the first panel, not in a separate card.
 - At widths of 1320 px and above the Inspector is a 340px column beside the transcript; below 1320 px it becomes a right-side overlay behind the topbar toggle, and at 760 px and below a bottom sheet. Details and Artifacts are tabs inside that one panel.
@@ -190,6 +190,7 @@ Every screen, session, overlay, and filter change that represents navigation is 
 - Day grouping follows each session's last update, never per-message usage; the note says so.
 - The panel head states how many sessions were counted, so a bounded client-side walk never claims to be the whole history. When the walk reaches its cap the head says `the 1,000 most recent sessions` and the note says older sessions are not counted.
 - **Hub health** is one closed disclosure at the bottom, not a row of status cards. Its summary answers "is the hub healthy?" without opening: providers online, uptime, and version, in muted text that turns amber with a dot when any provider is not online. Expanded, it holds the provider health rows, `Manage providers` and `Recheck`, and the runtime counters (version, uptime, event sequence, subscribers, replay buffer, storage, node). Provider editing, the raw event stream, and the duplicate runtime cards are gone from this screen.
+- **Connection** is one compact status bar below Hub health: a semantic dot, `Hub connection`, the state (`Live`, `Connecting`, `Reconnecting`, or `Offline`), a short detail line, and a quiet `N queued` chip when sends wait. The topbar carries no connection pill. On desktop the rail footer shows only a dot badge with `role="img"` and a `Hub connection: <state>` accessible name and tooltip; on mobile the Overview connection bar carries the readable state because the rail is hidden.
 - There is no hero. The page title is the only 16px heading and the browser owns the `h1`.
 - States: no sessions, no reported usage (dashes plus the count note), loading, revalidating cached usage, and an inline error inside a panel. A failed refresh keeps the last report and says so. A failed health check leaves the disclosure usable and names the failure as partial, never as an endpoint or error body.
 

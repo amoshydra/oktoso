@@ -5159,6 +5159,20 @@ describe("overview triage", () => {
     // The raw event log and the duplicate runtime cards are gone.
     expect(await page!.locator(".event-list").count()).toBe(0);
     expect(await page!.locator(".status-grid").count()).toBe(0);
+
+    // Connection status lives in the sidebar dot and the Overview bottom bar,
+    // not as a text pill in the topbar.
+    await expect(page!.locator(".topbar-live").count()).resolves.toBe(0);
+    const connection = page!.locator(".overview-connection");
+    await connection.waitFor({ timeout: 10_000 });
+    await expect
+      .poll(() => connection.innerText())
+      .toContain("Live");
+    const railDot = page!.locator(".rail-footer .status-dot");
+    await expect(railDot.count()).resolves.toBe(1);
+    await expect(railDot.getAttribute("aria-label")).resolves.toContain(
+      "Hub connection",
+    );
   });
 });
 

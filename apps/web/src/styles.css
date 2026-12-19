@@ -321,8 +321,14 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 12%, transparent);
 }
 
+.status-dot.pending {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
 .status-dot.offline {
   background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .main-column {
@@ -1384,6 +1390,46 @@
 
 .overview-health-provider.is-off .overview-health-name {
   color: var(--muted);
+}
+
+.overview-connection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.overview-connection strong {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.overview-connection-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.overview-connection-label.online {
+  color: var(--success);
+}
+
+.overview-connection-label.pending {
+  color: var(--warning);
+}
+
+.overview-connection-label.offline {
+  color: var(--danger);
+}
+
+.overview-connection-detail {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.overview-connection-queued {
+  margin-left: auto;
 }
 
 .shell-list {
@@ -9567,7 +9613,6 @@ button.lineage-group-header:active {
 }
 
 @media (max-width: 420px) {
-  .app-shell.chat-open .topbar-live,
   .app-shell.chat-open .topbar-theme {
     display: none;
   }

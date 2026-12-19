@@ -467,10 +467,12 @@ export function connectionLabel(status: ConnectionStatus): string {
   return "Offline";
 }
 
-export function connectionClass(status: ConnectionStatus): string {
-  if (status === "open") return "running";
-  if (status === "closed") return "error";
-  return "offline";
+export function connectionTone(
+  status: ConnectionStatus,
+): "online" | "pending" | "offline" {
+  if (status === "open") return "online";
+  if (status === "closed") return "offline";
+  return "pending";
 }
 
 export function formatUptime(ms: number): string {
