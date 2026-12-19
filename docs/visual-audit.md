@@ -4444,6 +4444,12 @@ the matching title, the HTML frame carries `sandbox="allow-scripts"` and a
 `/preview/…/report.html` ticket URL, no download event fires, and Escape closes
 the sheet.
 
+## HTML preview assets (2026-12-19)
+
+- An HTML file with relative scripts or module scripts did not render: the frame CSP allowed only inline scripts, and module scripts/fetch in the opaque sandboxed origin lacked a CORS grant. The CSP now allows `script-src 'self' 'unsafe-inline'` and `connect-src 'self'`, and asset responses carry `Access-Control-Allow-Origin: *`; external scripts remain blocked by design.
+- Root-relative assets from a built HTML file resolve to the app root, not the ticket directory. HTML tags and CSS `url()`/`@import` are rewritten to `/preview/:ticket/…` before serving. A ticket for an exact artifact outside the preview roots now also allows recorded sibling artifacts in the same directory, so an artifact HTML can load its CSS/JS without opening the whole directory.
+- Verified in hub tests: an HTML ticket serves the rewritten module script and stylesheet URL, the module script and CSS asset return 200 with the CORS grant, and an unrecorded sibling is refused. The chat e2e still opens a Markdown link to the synthetic report in the preview sheet.
+
 ## Single-door Inspector (2026-12-18)
 
 The session chat had two separate topbar controls and two separate right-slot

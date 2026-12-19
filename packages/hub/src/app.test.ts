@@ -563,7 +563,33 @@ describe("hub app", () => {
     expect(frame.headers.get("content-security-policy")).toContain(
       "frame-ancestors 'self'",
     );
-    expect(await frame.text()).toContain("Fake report");
+    expect(frame.headers.get("content-security-policy")).toContain(
+      "script-src 'self' 'unsafe-inline'",
+    );
+    expect(frame.headers.get("content-security-policy")).toContain(
+      "connect-src 'self'",
+    );
+    expect(frame.headers.get("access-control-allow-origin")).toBeNull();
+    const html = await frame.text();
+    expect(html).toContain("Fake report");
+    const assetURL = body.url.replace(/[^/]+$/, "assets/app.js");
+    expect(html).toContain(assetURL);
+
+    const asset = await app.request(assetURL);
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("content-type")).toBe(
+      "text/javascript; charset=utf-8",
+    );
+    expect(asset.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await asset.text()).toContain("Scripted report");
+
+    const cssURL = body.url.replace(/[^/]+$/, "assets/app.css");
+    expect(html).toContain(cssURL);
+    const css = await app.request(cssURL);
+    expect(css.status).toBe(200);
+    expect(await css.text()).toContain(
+      `url(${cssURL.replace(/[^/]+$/, "bg.png")})`,
+    );
   });
 
   it("does not serve a preview ticket outside its directory", async () => {

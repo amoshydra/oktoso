@@ -466,7 +466,15 @@ const FAKE_FILES: Record<string, { type: string; body: string | Buffer }> = {
   },
   "/home/me/oktoso/reports/report.html": {
     type: "text/html",
-    body: "<!doctype html><title>Report</title><h1>Fake report</h1>",
+    body: '<!doctype html><title>Report</title><link rel="stylesheet" href="/assets/app.css"><h1 id="report-title">Fake report</h1><script type="module" src="/assets/app.js"></script>',
+  },
+  "/home/me/oktoso/reports/assets/app.css": {
+    type: "text/css",
+    body: 'body { background: url(/assets/bg.png); }',
+  },
+  "/home/me/oktoso/reports/assets/app.js": {
+    type: "text/javascript",
+    body: 'document.getElementById("report-title").textContent = "Scripted report";',
   },
   "/home/me/oktoso/clips/race.mp4": {
     type: "video/mp4",

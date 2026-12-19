@@ -24,6 +24,8 @@ interface PreviewTicket {
   base: string;
   name?: string;
   exact?: boolean;
+  /** Recorded artifacts relative to base, allowed alongside an exact file. */
+  assets?: Set<string>;
   expiresAt: number;
 }
 
@@ -76,10 +78,42 @@ function previewContentType(path: string, reported?: string): string {
  */
 const FRAME_CSP =
   "default-src 'none'; img-src * data: blob:; style-src 'unsafe-inline' *; " +
-  "script-src 'unsafe-inline'; font-src * data:; media-src * data: blob:; " +
-  "connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+  "script-src 'self' 'unsafe-inline'; font-src * data:; media-src * data: blob:; " +
+  "connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'; " +
+  "base-uri 'none'; form-action 'none'";
 
 const ASSET_CSP = "default-src 'none'; sandbox";
+
+const REWRITE_HTML_MAX_BYTES = 5 * 1024 * 1024;
+const REWRITE_CSS_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Root-relative assets in a built HTML file point at the app root. In the
+ * ticket directory they live under the ticket prefix, so move `/assets/x` to
+ * `/preview/:ticket/assets/x`; protocol-relative and absolute URLs stay.
+ */
+function rewritePreviewHtml(html: string, ticket: string): string {
+  const prefix = `/preview/${encodeURIComponent(ticket)}/`;
+  return html.replace(/<[a-z][^>]*>/gi, (tag) =>
+    tag.replace(
+      /\b(src|href|poster)=(["'])\/(?!\/)(?!preview\/)/gi,
+      (_match, name: string, quote: string) => `${name}=${quote}${prefix}`,
+    ),
+  );
+}
+
+function rewritePreviewCss(css: string, ticket: string): string {
+  const prefix = `/preview/${encodeURIComponent(ticket)}/`;
+  return css
+    .replace(
+      /url\((["']?)\/(?!\/)(?!preview\/)/gi,
+      (_match, quote: string) => `url(${quote}${prefix}`,
+    )
+    .replace(
+      /(@import\s+)(["'])\/(?!\/)(?!preview\/)/gi,
+      (_match, atRule: string, quote: string) => `${atRule}${quote}${prefix}`,
+    );
+}
 
 /**
  * Read a file from a session's working directory.
@@ -144,15 +178,23 @@ export function registerFileRoutes(
 
     const ref = c.req.param("ref");
     const target = await sessions.fileTarget(ref, path);
+    const directory = posix.dirname(target.absolute);
     const id = randomUUID();
     prune();
+    const assets = target.exact
+      ? new Set(
+          await sessions.previewArtifacts(ref, directory).catch(() => []),
+        )
+      : undefined;
     tickets.set(id, {
       ref,
-      base: target.exact
-        ? target.absolute
-        : posix.dirname(target.absolute),
+      base: directory,
       ...(target.exact
-        ? { name: posix.basename(target.absolute), exact: true }
+        ? {
+            name: posix.basename(target.absolute),
+            exact: true,
+            ...(assets ? { assets } : {}),
+          }
         : {}),
       expiresAt: Date.now() + TICKET_TTL_MS,
     });
@@ -179,14 +221,15 @@ export function registerFileRoutes(
       throw badRequest("A file path is required");
     }
 
-    const joined = ticket.exact
-      ? ticket.base
-      : posix.normalize(posix.join(ticket.base, requested));
-    if (ticket.exact) {
-      if (requested !== ticket.name) {
-        throw badRequest("This preview only serves the recorded file");
-      }
-    } else if (
+    if (
+      ticket.exact &&
+      requested !== ticket.name &&
+      !ticket.assets?.has(requested)
+    ) {
+      throw badRequest("This preview only serves the recorded files");
+    }
+    const joined = posix.normalize(posix.join(ticket.base, requested));
+    if (
       joined.startsWith("..") ||
       (ticket.base !== "" &&
         joined !== ticket.base &&
@@ -214,9 +257,40 @@ export function registerFileRoutes(
     );
     headers["Content-Type"] = contentType;
     const isHtml = contentType.startsWith("text/html");
+    const isCss = contentType.startsWith("text/css");
     headers["Content-Security-Policy"] = isHtml ? FRAME_CSP : ASSET_CSP;
     headers["X-Frame-Options"] = "SAMEORIGIN";
     headers["Cache-Control"] = "private, max-age=60";
+    // Module scripts and fetch run in an opaque sandboxed origin, so their
+    // ticket-scoped asset requests need a CORS grant to be readable. The HTML
+    // document itself is not a fetchable asset.
+    if (!isHtml) headers["Access-Control-Allow-Origin"] = "*";
+    if (
+      isHtml &&
+      opened.status === 200 &&
+      typeof opened.totalBytes === "number" &&
+      opened.totalBytes <= REWRITE_HTML_MAX_BYTES
+    ) {
+      const html = await new Response(opened.stream).text();
+      const rewritten = rewritePreviewHtml(html, c.req.param("ticket"));
+      return c.body(rewritten, 200, {
+        ...headers,
+        "Content-Length": String(new TextEncoder().encode(rewritten).byteLength),
+      });
+    }
+    if (
+      isCss &&
+      opened.status === 200 &&
+      typeof opened.totalBytes === "number" &&
+      opened.totalBytes <= REWRITE_CSS_MAX_BYTES
+    ) {
+      const css = await new Response(opened.stream).text();
+      const rewritten = rewritePreviewCss(css, c.req.param("ticket"));
+      return c.body(rewritten, 200, {
+        ...headers,
+        "Content-Length": String(new TextEncoder().encode(rewritten).byteLength),
+      });
+    }
     return c.body(opened.stream, opened.status, {
       ...headers,
       ...rangeHeaders(opened),

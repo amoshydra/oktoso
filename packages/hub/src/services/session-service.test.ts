@@ -167,6 +167,34 @@ describe("SessionService file roots", () => {
             status: "completed",
             input: { path: "/tmp/records/proto.png" },
           },
+          {
+            type: "tool" as const,
+            id: "tool_2",
+            name: "write",
+            status: "completed",
+            input: { path: "/tmp/records/report.html" },
+          },
+          {
+            type: "tool" as const,
+            id: "tool_3",
+            name: "write",
+            status: "completed",
+            input: { path: "/tmp/records/style.css" },
+          },
+          {
+            type: "tool" as const,
+            id: "tool_4",
+            name: "write",
+            status: "completed",
+            input: { path: "/tmp/records/assets/app.js" },
+          },
+          {
+            type: "tool" as const,
+            id: "tool_5",
+            name: "write",
+            status: "completed",
+            input: { path: "/tmp/other/secret.txt" },
+          },
         ],
       },
     ],
@@ -238,6 +266,17 @@ describe("SessionService file roots", () => {
       }),
       expect.any(AbortSignal),
     );
+  });
+
+  it("lists recorded artifacts under an exact preview directory", async () => {
+    const { service } = harness();
+    const assets = await service.previewArtifacts("test:ses_files", "/tmp/records");
+    expect(assets.sort()).toEqual(
+      ["assets/app.js", "proto.png", "report.html", "style.css"].sort(),
+    );
+    await expect(
+      service.previewArtifacts("test:ses_files", "/tmp/other"),
+    ).resolves.toEqual(["secret.txt"]);
   });
 
   it("rejects an unrecorded path outside every root", async () => {

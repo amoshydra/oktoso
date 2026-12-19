@@ -1098,6 +1098,20 @@ export class SessionService {
     return this.resolveFileTarget(ref, path);
   }
 
+  /**
+   * Recorded artifacts under one directory, relative to it. An exact preview
+   * ticket uses this allowlist so an HTML artifact can load its sibling CSS/JS
+   * without opening the whole directory.
+   */
+  async previewArtifacts(ref: string, directory: string): Promise<string[]> {
+    const paths = await this.artifactPaths(ref).catch(() => new Set<string>());
+    const base = posix.normalize(directory).replace(/\/+$/, "") || "/";
+    const prefix = base === "/" ? "/" : `${base}/`;
+    return [...paths]
+      .filter((path) => path.startsWith(prefix) && path.length > prefix.length)
+      .map((path) => path.slice(prefix.length));
+  }
+
   private cacheRoots(ref: string, roots: string[]): void {
     if (this.rootCache.size >= MAX_FILE_ACCESS_ENTRIES) {
       this.rootCache.clear();
