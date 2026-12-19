@@ -1,12 +1,13 @@
-# Design Lock — v1.133
+# Design Lock — v1.134
 
 Status: **frozen**.
 
-- Version: `design-v1.133`
-- Parent: `design-v1.132`
+- Version: `design-v1.134`
+- Parent: `design-v1.133`
 - Date: 2026-12-19
-- Git tag: `design-v1.133`
+- Git tag: `design-v1.134`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.134 scope: image thumbnails for image-producing Agent activity steps in the collapsed strip and expanded tile grid, with lazy viewport activation and shared attachment concurrency.
 - v1.133 scope: keyed transcript scroll restoration across reload and history navigation, open-step row pinning, width-change anchoring, and the 5,000-message loaded-history ceiling.
 - v1.132 scope: windowed transcript rows with measured spacers, keyed scroll anchoring, focus/editor/locate pinning, and keystroke-isolated composer sizing.
 - v1.131 scope: Artifact thumbnail lazy loading with skeletons, bottom `Show N more` batch paging, and shown-count live announcements.
@@ -2886,3 +2887,36 @@ scroll, and incremental request-level enforcement of the 5,000-message ceiling.
 `scroll-store.test.ts` adds 3 anchor read/write/validation unit tests. Full
 unit, accessibility, assistant, and targeted chat e2e suites pass, with the
 known hidden-fixture transcript-loading failures unchanged.
+
+## Activity image thumbnails (v1.134)
+
+The Agent activity grid now previews image-producing tool steps directly. The
+existing `docs/prototypes/session-work-review.html` already demonstrated the
+two sizes; production keeps the same compact treatment.
+
+- **Data.** `stepsFromParts` records the first image returned by a tool output
+  (up to six already collected by `collectToolImages`) as a preview URL/name and
+  count; the data stays cached with the message's steps. The expanded step
+  panel continues to show the collected images through `StepOutputImages`.
+- **Collapsed strip.** An image step replaces its 4px colour square with an
+  18×11px, 2px-radius 16:10 thumbnail. The strip keeps its `aria-hidden`
+  decorative role; the header count/error text is unchanged.
+- **Expanded grid.** An image step becomes a 72px (4.5rem) tile with a 16:10
+  thumbnail, metric caption, normal active/focus/status rules, and a `×N` badge
+  for the count of distinct collected images (up to six), also announced as
+  `N images` in the accessible label. Its accessible label includes the tool
+  label, filename, status, and metric. Standard activity tiles are unchanged.
+- **Shared loading.** The Artifacts panel's viewport observer and four-at-a-time
+  attachment queue moved to `image-loading.ts` and are shared by both surfaces.
+  Thumbnails activate only within the same 160px viewport margin, show a pulsing
+  image glyph until loaded, fade in, and keep reduced-motion fallbacks. The
+  source URL is resolved through the existing session/provider resource context.
+- **No new visual token.** Sizes and colours come from the existing surface,
+  border, radius, type, and kind-colour rules; motion reuses `skeleton-pulse`
+  and the 140ms thumbnail fade.
+
+**Verification.** Unit coverage checks preview extraction (first image,
+filename, count, and no preview on text reads). Chat e2e checks the collapsed
+image dots, hidden decorative role, loaded thumbnails, expanded image tiles with
+filename labels, loaded images, and opening the step panel; existing agent
+activity, Locate, and accessibility suites pass.

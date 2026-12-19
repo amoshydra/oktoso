@@ -1,5 +1,9 @@
 import type { AssistantStep } from "@amoshydra/oktoso-contracts";
-import type { ActivityStep, StepKind } from "./activity";
+import type {
+  ActivityStep,
+  StepImagePreview,
+  StepKind,
+} from "./activity";
 import type { IconName } from "./Icon";
 
 /**
@@ -33,6 +37,8 @@ export interface ActivityItem<T = unknown> {
   metrics?: Record<string, string | number>;
   /** Groups a step under another one, e.g. tool calls inside one model turn. */
   parentId?: string;
+  /** First image returned by an image-producing tool call, if any. */
+  preview?: StepImagePreview;
   /** The adapter's original record, for a richer detail panel. */
   data?: T;
 }
@@ -129,6 +135,7 @@ export function itemsFromChatSteps(
     status: step.status,
     ...(step.metric ? { metric: step.metric } : {}),
     ...(step.title ? { title: step.title } : {}),
+    ...(step.preview ? { preview: step.preview } : {}),
     data: step,
   }));
 }

@@ -7464,7 +7464,8 @@ img.media-openable:focus-visible {
 .agent-activity-dots {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.0625rem;
+  align-items: center;
+  gap: 3px;
   padding: 0.0625rem 0 0.125rem;
 }
 
@@ -7479,6 +7480,51 @@ img.media-openable:focus-visible {
   background: var(--kind);
   font-size: 0.25rem;
   opacity: 0.5;
+}
+
+.activity-dot.is-image {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 11px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  opacity: 1;
+}
+
+.activity-dot.is-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.activity-dot.is-image img.is-loaded {
+  opacity: 1;
+}
+
+.activity-dot-skeleton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--faint);
+}
+
+.activity-dot.is-image.is-unavailable {
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-dot:not(.is-unavailable) .activity-dot-skeleton,
+  .activity-tile:not(.is-unavailable) .activity-tile-thumb-skeleton {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
 }
 
 .agent-activity-label {
@@ -7563,6 +7609,79 @@ img.media-openable:focus-visible {
   color: var(--kind);
 }
 
+.activity-tile.is-image-step {
+  width: 4.5rem;
+  gap: 4px;
+  padding: 4px 4px 5px;
+  background: color-mix(in srgb, var(--kind) 11%, transparent);
+}
+
+.activity-tile.is-image-step:hover {
+  background: color-mix(in srgb, var(--kind) 18%, transparent);
+}
+
+.activity-tile.is-image-step[data-open="true"] {
+  background: color-mix(in srgb, var(--kind) 20%, var(--surface-2));
+}
+
+.activity-tile.is-image-step.is-unavailable .activity-tile-thumb-skeleton {
+  color: var(--faint);
+}
+
+.activity-tile-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.activity-tile-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.activity-tile-thumb img.is-loaded {
+  opacity: 1;
+}
+
+.activity-tile-thumb-skeleton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--faint);
+}
+
+.activity-tile-thumb-skeleton svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--faint);
+}
+
+.activity-tile-image-count {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
 .activity-tile-meta {
   display: block;
   max-width: 100%;
@@ -7640,6 +7759,10 @@ html[data-theme="light"] .agent-activity [data-kind="image"] { --kind: #687321; 
 
 @media (prefers-reduced-motion: reduce) {
   .activity-tile[data-status="running"] .activity-tile-dot { animation: none; }
+  .activity-dot.is-image img,
+  .activity-tile-thumb img {
+    transition: none;
+  }
 }
 
 /* Inline step panel: a full-width line inside the tile grid. */

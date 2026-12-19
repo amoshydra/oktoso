@@ -60,6 +60,19 @@ describe("collectToolImages", () => {
     ).toEqual([]);
   });
 
+  it("does not treat prose ending in an image extension as an image", () => {
+    expect(collectToolImages("saved /tmp/shot.png")).toEqual([]);
+    expect(collectToolImages("first line\nshot.png")).toEqual([]);
+    expect(collectToolImages("done")).toEqual([]);
+    expect(collectToolImages("https://example.test/shot.png")).toEqual([
+      {
+        url: "https://example.test/shot.png",
+        name: "Image 1",
+        mimeType: undefined,
+      },
+    ]);
+  });
+
   it("deduplicates repeated image URLs", () => {
     expect(
       collectToolImages([

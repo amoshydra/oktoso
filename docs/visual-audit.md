@@ -4675,3 +4675,36 @@ reload without `?inspector`; the ceiling test now fills incrementally with a
 150-message final page and verifies the exact 5,000 cap. `scroll-store.test.ts`
 adds 3 anchor persistence-validation tests. The full unit and
 accessibility/assistant e2e suites pass.
+
+## Activity image thumbnails (v1.134)
+
+The earlier `session-work-review` prototype showed image reads as mini
+thumbnails in the collapsed Agent activity strip and as image tiles when
+expanded; production now matches it without adding a provider endpoint.
+
+- **Collapsed strip.** An 18×11px rounded 16:10 thumbnail replaces the 4px
+  colour square for a step whose tool output returned image content, keeping the
+  strip `aria-hidden`. Image dots align with the 3px gap used by the prototype.
+- **Expanded tile.** A 72px-wide tile shows the 16:10 preview, metric, status
+  dot, and a `×N` badge for multi-image tool outputs (distinct collected images,
+  up to six); the tile remains a button in the existing arrow-key grid and its
+  accessible label names the filename and image count, with a composed title.
+- **Shared image pipeline.** The Artifacts panel's IntersectionObserver
+  (160px margin) and four-at-a-time fetch queue were extracted to
+  `image-loading.ts`; both the panel and activity thumbnails use them. A
+  thumbnail shows a pulsing image-icon skeleton until loaded, fades in with the
+  existing 140ms transition, and uses a static glyph when unavailable or under
+  reduced motion. Data URLs resolve directly; provider attachments/session files
+  retain the existing authenticated fetch path.
+
+**Measured.** On the synthetic artifact fixture, both returned images render
+as collapsed dots and expanded image tiles with `naturalWidth > 0`; the shared
+observer prevents offscreen rows from mounting or decoding images because the
+windowed transcript only mounts nearby activity rows. No new layout shift is
+introduced beyond the prototype-specified strip/tile sizes.
+
+**Verification.** `activity.test.ts` adds preview extraction and bare-text image rejection coverage; the new
+chat e2e "activity mini thumbnails" verifies collapsed dots, hidden decorative
+role, loaded thumbnails, expanded image tiles with filenames, multi-image
+badges and accessible counts, and opening the step panel. Existing agent-activity, artifact, locate,
+accessibility, and assistant e2e suites pass.

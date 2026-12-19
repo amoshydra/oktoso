@@ -1079,6 +1079,8 @@ function ActivityTilesImpl(props: {
     <ActivityGrid
       items={items}
       label={props.header?.label ?? "Steps"}
+      client={props.client}
+      resource={props.resource}
       {...(props.header?.at !== undefined
         ? {
             time: activityTimeLabel(props.header.at, props.header.endAt),

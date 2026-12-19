@@ -7852,6 +7852,162 @@ describe("windowed transcript", () => {
   });
 });
 
+
+describe("activity mini thumbnails", () => {
+  it("shows collapsed image dots and expanded image tiles from tool output", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_activity_thumbs",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "tool",
+            id: "call_e2e_thumbs_multi",
+            name: "read",
+            status: "completed",
+            input: { path: "assets/hero.png" },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: "assets/hero.png",
+                mimeType: "image/png",
+                url: ARTIFACT_PNG,
+              },
+              {
+                type: "file",
+                name: "assets/second.png",
+                mimeType: "image/png",
+                url: "data:image/png;base64,AAAA",
+              },
+            ],
+            startedAt: now - 3_000,
+            completedAt: now - 2_000,
+          },
+          {
+            type: "tool",
+            id: "call_e2e_thumbs_single",
+            name: "read",
+            status: "completed",
+            input: { path: "assets/alt.png" },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: "assets/alt.png",
+                mimeType: "image/png",
+                url: ARTIFACT_PNG,
+              },
+            ],
+            startedAt: now - 2_000,
+            completedAt: now - 1_500,
+          },
+          {
+            type: "tool",
+            id: "call_e2e_thumbs_broken",
+            name: "read",
+            status: "completed",
+            input: { path: "assets/broken.png" },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: "assets/broken.png",
+                mimeType: "image/png",
+                url: "data:image/png;base64,AAAA",
+              },
+            ],
+            startedAt: now - 1_000,
+            completedAt: now - 500,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const activity = page!
+        .locator(".agent-activity")
+        .filter({ has: page!.locator(".activity-dot.is-image") })
+        .first();
+      await activity.waitFor({ timeout: 15_000 });
+      const dots = activity.locator(".activity-dot.is-image");
+      await expect.poll(() => dots.count()).toBe(3);
+      await expect
+        .poll(() => activity.locator(".agent-activity-dots").getAttribute("aria-hidden"))
+        .toBe("true");
+      await expect.poll(() => dots.locator("img").count()).toBe(2);
+      await expect.poll(() => activity.locator(".activity-dot.is-image.is-unavailable").count()).toBe(1);
+      await expect
+        .poll(() =>
+          dots
+            .locator("img")
+            .evaluateAll((images) =>
+              images.every(
+                (image) =>
+                  image instanceof HTMLImageElement &&
+                  image.complete &&
+                  image.naturalWidth > 0,
+              ),
+            ),
+        )
+        .toBe(true);
+      const brokenAnimation = await activity
+        .locator(".activity-dot.is-image.is-unavailable .activity-dot-skeleton")
+        .evaluate((node) => getComputedStyle(node).animationName);
+      expect(brokenAnimation).toBe("none");
+
+      await activity.locator(".agent-activity-toggle").click();
+      const expandedActivity = page!
+        .locator(".agent-activity.expanded")
+        .filter({ has: page!.locator(".activity-tile.is-image-step") })
+        .first();
+      const tiles = expandedActivity.locator(".activity-tile.is-image-step");
+      await expect.poll(() => tiles.count()).toBe(3);
+      const first = tiles.first();
+      const label = await first.getAttribute("aria-label");
+      expect(label).toContain("2 images");
+      expect(label).toContain("hero.png");
+      expect(await first.getAttribute("title")).toContain("hero.png");
+      await expect.poll(() => first.locator(".activity-tile-image-count").innerText()).toBe("×2");
+      await expect.poll(() => tiles.locator("img").count()).toBe(2);
+      await expect
+        .poll(() =>
+          tiles
+            .locator("img")
+            .evaluateAll((images) =>
+              images.every(
+                (image) =>
+                  image instanceof HTMLImageElement &&
+                  image.complete &&
+                  image.naturalWidth > 0,
+              ),
+            ),
+        )
+        .toBe(true);
+      await expect.poll(() => expandedActivity.locator(".activity-tile.is-image-step.is-unavailable").count()).toBe(1);
+      await first.click();
+      await expect
+        .poll(() => expandedActivity.locator(".activity-step").count())
+        .toBe(1);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("delete session from details", () => {
   it("deletes the session and leaves the chat", async () => {
     if (!page) throw new Error("The E2E page is not ready");

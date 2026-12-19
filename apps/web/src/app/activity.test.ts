@@ -160,6 +160,42 @@ describe("stepsFromParts", () => {
     expect(read?.metric).toBe("3 ln");
   });
 
+
+  it("extracts the first image preview from an image-producing tool output", () => {
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const [step] = stepsFromParts([
+      tool("read", {
+        input: { path: "assets/hero.png" },
+        output: [
+          { type: "text", text: "Image read successfully" },
+          {
+            type: "file",
+            name: "assets/hero.png",
+            mimeType: "image/png",
+            url: png,
+          },
+          {
+            type: "file",
+            name: "assets/second.png",
+            mimeType: "image/png",
+            url: "data:image/png;base64,AAAA",
+          },
+        ],
+      }),
+    ]);
+    expect(step?.preview).toEqual({
+      url: png,
+      name: "assets/hero.png",
+      count: 2,
+    });
+
+    const [plain] = stepsFromParts([
+      tool("read", { input: { path: "docs/brief.md" }, output: "one\ntwo" }),
+    ]);
+    expect(plain?.preview).toBeUndefined();
+  });
+
   it("marks subagents as launched without trusting stale metadata", () => {
     const [step] = stepsFromParts([
       tool("subagent", {

@@ -40,7 +40,9 @@ export function collectToolImages(output: unknown): ToolImage[] {
   const visit = (value: unknown, depth: number): void => {
     if (depth > 6 || images.length >= MAX_IMAGES) return;
     if (typeof value === "string") {
-      add(value);
+      // Bare tool text ending in an image extension ("saved /tmp/shot.png")
+      // is prose, not an image URL. Only a single-token value qualifies.
+      if (!/\s/.test(value)) add(value);
       return;
     }
     if (Array.isArray(value)) {

@@ -1,6 +1,5 @@
 import {
   memo,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -24,7 +23,8 @@ import {
   type SessionFileArtifact,
   type SessionImageArtifact,
 } from "./session-artifacts";
-import { resolveSessionResource, type ResourceContext } from "./urls";
+import { useLazyImageSource, useNearViewport } from "./image-loading";
+import type { ResourceContext } from "./urls";
 import { closeViewer, openViewer } from "./viewer-store";
 
 export type { SessionArtifact, SessionArtifacts } from "./session-artifacts";
@@ -34,70 +34,6 @@ const ALL_IMAGE_PREVIEW = 6;
 const ALL_FILE_PREVIEW = 7;
 const IMAGE_PAGE = 48;
 const FILE_PAGE = 50;
-const IMAGE_NEAR_MARGIN = "160px 0px";
-const IMAGE_FETCH_CONCURRENCY = 4;
-
-let activeImageFetches = 0;
-const queuedImageFetches: Array<{ cancelled: boolean; start: () => void }> = [];
-
-function pumpImageFetches(): void {
-  while (activeImageFetches < IMAGE_FETCH_CONCURRENCY) {
-    const job = queuedImageFetches.shift();
-    if (!job) return;
-    if (job.cancelled) continue;
-    activeImageFetches += 1;
-    job.start();
-  }
-}
-
-function enqueueImageFetch(run: () => Promise<void>): () => void {
-  const job = {
-    cancelled: false,
-    start: () => {
-      void run()
-        .catch(() => undefined)
-        .finally(() => {
-          activeImageFetches -= 1;
-          pumpImageFetches();
-        });
-    },
-  };
-  queuedImageFetches.push(job);
-  pumpImageFetches();
-  return () => {
-    job.cancelled = true;
-  };
-}
-
-function useNearViewport(root: {
-  current: HTMLElement | null;
-}): { nodeRef: (node: HTMLElement | null) => void; near: boolean } {
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const [near, setNear] = useState(false);
-  const nodeRef = useCallback(
-    (next: HTMLElement | null) => setNode(next),
-    [],
-  );
-  useEffect(() => {
-    if (near || !node) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setNear(true);
-        observer.disconnect();
-      },
-      { root: root.current, rootMargin: IMAGE_NEAR_MARGIN },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [near, node, root]);
-  return { nodeRef, near };
-}
-
 const OP_LABEL: Record<ArtifactOp, string> = {
   read: "Read",
   write: "Wrote",
@@ -127,73 +63,6 @@ function artifactMatches(artifact: SessionArtifact, query: string): boolean {
   );
 }
 
-function useArtifactImageSource(
-  artifact: SessionImageArtifact,
-  client: HubClient,
-  resource: ResourceContext,
-  enabled: boolean,
-): { src?: string; failed?: boolean } {
-  const resolved = useMemo(
-    () => resolveSessionResource(artifact.url, resource, "image"),
-    [artifact.url, resource],
-  );
-  const direct = resolved.attachment ? undefined : resolved.url;
-  const [state, setState] = useState<{ src?: string; failed?: boolean }>({});
-
-  useEffect(() => {
-    if (!enabled) return;
-    if (direct) {
-      setState({ src: direct });
-      return;
-    }
-    if (!resolved.attachment) {
-      setState({ failed: true });
-      return;
-    }
-    let cancelled = false;
-    let objectUrl: string | undefined;
-    setState({});
-    const cancelQueued = enqueueImageFetch(async () => {
-      if (cancelled) return;
-      try {
-        let blob: Blob;
-        if (resolved.sessionPath && resource.sessionRef) {
-          blob = await client.sessionFile(resource.sessionRef, resolved.sessionPath);
-        } else if (resource.providerID) {
-          blob = await client.attachment(
-            resource.providerID,
-            resolved.url ?? artifact.url,
-          );
-        } else {
-          throw new Error("No provider for this image.");
-        }
-        if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
-        setState({ src: objectUrl });
-      } catch {
-        if (!cancelled) setState({ failed: true });
-      }
-    });
-    return () => {
-      cancelled = true;
-      cancelQueued();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [
-    artifact.url,
-    client,
-    direct,
-    enabled,
-    resolved.attachment,
-    resolved.sessionPath,
-    resolved.url,
-    resource.providerID,
-    resource.sessionRef,
-  ]);
-
-  return state;
-}
-
 function ArtifactThumb(props: {
   artifact: SessionImageArtifact;
   index: number;
@@ -203,8 +72,8 @@ function ArtifactThumb(props: {
   onOpen: (index: number, source: string) => void;
 }) {
   const { nodeRef, near } = useNearViewport(props.root);
-  const { src, failed: sourceFailed } = useArtifactImageSource(
-    props.artifact,
+  const { src, failed: sourceFailed } = useLazyImageSource(
+    props.artifact.url,
     props.client,
     props.resource,
     near,

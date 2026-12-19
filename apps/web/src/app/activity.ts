@@ -9,7 +9,7 @@ import {
   formatHits,
   formatLines,
 } from "./metrics";
-import { toolOutputText } from "./tool-images";
+import { collectToolImages, toolOutputText } from "./tool-images";
 import { answeredQuestions } from "./question-answer";
 
 export type StepKind =
@@ -32,6 +32,12 @@ export type ReasoningPart = Extract<MessagePart, { type: "reasoning" }>;
 export type CompactionPart = Extract<MessagePart, { type: "compaction" }>;
 export type ShellPart = Extract<MessagePart, { type: "shell" }>;
 
+export interface StepImagePreview {
+  url: string;
+  name: string;
+  count: number;
+}
+
 export interface ActivityStep {
   key: string;
   kind: StepKind;
@@ -41,6 +47,8 @@ export interface ActivityStep {
   metric?: string;
   title?: string;
   part: ToolPart | ReasoningPart;
+  /** First image returned by an image-producing tool call, if any. */
+  preview?: StepImagePreview;
   startedAt?: number;
   /** Present on running steps; used to keep their duration live. */
   running?: boolean;
@@ -146,6 +154,7 @@ export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivitySt
     const kind = toolKind(part.name);
     const status = stepStatus(part);
     const metric = stepMetric(part, kind, status);
+    const preview = previewForPart(part);
     steps.push({
       key: `${keyPrefix}${part.id || steps.length}`,
       kind,
@@ -155,6 +164,7 @@ export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivitySt
       startedAt: part.startedAt,
       ...(status === "running" ? { running: true } : {}),
       ...(metric ? { metric: metric.label, title: metric.title } : {}),
+      ...(preview ? { preview } : {}),
     });
   }
   return steps;
@@ -200,6 +210,21 @@ export function messageSegments(parts: MessagePart[]): MessageSegment[] {
  * message that actually changed.
  */
 const stepsCache = new WeakMap<Message, ActivityStep[]>();
+const previewCache = new WeakMap<ToolPart, StepImagePreview | undefined>();
+
+function previewForPart(part: ToolPart): StepImagePreview | undefined {
+  if (previewCache.has(part)) return previewCache.get(part);
+  const images = collectToolImages(part.output);
+  const preview = images[0]
+    ? {
+        url: images[0].url,
+        name: images[0].name,
+        count: images.length,
+      }
+    : undefined;
+  previewCache.set(part, preview);
+  return preview;
+}
 
 export function stepsFromMessages(messages: readonly Message[]): ActivityStep[] {
   return messages.flatMap((message) => {
