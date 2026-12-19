@@ -69,7 +69,10 @@ export const zAssistantConfig = z.object({
     maxContextMessages: 40,
     allowWrite: false,
   }),
+  /** Reply suggestions for the web/laptop surface. */
   reply: zAssistantReplyConfig,
+  /** Optional separate reply-suggestion config for Even G2; inherits reply when unset. */
+  g2Reply: zAssistantReplyConfig.optional(),
   transcription: zAssistantTranscriptionConfig,
   speech: zAssistantSpeechConfig.default({
     enabled: false,
@@ -84,6 +87,15 @@ export const zAssistantConfig = z.object({
   }),
 });
 
+const zAssistantReplyView = z.object({
+  enabled: z.boolean(),
+  baseUrl: z.string(),
+  model: z.string(),
+  timeoutMs: z.number().int(),
+  hasApiKey: z.boolean(),
+  disableThinking: z.boolean(),
+});
+
 export const zAssistantView = z.object({
   agent: z
     .object({
@@ -96,14 +108,8 @@ export const zAssistantView = z.object({
       hasApiKey: z.boolean(),
     })
     .optional(),
-  reply: z.object({
-    enabled: z.boolean(),
-    baseUrl: z.string(),
-    model: z.string(),
-    timeoutMs: z.number().int(),
-    hasApiKey: z.boolean(),
-    disableThinking: z.boolean(),
-  }),
+  reply: zAssistantReplyView,
+  g2Reply: zAssistantReplyView.optional(),
   transcription: z.object({
     enabled: z.boolean(),
     baseUrl: z.string(),
@@ -168,8 +174,15 @@ export const zAssistantSpeechInput = z.object({
 export const zAssistantInput = z.object({
   agent: zAssistantAgentInput.optional(),
   reply: zAssistantReplyInput.optional(),
+  /** Set to null to clear the Even G2 override and inherit the web reply config. */
+  g2Reply: zAssistantReplyInput.nullable().optional(),
   transcription: zAssistantTranscriptionInput.optional(),
   speech: zAssistantSpeechInput.optional(),
+});
+
+/** The only assistant setting the Even G2 webview can write. */
+export const zAssistantG2ReplyInput = z.object({
+  g2Reply: zAssistantReplyInput.nullable(),
 });
 
 /** Text sent to the hub for read-aloud. */
@@ -344,6 +357,16 @@ export const zReplyOptions = z.object({
 
 export const zReplyMode = z.enum(["reply", "choices", "answer"]);
 
+/** Pick the reply-suggestion config for a client surface. */
+export function replyConfigForSurface<T>(
+  config: { reply: T; g2Reply?: T },
+  surface: "web" | "g2",
+): T {
+  return surface === "g2" && config.g2Reply !== undefined
+    ? config.g2Reply
+    : config.reply;
+}
+
 export const DEFAULT_ASSISTANT_CONFIG = {
   agent: {
     enabled: true,
@@ -384,6 +407,8 @@ export type AssistantAgentInput = z.infer<typeof zAssistantAgentInput>;
 export type AssistantAgentTest = z.infer<typeof zAssistantAgentTest>;
 export type AssistantAgentTestInput = z.infer<typeof zAssistantAgentTestInput>;
 export type AssistantReplyConfig = z.infer<typeof zAssistantReplyConfig>;
+export type AssistantReplyInput = z.infer<typeof zAssistantReplyInput>;
+export type AssistantG2ReplyInput = z.infer<typeof zAssistantG2ReplyInput>;
 export type AssistantTranscriptionConfig = z.infer<
   typeof zAssistantTranscriptionConfig
 >;

@@ -8,6 +8,7 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { automationReasonLabel } from "./automation-copy";
+import { SettingsStatus } from "./settings-status";
 
 const DECISION_LABELS: Record<AutomationRun["decision"], string> = {
   acted: "Acted",
@@ -38,8 +39,15 @@ export function AutomationSettingsPanel(props: {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string>();
   const [confirmShape, setConfirmShape] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  type PanelKey =
+    | "automation"
+    | "watchers"
+    | "templates"
+    | "approvals"
+    | "shapes"
+    | "runs";
+  const [error, setError] = useState<{ panel: PanelKey; text: string }>();
+  const [notice, setNotice] = useState<{ panel: PanelKey; text: string }>();
   const [templateError, setTemplateError] = useState<{
     message: string;
     ref?: string;
@@ -47,13 +55,19 @@ export function AutomationSettingsPanel(props: {
 
   const load = async (spinner = true) => {
     if (spinner) setLoading(true);
-    setError(undefined);
+    setError((current) =>
+      current?.panel === "automation" ? undefined : current,
+    );
     try {
       setView(await props.client.automation());
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to load automation",
-      );
+      setError({
+        panel: "automation",
+        text:
+          reason instanceof Error
+            ? reason.message
+            : "Unable to load automation",
+      });
     } finally {
       if (spinner) setLoading(false);
     }
@@ -65,42 +79,65 @@ export function AutomationSettingsPanel(props: {
     return () => window.clearInterval(timer);
   }, [props.client]);
 
-  const run = async (key: string, action: () => Promise<void>) => {
+  const run = async (
+    key: string,
+    panel: PanelKey,
+    action: () => Promise<void>,
+  ) => {
     setBusy(key);
     setError(undefined);
     setNotice(undefined);
     try {
       await action();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Automation action failed",
-      );
+      setError({
+        panel,
+        text:
+          reason instanceof Error
+            ? reason.message
+            : "Automation action failed",
+      });
     } finally {
       setBusy(undefined);
     }
   };
 
+  const panelStatus = (panel: PanelKey) => (
+    <SettingsStatus
+      notice={notice?.panel === panel ? notice.text : undefined}
+      error={error?.panel === panel ? error.text : undefined}
+    />
+  );
+
   const togglePause = () =>
-    run("pause", async () => {
+    run("pause", "automation", async () => {
       if (!view) return;
       setView(await props.client.saveAutomation({ paused: !view.paused }));
-      setNotice(view.paused ? "Automation resumed." : "Automation paused.");
+      setNotice({
+        panel: "automation",
+        text: view.paused ? "Automation resumed." : "Automation paused.",
+      });
     });
 
   const toggleDryRun = () =>
-    run("dry-run", async () => {
+    run("dry-run", "automation", async () => {
       if (!view) return;
       setView(await props.client.saveAutomation({ dryRun: !view.dryRun }));
-      setNotice(
-        view.dryRun
+      setNotice({
+        panel: "automation",
+        text: view.dryRun
           ? "Dry run disabled. Watchers may act."
           : "Dry run enabled. Watchers will only record.",
-      );
+      });
     });
 
   const toggleWatcher = (id: string, paused: boolean) =>
-    run(`watcher:${id}`, async () => {
+    run(`watcher:${id}`, "watchers", async () => {
       setView(await props.client.pauseWatcher(id, !paused));
+      setNotice({
+        panel: "watchers",
+        text: paused ? "Watcher resumed." : "Watcher paused.",
+      });
     });
 
   /**
@@ -116,7 +153,7 @@ export function AutomationSettingsPanel(props: {
     try {
       const session = await props.client.startTemplate(id);
       props.onOpenSession?.(session.ref);
-      setNotice(`Started ${name}.`);
+      setNotice({ panel: "templates", text: `Started ${name}.` });
     } catch (reason) {
       const ref = (reason as { details?: { ref?: unknown } } | undefined)
         ?.details?.ref;
@@ -135,24 +172,26 @@ export function AutomationSettingsPanel(props: {
     approval: AutomationApproval,
     action: AutomationApprovalAction,
   ) =>
-    run(`approval:${approval.id}`, async () => {
+    run(`approval:${approval.id}`, "approvals", async () => {
       await props.client.actOnApproval(approval.id, action);
       setConfirmShape(undefined);
       await load(false);
-      setNotice(
-        action === "deny"
-          ? "Approval denied."
-          : action === "always"
-            ? "Approval executed and this shape remembered."
-            : "Approval executed.",
-      );
+      setNotice({
+        panel: "approvals",
+        text:
+          action === "deny"
+            ? "Approval denied."
+            : action === "always"
+              ? "Approval executed and this shape remembered."
+              : "Approval executed.",
+      });
     });
 
   const revokeShape = (id: string) =>
-    run(`shape:${id}`, async () => {
+    run(`shape:${id}`, "shapes", async () => {
       await props.client.revokeAutomationShape(id);
       await load(false);
-      setNotice("Allowed shape revoked.");
+      setNotice({ panel: "shapes", text: "Allowed shape revoked." });
     });
 
   const badge = view?.paused
@@ -177,7 +216,9 @@ export function AutomationSettingsPanel(props: {
           <span className="mode-badge">{badge}</span>
         </div>
 
+        {view?.enabled ? (
         <div className="form-actions">
+          {panelStatus("automation")}
           <button
             className={view?.paused ? "btn primary small" : "btn small"}
             type="button"
@@ -199,6 +240,9 @@ export function AutomationSettingsPanel(props: {
                 : "Use dry run"}
           </button>
         </div>
+        ) : error?.panel === "automation" ? (
+          <div className="form-actions">{panelStatus("automation")}</div>
+        ) : null}
 
         {view && !view.enabled ? (
           <p className="form-note">
@@ -207,18 +251,10 @@ export function AutomationSettingsPanel(props: {
             <code>automation.enabled</code>.
           </p>
         ) : null}
-        {notice ? (
-          <p className="form-note" role="status">
-            {notice}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
       </article>
 
+      {view?.enabled ? (
+        <>
       <article className="panel">
         <div className="panel-head">
           <div>
@@ -266,6 +302,9 @@ export function AutomationSettingsPanel(props: {
         ) : (
           <p className="form-note">No watchers configured.</p>
         )}
+        {notice?.panel === "watchers" || error?.panel === "watchers" ? (
+          <div className="form-actions">{panelStatus("watchers")}</div>
+        ) : null}
       </article>
 
       <article className="panel">
@@ -330,6 +369,9 @@ export function AutomationSettingsPanel(props: {
               </button>
             ) : null}
           </div>
+        ) : null}
+        {notice?.panel === "templates" || error?.panel === "templates" ? (
+          <div className="form-actions">{panelStatus("templates")}</div>
         ) : null}
       </article>
 
@@ -414,6 +456,9 @@ export function AutomationSettingsPanel(props: {
         ) : (
           <p className="form-note">Nothing is waiting for approval.</p>
         )}
+        {notice?.panel === "approvals" || error?.panel === "approvals" ? (
+          <div className="form-actions">{panelStatus("approvals")}</div>
+        ) : null}
       </article>
 
       <article className="panel">
@@ -456,6 +501,9 @@ export function AutomationSettingsPanel(props: {
         ) : (
           <p className="form-note">No shapes have been remembered yet.</p>
         )}
+        {notice?.panel === "shapes" || error?.panel === "shapes" ? (
+          <div className="form-actions">{panelStatus("shapes")}</div>
+        ) : null}
       </article>
 
       <article className="panel">
@@ -489,6 +537,8 @@ export function AutomationSettingsPanel(props: {
           <p className="form-note">No automation runs yet.</p>
         )}
       </article>
+        </>
+      ) : null}
     </section>
   );
 }

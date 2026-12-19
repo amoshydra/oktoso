@@ -2599,7 +2599,195 @@
   accent-color: var(--accent);
 }
 
+.settings-page {
+  min-width: 0;
+}
+
+.settings-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  padding: var(--space-2) 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.settings-tabs .chip {
+  min-height: 36px;
+}
+
+.settings-search {
+  display: flex;
+  flex: 0 1 260px;
+  min-width: 180px;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.settings-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  outline: 0;
+}
+
+.settings-search input::placeholder {
+  color: var(--faint);
+}
+
+.settings-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.settings-search input:focus-visible {
+  outline: 0;
+}
+
+.settings-search-clear {
+  display: inline-flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+}
+
+.settings-search-clear:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.settings-search-results {
+  margin: calc(-1 * var(--space-3)) 0 var(--space-4);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-search-results ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-search-results li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-search-result {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.settings-search-result:hover {
+  background: var(--surface-2);
+}
+
+.settings-search-section {
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings-search-hit {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-section .panel {
+  scroll-margin-top: 110px;
+}
+
+.settings-section[hidden] {
+  display: none !important;
+}
+
+.settings-save-status {
+  align-self: center;
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.settings-save-status.dirty {
+  color: var(--warning);
+}
+
+.settings-save-status.saved {
+  color: var(--success);
+}
+
+.settings-save-status.error {
+  color: var(--danger);
+}
+
+.local-status-line {
+  margin-top: var(--space-1);
+}
+
+.local-status-line:empty {
+  display: none;
+}
+
 .settings-assistant {
+  align-items: start;
   margin-bottom: var(--space-4);
 }
 
@@ -8794,6 +8982,42 @@ button.lineage-group-header:active {
   .settings-assistant > .form-note,
   .settings-assistant > .form-error {
     grid-column: span 1;
+  }
+
+  .settings-tabs .chip {
+    min-height: 44px;
+  }
+
+  .settings-toolbar {
+    align-items: stretch;
+  }
+
+  .settings-search {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+
+  .settings-search input {
+    min-height: 40px;
+  }
+
+  .settings-search-clear {
+    width: 40px;
+    height: 40px;
+  }
+
+  .settings-search-result {
+    min-height: 44px;
+  }
+
+  .settings-assistant .form-actions,
+  .settings-notifications .form-actions,
+  .settings-local .form-actions,
+  .settings-handoffs .form-actions,
+  .settings-automation .form-actions,
+  .settings-playback .form-actions {
+    align-items: center;
+    flex-wrap: wrap;
   }
 
   .panel,

@@ -4,6 +4,21 @@ export type SearchStatus = SessionStatus | "all";
 export type SearchScope = "sessions" | "messages";
 export type InspectorTab = "details" | "artifacts";
 
+export type SettingsSection =
+  | "general"
+  | "assistant"
+  | "notifications"
+  | "automation"
+  | "data";
+
+const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  "general",
+  "assistant",
+  "notifications",
+  "automation",
+  "data",
+];
+
 export type Route =
   | { name: "foundation" }
   | { name: "inbox"; filter: string }
@@ -29,7 +44,7 @@ export type Route =
       name: "providers";
       editor?: { mode: "add" } | { mode: "edit"; id: string };
     }
-  | { name: "settings" }
+  | { name: "settings"; section?: SettingsSection }
   | { name: "login"; next?: string };
 
 export const DEFAULT_ROUTE: Route = { name: "foundation" };
@@ -53,6 +68,13 @@ function searchStatus(value: string | null): SearchStatus {
   return value && (SESSION_STATUSES as readonly string[]).includes(value)
     ? (value as SessionStatus)
     : "all";
+}
+
+function settingsSection(value: string | null): SettingsSection | undefined {
+  return value &&
+    (SETTINGS_SECTIONS as readonly string[]).includes(value)
+    ? (value as SettingsSection)
+    : undefined;
 }
 
 export function parseRoute(pathname: string, search = ""): Route | null {
@@ -138,8 +160,14 @@ export function parseRoute(pathname: string, search = ""): Route | null {
       return { name: "providers" };
     }
 
-    case "settings":
-      return rest.length === 0 ? { name: "settings" } : null;
+    case "settings": {
+      if (rest.length !== 0) return null;
+      const section = settingsSection(params.get("section"));
+      return {
+        name: "settings",
+        ...(section && section !== "general" ? { section } : {}),
+      };
+    }
 
     case "login": {
       if (rest.length !== 0) return null;
@@ -193,8 +221,13 @@ export function routeHref(route: Route): string {
       }
       return withQuery("/providers", params);
     }
-    case "settings":
-      return "/settings";
+    case "settings": {
+      const params = new URLSearchParams();
+      if (route.section && route.section !== "general") {
+        params.set("section", route.section);
+      }
+      return withQuery("/settings", params);
+    }
     case "login": {
       const params = new URLSearchParams();
       if (route.next) params.set("next", route.next);

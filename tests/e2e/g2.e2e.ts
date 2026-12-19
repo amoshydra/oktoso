@@ -2005,4 +2005,44 @@ describe("G2 hosted app", () => {
     await previewMatches(/SENT/);
     expect(sentText).toBe("MetaHuman spike");
   });
+
+  it("configures Even G2 reply suggestions in the phone panel", async () => {
+    const current = requirePage();
+    await current.locator("#reply-assistant summary").click();
+    await current.locator("#reply-separate").check();
+    await current.locator("#reply-enabled").uncheck();
+    await expect
+      .poll(() => current.locator("#reply-fields").isVisible())
+      .toBe(false);
+    await current.locator("#reply-enabled").check();
+    await expect
+      .poll(() => current.locator("#reply-fields").isVisible())
+      .toBe(true);
+    await current.locator("#reply-base-url").fill("https://g2.example/v1");
+    await current.locator("#reply-model").fill("glass-model");
+    try {
+      await current.locator("#reply-save").click();
+      await current.getByText("Reply suggestions saved.").waitFor();
+      const response = await current.request.get(
+        `${BASE_URL}/api/v1/settings/assistant`,
+        { headers: { Authorization: `Bearer ${TOKEN}` } },
+      );
+      const body = (await response.json()) as {
+        data: { g2Reply?: { enabled: boolean; model: string; baseUrl: string } };
+      };
+      expect(body.data.g2Reply).toMatchObject({
+        enabled: true,
+        baseUrl: "https://g2.example/v1",
+        model: "glass-model",
+      });
+    } finally {
+      await current.request.put(
+        `${BASE_URL}/api/v1/settings/assistant/reply-g2`,
+        {
+          headers: { Authorization: `Bearer ${TOKEN}` },
+          data: { g2Reply: null },
+        },
+      );
+    }
+  });
 });

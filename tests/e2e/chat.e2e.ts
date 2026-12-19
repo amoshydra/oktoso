@@ -218,6 +218,7 @@ beforeAll(async () => {
         port: HUB_PORT,
         token: TOKEN,
         dataDir: join(root, "data"),
+        automation: { enabled: true },
         providers: [
           {
             id: "desktop-opencode",
@@ -4063,7 +4064,7 @@ describe("voice output", () => {
         content:
           "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
       });
-      await page!.goto(`${BASE_URL}/settings`);
+      await page!.goto(`${BASE_URL}/settings?section=assistant`);
       await page!
         .getByRole("heading", { name: "Voice output" })
         .waitFor({ timeout: 15_000 });
@@ -4228,7 +4229,7 @@ describe("voice output", () => {
         content:
           "HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };",
       });
-      await page!.goto(`${BASE_URL}/settings`);
+      await page!.goto(`${BASE_URL}/settings?section=assistant`);
       await page!
         .getByRole("heading", { name: "Voice output" })
         .waitFor({ timeout: 15_000 });
@@ -4923,11 +4924,11 @@ describe("voice output caching", () => {
 
 describe("notification settings", () => {
   it("saves routing and keeps it across a reload", async () => {
-    await page!.goto(`${BASE_URL}/settings`);
-    await page!.getByRole("heading", { name: "Notifications" }).waitFor();
-
+    await page!.goto(`${BASE_URL}/settings?section=notifications`);
     const enabled = page!.getByLabel("Send notifications");
+    await enabled.waitFor();
     if (!(await enabled.isChecked())) await enabled.check();
+    await page!.getByRole("heading", { name: "Notifications" }).waitFor();
     await page!.getByLabel("Quiet hours").check();
     await page!.getByLabel("Start", { exact: true }).fill("23:00");
     await page!.getByLabel("End", { exact: true }).fill("06:00");
@@ -4994,12 +4995,11 @@ describe("sound cues", () => {
         FakeAudioContext;
     });
 
-    await page!.goto(`${BASE_URL}/settings`);
+    await page!.goto(`${BASE_URL}/settings?section=notifications`);
     await page!.getByRole("heading", { name: "Sound cues" }).waitFor();
 
     const enabled = page!.getByLabel("Enable sound cues");
     await expect(enabled.isChecked()).resolves.toBe(true);
-    await enabled.uncheck();
     await page!.getByLabel("Volume").selectOption("loud");
     await page!.getByRole("button", { name: "Preview attention" }).click();
     await expect
@@ -5015,9 +5015,12 @@ describe("sound cues", () => {
       )
       .toBeGreaterThan(0);
 
+    await enabled.uncheck();
+    await page!.getByText("Saved on this device.").waitFor();
     await page!.reload();
     await page!.getByRole("heading", { name: "Sound cues" }).waitFor();
     await expect(enabled.isChecked()).resolves.toBe(false);
+    await enabled.check();
     await expect(page!.getByLabel("Volume").inputValue()).resolves.toBe(
       "loud",
     );
@@ -5026,7 +5029,7 @@ describe("sound cues", () => {
 
 describe("local data", () => {
   it("keeps the cache controls and survives a reload", async () => {
-    await page!.goto(`${BASE_URL}/settings`);
+    await page!.goto(`${BASE_URL}/settings?section=data`);
     await page!.getByRole("heading", { name: "Local data" }).waitFor();
 
     const enabled = page!.getByLabel("Cache transcripts on the hub");
@@ -5056,7 +5059,7 @@ describe("local data", () => {
   });
 
   it("requires a second click to clear everything", async () => {
-    await page!.goto(`${BASE_URL}/settings`);
+    await page!.goto(`${BASE_URL}/settings?section=data`);
     await page!.getByRole("heading", { name: "Local data" }).waitFor();
 
     await page!
@@ -5619,7 +5622,7 @@ describe("service worker push", () => {
 
 describe("automation settings", () => {
   it("pauses and resumes from the settings panel", async () => {
-    await page!.goto(`${BASE_URL}/settings`);
+    await page!.goto(`${BASE_URL}/settings?section=automation`);
     await page!
       .getByRole("heading", { name: "Automation" })
       .waitFor({ timeout: 15_000 });
@@ -6367,7 +6370,7 @@ describe("handoff", () => {
       expect(policyView.data.policy.enabled).toBe(true);
       expect(policyView.data.usage.day).toBeGreaterThanOrEqual(1);
 
-      await page!.goto(`${BASE_URL}/settings`);
+      await page!.goto(`${BASE_URL}/settings?section=automation`);
       const panel = page!.locator(".panel").filter({
         has: page!.getByRole("heading", { name: "Handoffs" }),
       });

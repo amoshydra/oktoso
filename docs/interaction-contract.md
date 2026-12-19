@@ -494,8 +494,12 @@ constraint, not a product toggle. The Settings screen explains the requirement.
 - Message-content search remains provider-specific and is not guaranteed.
 
 The existing `GET/PUT /api/v1/settings/assistant` remains the configuration
-surface. `GET /api/v1/settings/assistant/transcription/models` remains the model
-discovery surface.
+surface. `reply` is the web reply config; optional `g2Reply` overrides it for
+Even G2, and `g2Reply: null` clears the split. The model discovery route accepts
+`reply` (web), `reply-g2`, and `transcription`. The Even G2 profile can write
+only its own override through `PUT /api/v1/settings/assistant/reply-g2`
+(requires the `reply` scope); every other settings write still requires
+`settings.write`.
 
 Assistant retrieval (internal to the hub; no public route)
 

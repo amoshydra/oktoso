@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type {
+  AssistantInput,
   AssistantView,
   SpeechFormat,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { stopSpeech } from "./speech";
+import { SettingsStatus } from "./settings-status";
+import { PlaybackSettingsPanel } from "./settings-playback";
 
 type SpeechSummaryMode = "off" | "auto" | "always";
 
@@ -14,6 +17,169 @@ function summaryModeFor(speech: {
 }): SpeechSummaryMode {
   if (!speech.summarize) return "off";
   return speech.alwaysSummarize ? "always" : "auto";
+}
+
+type ReplyForm = {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  apiKey: string;
+  disableThinking: boolean;
+};
+
+function replyFormFrom(reply: AssistantView["reply"]): ReplyForm {
+  return {
+    enabled: reply.enabled,
+    baseUrl: reply.baseUrl,
+    model: reply.model,
+    timeoutMs: reply.timeoutMs,
+    apiKey: "",
+    disableThinking: reply.disableThinking,
+  };
+}
+
+function emptyReplyForm(): ReplyForm {
+  return {
+    enabled: false,
+    baseUrl: "",
+    model: "",
+    timeoutMs: 8000,
+    apiKey: "",
+    disableThinking: true,
+  };
+}
+
+function sameReply(value: ReplyForm, view: NonNullable<AssistantView["reply"]>): boolean {
+  return (
+    value.enabled === view.enabled &&
+    value.baseUrl.trim() === view.baseUrl &&
+    value.model.trim() === view.model &&
+    value.timeoutMs === view.timeoutMs &&
+    value.disableThinking === view.disableThinking &&
+    value.apiKey.trim() === ""
+  );
+}
+
+type AssistantTarget =
+  | "agent"
+  | "reply"
+  | "transcription"
+  | "speech";
+
+const PANEL_LABEL: Record<AssistantTarget, string> = {
+  agent: "Assistant endpoint",
+  reply: "Reply assistance",
+  transcription: "Voice transcription",
+  speech: "Voice output",
+};
+
+function ReplyFields(props: {
+  value: ReplyForm;
+  onChange: (update: (current: ReplyForm) => ReplyForm) => void;
+  models: string[];
+  listId: string;
+  hasApiKey: boolean;
+  disabled?: boolean;
+}) {
+  const { value, onChange, models, listId, hasApiKey, disabled = false } = props;
+  return (
+    <div className="form-grid">
+      <label className="check-field span-2">
+        <input
+          type="checkbox"
+          checked={value.enabled}
+          disabled={disabled}
+          onChange={(event) => {
+            const enabled = (event.currentTarget as HTMLInputElement).checked;
+            onChange((current) => ({ ...current, enabled }));
+          }}
+        />
+        <span>Enable contextual reply suggestions</span>
+      </label>
+      {value.enabled ? (
+        <>
+      <label className="check-field span-2">
+        <input
+          type="checkbox"
+          checked={value.disableThinking}
+          disabled={disabled}
+          onChange={(event) => {
+            const disableThinking = (
+              event.currentTarget as HTMLInputElement
+            ).checked;
+            onChange((current) => ({ ...current, disableThinking }));
+          }}
+        />
+        <span>Disable model thinking (recommended for short suggestions)</span>
+      </label>
+      <label className="form-field span-2">
+        <span>OpenAI-compatible base URL</span>
+        <input
+          value={value.baseUrl}
+          disabled={disabled}
+          placeholder="https://host/v1"
+          onChange={(event) => {
+            const baseUrl = (event.currentTarget as HTMLInputElement).value;
+            onChange((current) => ({ ...current, baseUrl }));
+          }}
+        />
+      </label>
+      <label className="form-field">
+        <span>Model</span>
+        <input
+          value={value.model}
+          disabled={disabled}
+          list={listId}
+          placeholder="4B model"
+          onChange={(event) => {
+            const model = (event.currentTarget as HTMLInputElement).value;
+            onChange((current) => ({ ...current, model }));
+          }}
+        />
+        <datalist id={listId}>
+          {models.map((model) => (
+            <option value={model} key={model} />
+          ))}
+        </datalist>
+      </label>
+      <label className="form-field">
+        <span>Timeout (ms)</span>
+        <input
+          type="number"
+          min={1000}
+          max={60000}
+          value={value.timeoutMs}
+          disabled={disabled}
+          onChange={(event) => {
+            const timeoutMs = Number(
+              (event.currentTarget as HTMLInputElement).value,
+            );
+            onChange((current) => ({ ...current, timeoutMs }));
+          }}
+        />
+      </label>
+      <label className="form-field span-2">
+        <span>
+          API key{" "}
+          {hasApiKey ? "(saved; leave blank to keep)" : "(optional)"}
+        </span>
+        <input
+          type="password"
+          value={value.apiKey}
+          disabled={disabled}
+          autoComplete="off"
+          placeholder={hasApiKey ? "••••••••" : "No key required"}
+          onChange={(event) => {
+            const apiKey = (event.currentTarget as HTMLInputElement).value;
+            onChange((current) => ({ ...current, apiKey }));
+          }}
+        />
+      </label>
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 export function AssistantSettingsPanel(props: { client: HubClient }) {
@@ -33,14 +199,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
   const [clearAgentKey, setClearAgentKey] = useState(false);
   const [agentTest, setAgentTest] = useState<{ ok: boolean; text: string }>();
   const [testingAgent, setTestingAgent] = useState(false);
-  const [reply, setReply] = useState({
-    enabled: false,
-    baseUrl: "",
-    model: "",
-    timeoutMs: 8000,
-    apiKey: "",
-    disableThinking: true,
-  });
+  const [reply, setReply] = useState<ReplyForm>(emptyReplyForm);
   const [transcription, setTranscription] = useState({
     enabled: false,
     baseUrl: "",
@@ -66,15 +225,16 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
   const sampleAudio = useRef<HTMLAudioElement | null>(null);
   const sampleUrl = useRef<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<
-    "agent" | "reply" | "transcription" | "speech"
-  >();
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [saving, setSaving] = useState<AssistantTarget>();
+  const [loadError, setLoadError] = useState<string>();
+  const [feedback, setFeedback] = useState<
+    Partial<Record<AssistantTarget, { notice?: string; error?: string }>>
+  >({});
 
   const load = async () => {
     setLoading(true);
-    setError(undefined);
+    setLoadError(undefined);
+    setFeedback({});
     try {
       const next = await props.client.assistantSettings();
       setView(next);
@@ -89,14 +249,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         apiKey: "",
       });
       setClearAgentKey(false);
-      setReply({
-        enabled: next.reply.enabled,
-        baseUrl: next.reply.baseUrl,
-        model: next.reply.model,
-        timeoutMs: next.reply.timeoutMs,
-        apiKey: "",
-        disableThinking: next.reply.disableThinking,
-      });
+      setReply(replyFormFrom(next.reply));
       setTranscription({
         enabled: next.transcription.enabled,
         baseUrl: next.transcription.baseUrl,
@@ -116,7 +269,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         apiKey: "",
       });
     } catch (reason) {
-      setError(
+      setLoadError(
         reason instanceof Error
           ? reason.message
           : "Unable to load assistant settings",
@@ -156,67 +309,71 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     [],
   );
 
-  const save = async (
-    target: "agent" | "reply" | "transcription" | "speech",
-  ) => {
+  const save = async (target: AssistantTarget) => {
     setSaving(target);
-    setError(undefined);
-    setNotice(undefined);
-    try {
-      const value =
-        target === "agent"
-          ? agent
-          : target === "reply"
-            ? reply
-            : target === "transcription"
-              ? transcription
-              : speech;
-      const next = await props.client.saveAssistantSettings({
-        [target]: {
-          enabled: value.enabled,
-          baseUrl: value.baseUrl.trim(),
-          model: value.model.trim(),
-          timeoutMs: value.timeoutMs,
-          ...(target === "agent"
-            ? {
-                maxContextMessages: agent.maxContextMessages,
-                allowWrite: agent.allowWrite,
-                ...(clearAgentKey
-                  ? { apiKey: null }
-                  : agent.apiKey.trim()
-                    ? { apiKey: agent.apiKey.trim() }
-                    : {}),
-              }
-            : {}),
-          ...(target === "reply"
-            ? { disableThinking: reply.disableThinking }
-            : {}),
-          ...(target === "speech"
-            ? {
-                voice: speech.voice.trim(),
-                format: speech.format,
-                speed: speech.speed,
-                summarize: speech.summaryMode !== "off",
-                alwaysSummarize: speech.summaryMode === "always",
-              }
-            : {}),
-          ...(target !== "agent" && value.apiKey.trim()
-            ? { apiKey: value.apiKey.trim() }
+    setFeedback((current) => ({ ...current, [target]: {} }));
+    const replyPayload = (value: ReplyForm) => ({
+      enabled: value.enabled,
+      baseUrl: value.baseUrl.trim(),
+      model: value.model.trim(),
+      timeoutMs: value.timeoutMs,
+      disableThinking: value.disableThinking,
+      ...(value.apiKey.trim() ? { apiKey: value.apiKey.trim() } : {}),
+    });
+    let input: AssistantInput;
+    if (target === "agent") {
+      input = {
+        agent: {
+          enabled: agent.enabled,
+          baseUrl: agent.baseUrl.trim(),
+          model: agent.model.trim(),
+          timeoutMs: agent.timeoutMs,
+          maxContextMessages: agent.maxContextMessages,
+          allowWrite: agent.allowWrite,
+          ...(clearAgentKey
+            ? { apiKey: null }
+            : agent.apiKey.trim()
+              ? { apiKey: agent.apiKey.trim() }
+              : {}),
+        },
+      };
+    } else if (target === "reply") {
+      input = { reply: replyPayload(reply) };
+    } else if (target === "transcription") {
+      input = {
+        transcription: {
+          enabled: transcription.enabled,
+          baseUrl: transcription.baseUrl.trim(),
+          model: transcription.model.trim(),
+          timeoutMs: transcription.timeoutMs,
+          ...(transcription.apiKey.trim()
+            ? { apiKey: transcription.apiKey.trim() }
             : {}),
         },
-      });
+      };
+    } else {
+      input = {
+        speech: {
+          enabled: speech.enabled,
+          baseUrl: speech.baseUrl.trim(),
+          model: speech.model.trim(),
+          timeoutMs: speech.timeoutMs,
+          voice: speech.voice.trim(),
+          format: speech.format,
+          speed: speech.speed,
+          summarize: speech.summaryMode !== "off",
+          alwaysSummarize: speech.summaryMode === "always",
+          ...(speech.apiKey.trim() ? { apiKey: speech.apiKey.trim() } : {}),
+        },
+      };
+    }
+    try {
+      const next = await props.client.saveAssistantSettings(input);
       setView(next);
-      setNotice(
-        `${
-          target === "agent"
-            ? "Assistant endpoint"
-            : target === "reply"
-              ? "Reply assistance"
-              : target === "transcription"
-                ? "Voice transcription"
-                : "Voice output"
-        } saved.`,
-      );
+      setFeedback((current) => ({
+        ...current,
+        [target]: { notice: `${PANEL_LABEL[target]} saved.` },
+      }));
       if (target === "agent") {
         setAgent((current) => ({ ...current, apiKey: "" }));
         setClearAgentKey(false);
@@ -229,57 +386,71 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       }
       return next;
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to save settings",
-      );
+      setFeedback((current) => ({
+        ...current,
+        [target]: {
+          error:
+            reason instanceof Error ? reason.message : "Unable to save settings",
+        },
+      }));
     } finally {
       setSaving(undefined);
     }
   };
 
-  const loadModels = async (target: "agent" | "reply" | "transcription") => {
-    setError(undefined);
-    setNotice(undefined);
+  const loadModels = async (
+    target: "agent" | "reply" | "transcription",
+  ) => {
+    setFeedback((current) => ({ ...current, [target]: {} }));
     try {
       const result = await props.client.assistantModels(target);
+      let notice = "";
       if (target === "agent") {
         setAgentModels(result.data);
-        setNotice(
-          `Loaded ${result.data.length} assistant model${result.data.length === 1 ? "" : "s"} from ${result.baseUrl}.`,
-        );
+        notice = `Loaded ${result.data.length} assistant model${result.data.length === 1 ? "" : "s"} from ${result.baseUrl}.`;
       } else if (target === "reply") {
         setReplyModels(result.data);
-        setNotice(
-          `Loaded ${result.data.length} reply model${result.data.length === 1 ? "" : "s"}.`,
-        );
+        notice = `Loaded ${result.data.length} reply model${result.data.length === 1 ? "" : "s"}.`;
       } else {
         setTranscriptionModels(result.data);
-        setNotice(
-          `Loaded ${result.data.length} transcription model${result.data.length === 1 ? "" : "s"}.`,
-        );
+        notice = `Loaded ${result.data.length} transcription model${result.data.length === 1 ? "" : "s"}.`;
       }
+      setFeedback((current) => ({
+        ...current,
+        [target]: { notice },
+      }));
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to reach the endpoint",
-      );
+      setFeedback((current) => ({
+        ...current,
+        [target]: {
+          error:
+            reason instanceof Error
+              ? reason.message
+              : "Unable to reach the endpoint",
+        },
+      }));
     }
   };
 
   const loadVoices = async () => {
-    setError(undefined);
-    setNotice(undefined);
+    setFeedback((current) => ({ ...current, speech: {} }));
     try {
       const voices = await props.client.speechVoices();
       setVoiceOptions(voices.map((voice) => voice.id));
-      setNotice(
-        `Loaded ${voices.length} voice${voices.length === 1 ? "" : "s"}.`,
-      );
+      setFeedback((current) => ({
+        ...current,
+        speech: {
+          notice: `Loaded ${voices.length} voice${voices.length === 1 ? "" : "s"}.`,
+        },
+      }));
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to load voices",
-      );
+      setFeedback((current) => ({
+        ...current,
+        speech: {
+          error:
+            reason instanceof Error ? reason.message : "Unable to load voices",
+        },
+      }));
     }
   };
 
@@ -289,8 +460,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       return;
     }
     if (previewState === "preparing") return;
-    setError(undefined);
-    setNotice(undefined);
+    setFeedback((current) => ({ ...current, speech: {} }));
     stopSpeech();
     setPreviewState("preparing");
     const saved = await save("speech");
@@ -318,23 +488,29 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       player.onerror = () => {
         releaseSample();
         setPreviewState("idle");
-        setError("The voice sample could not be played.");
+        setFeedback((current) => ({
+          ...current,
+          speech: { error: "The voice sample could not be played." },
+        }));
       };
       await player.play();
       setPreviewState("playing");
     } catch (reason) {
       releaseSample();
       setPreviewState("idle");
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to preview the voice",
-      );
+      setFeedback((current) => ({
+        ...current,
+        speech: {
+          error:
+            reason instanceof Error
+              ? reason.message
+              : "Unable to preview the voice",
+        },
+      }));
     }
   };
 
   const testAgent = async () => {
-    setError(undefined);
     setAgentTest(undefined);
     setTestingAgent(true);
     try {
@@ -362,8 +538,46 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     }
   };
 
+  const dirtyAgent = Boolean(view?.agent) && (
+    agent.enabled !== view!.agent!.enabled ||
+    agent.baseUrl.trim() !== view!.agent!.baseUrl ||
+    agent.model.trim() !== view!.agent!.model ||
+    agent.timeoutMs !== view!.agent!.timeoutMs ||
+    agent.maxContextMessages !== view!.agent!.maxContextMessages ||
+    agent.allowWrite !== view!.agent!.allowWrite ||
+    clearAgentKey ||
+    agent.apiKey.trim().length > 0
+  );
+  const dirtyReply = view ? !sameReply(reply, view.reply) : false;
+  const dirtyTranscription = Boolean(view) && (
+    transcription.enabled !== view!.transcription.enabled ||
+    transcription.baseUrl.trim() !== view!.transcription.baseUrl ||
+    transcription.model.trim() !== view!.transcription.model ||
+    transcription.timeoutMs !== view!.transcription.timeoutMs ||
+    transcription.apiKey.trim().length > 0
+  );
+  const dirtySpeech = Boolean(view) && (
+    speech.enabled !== view!.speech.enabled ||
+    speech.baseUrl.trim() !== view!.speech.baseUrl ||
+    speech.model.trim() !== view!.speech.model ||
+    speech.timeoutMs !== view!.speech.timeoutMs ||
+    speech.voice.trim() !== view!.speech.voice ||
+    speech.format !== view!.speech.format ||
+    speech.speed !== view!.speech.speed ||
+    speech.summaryMode !== summaryModeFor(view!.speech) ||
+    speech.apiKey.trim().length > 0
+  );
+
   return (
     <section className="grid-two settings-assistant">
+      {loadError ? (
+        <div className="form-error span-2" role="alert">
+          {loadError}
+        </div>
+      ) : null}
+      {loading ? (
+        <div className="form-note">Loading assistant settings…</div>
+      ) : null}
       <article className="panel settings-agent">
         <div className="panel-head">
           <div>
@@ -390,6 +604,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             />
             <span>Enable the assistant</span>
           </label>
+          {agent.enabled ? (
+            <>
           <label className="check-field span-2">
             <input
               type="checkbox"
@@ -503,27 +719,39 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               </button>
             </div>
           ) : null}
+            </>
+          ) : null}
         </div>
         <div className="form-actions">
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Load assistant models"
-            onClick={() => void loadModels("agent")}
-          >
-            Load models
-          </button>
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Test the assistant endpoint"
-            disabled={
-              testingAgent || !agent.baseUrl.trim() || !agent.model.trim()
-            }
-            onClick={() => void testAgent()}
-          >
-            {testingAgent ? "Testing…" : "Test connection"}
-          </button>
+          <SettingsStatus
+            dirty={dirtyAgent}
+            saving={saving === "agent"}
+            notice={feedback.agent?.notice}
+            error={feedback.agent?.error}
+          />
+          {agent.enabled ? (
+            <>
+              <button
+                className="btn small"
+                type="button"
+                aria-label="Load assistant models"
+                onClick={() => void loadModels("agent")}
+              >
+                Load models
+              </button>
+              <button
+                className="btn small"
+                type="button"
+                aria-label="Test the assistant endpoint"
+                disabled={
+                  testingAgent || !agent.baseUrl.trim() || !agent.model.trim()
+                }
+                onClick={() => void testAgent()}
+              >
+                {testingAgent ? "Testing…" : "Test connection"}
+              </button>
+            </>
+          ) : null}
           <button
             className="btn primary small"
             type="button"
@@ -534,7 +762,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             {saving === "agent" ? "Saving…" : "Save"}
           </button>
         </div>
-        {agentTest ? (
+        {agent.enabled && agentTest ? (
           <p
             className={`form-note ${agentTest.ok ? "" : "form-error"}`}
             role={agentTest.ok ? "status" : "alert"}
@@ -549,7 +777,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           <div>
             <h2>Reply assistance</h2>
             <p>
-              Short next-reply suggestions for wearable clients. Generated on
+              Short next-reply suggestions in the web composer. Generated on
               the hub.
             </p>
           </div>
@@ -557,105 +785,30 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             {view?.reply.hasApiKey ? "key saved" : "server-side"}
           </span>
         </div>
-        <div className="form-grid">
-          <label className="check-field span-2">
-            <input
-              type="checkbox"
-              checked={reply.enabled}
-              onChange={(event) => {
-                const enabled = (event.currentTarget as HTMLInputElement)
-                  .checked;
-                setReply((current) => ({ ...current, enabled }));
-              }}
-            />
-            <span>Enable contextual reply suggestions</span>
-          </label>
-          <label className="check-field span-2">
-            <input
-              type="checkbox"
-              checked={reply.disableThinking}
-              onChange={(event) => {
-                const disableThinking = (
-                  event.currentTarget as HTMLInputElement
-                ).checked;
-                setReply((current) => ({ ...current, disableThinking }));
-              }}
-            />
-            <span>
-              Disable model thinking (recommended for short suggestions)
-            </span>
-          </label>
-          <label className="form-field span-2">
-            <span>OpenAI-compatible base URL</span>
-            <input
-              value={reply.baseUrl}
-              placeholder="https://host/v1"
-              onChange={(event) => {
-                const baseUrl = (event.currentTarget as HTMLInputElement).value;
-                setReply((current) => ({ ...current, baseUrl }));
-              }}
-            />
-          </label>
-          <label className="form-field">
-            <span>Model</span>
-            <input
-              value={reply.model}
-              list="reply-model-options"
-              placeholder="4B model"
-              onChange={(event) => {
-                const model = (event.currentTarget as HTMLInputElement).value;
-                setReply((current) => ({ ...current, model }));
-              }}
-            />
-            <datalist id="reply-model-options">
-              {replyModels.map((model) => (
-                <option value={model} key={model} />
-              ))}
-            </datalist>
-          </label>
-          <label className="form-field">
-            <span>Timeout (ms)</span>
-            <input
-              type="number"
-              min={1000}
-              max={60000}
-              value={reply.timeoutMs}
-              onChange={(event) => {
-                const timeoutMs = Number(
-                  (event.currentTarget as HTMLInputElement).value,
-                );
-                setReply((current) => ({ ...current, timeoutMs }));
-              }}
-            />
-          </label>
-          <label className="form-field span-2">
-            <span>
-              API key{" "}
-              {view?.reply.hasApiKey
-                ? "(saved; leave blank to keep)"
-                : "(optional)"}
-            </span>
-            <input
-              type="password"
-              value={reply.apiKey}
-              autoComplete="off"
-              placeholder={view?.reply.hasApiKey ? "••••••••" : "No key required"}
-              onChange={(event) => {
-                const apiKey = (event.currentTarget as HTMLInputElement).value;
-                setReply((current) => ({ ...current, apiKey }));
-              }}
-            />
-          </label>
-        </div>
+        <ReplyFields
+          value={reply}
+          onChange={(update) => setReply(update)}
+          models={replyModels}
+          listId="reply-model-options"
+          hasApiKey={Boolean(view?.reply.hasApiKey)}
+        />
         <div className="form-actions">
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Load reply models"
-            onClick={() => void loadModels("reply")}
-          >
-            Load models
-          </button>
+          <SettingsStatus
+            dirty={dirtyReply}
+            saving={saving === "reply"}
+            notice={feedback.reply?.notice}
+            error={feedback.reply?.error}
+          />
+          {reply.enabled ? (
+            <button
+              className="btn small"
+              type="button"
+              aria-label="Load reply models"
+              onClick={() => void loadModels("reply")}
+            >
+              Load models
+            </button>
+          ) : null}
           <button
             className="btn primary small"
             type="button"
@@ -695,6 +848,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             />
             <span>Enable voice transcription</span>
           </label>
+          {transcription.enabled ? (
+            <>
           <label className="form-field span-2">
             <span>OpenAI-compatible STT base URL</span>
             <input
@@ -758,21 +913,33 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               }}
             />
           </label>
+            </>
+          ) : null}
         </div>
-        <p className="form-note">
-          Browser dictation requires HTTPS or localhost and microphone
-          permission. The hub does not store the audio; the endpoint key stays
-          on the hub.
-        </p>
+        {transcription.enabled ? (
+          <p className="form-note">
+            Browser dictation requires HTTPS or localhost and microphone
+            permission. The hub does not store the audio; the endpoint key stays
+            on the hub.
+          </p>
+        ) : null}
         <div className="form-actions">
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Load voice transcription models"
-            onClick={() => void loadModels("transcription")}
-          >
-            Load models
-          </button>
+          <SettingsStatus
+            dirty={dirtyTranscription}
+            saving={saving === "transcription"}
+            notice={feedback.transcription?.notice}
+            error={feedback.transcription?.error}
+          />
+          {transcription.enabled ? (
+            <button
+              className="btn small"
+              type="button"
+              aria-label="Load voice transcription models"
+              onClick={() => void loadModels("transcription")}
+            >
+              Load models
+            </button>
+          ) : null}
           <button
             className="btn primary small"
             type="button"
@@ -811,6 +978,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             />
             <span>Enable read-aloud</span>
           </label>
+          {speech.enabled ? (
+            <>
           <label className="form-field span-2">
             <span>OpenAI-compatible TTS base URL</span>
             <input
@@ -934,7 +1103,11 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               <option value="always">Always</option>
             </select>
           </label>
+            </>
+          ) : null}
         </div>
+        {speech.enabled ? (
+          <>
         <p className="form-note">
           The reply model turns Markdown, code, and tables into listenable
           prose without shortening the reply. When useful covers long or
@@ -948,28 +1121,40 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           hub. Device-local auto-speak and headphone detection sit in Read-aloud
           playback below.
         </p>
+          </>
+        ) : null}
         <div className="form-actions">
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Load speech voices"
-            onClick={() => void loadVoices()}
-          >
-            Load voices
-          </button>
-          <button
-            className="btn small"
-            type="button"
-            aria-label="Preview the selected voice"
-            disabled={previewState === "preparing"}
-            onClick={() => void previewVoice()}
-          >
-            {previewState === "preparing"
-              ? "Preparing…"
-              : previewState === "playing"
-                ? "Stop preview"
-                : "Preview voice"}
-          </button>
+          <SettingsStatus
+            dirty={dirtySpeech}
+            saving={saving === "speech"}
+            notice={feedback.speech?.notice}
+            error={feedback.speech?.error}
+          />
+          {speech.enabled ? (
+            <>
+              <button
+                className="btn small"
+                type="button"
+                aria-label="Load speech voices"
+                onClick={() => void loadVoices()}
+              >
+                Load voices
+              </button>
+              <button
+                className="btn small"
+                type="button"
+                aria-label="Preview the selected voice"
+                disabled={previewState === "preparing"}
+                onClick={() => void previewVoice()}
+              >
+                {previewState === "preparing"
+                  ? "Preparing…"
+                  : previewState === "playing"
+                    ? "Stop preview"
+                    : "Preview voice"}
+              </button>
+            </>
+          ) : null}
           <button
             className="btn primary small"
             type="button"
@@ -982,15 +1167,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         </div>
       </article>
 
-      {loading ? (
-        <div className="form-note">Loading assistant settings…</div>
-      ) : null}
-      {notice ? <div className="form-note">{notice}</div> : null}
-      {error ? (
-        <div className="form-error span-2" role="alert">
-          {error}
-        </div>
-      ) : null}
+      {speech.enabled ? <PlaybackSettingsPanel /> : null}
+
     </section>
   );
 }

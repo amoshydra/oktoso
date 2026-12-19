@@ -1160,6 +1160,28 @@ components:
             - timeoutMs
             - hasApiKey
             - disableThinking
+        g2Reply:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            baseUrl:
+              type: string
+            model:
+              type: string
+            timeoutMs:
+              type: integer
+            hasApiKey:
+              type: boolean
+            disableThinking:
+              type: boolean
+          required:
+            - enabled
+            - baseUrl
+            - model
+            - timeoutMs
+            - hasApiKey
+            - disableThinking
         transcription:
           type: object
           properties:
@@ -3294,6 +3316,27 @@ components:
               type: boolean
         reply:
           type: object
+          properties:
+            enabled:
+              type: boolean
+            baseUrl:
+              type: string
+            model:
+              type: string
+            apiKey:
+              type:
+                - string
+                - "null"
+            disableThinking:
+              type: boolean
+            timeoutMs:
+              type: integer
+              minimum: 1000
+              maximum: 60000
+        g2Reply:
+          type:
+            - object
+            - "null"
           properties:
             enabled:
               type: boolean
@@ -7635,6 +7678,32 @@ components:
         - approve
         - deny
         - always
+    AssistantG2ReplyInput:
+      type: object
+      properties:
+        g2Reply:
+          type:
+            - object
+            - "null"
+          properties:
+            enabled:
+              type: boolean
+            baseUrl:
+              type: string
+            model:
+              type: string
+            apiKey:
+              type:
+                - string
+                - "null"
+            disableThinking:
+              type: boolean
+            timeoutMs:
+              type: integer
+              minimum: 1000
+              maximum: 60000
+      required:
+        - g2Reply
   parameters: {}
 paths:
   /api/v1/health:
@@ -9381,6 +9450,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/settings/assistant/reply-g2:
+    put:
+      tags:
+        - settings
+      summary: Update or clear Even G2 reply-suggestion settings
+      description: Used by the Even G2 webview to manage its own reply-suggestion override. Other assistant settings still require settings.write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantG2ReplyInput"
+      responses:
+        "200":
+          description: Updated assistant settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AssistantView"
+                required:
+                  - data
+        "400":
+          description: Invalid settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/settings/transcripts:
     get:
       tags:
@@ -9453,6 +9552,7 @@ paths:
             type: string
             enum:
               - reply
+              - reply-g2
               - transcription
           required: true
           name: target

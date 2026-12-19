@@ -1,15 +1,17 @@
-import type {
-  AssistantAgentConfig,
-  AssistantAgentTest,
-  AssistantAgentTestInput,
-  AssistantConfig,
-  AssistantInput,
-  AssistantView,
+import {
+  replyConfigForSurface,
+  type AssistantAgentConfig,
+  type AssistantAgentTest,
+  type AssistantAgentTestInput,
+  type AssistantConfig,
+  type AssistantInput,
+  type AssistantReplyConfig,
+  type AssistantView,
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import type { SecretBox } from "../lib/secret-box";
 
-const KEY_TARGETS = ["agent", "reply", "transcription", "speech"] as const;
+const KEY_TARGETS = ["agent", "transcription", "speech"] as const;
 
 export class AssistantSettingsService {
   constructor(
@@ -28,6 +30,9 @@ export class AssistantSettingsService {
     return {
       agent: this.open(settings.agent),
       reply: this.open(settings.reply),
+      ...(settings.g2Reply
+        ? { g2Reply: this.open(settings.g2Reply) }
+        : {}),
       transcription: this.open(settings.transcription),
       speech: this.open(settings.speech),
     };
@@ -39,16 +44,29 @@ export class AssistantSettingsService {
    */
   async migrate(): Promise<void> {
     const settings = this.store.getState().settings;
-    const stale = KEY_TARGETS.some((target) => {
-      const key = settings[target].apiKey;
+    const stale = (config: { apiKey?: string }) => {
+      const key = config.apiKey;
       return key !== undefined && key.length > 0 && !this.secrets.isSealed(key);
-    });
-    if (!stale) return;
+    };
+    const hasStale = KEY_TARGETS.some((target) => stale(settings[target])) ||
+      [settings.reply, ...(settings.g2Reply ? [settings.g2Reply] : [])].some(
+        stale,
+      );
+    if (!hasStale) return;
     await this.store.update((state) => {
       for (const target of KEY_TARGETS) {
         const key = state.settings[target].apiKey;
         if (key !== undefined && key.length > 0 && !this.secrets.isSealed(key)) {
           state.settings[target].apiKey = this.secrets.seal(key);
+        }
+      }
+      for (const config of [
+        state.settings.reply,
+        ...(state.settings.g2Reply ? [state.settings.g2Reply] : []),
+      ]) {
+        const key = config.apiKey;
+        if (key !== undefined && key.length > 0 && !this.secrets.isSealed(key)) {
+          config.apiKey = this.secrets.seal(key);
         }
       }
     });
@@ -80,6 +98,14 @@ export class AssistantSettingsService {
         state.settings.reply = mergeConfig(
           current.reply,
           this.seal(input.reply),
+        );
+      }
+      if (input.g2Reply === null) {
+        delete state.settings.g2Reply;
+      } else if (input.g2Reply) {
+        state.settings.g2Reply = mergeConfig(
+          current.g2Reply ?? current.reply,
+          this.seal(input.g2Reply),
         );
       }
       if (input.transcription) {
@@ -153,9 +179,15 @@ export class AssistantSettingsService {
   }
 
   async listModels(
-    target: "agent" | "reply" | "transcription",
+    target: "agent" | "reply" | "reply-g2" | "transcription",
   ): Promise<{ data: string[]; baseUrl: string }> {
-    const config = this.config()[target];
+    const all = this.config();
+    const config =
+      target === "reply-g2"
+        ? replyConfigForSurface(all, "g2")
+        : target === "reply"
+          ? all.reply
+          : all[target];
     if (!config.baseUrl) {
       throw new Error(`${target} endpoint is not configured`);
     }
@@ -181,6 +213,17 @@ export class AssistantSettingsService {
   }
 }
 
+function replyView(config: AssistantReplyConfig) {
+  return {
+    enabled: config.enabled,
+    baseUrl: config.baseUrl,
+    model: config.model,
+    timeoutMs: config.timeoutMs,
+    hasApiKey: Boolean(config.apiKey),
+    disableThinking: config.disableThinking,
+  };
+}
+
 function toView(config: AssistantConfig): AssistantView {
   return {
     agent: {
@@ -192,14 +235,8 @@ function toView(config: AssistantConfig): AssistantView {
       allowWrite: config.agent.allowWrite,
       hasApiKey: Boolean(config.agent.apiKey),
     },
-    reply: {
-      enabled: config.reply.enabled,
-      baseUrl: config.reply.baseUrl,
-      model: config.reply.model,
-      timeoutMs: config.reply.timeoutMs,
-      hasApiKey: Boolean(config.reply.apiKey),
-      disableThinking: config.reply.disableThinking,
-    },
+    reply: replyView(config.reply),
+    ...(config.g2Reply ? { g2Reply: replyView(config.g2Reply) } : {}),
     transcription: {
       enabled: config.transcription.enabled,
       baseUrl: config.transcription.baseUrl,

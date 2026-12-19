@@ -51,10 +51,12 @@ export function SoundSettingsPanel() {
   const [settings, setSettings] = useState<SoundCueSettings>(() =>
     readSoundCueSettings(),
   );
+  const [saved, setSaved] = useState(false);
 
   const update = (next: SoundCueSettings) => {
     setSettings(next);
     writeSoundCueSettings(next);
+    setSaved(true);
   };
 
   const setCue = (cue: SoundCue, enabled: boolean) => {
@@ -92,6 +94,8 @@ export function SoundSettingsPanel() {
             <span>Enable sound cues</span>
           </label>
 
+          {settings.enabled ? (
+            <>
           <label className="form-field">
             <span>Volume</span>
             <select
@@ -121,25 +125,34 @@ export function SoundSettingsPanel() {
               <span>{CUE_COPY[cue].label}</span>
             </label>
           ))}
+            </>
+          ) : null}
         </div>
 
-        <p className="form-note">
-          Saved on this device. Cues play only while this tab is visible;
-          notifications cover background tabs.
+        <p className="form-note" role="status">
+          <span className={saved ? "settings-save-status saved" : "settings-save-status"}>
+            {saved
+              ? "Saved on this device."
+              : "Changes save automatically on this device."}
+          </span>{" "}
+          Cues play only while this tab is visible; notifications cover
+          background tabs.
         </p>
 
-        <div className="form-actions sound-preview-actions">
-          {SOUND_CUES.map((cue) => (
-            <button
-              className="btn small"
-              type="button"
-              key={cue}
-              onClick={() => previewSoundCue(cue, settings)}
-            >
-              Preview {CUE_COPY[cue].short}
-            </button>
-          ))}
-        </div>
+        {settings.enabled ? (
+          <div className="form-actions sound-preview-actions">
+            {SOUND_CUES.map((cue) => (
+              <button
+                className="btn small"
+                type="button"
+                key={cue}
+                onClick={() => previewSoundCue(cue, settings)}
+              >
+                Preview {CUE_COPY[cue].short}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </article>
     </section>
   );

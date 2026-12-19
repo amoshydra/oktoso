@@ -106,6 +106,7 @@ import {
   type InspectorTab,
   type Route,
   type SearchScope,
+  type SettingsSection,
 } from "./router";
 import {
   clearRouteCache,
@@ -120,7 +121,6 @@ import {
 } from "./revalidation";
 import { hasSavedScroll, useScrollRestoration } from "./scroll";
 import { NotificationSettingsPanel } from "./settings-notifications";
-import { PlaybackSettingsPanel } from "./settings-playback";
 import { SoundSettingsPanel } from "./settings-sound";
 import {
   installSoundUnlock,
@@ -311,6 +311,69 @@ import {
   WorkspaceBanner,
 } from "./WorkspaceRecovery";
 
+const SETTINGS_TABS: readonly { id: SettingsSection; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "assistant", label: "Assistant" },
+  { id: "notifications", label: "Notifications" },
+  { id: "automation", label: "Automation" },
+  { id: "data", label: "Data" },
+];
+
+function SettingsTabs(props: {
+  active: SettingsSection;
+  onSelect: (section: SettingsSection) => void;
+}) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const move = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let next = index;
+    if (event.key === "ArrowRight") {
+      next = (index + 1) % SETTINGS_TABS.length;
+    } else if (event.key === "ArrowLeft") {
+      next = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = SETTINGS_TABS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    props.onSelect(SETTINGS_TABS[next]!.id);
+    refs.current[next]?.focus();
+  };
+
+  return (
+    <div
+      className="settings-tabs"
+      role="tablist"
+      aria-label="Settings sections"
+    >
+      {SETTINGS_TABS.map((tab, index) => (
+        <button
+          key={tab.id}
+          ref={(element) => {
+            refs.current[index] = element;
+          }}
+          id={`settings-tab-${tab.id}`}
+          className={`chip${props.active === tab.id ? " active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={props.active === tab.id}
+          aria-controls={`settings-section-${tab.id}`}
+          tabIndex={props.active === tab.id ? 0 : -1}
+          onClick={() => props.onSelect(tab.id)}
+          onKeyDown={(event) => move(event, index)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A 2px indeterminate line on the topbar: cached content stays in place. */
 function TopbarProgress() {
   const active = useRevalidationActive();
@@ -335,6 +398,8 @@ export function App() {
   const backTo = useBackTo();
 
   const view = viewForRoute(route);
+  const settingsSection: SettingsSection =
+    route.name === "settings" ? route.section ?? "general" : "general";
   const selectedSessionRef = route.name === "chat" ? route.ref : undefined;
   const chatOpen = route.name === "chat";
   const inspectorTab = route.name === "chat" ? route.inspector : undefined;
@@ -363,6 +428,10 @@ export function App() {
   const queuedCount = useSendQueue(client, connection);
   const [events, setEvents] = useState<HubEvent[]>([]);
   const [artifactCount, setArtifactCount] = useState(0);
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const [settingsResults, setSettingsResults] = useState<
+    Array<{ section: SettingsSection; sectionLabel: string; title: string }>
+  >([]);
 
   // The sessions list and sidebar only need the tip of the stream, not the
   // array. Passing numbers keeps an unrelated event from re-rendering them.
@@ -515,6 +584,12 @@ export function App() {
   }, [selectedSessionRef]);
 
   useEffect(() => {
+    if (view === "settings") return;
+    setSettingsQuery("");
+    setSettingsResults([]);
+  }, [view]);
+
+  useEffect(() => {
     const query = window.matchMedia("(min-width: 761px)");
     const onChange = () => setSidebarVisible(query.matches);
     query.addEventListener("change", onChange);
@@ -611,6 +686,100 @@ export function App() {
       navigate(routeForView(next));
     },
     [navigate, route.name],
+  );
+
+  const selectSettingsSection = useCallback(
+    (section: SettingsSection) => {
+      if (route.name === "settings" && (route.section ?? "general") === section) {
+        return;
+      }
+      navigate(
+        {
+          name: "settings",
+          ...(section === "general" ? {} : { section }),
+        },
+        { replace: true },
+      );
+      contentRef.current?.scrollTo({ top: 0 });
+    },
+    [navigate, route],
+  );
+
+  const updateSettingsQuery = useCallback((value: string) => {
+    setSettingsQuery(value);
+    const query = value.trim().toLowerCase();
+    if (!query) {
+      setSettingsResults([]);
+      return;
+    }
+    const tokens = query.split(/\s+/).filter(Boolean);
+    const results: Array<{
+      section: SettingsSection;
+      sectionLabel: string;
+      title: string;
+    }> = [];
+    for (const sectionElement of document.querySelectorAll<HTMLElement>(
+      ".settings-section",
+    )) {
+      const raw = sectionElement.id.replace(/^settings-section-/, "");
+      const section = SETTINGS_TABS.find((tab) => tab.id === raw)?.id;
+      if (!section) continue;
+      const sectionLabel =
+        SETTINGS_TABS.find((tab) => tab.id === section)?.label ?? section;
+      for (const panel of sectionElement.querySelectorAll<HTMLElement>(
+        ".panel",
+      )) {
+        const title = panel
+          .querySelector(".panel-head h2")
+          ?.textContent?.trim();
+        if (!title) continue;
+        const haystack = (panel.textContent ?? "").toLowerCase();
+        if (!tokens.every((token) => haystack.includes(token))) continue;
+        results.push({ section, sectionLabel, title });
+      }
+    }
+    const seen = new Set<string>();
+    setSettingsResults(
+      results
+        .filter((result) => {
+          const key = `${result.section}:${result.title}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 10),
+    );
+  }, []);
+
+  const openSettingsResult = useCallback(
+    (result: { section: SettingsSection; title: string }) => {
+      setSettingsQuery("");
+      setSettingsResults([]);
+      selectSettingsSection(result.section);
+      requestAnimationFrame(() => {
+        const sectionElement = document.getElementById(
+          `settings-section-${result.section}`,
+        );
+        const panel = [...(sectionElement?.querySelectorAll<HTMLElement>(".panel") ?? [])].find(
+          (candidate) =>
+            candidate.querySelector(".panel-head h2")?.textContent?.trim() ===
+            result.title,
+        );
+        if (!panel) return;
+        panel.scrollIntoView({ block: "start", behavior: "smooth" });
+        panel.classList.add("settings-search-hit");
+        window.setTimeout(
+          () => panel.classList.remove("settings-search-hit"),
+          1_600,
+        );
+        const heading = panel.querySelector<HTMLElement>(".panel-head h2");
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+        }
+      });
+    },
+    [selectSettingsSection],
   );
 
   const openSession = useCallback(
@@ -1405,134 +1574,242 @@ export function App() {
                 {diagnosticsPanel}
               </div>
             ) : view === "settings" ? (
-              <>
-                <section className="grid-two">
-                  <article className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Appearance</h2>
-                        <p>Theme is stored locally in this browser.</p>
+              <div className="settings-page">
+                <div className="settings-toolbar">
+                  <SettingsTabs
+                    active={settingsSection}
+                    onSelect={selectSettingsSection}
+                  />
+                  <div className="settings-search" role="search">
+                    <Icon name="search" size={14} />
+                    <input
+                      id="settings-search"
+                      type="search"
+                      aria-label="Search settings"
+                      placeholder="Search settings"
+                      value={settingsQuery}
+                      onChange={(event) =>
+                        updateSettingsQuery(event.currentTarget.value)
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          updateSettingsQuery("");
+                        } else if (
+                          event.key === "Enter" &&
+                          settingsResults[0]
+                        ) {
+                          event.preventDefault();
+                          openSettingsResult(settingsResults[0]);
+                        }
+                      }}
+                    />
+                    {settingsQuery ? (
+                      <button
+                        className="settings-search-clear"
+                        type="button"
+                        aria-label="Clear settings search"
+                        onClick={() => {
+                          updateSettingsQuery("");
+                          document.getElementById("settings-search")?.focus();
+                        }}
+                      >
+                        <Icon name="x" size={14} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {settingsQuery.trim() ? (
+                  <div className="settings-search-results" aria-live="polite">
+                    {settingsResults.length > 0 ? (
+                      <ul>
+                        {settingsResults.map((result) => (
+                          <li key={`${result.section}:${result.title}`}>
+                            <button
+                              className="settings-search-result"
+                              type="button"
+                              onClick={() => openSettingsResult(result)}
+                            >
+                              <span className="settings-search-section">
+                                {result.sectionLabel}
+                              </span>
+                              <span>{result.title}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="form-note">
+                        No settings match “{settingsQuery.trim()}”.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+                <section
+                  className="settings-section"
+                  id="settings-section-general"
+                  role="tabpanel"
+                  aria-labelledby="settings-tab-general"
+                  hidden={settingsSection !== "general"}
+                >
+                  <section className="grid-two">
+                    <article className="panel">
+                      <div className="panel-head">
+                        <div>
+                          <h2>Appearance</h2>
+                          <p>Theme saves automatically in this browser.</p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="appearance-block">
-                      <span className="appearance-label">Mode</span>
-                      <div>
-                        <button className="btn small" type="button" onClick={toggleTheme}>
-                          Use {theme === "dark" ? "light" : "dark"} theme
+                      <div className="appearance-block">
+                        <span className="appearance-label">Mode</span>
+                        <div>
+                          <button className="btn small" type="button" onClick={toggleTheme}>
+                            Use {theme === "dark" ? "light" : "dark"} theme
+                          </button>
+                        </div>
+                      </div>
+                      <div className="appearance-block">
+                        <span className="appearance-label" id="design-theme-label">
+                          Design theme
+                        </span>
+                        <div
+                          className="theme-picker"
+                          role="group"
+                          aria-labelledby="design-theme-label"
+                        >
+                          {DESIGN_THEMES.map((option) => (
+                            <button
+                              key={option.id}
+                              className={`theme-option${design === option.id ? " active" : ""}`}
+                              type="button"
+                              aria-pressed={design === option.id}
+                              onClick={() => selectDesign(option.id)}
+                            >
+                              <span
+                                className={`theme-swatch swatch-${option.id}`}
+                                aria-hidden="true"
+                              />
+                              <span className="theme-option-copy">
+                                <strong>{option.label}</strong>
+                                <span>{option.description}</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </article>
+                    <article className="panel">
+                      <div className="panel-head">
+                        <div>
+                          <h2>Providers</h2>
+                          <p>Provider connections move under Providers.</p>
+                        </div>
+                      </div>
+                      <button className="btn small" type="button" onClick={() => selectView("providers")}>
+                        Open providers
+                      </button>
+                    </article>
+                    <article className="panel">
+                      <div className="panel-head">
+                        <div>
+                          <h2>Access</h2>
+                          <p>How this browser is authenticated.</p>
+                        </div>
+                        <button className="btn small" type="button" onClick={signOut}>
+                          Disconnect
                         </button>
                       </div>
-                    </div>
-                    <div className="appearance-block">
-                      <span className="appearance-label" id="design-theme-label">
-                        Design theme
-                      </span>
-                      <div
-                        className="theme-picker"
-                        role="group"
-                        aria-labelledby="design-theme-label"
-                      >
-                        {DESIGN_THEMES.map((option) => (
-                          <button
-                            key={option.id}
-                            className={`theme-option${design === option.id ? " active" : ""}`}
-                            type="button"
-                            aria-pressed={design === option.id}
-                            onClick={() => selectDesign(option.id)}
-                          >
-                            <span
-                              className={`theme-swatch swatch-${option.id}`}
-                              aria-hidden="true"
-                            />
-                            <span className="theme-option-copy">
-                              <strong>{option.label}</strong>
-                              <span>{option.description}</span>
-                            </span>
-                          </button>
-                        ))}
+                      <div className="details-grid">
+                        <Detail
+                          label="Credential"
+                          value={credentialLabel(authIdentity)}
+                          mono={false}
+                        />
+                        <Detail
+                          label="Scopes"
+                          value={credentialScopes(authIdentity)}
+                          mono={false}
+                        />
+                        <Detail
+                          label="Expires"
+                          value={
+                            authIdentity?.kind === "owner"
+                              ? "Never"
+                              : authIdentity?.kind === "session" &&
+                                  authIdentity.expiresAt
+                                ? new Date(authIdentity.expiresAt).toLocaleString()
+                                : "Unknown"
+                          }
+                        />
+                        <Detail
+                          label="Admin"
+                          value={authIdentity?.kind === "owner" ? "Yes" : "No"}
+                          mono={false}
+                        />
                       </div>
-                    </div>
-                  </article>
-                  <article className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Providers</h2>
-                        <p>Provider connections move under Providers.</p>
+                      <p className="form-note">
+                        {authIdentity?.kind === "owner"
+                          ? "Owner credential. Pairing links, metrics, and MCP tokens require it. Use a paired session for everyday browsing."
+                          : authIdentity?.profile === "g2"
+                            ? "G2 profile. Sessions, inbox, approvals, and read-only provider/settings access. No provider edits, pairing, metrics, or MCP-token administration."
+                            : authIdentity?.kind === "session"
+                              ? "Phone profile. Sessions, inbox, providers, settings, and automation. No pairing, metrics, or MCP-token administration. Refreshes automatically before expiry."
+                              : "The hub did not return the credential type. Reconnect to check."}
+                      </p>
+                    </article>
+                    <article className="panel">
+                      <div className="panel-head">
+                        <div>
+                          <h2>About</h2>
+                          <p>Frozen reference and runtime build.</p>
+                        </div>
                       </div>
-                    </div>
-                    <button className="btn small" type="button" onClick={() => selectView("providers")}>
-                      Open providers
-                    </button>
-                  </article>
-                  <article className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Access</h2>
-                        <p>How this browser is authenticated.</p>
-                      </div>
-                      <button className="btn small" type="button" onClick={signOut}>
-                        Disconnect
-                      </button>
-                    </div>
-                    <div className="details-grid">
-                      <Detail
-                        label="Credential"
-                        value={credentialLabel(authIdentity)}
-                        mono={false}
-                      />
-                      <Detail
-                        label="Scopes"
-                        value={credentialScopes(authIdentity)}
-                        mono={false}
-                      />
-                      <Detail
-                        label="Expires"
-                        value={
-                          authIdentity?.kind === "owner"
-                            ? "Never"
-                            : authIdentity?.kind === "session" &&
-                                authIdentity.expiresAt
-                              ? new Date(authIdentity.expiresAt).toLocaleString()
-                              : "Unknown"
-                        }
-                      />
-                      <Detail
-                        label="Admin"
-                        value={authIdentity?.kind === "owner" ? "Yes" : "No"}
-                        mono={false}
-                      />
-                    </div>
-                    <p className="form-note">
-                      {authIdentity?.kind === "owner"
-                        ? "Owner credential. Pairing links, metrics, and MCP tokens require it. Use a paired session for everyday browsing."
-                        : authIdentity?.profile === "g2"
-                          ? "G2 profile. Sessions, inbox, approvals, and read-only provider/settings access. No provider edits, pairing, metrics, or MCP-token administration."
-                          : authIdentity?.kind === "session"
-                            ? "Phone profile. Sessions, inbox, providers, settings, and automation. No pairing, metrics, or MCP-token administration. Refreshes automatically before expiry."
-                            : "The hub did not return the credential type. Reconnect to check."}
-                    </p>
-                  </article>
-                  <article className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>About</h2>
-                        <p>Frozen reference and runtime build.</p>
-                      </div>
-                    </div>
-                    <span className="mono">design-v1.107 · v{health?.version ?? "0.1.0"}</span>
-                  </article>
+                      <span className="mono">design-v1.107 · v{health?.version ?? "0.1.0"}</span>
+                    </article>
+                  </section>
                 </section>
-                <AssistantSettingsPanel client={client as HubClient} />
-                <HandoffSettingsPanel client={client as HubClient} />
-                <LocalDataSettingsPanel client={client as HubClient} />
-                <NotificationSettingsPanel client={client as HubClient} />
-                <SoundSettingsPanel />
-                <PlaybackSettingsPanel />
-                <AutomationSettingsPanel
-                  client={client as HubClient}
-                  onOpenSession={(ref) => navigate({ name: "chat", ref })}
-                />
-                {diagnosticsPanel}
-              </>
+                <section
+                  className="settings-section"
+                  id="settings-section-assistant"
+                  role="tabpanel"
+                  aria-labelledby="settings-tab-assistant"
+                  hidden={settingsSection !== "assistant"}
+                >
+                  <AssistantSettingsPanel client={client as HubClient} />
+                </section>
+                <section
+                  className="settings-section"
+                  id="settings-section-notifications"
+                  role="tabpanel"
+                  aria-labelledby="settings-tab-notifications"
+                  hidden={settingsSection !== "notifications"}
+                >
+                  <NotificationSettingsPanel client={client as HubClient} />
+                  <SoundSettingsPanel />
+                </section>
+                <section
+                  className="settings-section"
+                  id="settings-section-automation"
+                  role="tabpanel"
+                  aria-labelledby="settings-tab-automation"
+                  hidden={settingsSection !== "automation"}
+                >
+                  <HandoffSettingsPanel client={client as HubClient} />
+                  <AutomationSettingsPanel
+                    client={client as HubClient}
+                    onOpenSession={(ref) => navigate({ name: "chat", ref })}
+                  />
+                </section>
+                <section
+                  className="settings-section"
+                  id="settings-section-data"
+                  role="tabpanel"
+                  aria-labelledby="settings-tab-data"
+                  hidden={settingsSection !== "data"}
+                >
+                  <LocalDataSettingsPanel client={client as HubClient} />
+                  {diagnosticsPanel}
+                </section>
+              </div>
             ) : (
               <Placeholder view={view} onBack={() => navigate(DEFAULT_ROUTE)} />
             )}
@@ -1551,7 +1828,7 @@ export function App() {
               assistant.scope.kind === "global" ? "dialog" : "dock"
             }
             onOpenSettings={() => {
-              navigate({ name: "settings" });
+              navigate({ name: "settings", section: "assistant" });
             }}
             onOpenMessage={(ref, messageID) => {
               const current = routeRef.current;

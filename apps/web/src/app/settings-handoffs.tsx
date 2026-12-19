@@ -4,6 +4,7 @@ import type {
   HandoffPolicyView,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { SettingsStatus } from "./settings-status";
 
 const PRESETS: Record<
   "conservative" | "balanced",
@@ -176,12 +177,6 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
       </div>
 
       {loading ? <p className="form-note">Loading handoff policy…</p> : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {notice ? <p className="form-note">{notice}</p> : null}
 
       {policy ? (
         <>
@@ -209,6 +204,8 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
               </span>
             </label>
 
+            {policy.enabled ? (
+              <>
             <label className="form-field">
               <span>Scope</span>
               <select
@@ -350,8 +347,12 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
                 </span>
               ) : null}
             </label>
+              </>
+            ) : null}
           </div>
 
+          {policy.enabled ? (
+            <>
           <details className="form-note">
             <summary>Advanced limits</summary>
             <div className="form-grid">
@@ -453,21 +454,32 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
               ))}
             </div>
           ) : null}
+            </>
+          ) : null}
 
           <div className="form-actions">
-            <button
-              className="btn small"
-              type="button"
-              disabled={!policy.enabled || saving}
-              onClick={() =>
-                setPolicy({ ...policy, paused: !policy.paused })
-              }
-            >
-              {policy.paused ? "Resume automatic replies" : "Pause automatic replies"}
-            </button>
-            <span className="form-note">
-              {saving ? "Saving…" : "Changes apply immediately."}
-            </span>
+            <SettingsStatus
+              saving={saving}
+              notice={notice}
+              error={error}
+            />
+            {policy.enabled && !saving && !notice && !error ? (
+              <span className="form-note">Changes apply immediately.</span>
+            ) : null}
+            {policy.enabled ? (
+              <button
+                className="btn small"
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  setPolicy({ ...policy, paused: !policy.paused })
+                }
+              >
+                {policy.paused
+                  ? "Resume automatic replies"
+                  : "Pause automatic replies"}
+              </button>
+            ) : null}
           </div>
         </>
       ) : null}

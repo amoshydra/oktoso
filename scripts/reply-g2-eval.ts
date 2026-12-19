@@ -154,8 +154,14 @@ function sessionsFor(fixture: Fixture): SessionService {
 async function replyConfig(): Promise<AssistantConfig["reply"]> {
   const state = JSON.parse(
     await readFile(`${homedir()}/.local/state/oktoso/state.json`, "utf8"),
-  ) as { settings: { reply: AssistantConfig["reply"] } };
-  const rawKey = state.settings.reply.apiKey ?? "";
+  ) as {
+    settings: {
+      reply: AssistantConfig["reply"];
+      g2Reply?: AssistantConfig["reply"];
+    };
+  };
+  const reply = state.settings.g2Reply ?? state.settings.reply;
+  const rawKey = reply.apiKey ?? "";
   let apiKey = rawKey;
   if (rawKey) {
     try {
@@ -171,7 +177,7 @@ async function replyConfig(): Promise<AssistantConfig["reply"]> {
     }
   }
   return {
-    ...state.settings.reply,
+    ...reply,
     ...(process.env.REPLY_BASE_URL ? { baseUrl: process.env.REPLY_BASE_URL } : {}),
     ...(process.env.REPLY_MODEL ? { model: process.env.REPLY_MODEL } : {}),
     apiKey: process.env.REPLY_API_KEY ?? apiKey,

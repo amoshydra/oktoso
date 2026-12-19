@@ -96,9 +96,11 @@ does not expose.
   `REPLY`, including for a running or finished turn. The reply list carries the
   canned actions and is prefetched; the phone card owns typing. There is no
   glass `Phone keyboard` row.
-- The glasses request `surface=g2`. The hub caps model suggestions at 8 words
-  and 46 characters so every label fits the 54-character row, and the reply
-  page puts the expected answer first.
+- The glasses request `surface=g2`. The hub uses the optional Even G2 reply
+  config (edited in the Even G2 webview) for that surface and falls back to the
+  web reply config when no split is configured. The hub caps model suggestions at 8 words and 46 characters
+  so every label fits the 54-character row, and the reply page puts the
+  expected answer first.
 
 ## Question reply
 

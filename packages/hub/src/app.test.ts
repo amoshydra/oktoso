@@ -954,6 +954,53 @@ describe("hub app", () => {
     });
     expect(settingsWrite.status).toBe(403);
 
+    const g2Reply = await app.request(
+      "/api/v1/settings/assistant/reply-g2",
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${g2}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          g2Reply: {
+            enabled: true,
+            baseUrl: "https://g2.example/v1",
+            model: "glass-model",
+          },
+        }),
+      },
+    );
+    expect(g2Reply.status).toBe(200);
+    const g2ReplyBody = (await g2Reply.json()) as {
+      data: {
+        reply: { enabled: boolean };
+        g2Reply?: { enabled: boolean; model: string };
+      };
+    };
+    expect(g2ReplyBody.data.g2Reply).toMatchObject({
+      enabled: true,
+      model: "glass-model",
+    });
+    expect(g2ReplyBody.data.reply.enabled).toBe(true);
+
+    const clearG2Reply = await app.request(
+      "/api/v1/settings/assistant/reply-g2",
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${g2}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ g2Reply: null }),
+      },
+    );
+    expect(clearG2Reply.status).toBe(200);
+    const clearedBody = (await clearG2Reply.json()) as {
+      data: { g2Reply?: unknown };
+    };
+    expect(clearedBody.data.g2Reply).toBeUndefined();
+
     const metrics = await app.request("/metrics", {
       headers: { Authorization: `Bearer ${g2}` },
     });
@@ -2013,6 +2060,41 @@ describe("hub app", () => {
         },
       },
     });
+
+    const split = await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        g2Reply: {
+          enabled: true,
+          baseUrl: "https://g2.example/v1",
+          model: "glass-model",
+        },
+      }),
+    });
+    expect(split.status).toBe(200);
+    expect(await split.json()).toMatchObject({
+      data: {
+        reply: { enabled: false, model: "small-4b" },
+        g2Reply: {
+          enabled: true,
+          baseUrl: "https://g2.example/v1",
+          model: "glass-model",
+          hasApiKey: false,
+        },
+      },
+    });
+
+    const inherited = await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ g2Reply: null }),
+    });
+    expect(inherited.status).toBe(200);
+    const inheritedBody = (await inherited.json()) as {
+      data: { g2Reply?: unknown };
+    };
+    expect(inheritedBody.data.g2Reply).toBeUndefined();
 
     const options = await app.request(
       "/api/v1/sessions/desktop-opencode%3Ases_auth/reply-options?mode=reply",

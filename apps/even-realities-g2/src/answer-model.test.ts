@@ -395,17 +395,24 @@ describe("G2 answer model", () => {
   });
 
   it("hides suggestions when the reply model is unavailable", () => {
-    const view = (overrides: Partial<AssistantView["reply"]> = {}) =>
+    const replyView = (
+      overrides: Partial<AssistantView["reply"]> = {},
+    ) => ({
+      enabled: true,
+      baseUrl: "http://model.test/v1",
+      model: "small",
+      timeoutMs: 1_000,
+      hasApiKey: false,
+      disableThinking: true,
+      ...overrides,
+    });
+    const view = (
+      overrides: Partial<AssistantView["reply"]> = {},
+      g2Overrides?: Partial<AssistantView["reply"]>,
+    ) =>
       ({
-        reply: {
-          enabled: true,
-          baseUrl: "http://model.test/v1",
-          model: "small",
-          timeoutMs: 1_000,
-          hasApiKey: false,
-          disableThinking: true,
-          ...overrides,
-        },
+        reply: replyView(overrides),
+        ...(g2Overrides ? { g2Reply: replyView(g2Overrides) } : {}),
         transcription: {
           enabled: false,
           baseUrl: "",
@@ -432,6 +439,21 @@ describe("G2 answer model", () => {
     expect(replyModelConfigured(view({ baseUrl: " " }))).toBe(false);
     expect(replyModelConfigured(view({ model: "" }))).toBe(false);
     expect(replyModelConfigured(undefined)).toBe(false);
+    // The glasses use their own config when split, even if web is off.
+    expect(
+      replyModelConfigured(
+        view({ enabled: false }, { enabled: true, model: "glass" }),
+      ),
+    ).toBe(true);
+    // A disabled G2 split hides glasses suggestions even when web is on.
+    expect(
+      replyModelConfigured(view({ enabled: true }, { enabled: false })),
+    ).toBe(false);
+    expect(
+      replyModelConfigured(
+        view({ enabled: true }, { enabled: true, baseUrl: " " }),
+      ),
+    ).toBe(false);
   });
 
   it("adds Read question… when a question wraps past two lines", () => {

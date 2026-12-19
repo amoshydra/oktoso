@@ -61,8 +61,10 @@ off to the phone card, which puts the existing composer into answer mode. A
 multi-question prompt opens the same screen with `› Answer N questions` (one
 question per glass screen, then review). A sentinel choice such as `Other` is not shown; the answer is typed on the phone
 instead of a row that would send the literal word. When transcription or the
-reply model is configured, the same screen offers `Speak answer` and 2–3
-`Suggested answers`; both reuse the normal message path. Every send carries the
+Even G2 reply model is configured (falling back to the web reply model when
+unsplit), the same screen offers `Speak answer` and 2–3 `Suggested answers`;
+both reuse the normal message path. The G2 override is configured in the Even
+G2 webview's Reply suggestions panel. Every send carries the
 question revision and an idempotency key; if the question changed, the hub
 rejects the send and the glasses ask the user to review instead of silently
 answering the wrong question.
@@ -747,10 +749,11 @@ not selectable. Back goes to chat.
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The hub's reply model returns 2–3 candidates of at most 46 characters. They are
-suggestions only: tapping one sends it as ordinary free text, no `answer`
-metadata, and returns to chat. Back returns to `ANSWER`. The row is hidden when
-the reply model is disabled or missing a base URL/model.
+The hub's Even G2 reply model (or the inherited web reply model) returns 2–3
+candidates of at most 46 characters. They are suggestions only: tapping one
+sends it as ordinary free text, no `answer` metadata, and returns to chat. Back
+returns to `ANSWER`. The row is hidden when that surface's reply model is
+disabled or missing a base URL/model.
 
 ### 4.8 Confirm
 
@@ -1515,13 +1518,14 @@ instead of sending a reply.
 
 **Suggestions.** `Suggested answers` calls `reply-options` with `mode=answer`.
 The hub passes the pending question (text + choices) and the last messages to
-the configured reply model and returns 2–3 candidates of at most 46 characters.
+the configured Even G2 reply model (inheriting the web reply config when
+unsplit) and returns 2–3 candidates of at most 46 characters.
 On a batch question the call adds `questionId=<id>` so the model sees that
 question, not Q1; the header names the step (`SUGGESTED · Q2/2`) and a tap
 stores the candidate as that question's answer and advances without sending.
 On a single question, tapping one sends ordinary free text and returns to
 chat; Back returns to `ANSWER` (or to the batch question it came from). The row
-is hidden when the reply model is disabled or missing a base URL/model. The
+is hidden when the G2 reply model is disabled or missing a base URL/model. The
 model never replaces the agent's choices.
 
 **Autocomplete.** On the phone, debounce typing and show up to three suggestion

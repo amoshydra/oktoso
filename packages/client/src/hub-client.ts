@@ -1,5 +1,6 @@
 import type {
   AssistantInput,
+  AssistantReplyInput,
   AssistantActionDecision,
   AssistantAgentTest,
   AssistantAgentTestInput,
@@ -679,6 +680,17 @@ export class HubClient {
     return response.data;
   }
 
+  /** Even G2 webview only: update or clear its own reply-suggestion config. */
+  async saveG2ReplySettings(
+    input: AssistantReplyInput | null,
+  ): Promise<AssistantView> {
+    const response = await this.request<{ data: AssistantView }>(
+      "/api/v1/settings/assistant/reply-g2",
+      { method: "PUT", body: { g2Reply: input } },
+    );
+    return response.data;
+  }
+
   /** Downloads a transcript export; the hub names the file. */
   async exportSession(
     ref: string,
@@ -787,7 +799,7 @@ export class HubClient {
   }
 
   async assistantModels(
-    target: "agent" | "reply" | "transcription",
+    target: "agent" | "reply" | "reply-g2" | "transcription",
   ): Promise<{ data: string[]; baseUrl: string }> {
     const response = await this.request<{
       data: { data: string[]; baseUrl: string };

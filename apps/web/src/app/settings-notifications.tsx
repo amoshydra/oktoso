@@ -4,6 +4,7 @@ import type {
   NotificationSettings,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { SettingsStatus } from "./settings-status";
 import {
   deviceID,
   disablePush,
@@ -73,8 +74,17 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string>();
   const [permission, setPermission] = useState(notificationPermission());
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [loadError, setLoadError] = useState<string>();
+  const [feedback, setFeedback] = useState<
+    Partial<
+      Record<"push" | "routing" | "devices", { notice?: string; error?: string }>
+    >
+  >({});
+
+  const setPanelFeedback = (
+    panel: "push" | "routing" | "devices",
+    value: { notice?: string; error?: string },
+  ) => setFeedback((current) => ({ ...current, [panel]: value }));
 
   const supported = pushSupported();
   const thisDevice = deviceID();
@@ -91,11 +101,11 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
 
   const load = async (spinner = true) => {
     if (spinner) setLoading(true);
-    setError(undefined);
+    setLoadError(undefined);
     try {
       apply(await props.client.notificationSettings());
     } catch (reason) {
-      setError(
+      setLoadError(
         reason instanceof Error ? reason.message : "Unable to load notifications",
       );
     } finally {
@@ -107,14 +117,22 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
     void load();
   }, [props.client]);
 
-  const run = async (key: string, action: () => Promise<void>) => {
+  const run = async (
+    key: string,
+    panel: "push" | "routing" | "devices",
+    action: () => Promise<void>,
+  ) => {
     setBusy(key);
-    setError(undefined);
-    setNotice(undefined);
+    setPanelFeedback(panel, {});
     try {
       await action();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Notification action failed");
+      setPanelFeedback(panel, {
+        error:
+          reason instanceof Error
+            ? reason.message
+            : "Notification action failed",
+      });
     } finally {
       setBusy(undefined);
       setPermission(notificationPermission());
@@ -122,37 +140,39 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
   };
 
   const enable = () =>
-    run("enable", async () => {
+    run("enable", "push", async () => {
       const stored = await enablePush(props.client);
       await load(false);
-      setNotice(
-        stored
+      setPanelFeedback("push", {
+        notice: stored
           ? "Notifications enabled on this device."
           : "Notification permission was not granted.",
-      );
+      });
     });
 
   const disable = () =>
-    run("disable", async () => {
+    run("disable", "push", async () => {
       await disablePush(props.client);
       await load(false);
-      setNotice("Notifications disabled on this device.");
+      setPanelFeedback("push", {
+        notice: "Notifications disabled on this device.",
+      });
     });
 
   const sendTest = () =>
-    run("test", async () => {
+    run("test", "push", async () => {
       const result = await props.client.testNotification();
-      setNotice(
-        result.attempted === 0
-          ? "No device is subscribed yet."
-          : `Test sent to ${result.delivered} of ${result.attempted} channel${result.attempted === 1 ? "" : "s"}.`,
-      );
+      setPanelFeedback("push", {
+        notice:
+          result.attempted === 0
+            ? "No device is subscribed yet."
+            : `Test sent to ${result.delivered} of ${result.attempted} channel${result.attempted === 1 ? "" : "s"}.`,
+      });
     });
 
   const save = async () => {
     setSaving(true);
-    setError(undefined);
-    setNotice(undefined);
+    setPanelFeedback("routing", {});
     try {
       const immediate = ROUTING_TYPES.map(([type]) => type).filter(
         (type) => routing[type] === "immediate",
@@ -170,29 +190,54 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
         },
       });
       apply(next);
-      setNotice("Notification settings saved.");
+      setPanelFeedback("routing", { notice: "Notification settings saved." });
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to save notification settings",
-      );
+      setPanelFeedback("routing", {
+        error:
+          reason instanceof Error
+            ? reason.message
+            : "Unable to save notification settings",
+      });
     } finally {
       setSaving(false);
     }
   };
 
   const revoke = (id: string, local: boolean) =>
-    run(id, async () => {
+    run(id, "devices", async () => {
       if (local) {
         await disablePush(props.client);
       } else {
         await props.client.removePushSubscription(id);
       }
       await load(false);
-      setNotice(local ? "Notifications disabled on this device." : "Device revoked.");
+      setPanelFeedback("devices", {
+        notice: local ? "Notifications disabled on this device." : "Device revoked.",
+      });
     });
+
+  const loadedRouting = settings ? routingFrom(settings) : undefined;
+  const dirtyRouting = Boolean(settings) && (
+    enabled !== settings!.enabled ||
+    digestMinutes !==
+      Math.max(1, Math.round(settings!.routing.digestWindowMs / 60_000)) ||
+    quiet.enabled !== settings!.routing.quietHours.enabled ||
+    quiet.start !== settings!.routing.quietHours.start ||
+    quiet.end !== settings!.routing.quietHours.end ||
+    quiet.timezone !== settings!.routing.quietHours.timezone ||
+    ROUTING_TYPES.some(
+      ([type]) => routing[type] !== loadedRouting![type],
+    )
+  );
 
   return (
     <section className="settings-notifications">
+      {loadError ? (
+        <p className="form-error" role="alert">
+          {loadError}
+        </p>
+      ) : null}
+      {enabled ? (
       <article className="panel">
         <div className="panel-head">
           <div>
@@ -207,6 +252,10 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
 
         {supported ? (
           <div className="form-actions">
+            <SettingsStatus
+              notice={feedback.push?.notice}
+              error={feedback.push?.error}
+            />
             <button
               className="btn primary small"
               type="button"
@@ -252,17 +301,8 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
             : "The hub has no Web Push key."}{" "}
           Web Push requires HTTPS or localhost.
         </p>
-        {notice ? (
-          <p className="form-note" role="status">
-            {notice}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
       </article>
+      ) : null}
 
       <article className="panel">
         <div className="panel-head">
@@ -289,6 +329,8 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
                 <span>Send notifications</span>
               </label>
 
+              {enabled ? (
+                <>
               {ROUTING_TYPES.map(([type, label]) => (
                 <label className="form-field" key={type}>
                   <span>{label}</span>
@@ -381,9 +423,21 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
                   }}
                 />
               </label>
+                </>
+              ) : (
+                <p className="form-note span-2">
+                  Turn on notifications to configure routing and quiet hours.
+                </p>
+              )}
             </div>
 
             <div className="form-actions">
+              <SettingsStatus
+                dirty={dirtyRouting}
+                saving={saving}
+                notice={feedback.routing?.notice}
+                error={feedback.routing?.error}
+              />
               <button
                 className="btn primary small"
                 type="button"
@@ -397,6 +451,7 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
         )}
       </article>
 
+      {enabled && settings && settings.subscriptions.length > 0 ? (
       <article className="panel">
         <div className="panel-head">
           <div>
@@ -409,8 +464,7 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
           <span className="mode-badge">{settings?.subscriptions.length ?? 0}</span>
         </div>
 
-        {settings && settings.subscriptions.length > 0 ? (
-          <ul className="settings-device-list">
+        <ul className="settings-device-list">
             {settings.subscriptions.map((item) => {
               const local = item.deviceID === thisDevice;
               return (
@@ -436,11 +490,17 @@ export function NotificationSettingsPanel(props: { client: HubClient }) {
                 </li>
               );
             })}
-          </ul>
-        ) : (
-          <p className="form-note">No devices have enabled notifications yet.</p>
-        )}
+        </ul>
+        {feedback.devices?.notice || feedback.devices?.error ? (
+          <div className="form-actions">
+            <SettingsStatus
+              notice={feedback.devices.notice}
+              error={feedback.devices.error}
+            />
+          </div>
+        ) : null}
       </article>
+      ) : null}
     </section>
   );
 }

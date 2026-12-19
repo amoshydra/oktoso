@@ -69,6 +69,39 @@ describe("SpeechService", () => {
     expect(speechInput).toContain("A long reply.");
   });
 
+  it("does not use the Even G2 reply config for web speech formatting", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { alwaysSummarize: true },
+      reply: { enabled: false },
+      g2Reply: {
+        enabled: true,
+        baseUrl: "https://g2-summary.example/v1",
+        model: "glass-model",
+      },
+    });
+    let formatterCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/chat/completions")) {
+        formatterCalls += 1;
+        throw new Error("The G2 reply config must not format web speech");
+      }
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+
+    const result = await new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).synthesize({ text: "Short reply." });
+
+    expect(formatterCalls).toBe(0);
+    expect(result.document.notes.summaryUsed).toBe(false);
+  });
+
   it("summarizes every reply when alwaysSummarize is on", async () => {
     const settings = await enabledSettings();
     await settings.update({

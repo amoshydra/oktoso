@@ -13,6 +13,7 @@ import {
 } from "@evenrealities/even_hub_sdk";
 import type {
   AnswerChoice,
+  AssistantView,
   Attention,
   AttentionField,
   Message,
@@ -335,6 +336,8 @@ let voiceHeard = "";
 let voiceTapGuardUntil = 0;
 let voiceAvailable = false;
 let replyAvailable = false;
+let replySettingsView: AssistantView | undefined;
+let replySettingsBusy = false;
 let speechAvailable = false;
 let speechState: "idle" | "preparing" | "playing" = "idle";
 let speechRequest = 0;
@@ -516,6 +519,21 @@ const previewMenu = byId<HTMLDivElement>("preview-menu");
 const previewMenuItems = byId<HTMLDivElement>("preview-menu-items");
 const previewMenuButton = byId<HTMLButtonElement>("sim-menu");
 const previewMenuClose = byId<HTMLButtonElement>("preview-menu-close");
+const replySeparate = byId<HTMLInputElement>("reply-separate");
+const replyInherited = byId<HTMLParagraphElement>("reply-inherited");
+const replyEnabledRow = byId<HTMLLabelElement>("reply-enabled-row");
+const replyEnabled = byId<HTMLInputElement>("reply-enabled");
+const replyFields = byId<HTMLDivElement>("reply-fields");
+const replyDisableThinking = byId<HTMLInputElement>("reply-disable-thinking");
+const replyBaseUrl = byId<HTMLInputElement>("reply-base-url");
+const replyModel = byId<HTMLInputElement>("reply-model");
+const replyModelOptions = byId<HTMLDataListElement>("reply-model-options");
+const replyTimeout = byId<HTMLInputElement>("reply-timeout");
+const replyKeyNote = byId<HTMLSpanElement>("reply-key-note");
+const replyApiKey = byId<HTMLInputElement>("reply-api-key");
+const replyModelsButton = byId<HTMLButtonElement>("reply-models");
+const replySaveButton = byId<HTMLButtonElement>("reply-save");
+const replyStatus = byId<HTMLParagraphElement>("reply-status");
 
 function log(message: string): void {
   debug.textContent = `${new Date().toLocaleTimeString()}  ${message}\n${debug.textContent ?? ""}`.slice(0, 4_000);
@@ -1710,6 +1728,7 @@ async function activateClient(hub: HubClient): Promise<void> {
   log("Hub connected");
   startEventStream();
   void refreshPhoneSessions();
+  void loadReplySettings();
   await refreshInbox();
   state.screen = "home";
   render();
@@ -2024,6 +2043,7 @@ async function restoreConnection(): Promise<void> {
       startEventStream();
       void refreshPhoneSessions();
       void refreshProviders();
+      void loadReplySettings();
       await refreshInbox();
       state.screen = "home";
       render();
@@ -2036,6 +2056,7 @@ async function restoreConnection(): Promise<void> {
   }
 
   client = undefined;
+  void loadReplySettings();
   setConnection(
     storedToken ? "Reconnect in phone" : "Not connected",
     Boolean(storedToken),
@@ -4328,7 +4349,7 @@ async function executeReply(option: ReplyOption): Promise<void> {
       return;
     }
     if (option.action === "choices") {
-      const choices = await client.replyOptions(ref, "choices");
+      const choices = await client.replyOptions(ref, "choices", "g2");
       if (choices.data.length === 0) {
         state.screen = "chat";
         state.notice = "No numbered choices found in the latest reply.";
@@ -6073,6 +6094,27 @@ function errorMessage(error: unknown): string {
 }
 
 function setupPhone(): void {
+  replySeparate.addEventListener("change", () => {
+    if (replySeparate.checked && replySettingsView && !replySettingsView.g2Reply) {
+      const config = replySettingsView.reply;
+      replyEnabled.checked = config.enabled;
+      replyDisableThinking.checked = config.disableThinking;
+      replyBaseUrl.value = config.baseUrl;
+      replyModel.value = config.model;
+      replyTimeout.value = String(config.timeoutMs);
+      replyApiKey.value = "";
+    }
+    syncReplySettingsFields();
+    replyStatus.textContent = "";
+    replyStatus.className = "status";
+  });
+  replyEnabled.addEventListener("change", () => {
+    syncReplySettingsFields();
+    replyStatus.textContent = "";
+    replyStatus.className = "status";
+  });
+  replySaveButton.addEventListener("click", () => void saveReplySettings());
+  replyModelsButton.addEventListener("click", () => void loadReplyModels());
   byId<HTMLSpanElement>("app-version").textContent = `v${APP_VERSION}`;
   byId<HTMLSpanElement>("hub-origin").textContent = hubBaseURL() || "same origin";
   pairingToggle.addEventListener("click", () => {
@@ -6196,6 +6238,128 @@ async function sendPhone(): Promise<void> {
   } finally {
     state.messageBusy = false;
     syncPhoneSession();
+  }
+}
+
+function syncReplySettingsFields(): void {
+  const separate = replySeparate.checked;
+  const enabled = replyEnabled.checked;
+  const view = replySettingsView;
+  const effective = view?.g2Reply ?? view?.reply;
+  replyEnabledRow.hidden = !separate;
+  replyFields.hidden = !separate || !enabled;
+  replyModelsButton.hidden = !separate || !enabled;
+  replyInherited.hidden = separate;
+  if (!separate && effective) {
+    replyInherited.textContent = `Using the hub's web reply settings · ${effective.enabled ? "enabled" : "disabled"} · ${
+      effective.model.trim() || "no model"
+    }`;
+  }
+  if (effective) {
+    const savedKey = separate
+      ? Boolean(view?.g2Reply?.hasApiKey ?? view?.reply.hasApiKey)
+      : Boolean(view?.reply.hasApiKey);
+    replyKeyNote.textContent = savedKey
+      ? "API key (saved; leave blank to keep)"
+      : "API key (optional)";
+    replyApiKey.placeholder = savedKey ? "••••••••" : "No key required";
+  }
+}
+
+function fillReplySettings(view: AssistantView): void {
+  replySettingsView = view;
+  const separate = Boolean(view.g2Reply);
+  const config = view.g2Reply ?? view.reply;
+  replySeparate.checked = separate;
+  replyEnabled.checked = config.enabled;
+  replyDisableThinking.checked = config.disableThinking;
+  replyBaseUrl.value = config.baseUrl;
+  replyModel.value = config.model;
+  replyTimeout.value = String(config.timeoutMs);
+  replyApiKey.value = "";
+  syncReplySettingsFields();
+}
+
+async function loadReplySettings(): Promise<void> {
+  if (!client) {
+    replyStatus.textContent = "Connect this phone to configure reply suggestions.";
+    replyStatus.className = "status";
+    replySaveButton.disabled = true;
+    replyFields.hidden = true;
+    replyEnabledRow.hidden = true;
+    replyModelsButton.hidden = true;
+    replyInherited.hidden = false;
+    replyInherited.textContent = "";
+    return;
+  }
+  replyStatus.textContent = "Loading…";
+  replyStatus.className = "status";
+  replySaveButton.disabled = true;
+  try {
+    const view = await client.assistantSettings();
+    fillReplySettings(view);
+    replyStatus.textContent = "";
+  } catch (error) {
+    replyStatus.textContent = failureMessage(error);
+    replyStatus.className = "status error";
+  } finally {
+    replySaveButton.disabled = false;
+  }
+}
+
+async function saveReplySettings(): Promise<void> {
+  if (!client || replySettingsBusy) return;
+  replySettingsBusy = true;
+  replySaveButton.disabled = true;
+  replyStatus.textContent = "Saving…";
+  replyStatus.className = "status";
+  try {
+    const timeout = Math.max(
+      1_000,
+      Math.min(60_000, Number(replyTimeout.value) || 8_000),
+    );
+    const input = replySeparate.checked
+      ? {
+          enabled: replyEnabled.checked,
+          baseUrl: replyBaseUrl.value.trim(),
+          model: replyModel.value.trim(),
+          timeoutMs: timeout,
+          disableThinking: replyDisableThinking.checked,
+          ...(replyApiKey.value.trim()
+            ? { apiKey: replyApiKey.value.trim() }
+            : {}),
+        }
+      : null;
+    const view = await client.saveG2ReplySettings(input);
+    fillReplySettings(view);
+    replyAvailable = replyModelConfigured(view);
+    replyStatus.textContent = "Reply suggestions saved.";
+  } catch (error) {
+    replyStatus.textContent = failureMessage(error);
+    replyStatus.className = "status error";
+  } finally {
+    replySettingsBusy = false;
+    replySaveButton.disabled = false;
+  }
+}
+
+async function loadReplyModels(): Promise<void> {
+  if (!client || replySettingsBusy) return;
+  replyStatus.textContent = "Loading models…";
+  replyStatus.className = "status";
+  try {
+    const result = await client.assistantModels("reply-g2");
+    replyModelOptions.replaceChildren(
+      ...result.data.map((model) => {
+        const option = document.createElement("option");
+        option.value = model;
+        return option;
+      }),
+    );
+    replyStatus.textContent = `Loaded ${result.data.length} model${result.data.length === 1 ? "" : "s"}.`;
+  } catch (error) {
+    replyStatus.textContent = failureMessage(error);
+    replyStatus.className = "status error";
   }
 }
 

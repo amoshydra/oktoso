@@ -42,11 +42,19 @@ For one session and mode (`reply` or `choices`):
   and every option with its description. Text questions use the same block.
 
 The audit call bypasses the reply cache, so pressing **Generate** gives a fresh
-sample. The normal `reply-options` call remains cached. The cache is keyed by
-the context digest; concurrent identical requests share one generation, so the
-web composer and the G2 reply screen cannot pay for the same model call twice.
-Clients may warm the cache before the user asks: the active web session after a
-short idle dwell, and an open G2 chat after two seconds.
+sample. The normal `reply-options` call remains cached within a surface. The
+cache key includes the surface, the configured base URL and model, and the
+context digest; concurrent identical requests for the same surface and config
+share one generation. Clients may warm their own cache before the user asks:
+the active web session after a short idle dwell, and an open G2 chat after two
+seconds.
+
+Each surface resolves its reply config separately. `surface=web` (or omitted)
+uses the `reply` config; `surface=g2` uses the optional `g2Reply` override and
+falls back to `reply` when no split is configured. Web and G2 can therefore
+enable suggestions independently and use different endpoints, models,
+thinking settings, timeouts, and keys. The G2 override is edited from the Even
+G2 webview panel, not from the hub web Settings.
 
 ## Decision gate
 
@@ -68,8 +76,8 @@ suggest. A running or finished turn is still a conversation: the model is asked
 for ways to queue context, verify the result, extend it, or move to the next
 task. The clients show those suggestions instead of a "no reply needed" notice.
 
-If the reply model is disabled or unreachable, the endpoint returns the canned
-actions plus the state, and the clients fall back to that list.
+If the surface's reply model is disabled or unreachable, the endpoint returns
+the canned actions plus the state, and that client falls back to the list.
 
 A finished turn gets forward-looking suggestions, not a conversational close.
 If the model writes a meta description or no substantive `answer` survives
@@ -639,9 +647,9 @@ downloads the full file.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/sessions/:ref/reply-options?mode=reply\|choices&surface=web\|g2` | Cached reply options; both surfaces share the prompt and limits, and G2 renders long text through REVIEW. |
+| `GET` | `/api/v1/sessions/:ref/reply-options?mode=reply\|choices&surface=web\|g2` | Cached reply options; both surfaces share the prompt and limits, resolve their own reply config, and G2 renders long text through REVIEW. |
 | `GET` | `/api/v1/sessions/:ref/reply-options?mode=answer&surface=g2&questionId=<id>` | Answer candidates for one named question of the pending prompt; an unknown id is a 400. |
-| `GET` | `/api/v1/sessions/:ref/reply-audit?mode=reply\|choices&surface=web\|g2` | Fresh generation plus prompt, context, and raw output. |
+| `GET` | `/api/v1/sessions/:ref/reply-audit?mode=reply\|choices&surface=web\|g2` | Fresh generation with that surface's reply config plus prompt, context, and raw output. |
 | `GET` | `/api/v1/reply-feedback?limit=100` | Recent feedback, newest first. |
 | `POST` | `/api/v1/reply-feedback` | Save one feedback entry. |
 | `GET` | `/api/v1/reply-feedback/export` | Download the JSONL file. |

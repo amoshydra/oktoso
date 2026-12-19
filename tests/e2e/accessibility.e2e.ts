@@ -345,7 +345,7 @@ describe("handoff policy panel", () => {
       await current.addInitScript((next) => {
         localStorage.setItem("oktoso-theme", next);
       }, theme);
-      await current.goto(`${BASE_URL}/settings`);
+      await current.goto(`${BASE_URL}/settings?section=automation`);
       await expect(
         current.evaluate(() => document.documentElement.dataset.theme),
       ).resolves.toBe(theme);
@@ -358,6 +358,10 @@ describe("handoff policy panel", () => {
       });
       await autoToggle.waitFor({ timeout: 15_000 });
       await expect(autoToggle.count()).resolves.toBe(1);
+      await expect(
+        panel.getByRole("button", { name: "Pause automatic replies" }).count(),
+      ).resolves.toBe(0);
+      await autoToggle.check();
       const pause = panel.getByRole("button", {
         name: "Pause automatic replies",
       });
@@ -370,7 +374,79 @@ describe("handoff policy panel", () => {
       const box = await panel.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      await autoToggle.uncheck();
+      await expect
+        .poll(() => panel.locator(".handoff-policy-status").textContent())
+        .toBe("Off");
     }
+  });
+});
+
+describe("settings sections", () => {
+  it("switches sections by keyboard and preserves an unsaved edit", async () => {
+    const current = requirePage();
+    await current.goto(`${BASE_URL}/settings?section=assistant`);
+    const tabs = current.getByRole("tablist", { name: "Settings sections" });
+    await tabs.waitFor({ timeout: 15_000 });
+    const assistant = tabs.getByRole("tab", { name: "Assistant" });
+    const notifications = tabs.getByRole("tab", { name: "Notifications" });
+    await expect(assistant.getAttribute("aria-selected")).resolves.toBe("true");
+
+    const replyPanel = current.locator("article.panel").filter({
+      has: current.getByRole("heading", {
+        name: "Reply assistance",
+        exact: true,
+      }),
+    });
+    const replyToggle = replyPanel.getByLabel(
+      "Enable contextual reply suggestions",
+    );
+    const initiallyChecked = await replyToggle.isChecked();
+    if (initiallyChecked) await replyToggle.uncheck();
+    else await replyToggle.check();
+    await expect(
+      replyPanel.locator(".settings-save-status").textContent(),
+    ).resolves.toContain("Unsaved changes");
+
+    await assistant.focus();
+    await current.keyboard.press("ArrowRight");
+    await expect(notifications.getAttribute("aria-selected")).resolves.toBe(
+      "true",
+    );
+    await expect.poll(() => current.url()).toContain("section=notifications");
+    await expect
+      .poll(() =>
+        notifications.evaluate((element) => element === document.activeElement),
+      )
+      .toBe(true);
+
+    await tabs.getByRole("tab", { name: "General" }).click();
+    await expect
+      .poll(() => current.url())
+      .not.toContain("section=");
+    await tabs.getByRole("tab", { name: "Assistant" }).click();
+    await replyPanel.waitFor({ timeout: 15_000 });
+    await expect
+      .poll(() => replyToggle.isChecked())
+      .toBe(!initiallyChecked);
+    await expect(
+      replyPanel.locator(".settings-save-status").textContent(),
+    ).resolves.toContain("Unsaved changes");
+
+    const search = current.getByRole("searchbox", { name: "Search settings" });
+    await search.fill("local data");
+    await current
+      .getByRole("button", { name: /Local data/ })
+      .first()
+      .click();
+    await expect.poll(() => current.url()).toContain("section=data");
+    await current
+      .getByRole("tab", { name: "Data" })
+      .and(current.locator('[aria-selected="true"]'))
+      .waitFor({ timeout: 15_000 });
+    await current
+      .getByRole("heading", { name: "Local data" })
+      .waitFor({ state: "visible", timeout: 15_000 });
   });
 });
 

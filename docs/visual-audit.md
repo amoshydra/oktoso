@@ -4533,6 +4533,55 @@ partial final batch Show 4 more, status counts, and the Files tab batch; the
 existing artifact viewer, preview, and keyboard tests and accessibility e2e
 pass. `ui:review` and `brand:screens` were re-run with this stylesheet change.
 
+
+## Reply suggestion surface split (2026-12-19)
+
+The Settings assistant grid adds a fourth endpoint panel: **Reply assistance ·
+Even G2** follows the web Reply assistance panel and reuses the same form grid,
+check fields, model datalist, masked key, and `form-actions` row. Its
+`Use separate reply settings for Even G2` checkbox folds the G2 fields away
+until split is wanted; the collapsed state is one note line, not a disabled
+form. The panel copy makes clear that the split applies only to the Even G2
+webview; web reply suggestions and speech formatting remain on the web reply
+config. The web panel keeps the existing `Reply assistance` heading and controls.
+No type, spacing, radius, colour, or responsive token changed. The G2 badge
+reads `inherits web`, `separate`, or `key saved`, matching the existing
+`server-side` / `key saved` grammar. The panel uses the same stacking and
+44px mobile targets as its neighbours.
+
+**Verification.** `pnpm ui:review` captured `/settings` at 1440, 1024, 390, and
+320px in dark and light: 8 captures, zero horizontal overflow, zero page or
+console errors. An expanded G2 split at 1440 and 390px reported zero overflow
+and rendered the G2 model datalist. The G2 e2e suite (26 tests), the targeted
+web settings e2e, and the full 1,513-test unit suite pass.
+
+
+## Settings sections and save feedback (2026-12-19)
+
+Settings now opens on a sticky five-tab strip (`General`, `Assistant`,
+`Notifications`, `Automation`, `Data`) using the existing chip surface. Each
+tab shows only its own panels while inactive panels stay mounted hidden, so a
+half-edited form survives a tab switch. The strip reuses the accent active
+chip grammar, wraps at narrow widths, and sits on the canvas background with a
+subtle bottom rule; no type, spacing, radius, colour, or shadow token changed.
+
+Form footers now carry one compact state beside the actions: `Unsaved changes`
+in warning tone, `Saving…`, a saved notice in success tone, or the action error
+in danger tone. The old section-bottom notice is gone. Handoffs, Sound cues,
+Read-aloud playback, Notifications device actions, Local data cache and
+retention rows, and Automation panels report their own status at the action.
+Appearance and the device-local panels say they save automatically.
+
+**Verification.** `pnpm ui:review` captured all five sections at 1440 and 390px
+in dark and light (20 captures, zero horizontal overflow, zero page or console
+errors). An interaction pass confirmed `Unsaved changes` -> saved feedback for
+reply assistance, cache, handoff policy, notification routing, sound cues,
+playback, and automation actions, and that an unsaved edit survives switching
+tabs. Unit tests cover the canonical settings route, and the targeted settings
+e2e tests cover voice output, notifications, sound cues, local data, automation,
+and handoffs.
+
+
 ## Windowed transcript and keystroke isolation (2026-12-19)
 
 A live audit confirmed the transcript mounted every loaded message and activity
@@ -4573,3 +4622,29 @@ includes the paginated 420-message anchor/focus test, offscreen deep-link
 centering, offscreen artifact locate, and the 180-message keystroke probe
 (zero transcript renders, mutations, layout reads, style writes, or geometry
 changes). Existing chat/accessibility suites and `ui:review` were re-run.
+
+
+## Settings search, progressive disclosure, and G2 config scope (2026-12-19)
+
+- The Settings toolbar now carries a search pill beside the section tabs. It
+  matches titles, descriptions, labels, and panel text across all five sections
+  and lists `Section · Panel` results; choosing one switches tabs, scrolls the
+  panel into view, briefly outlines it with the accent ring, and focuses its
+  heading. Enter opens the first result and Escape clears.
+- Disabled features hide their configuration: endpoint forms show only the
+  enable control and Save until enabled; Notifications hides push, devices, and
+  routing details while off; sound cues hide details while off; Handoffs and
+  Automation hide policy/configuration bodies while off; local cache hides
+  retention fields while off; read-aloud playback appears only with Voice
+  output enabled. No new tokens were introduced.
+- The **Reply assistance · Even G2** panel is gone from the hub web Settings.
+  The G2 reply override now lives in the Even G2 webview's collapsed
+  **Reply suggestions** panel and writes only its own config through the
+  dedicated `reply`-scoped route. The hub web Settings no longer mentions Even
+  G2.
+
+**Verification.** `pnpm ui:review` captured all five sections at 1440 and 390px
+in dark and light (20 captures, zero horizontal overflow, zero page or console
+errors) with `hasG2: false` on every Settings capture. An interaction pass
+confirmed search across sections, tab switching, search-result reveal, and the
+G2 webview Reply suggestions save/reload flow.

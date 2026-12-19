@@ -69,6 +69,89 @@ describe("AssistantSettingsService agent settings", () => {
     expect(other.view().agent?.hasApiKey).toBe(false);
   });
 
+  it("splits an Even G2 reply config from the web reply config", async () => {
+    const store = new MemoryStateStore();
+    const service = new AssistantSettingsService(store, box());
+    await service.update({
+      reply: { enabled: false, baseUrl: "https://web.example/v1", model: "web-model" },
+      g2Reply: {
+        enabled: true,
+        baseUrl: "https://g2.example/v1",
+        model: "glass-model",
+        apiKey: "glass-secret",
+      },
+    });
+    expect(service.view().reply).toMatchObject({
+      enabled: false,
+      baseUrl: "https://web.example/v1",
+      model: "web-model",
+      hasApiKey: false,
+    });
+    expect(service.view().g2Reply).toMatchObject({
+      enabled: true,
+      baseUrl: "https://g2.example/v1",
+      model: "glass-model",
+      hasApiKey: true,
+    });
+    expect(service.config().reply.enabled).toBe(false);
+    expect(service.config().g2Reply?.apiKey).toBe("glass-secret");
+    const stored = store.getState().settings.g2Reply?.apiKey ?? "";
+    expect(stored.startsWith("v1:")).toBe(true);
+    expect(JSON.stringify(service.view())).not.toContain("glass-secret");
+
+    await service.update({ reply: { model: "web-model-2" } });
+    expect(service.config().g2Reply?.model).toBe("glass-model");
+
+    await service.update({ g2Reply: null });
+    expect(service.view().g2Reply).toBeUndefined();
+    expect(service.config().g2Reply).toBeUndefined();
+  });
+
+  it("seals a plaintext Even G2 reply key left by an older build", async () => {
+    const store = new MemoryStateStore();
+    await store.update((state) => {
+      state.settings.reply.apiKey = "web-legacy";
+      state.settings.g2Reply = {
+        ...state.settings.reply,
+        apiKey: "g2-legacy",
+        model: "glass-model",
+      };
+    });
+    const service = new AssistantSettingsService(store, box());
+    await service.migrate();
+    const stored = store.getState().settings;
+    expect(stored.reply.apiKey?.startsWith("v1:")).toBe(true);
+    expect(stored.g2Reply?.apiKey?.startsWith("v1:")).toBe(true);
+    expect(service.config().reply.apiKey).toBe("web-legacy");
+    expect(service.config().g2Reply?.apiKey).toBe("g2-legacy");
+  });
+
+  it("loads models from the Even G2 reply endpoint when split", async () => {
+    const service = new AssistantSettingsService(new MemoryStateStore(), box());
+    await service.update({
+      g2Reply: {
+        baseUrl: "https://g2-models.example/v1",
+        model: "glass",
+        apiKey: "g2-key",
+      },
+    });
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("https://g2-models.example/v1/models");
+      expect((init?.headers as Record<string, string>).Authorization).toBe(
+        "Bearer g2-key",
+      );
+      return new Response(JSON.stringify({ data: [{ id: "glass-model" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await service.listModels("reply-g2");
+    expect(result.data).toEqual(["glass-model"]);
+    expect(result.baseUrl).toBe("https://g2-models.example/v1");
+  });
+
   it("seals a plaintext key left by an older build", async () => {
     const store = new MemoryStateStore();
     await store.update((state) => {

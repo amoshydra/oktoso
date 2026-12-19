@@ -143,7 +143,8 @@ longer replies, and phone-side question forms.
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" is not shown; type the answer
   on the phone. The answer screen also offers `Speak answer` when transcription
-  is configured, 2–3 `Suggested answers` from the local reply model, and
+  is configured, 2–3 `Suggested answers` from the Even G2 reply model (or the web
+  reply model when G2 inherits it), and
   `Read question…` whenever the rendered summary is clipped (including the `Q`
   prefix and context). Moving the marker onto `Suggested answers` starts the
   fetch; the result is cached per question revision, so a click is immediate and
@@ -177,6 +178,12 @@ Voice replies use the glasses microphone (16 kHz, signed 16-bit little-endian,
 mono) and the hub's configured transcription endpoint. The voice action is
 hidden when transcription is disabled or missing a base URL or model. The phone
 remains the keyboard for long or free-form answers.
+
+The phone bridge page has a collapsed **Reply suggestions** panel for the
+Even G2 reply override: use separate settings or inherit the hub's web reply
+settings, enable suggestions, endpoint, model, timeout, thinking toggle, masked
+key, Load models, and Save. It writes only the Even G2 override through the
+G2-profile reply scope. Disabled fields stay hidden until enabled.
 
 **Voice reply is the first row of the first reply page**, and it is offered
 while the suggestions are still loading. Opening the reply screen and tapping

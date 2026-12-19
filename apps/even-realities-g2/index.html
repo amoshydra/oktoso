@@ -151,6 +151,9 @@
         font-size: 16px;
       }
       input[type="checkbox"] { width: auto; min-height: 0; margin: 0 var(--space-2) 0 0; }
+      .check { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--muted); font-size: 12px; }
+      .check input { flex: none; margin: 0; }
+      .reply-inherited { margin-top: var(--space-2); color: var(--faint); font-size: 11px; }
       fieldset { margin-top: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); }
       fieldset label { margin-top: var(--space-1); color: var(--ink); }
       textarea { min-height: 88px; resize: vertical; }
@@ -505,6 +508,40 @@
       </div>
       <div id="phone-status" class="status"></div>
     </section>
+
+    <details class="panel" id="reply-assistant">
+      <summary>Reply suggestions</summary>
+      <p class="hint" style="margin-top: var(--space-2)">Used only by this Even G2 webview. Laptop web suggestions use the hub's Reply assistance settings.</p>
+      <label class="check">
+        <input id="reply-separate" type="checkbox" />
+        <span>Use separate reply settings for Even G2</span>
+      </label>
+      <p id="reply-inherited" class="reply-inherited"></p>
+      <label class="check" id="reply-enabled-row" hidden>
+        <input id="reply-enabled" type="checkbox" />
+        <span>Enable contextual reply suggestions</span>
+      </label>
+      <div id="reply-fields" hidden>
+        <label class="check">
+          <input id="reply-disable-thinking" type="checkbox" />
+          <span>Disable model thinking (recommended for short suggestions)</span>
+        </label>
+        <label for="reply-base-url">OpenAI-compatible base URL</label>
+        <input id="reply-base-url" type="url" placeholder="https://host/v1" autocomplete="off" spellcheck="false" />
+        <label for="reply-model">Model</label>
+        <input id="reply-model" type="text" list="reply-model-options" placeholder="4B model" autocomplete="off" spellcheck="false" />
+        <datalist id="reply-model-options"></datalist>
+        <label for="reply-timeout">Timeout (ms)</label>
+        <input id="reply-timeout" type="number" min="1000" max="60000" value="8000" />
+        <label for="reply-api-key"><span id="reply-key-note">API key (optional)</span></label>
+        <input id="reply-api-key" type="password" autocomplete="off" placeholder="No key required" />
+      </div>
+      <div class="actions">
+        <button id="reply-models" type="button" hidden>Load models</button>
+        <button id="reply-save" class="primary" type="button">Save</button>
+      </div>
+      <p id="reply-status" class="status" role="status"></p>
+    </details>
 
     <section class="panel glasses-control" id="glasses-control">
       <div class="panel-head">

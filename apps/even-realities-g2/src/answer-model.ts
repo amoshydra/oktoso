@@ -1,9 +1,10 @@
-import type {
-  AnswerChoice,
-  AssistantView,
-  PendingQuestion,
-  QuestionPrompt,
-  SendAnswer,
+import {
+  replyConfigForSurface,
+  type AnswerChoice,
+  type AssistantView,
+  type PendingQuestion,
+  type QuestionPrompt,
+  type SendAnswer,
 } from "@amoshydra/oktoso-contracts";
 import { clampLine, wrapText } from "@amoshydra/oktoso-wearable-core";
 
@@ -79,11 +80,13 @@ export function isFreeAnswerSentinel(choice: AnswerChoice): boolean {
 }
 
 /** Candidate answers are model text; the answer screen hides them when the
- * reply model is disabled or missing a base URL/model. */
+ * G2 reply model is disabled or missing a base URL/model. When no G2 override
+ * is configured, the glasses inherit the web reply model. */
 export function replyModelConfigured(view: AssistantView | undefined): boolean {
-  const reply = view?.reply;
+  if (!view) return false;
+  const reply = replyConfigForSurface(view, "g2");
   return Boolean(
-    reply?.enabled && reply.baseUrl.trim() && reply.model.trim(),
+    reply.enabled && reply.baseUrl.trim() && reply.model.trim(),
   );
 }
 

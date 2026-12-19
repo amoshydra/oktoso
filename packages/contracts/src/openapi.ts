@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import {
   zAgentOption,
+  zAssistantG2ReplyInput,
   zAssistantInput,
   zAssistantView,
   zSpeechAudioInput,
@@ -481,7 +482,7 @@ const params = z.object({ ref: z.string() });
 const attachmentParams = z.object({ id: z.string() });
 const providerParams = z.object({ providerID: z.string() });
 const assistantTargetParams = z.object({
-  target: z.enum(["reply", "transcription"]),
+  target: z.enum(["reply", "reply-g2", "transcription"]),
 });
 const attentionParams = z.object({
   attentionID: z.string(),
@@ -1336,6 +1337,27 @@ registry.registerPath({
   summary: "Get assistant settings",
   responses: {
     200: { description: "Assistant settings", content: json(z.object({ data: AssistantViewSchema })) },
+  },
+});
+
+const AssistantG2ReplyInputSchema = registry.register(
+  "AssistantG2ReplyInput",
+  zAssistantG2ReplyInput,
+);
+
+registry.registerPath({
+  method: "put",
+  path: "/api/v1/settings/assistant/reply-g2",
+  tags: ["settings"],
+  summary: "Update or clear Even G2 reply-suggestion settings",
+  description:
+    "Used by the Even G2 webview to manage its own reply-suggestion override. Other assistant settings still require settings.write.",
+  request: {
+    body: { content: json(AssistantG2ReplyInputSchema), required: true },
+  },
+  responses: {
+    200: { description: "Updated assistant settings", content: json(z.object({ data: AssistantViewSchema })) },
+    400: errorResponse("Invalid settings"),
   },
 });
 

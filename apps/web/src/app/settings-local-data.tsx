@@ -5,6 +5,7 @@ import type {
   TranscriptCacheView,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { SettingsStatus } from "./settings-status";
 
 const RETENTION_OPTIONS = [
   { value: 0, label: "Never" },
@@ -37,9 +38,21 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
   const [cacheDraft, setCacheDraft] = useState<TranscriptCacheSettings>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [loadError, setLoadError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [feedback, setFeedback] = useState<
+    Partial<
+      Record<
+        "cache" | "feedback" | "drafts" | "markers" | "all",
+        { notice?: string; error?: string }
+      >
+    >
+  >({});
+
+  const setPanelFeedback = (
+    panel: "cache" | "feedback" | "drafts" | "markers" | "all",
+    value: { notice?: string; error?: string },
+  ) => setFeedback((current) => ({ ...current, [panel]: value }));
 
   const applyCache = (next: TranscriptCacheView) => {
     setCache(next);
@@ -57,7 +70,7 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
-        setError(
+        setLoadError(
           reason instanceof Error ? reason.message : "Unable to load local data",
         );
       })
@@ -69,14 +82,20 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
     };
   }, [props.client]);
 
-  const run = async (key: string, action: () => Promise<void>) => {
+  const run = async (
+    key: string,
+    panel: "cache" | "feedback" | "drafts" | "markers" | "all",
+    action: () => Promise<void>,
+  ) => {
     setBusy(key);
-    setError(undefined);
-    setNotice(undefined);
+    setPanelFeedback(panel, {});
     try {
       await action();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Local data action failed");
+      setPanelFeedback(panel, {
+        error:
+          reason instanceof Error ? reason.message : "Local data action failed",
+      });
     } finally {
       setBusy(undefined);
     }
@@ -86,20 +105,27 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
     draftsDays?: number;
     markersDays?: number;
     feedbackDays?: number;
-  }) =>
-    run("retention", async () => {
+  }) => {
+    const panel =
+      patch.draftsDays !== undefined
+        ? "drafts"
+        : patch.markersDays !== undefined
+          ? "markers"
+          : "feedback";
+    return run("retention", panel, async () => {
       setLocal(await props.client.saveLocalRetention(patch));
-      setNotice("Retention saved.");
+      setPanelFeedback(panel, { notice: "Retention saved." });
     });
+  };
 
   const clearStore = (store: "drafts" | "markers" | "feedback") =>
-    run(store, async () => {
+    run(store, store, async () => {
       setLocal(await props.client.clearLocalStore(store));
-      setNotice("Cleared.");
+      setPanelFeedback(store, { notice: "Cleared." });
     });
 
   const saveCache = () =>
-    run("cache-save", async () => {
+    run("cache-save", "cache", async () => {
       if (!cacheDraft) return;
       applyCache(
         await props.client.saveTranscriptCache({
@@ -108,22 +134,30 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
           maxSessions: cacheDraft.maxSessions,
         }),
       );
-      setNotice("Transcript cache saved.");
+      setPanelFeedback("cache", { notice: "Transcript cache saved." });
     });
 
   const clearCache = () =>
-    run("cache-clear", async () => {
+    run("cache-clear", "cache", async () => {
       applyCache(await props.client.clearTranscriptCache());
-      setNotice("Stored transcripts deleted.");
+      setPanelFeedback("cache", { notice: "Stored transcripts deleted." });
     });
 
   const clearAll = () =>
-    run("all", async () => {
+    run("all", "all", async () => {
       setLocal(await props.client.clearAllLocalData());
       applyCache(await props.client.transcriptCache());
       setConfirming(false);
-      setNotice("All local data cleared. Providers were not touched.");
+      setPanelFeedback("all", {
+        notice: "All local data cleared. Providers were not touched.",
+      });
     });
+
+  const dirtyCache = Boolean(cache && cacheDraft) && (
+    cacheDraft!.enabled !== cache!.settings.enabled ||
+    cacheDraft!.ttlDays !== cache!.settings.ttlDays ||
+    cacheDraft!.maxSessions !== cache!.settings.maxSessions
+  );
 
   return (
     <section className="settings-local">
@@ -140,6 +174,11 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
         </div>
 
         {loading ? <div className="form-note">Loading local data…</div> : null}
+        {loadError ? (
+          <p className="form-error" role="alert">
+            {loadError}
+          </p>
+        ) : null}
 
         <div className="local-block">
           <div className="local-row">
@@ -174,6 +213,8 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
               />
               <span>Cache transcripts on the hub</span>
             </label>
+            {cacheDraft?.enabled ? (
+              <>
             <label className="form-field">
               <span>Keep transcripts for (days)</span>
               <input
@@ -207,8 +248,16 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
                 }}
               />
             </label>
+              </>
+            ) : null}
           </div>
           <div className="form-actions">
+            <SettingsStatus
+              dirty={dirtyCache}
+              saving={busy === "cache-save"}
+              notice={feedback.cache?.notice}
+              error={feedback.cache?.error}
+            />
             <button
               className="btn small"
               type="button"
@@ -257,6 +306,12 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
               </button>
             </div>
           </div>
+          <div className="local-status-line">
+            <SettingsStatus
+              notice={feedback.feedback?.notice}
+              error={feedback.feedback?.error}
+            />
+          </div>
         </div>
 
         <div className="local-block">
@@ -296,6 +351,12 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
             Drafts default to <strong>Never</strong>: an unsent message is your
             work, not derived data.
           </p>
+          <div className="local-status-line">
+            <SettingsStatus
+              notice={feedback.drafts?.notice}
+              error={feedback.drafts?.error}
+            />
+          </div>
         </div>
 
         <div className="local-block">
@@ -331,6 +392,12 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
               </button>
             </div>
           </div>
+          <div className="local-status-line">
+            <SettingsStatus
+              notice={feedback.markers?.notice}
+              error={feedback.markers?.error}
+            />
+          </div>
         </div>
 
         <p className="form-note">
@@ -340,6 +407,10 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
         </p>
 
         <div className="form-actions">
+          <SettingsStatus
+            notice={feedback.all?.notice}
+            error={feedback.all?.error}
+          />
           {confirming ? (
             <>
               <button
@@ -370,16 +441,6 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
           )}
         </div>
 
-        {notice ? (
-          <p className="form-note" role="status">
-            {notice}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="form-note" role="alert">
-            {error}
-          </p>
-        ) : null}
       </article>
     </section>
   );

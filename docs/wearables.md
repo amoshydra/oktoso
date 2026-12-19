@@ -100,8 +100,13 @@ Packaged Even Hub builds may run under a different webview origin than the dev s
 
 The web Settings screen configures assistant behavior for wearable clients:
 
-- **Reply assistance** — OpenAI-compatible endpoint, model, optional key, timeout, model thinking toggle
+- **Reply assistance** — web/laptop suggestions: OpenAI-compatible endpoint, model, optional key, timeout, model thinking toggle
 - **Voice transcription** — OpenAI-compatible STT endpoint, model, optional key, timeout
+
+The Even G2 reply-suggestion override is configured in the Even G2 webview's
+**Reply suggestions** panel instead of the hub web Settings. It can enable
+glasses suggestions independently, use its own endpoint/model/key/timeout, or
+fall back to the web reply settings.
 
 The repository defaults are examples; set your own endpoint and model in Settings:
 

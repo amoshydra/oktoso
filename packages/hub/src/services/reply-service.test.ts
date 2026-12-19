@@ -56,11 +56,15 @@ const baseConfig: AssistantConfig = {
 
 function settings(
   overrides: Partial<AssistantConfig["reply"]> = {},
+  g2Overrides?: Partial<AssistantConfig["reply"]>,
 ): AssistantSettingsService {
   return {
     config: () => ({
       ...baseConfig,
       reply: { ...baseConfig.reply, ...overrides },
+      ...(g2Overrides
+        ? { g2Reply: { ...baseConfig.reply, ...g2Overrides } }
+        : {}),
     }),
   } as unknown as AssistantSettingsService;
 }
@@ -1841,6 +1845,44 @@ describe("ReplyService role generation and lint", () => {
     expect(
       audit.options.find((option) => option.role === "next")?.text,
     ).toBe("Run the 459 tests again.");
+  });
+
+  it("uses the Even G2 reply config only for the G2 surface", async () => {
+    const data = [
+      textMessage("m1", "user", "Fix the build"),
+      textMessage("m2", "assistant", "Should I continue?"),
+    ];
+    const fetchMock = vi.fn(async () =>
+      roleCompletion({
+        answer: "Continue the build.",
+        opposite: "Stop the build.",
+        ask: "Should I check the build logs?",
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const service = new ReplyService(
+      settings(
+        { enabled: false },
+        { enabled: true, baseUrl: "http://g2-model.test/v1", model: "g2-model" },
+      ),
+      sessions(data),
+      logger,
+    );
+
+    const web = await service.list("desktop-opencode:ses_1", "reply", "web");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(web.data.every((option) => option.source === "canned")).toBe(true);
+
+    const g2 = await service.list("desktop-opencode:ses_1", "reply", "g2");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("http://g2-model.test/v1/chat/completions");
+    expect(JSON.parse(String(init.body)).model).toBe("g2-model");
+    expect(g2.data.some((option) => option.source === "model")).toBe(true);
   });
 
   it("does not call the model when the reply model is not configured", async () => {

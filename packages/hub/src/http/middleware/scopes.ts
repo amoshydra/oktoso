@@ -31,6 +31,9 @@ export function requiredApiScope(
   ) {
     return isRead(method) ? "data.read" : "data.write";
   }
+  if (path === "/api/v1/settings/assistant/reply-g2") {
+    return isRead(method) ? "settings.read" : "reply";
+  }
   if (path.startsWith("/api/v1/settings")) {
     return isRead(method) ? "settings.read" : "settings.write";
   }

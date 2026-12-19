@@ -8,6 +8,7 @@ import {
   useAutoSpeak,
   useLoadingCue,
 } from "./playback-settings";
+import { SettingsStatus } from "./settings-status";
 
 function headphoneLabel(
   state: ReturnType<typeof useHeadphones>,
@@ -27,6 +28,7 @@ export function PlaybackSettingsPanel() {
   const loadingCue = useLoadingCue();
   const headphones = useHeadphones();
   const [checking, setChecking] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string>();
   const unsupported = headphones.status === "unsupported";
 
@@ -64,7 +66,10 @@ export function PlaybackSettingsPanel() {
           type="checkbox"
           checked={autoSpeak}
           disabled={unsupported}
-          onChange={(event) => setAutoSpeak(event.currentTarget.checked)}
+          onChange={(event) => {
+            setAutoSpeak(event.currentTarget.checked);
+            setSaved(true);
+          }}
         />
         <span>
           Auto-speak new replies when headphones are connected
@@ -78,7 +83,10 @@ export function PlaybackSettingsPanel() {
         <input
           type="checkbox"
           checked={loadingCue}
-          onChange={(event) => setLoadingCue(event.currentTarget.checked)}
+          onChange={(event) => {
+            setLoadingCue(event.currentTarget.checked);
+            setSaved(true);
+          }}
         />
         <span>
           Play a loading pulse while audio is being prepared
@@ -93,6 +101,9 @@ export function PlaybackSettingsPanel() {
         <span>{headphoneLabel(headphones)}</span>
       </div>
       <div className="form-actions">
+        <SettingsStatus
+          notice={saved ? "Saved in this browser." : undefined}
+        />
         <button
           className="btn small"
           type="button"
@@ -115,10 +126,10 @@ export function PlaybackSettingsPanel() {
         </p>
       ) : null}
       <p className="form-note">
-        Checking asks for microphone permission so the browser can expose
-        device labels; the microphone is closed immediately. On browsers that
-        do not expose outputs, the system audio route still decides where
-        playback goes.
+        Changes save automatically in this browser. Checking asks for
+        microphone permission so the browser can expose device labels; the
+        microphone is closed immediately. On browsers that do not expose
+        outputs, the system audio route still decides where playback goes.
       </p>
     </article>
   );

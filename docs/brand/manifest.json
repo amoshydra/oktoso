@@ -15,10 +15,10 @@
     "docs/prototypes/fonts/ibm-plex-mono-latin-600-normal.woff2": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83",
     "docs/prototypes/fonts/inter-latin-wght-normal.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "docs/brand/banner.html": "518d4827de1ed6256787886ddee1719f65fd82574c0064d20ce3998ed72ff179",
-    "apps/web/src/app/App.tsx": "fa1d2c0a4dfb6a32841612bbce5c78c7e2ecb7a1ad5a44ba057892d24a344838",
+    "apps/web/src/app/App.tsx": "b19e6afa216374a33216c0365c4a7a815aac35fe7bda4691a58d1323e433687d",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
     "apps/web/src/app/markdown.ts": "9a84657e6c8e85d7fff7ad5e61351069382af8f763920f5280e066a95f379695",
-    "apps/web/src/styles.css": "cd72beff10b5266ac408d7e7e7cc16ea7c003e732228fd91e65d271803524f1d",
+    "apps/web/src/styles.css": "9c967148f1bb9aebef4a628f03d909a64b95c0aab25873d72b3cb698ac31e9ad",
     "packages/ui/src/tokens.css": "d7d4c8535c8ea23853a7bdc585d6f07216b43be6e41fa0e827b2a950bc3736b0",
     "packages/ui/src/base.css": "3944f9047bc1bcb30dff722bf41ce0faf2144b055740c7616137c3743d9627e1"
   },

@@ -37,6 +37,24 @@ describe("parseRoute", () => {
     expect(parseRoute("/settings")).toEqual({ name: "settings" });
   });
 
+  it("carries a canonical settings section", () => {
+    expect(parseRoute("/settings", "?section=assistant")).toEqual({
+      name: "settings",
+      section: "assistant",
+    });
+    expect(parseRoute("/settings", "?section=general")).toEqual({
+      name: "settings",
+    });
+    expect(parseRoute("/settings", "?section=bogus")).toEqual({
+      name: "settings",
+    });
+    expect(routeHref({ name: "settings" })).toBe("/settings");
+    expect(routeHref({ name: "settings", section: "general" })).toBe("/settings");
+    expect(routeHref({ name: "settings", section: "automation" })).toBe(
+      "/settings?section=automation",
+    );
+  });
+
   it("accepts trailing slashes", () => {
     expect(parseRoute("/sessions/")).toEqual({
       name: "sessions",

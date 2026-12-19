@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
+import {
+  replyConfigForSurface,
+  type AssistantReplyConfig,
+} from "@amoshydra/oktoso-contracts";
 import type {
-  AssistantConfig,
   Message,
   MessagePage,
   PendingQuestion,
@@ -434,7 +437,7 @@ export class ReplyService {
   ): Promise<ReplyOptions> {
     const { latest, messages, originalRequest, latestRequest } =
       await this.loadContext(ref);
-    const config = this.settings.config();
+    const config = replyConfigForSurface(this.settings.config(), surface);
     const session = this.sessions.cachedSession?.(ref);
     const derived =
       extractToolQuestion(latest.data) ??
@@ -470,7 +473,7 @@ export class ReplyService {
       .update(context)
       .digest("hex")
       .slice(0, 16);
-    const cacheKey = `${ref}:${mode}:${surface}:${config.reply.baseUrl}:${config.reply.model}:${digest}`;
+    const cacheKey = `${ref}:${mode}:${surface}:${config.enabled ? "on" : "off"}:${config.disableThinking ? "no-thinking" : "thinking"}:${config.baseUrl}:${config.model}:${digest}`;
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       this.cache.delete(cacheKey);
@@ -499,7 +502,7 @@ export class ReplyService {
   private async generate(
     mode: ReplyMode,
     messages: Message[],
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     question: ReplyAuditQuestion | undefined,
     momentContext: MomentContext,
     context: string,
@@ -512,7 +515,7 @@ export class ReplyService {
         data: generation.options,
         generatedAt: Date.now(),
         mode,
-        ...(config.reply.enabled ? { model: config.reply.model } : {}),
+        ...(config.enabled ? { model: config.model } : {}),
       };
       this.cache.set(cacheKey, {
         value,
@@ -533,7 +536,7 @@ export class ReplyService {
         data: generation.options,
         generatedAt: Date.now(),
         mode,
-        ...(config.reply.enabled ? { model: config.reply.model } : {}),
+        ...(config.enabled ? { model: config.model } : {}),
       };
       this.cache.set(cacheKey, {
         value,
@@ -549,7 +552,7 @@ export class ReplyService {
       data: canned,
       generatedAt: Date.now(),
       mode,
-      ...(config.reply.enabled ? { model: config.reply.model } : {}),
+      ...(config.enabled ? { model: config.model } : {}),
       state: moment.state,
       kind: moment.kind,
       ...(moment.pending ? { pending: moment.pending } : {}),
@@ -609,7 +612,7 @@ export class ReplyService {
     const started = Date.now();
     const { latest, messages, originalRequest, latestRequest } =
       await this.loadContext(ref);
-    const config = this.settings.config();
+    const config = replyConfigForSurface(this.settings.config(), surface);
     const session = this.sessions.cachedSession?.(ref);
     const question =
       extractToolQuestion(latest.data) ??
@@ -649,8 +652,8 @@ export class ReplyService {
         ...(session?.title ? { sessionTitle: session.title } : {}),
         ...(session?.status ? { sessionStatus: session.status } : {}),
         mode,
-        ...(config.reply.enabled && config.reply.model
-          ? { model: config.reply.model }
+        ...(config.enabled && config.model
+          ? { model: config.model }
           : {}),
         generatedAt: Date.now(),
         durationMs: Date.now() - started,
@@ -681,8 +684,8 @@ export class ReplyService {
         ...(session?.title ? { sessionTitle: session.title } : {}),
         ...(session?.status ? { sessionStatus: session.status } : {}),
         mode,
-        ...(config.reply.enabled && config.reply.model
-          ? { model: config.reply.model }
+        ...(config.enabled && config.model
+          ? { model: config.model }
           : {}),
         generatedAt: Date.now(),
         durationMs: Date.now() - started,
@@ -708,8 +711,8 @@ export class ReplyService {
         ...(session?.title ? { sessionTitle: session.title } : {}),
         ...(session?.status ? { sessionStatus: session.status } : {}),
         mode,
-        ...(config.reply.enabled && config.reply.model
-          ? { model: config.reply.model }
+        ...(config.enabled && config.model
+          ? { model: config.model }
           : {}),
         generatedAt: Date.now(),
         durationMs: Date.now() - started,
@@ -741,8 +744,8 @@ export class ReplyService {
       ...(session?.title ? { sessionTitle: session.title } : {}),
       ...(session?.status ? { sessionStatus: session.status } : {}),
       mode,
-      ...(config.reply.enabled && config.reply.model
-        ? { model: config.reply.model }
+      ...(config.enabled && config.model
+        ? { model: config.model }
         : {}),
       generatedAt: Date.now(),
       durationMs: Date.now() - started,
@@ -773,7 +776,7 @@ export class ReplyService {
   private async roleOptions(
     context: string,
     moment: ReplyMoment,
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     lint: LintContext,
     surface: ReplySurface,
   ): Promise<{
@@ -858,7 +861,7 @@ export class ReplyService {
 
   private async modelRoles(
     context: string,
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     surface: ReplySurface,
   ): Promise<{
     roles: RoleTexts;
@@ -916,7 +919,7 @@ export class ReplyService {
 
   private async choices(
     messages: Message[],
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     question: ReplyAuditQuestion | undefined,
   ): Promise<ChoiceGeneration> {
     const lastAssistant = [...messages]
@@ -995,7 +998,7 @@ export class ReplyService {
 
   private async answers(
     messages: Message[],
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     question: ReplyAuditQuestion | undefined,
     momentContext: MomentContext,
   ): Promise<ChoiceGeneration> {
@@ -1053,7 +1056,7 @@ export class ReplyService {
 
   private async modelChoices(
     assistantText: string,
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
   ): Promise<{
     choices: string[];
     raw: string;
@@ -1077,7 +1080,7 @@ export class ReplyService {
   }
 
   private async completion(
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     messages: Array<{ role: "system" | "user"; content: string }>,
     options: {
       maxTokens: number;
@@ -1086,12 +1089,12 @@ export class ReplyService {
     },
   ): Promise<CompletionResult> {
     const body: Record<string, unknown> = {
-      model: config.reply.model,
+      model: config.model,
       messages,
       temperature: options.temperature ?? 0.2,
       max_tokens: options.maxTokens,
       stream: false,
-      ...(config.reply.disableThinking
+      ...(config.disableThinking
         ? { chat_template_kwargs: { enable_thinking: false } }
         : {}),
     };
@@ -1129,20 +1132,20 @@ export class ReplyService {
   }
 
   private post(
-    config: AssistantConfig,
+    config: AssistantReplyConfig,
     body: Record<string, unknown>,
   ): Promise<Response> {
-    return fetch(`${trimSlash(config.reply.baseUrl)}/chat/completions`, {
+    return fetch(`${trimSlash(config.baseUrl)}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
-        ...(config.reply.apiKey
-          ? { Authorization: `Bearer ${config.reply.apiKey}` }
+        ...(config.apiKey
+          ? { Authorization: `Bearer ${config.apiKey}` }
           : {}),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(config.reply.timeoutMs),
+      signal: AbortSignal.timeout(config.timeoutMs),
     });
   }
 
@@ -1178,11 +1181,11 @@ function replySystemPrompt(
   return prompt;
 }
 
-function replyModelReady(config: AssistantConfig): boolean {
+function replyModelReady(config: AssistantReplyConfig): boolean {
   return (
-    config.reply.enabled &&
-    config.reply.baseUrl.trim().length > 0 &&
-    config.reply.model.trim().length > 0
+    config.enabled &&
+    config.baseUrl.trim().length > 0 &&
+    config.model.trim().length > 0
   );
 }
 
