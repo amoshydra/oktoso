@@ -1,11 +1,8 @@
 import type { AttentionSummary } from "@amoshydra/oktoso-contracts";
 import type { SessionTreeNode } from "./session-tree";
+import { isSessionUnread } from "./session-unread";
 
-/** How many roots a folder previews before collapsing the rest into `+N`. */
-export const PREVIEW_ROW_LIMIT = 3;
-/** A folder with only stale roots shows one row as context. */
-export const STALE_PREVIEW_LIMIT = 1;
-/** A folder or settled root older than this is backlog, not current work. */
+/** A root older than this is quiet backlog unless it needs the user. */
 export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export function nodeContainsRef(
@@ -71,16 +68,27 @@ export function folderSignal(
 }
 
 /**
- * The compact folder preview: the newest roots in the folder, capped at three.
- * A folder with no recent root shows one stale root as context. The input is
- * already in newest-first order, and selection never changes this order.
+ * A root belongs in the sidebar preview when it is recent, needs attention,
+ * is running (including a running descendant), or is unread. Old quiet roots
+ * stay in the folder behind `+N` instead of occupying preview slots.
+ */
+export function isRelevantNode(node: SessionTreeNode, now: number): boolean {
+  return (
+    now - node.latestAt <= STALE_AFTER_MS ||
+    nodeHasAttention(node) ||
+    nodeHasRunning(node) ||
+    isSessionUnread(node.session)
+  );
+}
+
+/**
+ * The folder preview: every root that matters to the user, in the folder's
+ * existing order. Recent roots are never capped to three, and a folder with
+ * only old quiet roots shows no rows until `+N` is opened.
  */
 export function previewFolderNodes(
   nodes: SessionTreeNode[],
   now: number,
 ): SessionTreeNode[] {
-  const hasRecent = nodes.some(
-    (node) => now - node.latestAt <= STALE_AFTER_MS,
-  );
-  return nodes.slice(0, hasRecent ? PREVIEW_ROW_LIMIT : STALE_PREVIEW_LIMIT);
+  return nodes.filter((node) => isRelevantNode(node, now));
 }

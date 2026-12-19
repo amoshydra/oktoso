@@ -50,6 +50,14 @@
 
       h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
 
+      .hp-head-controls {
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-end;
+      }
+
       .hp-segmented {
         display: inline-flex;
         flex: none;
@@ -81,12 +89,82 @@
         align-items: start;
       }
 
+      .hp-stage[data-surface="sessions"] {
+        grid-template-columns: minmax(0, 1fr) 320px;
+      }
+
       .hp-sidebar {
         width: 300px;
         padding: 10px;
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
         background: var(--sidebar);
+      }
+
+      .hp-sidebar[hidden],
+      .hp-sessions[hidden] {
+        display: none;
+      }
+
+      .hp-sessions {
+        width: 100%;
+        max-height: 360px;
+        padding: 16px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        box-shadow: var(--shadow-sm);
+        scrollbar-gutter: stable;
+      }
+
+      .hp-panel-head {
+        position: sticky;
+        top: -16px;
+        z-index: 3;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin: -16px -16px 0;
+        padding: 16px 16px 12px;
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+        background: var(--surface);
+      }
+
+      .hp-panel-sub {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        line-height: 18px;
+      }
+
+      .hp-scope {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .hp-chip {
+        min-height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        background: transparent;
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+
+      .hp-chip.active {
+        border-color: var(--border-strong);
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .hp-panel-note {
+        margin: 14px 0 0;
       }
 
       .hp-side-head {
@@ -186,6 +264,23 @@
       .hp-count[data-held="true"]:hover::after,
       .hp-count[data-held="true"]:focus-visible::after {
         opacity: 1;
+      }
+
+      .hp-count.inline {
+        min-width: 0;
+        height: auto;
+        padding: 0;
+        justify-content: flex-start;
+        font: inherit;
+        line-height: inherit;
+        text-align: left;
+      }
+
+      .hp-count.inline::after {
+        top: calc(100% + 6px);
+        right: auto;
+        left: 0;
+        transform: none;
       }
 
       .hp-filters {
@@ -506,13 +601,17 @@
       }
 
       @media (max-width: 820px) {
-        .hp-stage { grid-template-columns: minmax(0, 1fr); }
+        .hp-stage,
+        .hp-stage[data-surface="sessions"] { grid-template-columns: minmax(0, 1fr); }
         .hp-sidebar { width: 100%; }
+        .hp-sessions { max-height: 420px; }
         .hp-state { grid-template-columns: minmax(0, 1fr); }
       }
 
       @media (max-width: 640px) {
         .hp-head { flex-direction: column; }
+        .hp-head-controls { align-items: flex-start; }
+        .hp-panel-head { flex-direction: column; align-items: stretch; gap: 10px; }
       }
     </style>
   </head>
@@ -524,18 +623,26 @@
           <h1>Hold the list while you browse</h1>
           <p>
             The list keeps receiving live content, but its order and membership
-            stay put while the pointer is inside this sidebar. The header count
-            becomes a held fraction such as <code>2/12</code>; hover it for the
-            detail and click to sort. Leave the sidebar to release it.
+            stay put while the pointer is inside the sidebar or the Sessions
+            page is scrolled away from the top. The existing count becomes a
+            held fraction such as <code>2/12</code>; hover or tap it to sort.
+            Leaving the sidebar releases after 250ms; returning to the top
+            releases the Sessions page.
           </p>
         </div>
-        <div class="hp-segmented" role="group" aria-label="Theme">
-          <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
-          <button type="button" data-theme="light" aria-pressed="false">Light</button>
+        <div class="hp-head-controls">
+          <div class="hp-segmented" role="group" aria-label="Surface">
+            <button type="button" data-surface="sidebar" aria-pressed="true">Sidebar</button>
+            <button type="button" data-surface="sessions" aria-pressed="false">Sessions page</button>
+          </div>
+          <div class="hp-segmented" role="group" aria-label="Theme">
+            <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
+            <button type="button" data-theme="light" aria-pressed="false">Light</button>
+          </div>
         </div>
       </header>
 
-      <section class="hp-stage">
+      <section class="hp-stage" data-surface="sidebar">
         <aside class="hp-sidebar" id="hp-sidebar" aria-label="Session list">
           <div class="hp-side-head">
             <span class="hp-side-label">Sessions</span>
@@ -564,13 +671,38 @@
           </div>
         </aside>
 
+        <section class="hp-sessions" id="hp-sessions" aria-label="Sessions page" hidden>
+          <div class="hp-panel-head">
+            <div>
+              <h2>All sessions</h2>
+              <p class="hp-panel-sub">
+                <button class="hp-count inline" id="hp-count-page" type="button" data-held="false" aria-disabled="true" aria-label="12 sessions">12</button>
+                <span> sessions · 0 subagents · by folder</span>
+              </p>
+            </div>
+            <div class="hp-scope" role="group" aria-label="Session scope">
+              <button class="hp-chip active" type="button" aria-pressed="true">All</button>
+              <button class="hp-chip" type="button" aria-pressed="false">Root</button>
+              <button class="hp-chip" type="button" aria-pressed="false">Subagents</button>
+            </div>
+          </div>
+          <div class="hp-list hp-page-list" id="hp-list-page"></div>
+          <p class="hp-note hp-panel-note">
+            Scroll this panel to hold the order while it is away from the top;
+            return to the top to release. Tap the fraction to sort now.
+            Subagents is a flat audit list and does not hold. Scope chips are
+            visual only in this prototype.
+          </p>
+        </section>
+
         <aside class="hp-console">
           <section class="hp-card">
             <h2>Live simulation</h2>
             <p class="hp-lede">
               Auto updates move the oldest session to the newest position every
-              1.4s. Hover the sidebar to hold the order. The session's time and
-              dot still update in place; only the sort waits.
+              1.4s. Hover the sidebar, or scroll the Sessions page, to hold the
+              order. The session's time and dot still update in place; only the
+              sort waits.
             </p>
             <label class="hp-check">
               <input type="checkbox" id="hp-auto" checked />
@@ -584,9 +716,9 @@
               <button class="hp-btn" type="button" id="hp-reset">Reset</button>
             </div>
             <p class="hp-note">
-              Queue a question or a new session, then hover the sidebar before
-              it lands. The header fraction turns amber for a blocking prompt.
-              The search and filter controls are visual only in this prototype.
+              Queue a question or a new session, then hover the sidebar or
+              scroll the Sessions page before it lands. The count fraction turns
+              amber for a blocking prompt.
             </p>
             <div class="hp-state">
               <div class="hp-fact"><span>State</span><strong id="hp-state">Live</strong></div>
@@ -599,8 +731,9 @@
             <h2>What happened</h2>
             <div class="hp-log" id="hp-log"></div>
             <p class="hp-note">
-              The header count is the sort action. If the pointer stays in the
-              sidebar, the next update starts a new hold.
+              The count is the sort action. If the pointer stays in the sidebar
+              or the Sessions page stays scrolled, the next update starts a new
+              hold.
             </p>
           </section>
         </aside>
@@ -620,8 +753,12 @@
       const PAUSE = `<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 1.5v5M5.5 1.5v5" /></svg>`;
 
       const list = document.getElementById("hp-list");
+      const pageList = document.getElementById("hp-list-page");
       const sidebar = document.getElementById("hp-sidebar");
+      const sessionsPanel = document.getElementById("hp-sessions");
+      const stage = document.querySelector(".hp-stage");
       const count = document.getElementById("hp-count");
+      const countPage = document.getElementById("hp-count-page");
       const live = document.getElementById("hp-live");
       const stateEl = document.getElementById("hp-state");
       const pendingEl = document.getElementById("hp-pending");
@@ -631,6 +768,8 @@
       const resetButton = document.getElementById("hp-reset");
 
       let sessions = initialSessions();
+      let surface = "sidebar";
+      let scrollHeld = false;
       let held = false;
       let heldModel = null;
       let heldBase = null;
@@ -652,13 +791,16 @@
           { id: "n3", folder: "northstar", title: "Audit the empty states", updatedAt: now - 300_000, status: "idle", attention: null },
           { id: "n4", folder: "northstar", title: "Review the copy", updatedAt: now - 420_000, status: "idle", attention: null },
           { id: "n5", folder: "northstar", title: "Polish the icon", updatedAt: now - 900_000, status: "idle", attention: null },
+          { id: "n6", folder: "northstar", title: "Old release archive", updatedAt: now - 4 * 24 * 60 * 60_000, status: "idle", attention: null },
           { id: "h1", folder: "harbor", title: "Import the old export", updatedAt: now - 40_000, status: "idle", attention: null },
           { id: "h2", folder: "harbor", title: "Trim the meeting notes", updatedAt: now - 180_000, status: "idle", attention: null },
           { id: "h3", folder: "harbor", title: "Review the draft", updatedAt: now - 480_000, status: "idle", attention: null },
           { id: "h4", folder: "harbor", title: "Check the invoice", updatedAt: now - 720_000, status: "idle", attention: null },
+          { id: "h5", folder: "harbor", title: "Old meeting archive", updatedAt: now - 3 * 24 * 60 * 60_000, status: "idle", attention: null },
           { id: "a1", folder: "atlas", title: "Map tile prefetch", updatedAt: now - 20_000, status: "running", attention: null },
           { id: "a2", folder: "atlas", title: "Search ranking", updatedAt: now - 360_000, status: "idle", attention: null },
           { id: "a3", folder: "atlas", title: "Tile cache", updatedAt: now - 600_000, status: "idle", attention: null },
+          { id: "a4", folder: "atlas", title: "Old mapper spike", updatedAt: now - 5 * 24 * 60 * 60_000, status: "idle", attention: null },
         ];
       }
 
@@ -746,7 +888,9 @@
         if (seconds < 60) return `${seconds}s`;
         const minutes = Math.round(seconds / 60);
         if (minutes < 60) return `${minutes}m`;
-        return `${Math.round(minutes / 60)}h`;
+        const hours = Math.round(minutes / 60);
+        if (hours < 24) return `${hours}h`;
+        return `${Math.round(hours / 24)}d`;
       }
 
       function escapeHtml(value) {
@@ -768,8 +912,17 @@
 
       function folderHtml(folder) {
         const full = fullFolders.has(folder.id);
-        const visible = full ? folder.rows : folder.rows.slice(0, 3);
-        const extra = folder.rows.length - 3;
+        const now = Date.now();
+        const preview = folder.rows.filter(
+          (session) =>
+            now - session.updatedAt <= 24 * 60 * 60 * 1000 ||
+            Boolean(session.attention) ||
+            session.status === "running" ||
+            Boolean(session.unread),
+        );
+        const hidden = folder.rows.filter((session) => !preview.includes(session));
+        const visible = full ? folder.rows : preview;
+        const extra = hidden.length;
         const more =
           extra > 0
             ? `<button class="hp-more" type="button" data-more="${folder.id}">${full ? "Less" : `+${extra}`}</button>`
@@ -797,29 +950,38 @@
         lastInfo = info;
 
         const first = new Map();
+        const activeList = surface === "sessions" ? pageList : list;
+        const otherList = surface === "sessions" ? list : pageList;
         if (animate) {
-          list.querySelectorAll("[data-flip]").forEach((element) => {
+          activeList.querySelectorAll("[data-flip]").forEach((element) => {
             first.set(element.dataset.flip, element.getBoundingClientRect().top);
           });
         }
 
-        list.innerHTML = shown.folders.map(folderHtml).join("");
+        const markup = shown.folders.map(folderHtml).join("");
+        activeList.innerHTML = markup;
+        otherList.innerHTML = markup;
         const total = shown.folders.reduce(
           (sum, folder) => sum + folder.rows.length,
           0,
         );
-        updateCount(info, total);
-        stateEl.textContent = held ? "Held" : "Live";
+        updateCount(count, info, total);
+        updateCount(countPage, info, total);
+        stateEl.textContent = held
+          ? surface === "sessions" && scrollHeld
+            ? "Held · scrolled"
+            : "Held"
+          : "Live";
         pendingEl.textContent = String(info.pending);
         attentionEl.textContent = String(info.attention);
 
-        if (animate) animateRows(first);
+        if (animate) animateRows(activeList, first);
       }
 
-      function animateRows(first) {
+      function animateRows(container, first) {
         const movedFolders = new Set();
         const moves = [];
-        for (const element of list.querySelectorAll('[data-flip^="folder:"]')) {
+        for (const element of container.querySelectorAll('[data-flip^="folder:"]')) {
           const oldTop = first.get(element.dataset.flip);
           if (oldTop === undefined) continue;
           const dy = oldTop - element.getBoundingClientRect().top;
@@ -827,7 +989,7 @@
           movedFolders.add(element.dataset.folder);
           moves.push({ element, dy });
         }
-        for (const element of list.querySelectorAll('[data-flip^="session:"]')) {
+        for (const element of container.querySelectorAll('[data-flip^="session:"]')) {
           if (movedFolders.has(element.dataset.folder)) continue;
           const oldTop = first.get(element.dataset.flip);
           if (oldTop === undefined) continue;
@@ -853,29 +1015,31 @@
         }, 280);
       }
 
-      function updateCount(info, total) {
+      function updateCount(target, info, total) {
         const active = held && (info.pending > 0 || info.attention > 0);
-        count.dataset.held = String(active);
-        count.className = `hp-count${active && info.attention > 0 ? " attention" : ""}`;
-        count.setAttribute("aria-disabled", String(!active));
+        target.dataset.held = String(active);
+        target.className = `hp-count${target === countPage ? " inline" : ""}${
+          active && info.attention > 0 ? " attention" : ""
+        }`;
+        target.setAttribute("aria-disabled", String(!active));
         if (active) {
           const numerator = info.attention > 0 ? info.attention : info.pending;
-          count.innerHTML = `<span class="hp-count-now">${numerator}</span><span class="hp-count-total">/${total}</span>`;
+          target.innerHTML = `<span class="hp-count-now">${numerator}</span><span class="hp-count-total">/${total}</span>`;
           const detail =
             info.attention > 0
               ? `${info.attention} blocking prompt${info.attention === 1 ? "" : "s"} held while you browse.${info.pending > 0 ? ` ${info.pending} update${info.pending === 1 ? "" : "s"} also waiting.` : ""}`
               : `${info.pending} update${info.pending === 1 ? "" : "s"} held while you browse.`;
-          count.dataset.tip = `${detail} Move away or click to sort now.`;
-          count.title = `${detail} Click to sort now.`;
-          count.setAttribute(
+          target.dataset.tip = `${detail} Move away or tap to sort now.`;
+          target.title = `${detail} Tap to sort now.`;
+          target.setAttribute(
             "aria-label",
             `${numerator} of ${total}. ${detail} Activate to sort now.`,
           );
         } else {
-          count.textContent = String(total);
-          count.dataset.tip = "";
-          count.title = "";
-          count.setAttribute("aria-label", `${total} sessions`);
+          target.textContent = String(total);
+          target.dataset.tip = "";
+          target.title = "";
+          target.setAttribute("aria-label", `${total} sessions`);
         }
       }
 
@@ -909,7 +1073,13 @@
         if (!held) return;
         window.clearTimeout(releaseTimer);
         releaseTimer = window.setTimeout(() => {
-          if (pointerHeld || focusHeld) return;
+          if (
+            pointerHeld ||
+            focusHeld ||
+            (surface === "sessions" && scrollHeld)
+          ) {
+            return;
+          }
           release();
         }, 250);
       }
@@ -1004,6 +1174,8 @@
         heldBase = null;
         pointerHeld = false;
         focusHeld = false;
+        scrollHeld = false;
+        sessionsPanel.scrollTop = 0;
         newCount = 0;
         tick = 0;
         fullFolders = new Set();
@@ -1014,33 +1186,93 @@
         render(false);
       }
 
-      sidebar.addEventListener("pointerenter", (event) => {
-        if (event.pointerType === "touch") return;
-        pointerHeld = true;
-        window.clearTimeout(releaseTimer);
-        beginHold();
-      });
-      sidebar.addEventListener("pointerleave", (event) => {
-        if (event.pointerType === "touch") return;
-        pointerHeld = false;
-        scheduleRelease();
-      });
-      sidebar.addEventListener("focusin", (event) => {
-        if (!(event.target instanceof Element) || !event.target.matches(":focus-visible")) return;
-        focusHeld = true;
-        window.clearTimeout(releaseTimer);
-        beginHold();
-      });
-      sidebar.addEventListener("focusout", (event) => {
-        if (sidebar.contains(event.relatedTarget)) return;
-        focusHeld = false;
-        scheduleRelease();
-      });
+      function bindListSurface(element) {
+        element.addEventListener("pointerenter", (event) => {
+          if (event.pointerType === "touch") return;
+          pointerHeld = true;
+          window.clearTimeout(releaseTimer);
+          beginHold();
+        });
+        element.addEventListener("pointerleave", (event) => {
+          if (event.pointerType === "touch") return;
+          pointerHeld = false;
+          scheduleRelease();
+        });
+        element.addEventListener("focusin", (event) => {
+          if (!(event.target instanceof Element) || !event.target.matches(":focus-visible")) return;
+          focusHeld = true;
+          window.clearTimeout(releaseTimer);
+          beginHold();
+        });
+        element.addEventListener("focusout", (event) => {
+          if (element.contains(event.relatedTarget)) return;
+          focusHeld = false;
+          scheduleRelease();
+        });
+      }
 
-      count.addEventListener("click", () => {
-        if (count.dataset.held === "true") sortNow();
-      });
-      list.addEventListener("click", (event) => {
+      bindListSurface(sidebar);
+      bindListSurface(sessionsPanel);
+
+      sessionsPanel.addEventListener(
+        "scroll",
+        () => {
+          if (surface !== "sessions") return;
+          const next = sessionsPanel.scrollTop > 2;
+          if (next === scrollHeld) return;
+          scrollHeld = next;
+          if (scrollHeld) {
+            window.clearTimeout(releaseTimer);
+            if (!held) beginHold();
+            stateEl.textContent = held ? "Held · scrolled" : "Live";
+            return;
+          }
+          if (!pointerHeld && !focusHeld) {
+            release();
+          } else {
+            stateEl.textContent = held ? "Held" : "Live";
+          }
+        },
+        { passive: true },
+      );
+
+      function setSurface(next) {
+        if (next === surface) return;
+        surface = next;
+        stage.dataset.surface = next;
+        sidebar.hidden = next !== "sidebar";
+        sessionsPanel.hidden = next !== "sessions";
+        for (const button of [...document.querySelectorAll("[data-surface]")].filter(
+          (element) => element.tagName === "BUTTON",
+        )) {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.surface === next),
+          );
+        }
+        if (next !== "sessions") {
+          sessionsPanel.scrollTop = 0;
+          scrollHeld = false;
+        } else {
+          scrollHeld = sessionsPanel.scrollTop > 2;
+        }
+        if (held && !pointerHeld && !focusHeld && !scrollHeld) {
+          release();
+        } else {
+          render(false);
+        }
+        live.textContent =
+          next === "sessions"
+            ? "Sessions page shown. Scroll the panel to hold the order."
+            : "Sidebar shown. Hover the sidebar to hold the order.";
+      }
+
+      for (const target of [count, countPage]) {
+        target.addEventListener("click", () => {
+          if (target.dataset.held === "true") sortNow();
+        });
+      }
+      const onMoreClick = (event) => {
         const target = event.target instanceof Element
           ? event.target.closest("[data-more]")
           : null;
@@ -1049,7 +1281,9 @@
         if (fullFolders.has(id)) fullFolders.delete(id);
         else fullFolders.add(id);
         render(false);
-      });
+      };
+      list.addEventListener("click", onMoreClick);
+      pageList.addEventListener("click", onMoreClick);
       document.getElementById("hp-update").addEventListener("click", updateOldest);
       document.getElementById("hp-question").addEventListener("click", () => queue(askQuestion));
       document.getElementById("hp-new").addEventListener("click", () => queue(addSession));
@@ -1069,6 +1303,20 @@
           document.documentElement.dataset.theme = theme;
           for (const other of document.querySelectorAll("[data-theme]")) {
             if (other.tagName === "BUTTON") other.setAttribute("aria-pressed", String(other.dataset.theme === theme));
+          }
+        });
+      }
+      for (const button of [...document.querySelectorAll("[data-surface]")].filter(
+        (element) => element.tagName === "BUTTON",
+      )) {
+        button.addEventListener("click", () => setSurface(button.dataset.surface));
+      }
+      for (const chip of document.querySelectorAll(".hp-chip")) {
+        chip.addEventListener("click", () => {
+          for (const other of document.querySelectorAll(".hp-chip")) {
+            const active = other === chip;
+            other.classList.toggle("active", active);
+            other.setAttribute("aria-pressed", String(active));
           }
         });
       }

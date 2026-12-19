@@ -334,6 +334,19 @@ export function countGroupSessions(groups: SessionFolderTreeGroup[]): number {
   return total;
 }
 
+/** Sessions in folder groups that have a parent (subagents and orphans). */
+export function countGroupSubagents(
+  groups: SessionFolderTreeGroup[],
+): number {
+  let total = 0;
+  const count = (node: SessionTreeNode) => {
+    if (node.session.parentRef) total += 1;
+    node.children.forEach(count);
+  };
+  groups.forEach((group) => group.nodes.forEach(count));
+  return total;
+}
+
 /** Snapshot the content fields at hold start. */
 export function holdContent(
   groups: SessionFolderTreeGroup[],

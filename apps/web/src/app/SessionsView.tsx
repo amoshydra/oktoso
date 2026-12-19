@@ -31,18 +31,14 @@ import { SessionNeedsStrip, SessionRail } from "./SessionRail";
 import type { SessionTreeLabels } from "./SessionTree";
 import { SessionUnreadGroup } from "./SessionUnreadGroup";
 import {
-  cloneFolderGroups,
-  countGroupSessions,
+  countGroupSubagents,
   groupSessionTreesByFolder,
-  holdContent,
-  holdPending,
   mergeActiveSession,
-  mergeHeldGroups,
   rowTitle,
   sessionFolderContext,
-  type HeldSessionContent,
   type SessionFolderTreeGroup,
 } from "./session-context";
+import { useSessionHold } from "./session-hold";
 import { isSessionUnread } from "./session-unread";
 import { useSettledSessionRefresh } from "./session-refresh";
 import { mergeSessionPage } from "./session-page";
@@ -64,6 +60,41 @@ import {
 
 /** Sessions requested per page; pages are merged by ref, newest first. */
 const PAGE_SIZE = 50;
+/** The Sessions page releases its scroll hold when it returns to the top. */
+const SCROLL_HOLD_TOP_PX = 2;
+
+function SessionHoldCount(props: {
+  count: number;
+  active: boolean;
+  numerator: number;
+  attention: boolean;
+  detail: string;
+  onApply: () => void;
+}) {
+  if (!props.active) {
+    return <span className="sessions-panel-count">{props.count}</span>;
+  }
+  const width = `${String(Math.max(props.count, 1)).length * 2 + 1}ch`;
+  return (
+    <button
+      className={`sessions-panel-count held${
+        props.attention ? " attention" : ""
+      }`}
+      type="button"
+      style={{ minWidth: width }}
+      aria-label={`${props.numerator} of ${props.count}. ${props.detail} Activate to sort.`}
+      title={`${props.detail} Click to sort.`}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onApply();
+      }}
+    >
+      <span className="sessions-panel-count-now">{props.numerator}</span>
+      <span className="sessions-panel-count-slash">/</span>
+      <span className="sessions-panel-count-total">{props.count}</span>
+    </button>
+  );
+}
 
 export const ChatSidebar = memo(function ChatSidebar(props: {
   client: HubClient;
@@ -93,16 +124,6 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
   const motionLockTimer = useRef<number | undefined>(undefined);
   const motionLockToken = useRef(0);
   const revealStateRef = useRef<string | undefined>(undefined);
-  const liveGroupsRef = useRef<SessionFolderTreeGroup[]>([]);
-  const heldContentRef = useRef<Map<string, HeldSessionContent>>(new Map());
-  const heldRef = useRef(false);
-  const pointerHeld = useRef(false);
-  const focusHeld = useRef(false);
-  const releaseTimer = useRef<number | undefined>(undefined);
-  const [held, setHeld] = useState(false);
-  const [heldGroups, setHeldGroups] =
-    useState<SessionFolderTreeGroup[] | null>(null);
-
   const loadSeq = useRef(0);
   const load = async () => {
     const seq = ++loadSeq.current;
@@ -172,85 +193,26 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
     [filtered.nodes, filtered.orphans],
   );
   const displayedCount = filtered.list.length;
-  liveGroupsRef.current = folderGroups;
 
   const allByRef = useMemo(
     () => new Map(all.map((session) => [session.ref, session])),
     [all],
   );
-  const shownGroups = useMemo(
-    () =>
-      heldGroups
-        ? mergeHeldGroups(heldGroups, allByRef)
-        : folderGroups,
-    [heldGroups, allByRef, folderGroups],
-  );
-  const displayGroups = heldGroups ? shownGroups : folderGroups;
-  const displayCount = heldGroups
-    ? countGroupSessions(shownGroups)
-    : displayedCount;
-  const holdInfo = useMemo(
-    () =>
-      heldGroups
-        ? holdPending(folderGroups, shownGroups, heldContentRef.current)
-        : { pending: 0, attention: 0 },
-    [heldGroups, folderGroups, shownGroups],
-  );
-  const activeHold = held && (holdInfo.pending > 0 || holdInfo.attention > 0);
-  const holdNumerator =
-    holdInfo.attention > 0 ? holdInfo.attention : holdInfo.pending;
-  const holdDetail =
-    holdInfo.attention > 0
-      ? `${holdInfo.attention} blocking prompt${holdInfo.attention === 1 ? "" : "s"} held while you browse.${holdInfo.pending > 0 ? ` ${holdInfo.pending} update${holdInfo.pending === 1 ? "" : "s"} also waiting.` : ""}`
-      : `${holdInfo.pending} update${holdInfo.pending === 1 ? "" : "s"} held while you browse.`;
-
-  const startHold = useCallback(() => {
-    if (heldRef.current) return;
-    const snapshot = cloneFolderGroups(liveGroupsRef.current);
-    if (countGroupSessions(snapshot) === 0) return;
-    heldRef.current = true;
-    heldContentRef.current = holdContent(snapshot);
-    setHeld(true);
-    setHeldGroups(snapshot);
-  }, []);
-
-  const releaseHold = useCallback(() => {
-    if (!heldRef.current) return;
-    heldRef.current = false;
-    heldContentRef.current = new Map();
-    setHeld(false);
-    setHeldGroups(null);
-  }, []);
-
-  const applyHold = useCallback(() => {
-    if (!heldRef.current) return;
-    const snapshot = cloneFolderGroups(liveGroupsRef.current);
-    heldContentRef.current = holdContent(snapshot);
-    setHeldGroups(snapshot);
-  }, []);
-
-  const scheduleRelease = useCallback(() => {
-    window.clearTimeout(releaseTimer.current);
-    releaseTimer.current = window.setTimeout(() => {
-      if (!pointerHeld.current && !focusHeld.current) releaseHold();
-    }, 250);
-  }, [releaseHold]);
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(releaseTimer.current);
-    },
-    [],
-  );
-
-  // A manual filter or search change is explicit. Re-snapshot the filtered
-  // order instead of holding the old result for the rest of the hover.
-  useEffect(() => {
-    if (!heldRef.current) return;
-    const snapshot = cloneFolderGroups(liveGroupsRef.current);
-    heldContentRef.current = holdContent(snapshot);
-    setHeldGroups(snapshot);
-  }, [query, provider, status]);
+  const {
+    displayGroups,
+    displayCount,
+    holdInfo,
+    activeHold,
+    holdNumerator,
+    holdDetail,
+    applyHold,
+    holdProps,
+  } = useSessionHold({
+    liveGroups: folderGroups,
+    liveByRef: allByRef,
+    liveCount: displayedCount,
+    resnapshotKey: `${query}\u0000${provider}\u0000${status}`,
+  });
 
   const toggle = (ref: string) => {
     setExpanded((current) => {
@@ -539,38 +501,7 @@ export const ChatSidebar = memo(function ChatSidebar(props: {
     <aside
       className="chat-sidebar"
       aria-label="Session list"
-      onPointerEnter={(event) => {
-        if (event.pointerType === "touch") return;
-        pointerHeld.current = true;
-        window.clearTimeout(releaseTimer.current);
-        startHold();
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "touch") return;
-        pointerHeld.current = false;
-        scheduleRelease();
-      }}
-      onFocus={(event) => {
-        const target = event.target;
-        if (
-          !(target instanceof HTMLElement) ||
-          !target.matches(":focus-visible")
-        ) {
-          return;
-        }
-        focusHeld.current = true;
-        window.clearTimeout(releaseTimer.current);
-        startHold();
-      }}
-      onBlur={(event) => {
-        if (
-          event.currentTarget.contains(event.relatedTarget as Node | null)
-        ) {
-          return;
-        }
-        focusHeld.current = false;
-        scheduleRelease();
-      }}
+      {...holdProps}
     >
       <div className="chat-sidebar-head">
         <span className="chat-sidebar-label">Sessions</span>
@@ -735,6 +666,9 @@ export const SessionsView = memo(function SessionsView(props: {
   const loadSeq = useRef(0);
   const [scope, setScope] = useState<"all" | "root" | "subagent">("all");
   const [includeArchived, setIncludeArchived] = useState(false);
+  // Bumped after an explicit refresh, archived toggle, or Load more response so
+  // the hold re-snapshots the committed live order.
+  const [manualSeq, setManualSeq] = useState(0);
   useRevalidationIndicator(checking);
   const tree = useMemo(() => buildSessionTree(sessions), [sessions]);
   const subagentSessions = useMemo(
@@ -776,6 +710,40 @@ export const SessionsView = memo(function SessionsView(props: {
       ),
     [tree.nodes],
   );
+  const sessionsByRef = useMemo(
+    () => new Map(sessions.map((session) => [session.ref, session])),
+    [sessions],
+  );
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [scrollHeld, setScrollHeld] = useState(false);
+  useEffect(() => {
+    const scroller = panelRef.current?.closest<HTMLElement>(".content");
+    if (!scroller) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setScrollHeld(scroller.scrollTop > SCROLL_HOLD_TOP_PX);
+    };
+    update();
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+  const hold = useSessionHold({
+    liveGroups: scope === "root" ? rootFolderGroups : allFolderGroups,
+    liveByRef: sessionsByRef,
+    liveCount: scope === "root" ? tree.nodes.length : sessions.length,
+    enabled: scope !== "subagent",
+    pinned: scrollHeld,
+    resnapshotKey: `${scope}\u0000${manualSeq}`,
+  });
+  const displaySubagents = countGroupSubagents(hold.displayGroups);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggle = (ref: string) => {
     setExpanded((current) => {
@@ -881,6 +849,9 @@ export const SessionsView = memo(function SessionsView(props: {
       listRef.current = committed;
       setSessions(committed.sessions);
       setCursor(committed.cursor);
+      if (next || mode === "refresh") {
+        setManualSeq((value) => value + 1);
+      }
       setError(undefined);
       if (!next && !archived) {
         // The offline cache is a contiguous prefix; a deeper merged list is
@@ -1089,16 +1060,42 @@ export const SessionsView = memo(function SessionsView(props: {
       />
 
       <div className="sessions-layout">
-        <section className="panel sessions-panel">
+        <section
+          className="panel sessions-panel"
+          ref={panelRef}
+          {...hold.holdProps}
+        >
           <div className="panel-head">
             <div>
               <h2>All sessions</h2>
               <p>
-                {scope === "all"
-                  ? `${sessions.length} sessions · ${tree.childCount} subagents · by folder`
-                  : scope === "root"
-                    ? `${tree.nodes.length} root sessions · by folder`
-                    : `${subagentSessions.length} subagents · unread first, then newest`}
+                {scope === "all" ? (
+                  <>
+                    <SessionHoldCount
+                      count={hold.displayCount}
+                      active={hold.activeHold}
+                      numerator={hold.holdNumerator}
+                      attention={hold.holdInfo.attention > 0}
+                      detail={hold.holdDetail}
+                      onApply={hold.applyHold}
+                    />
+                    {` sessions · ${displaySubagents} subagents · by folder`}
+                  </>
+                ) : scope === "root" ? (
+                  <>
+                    <SessionHoldCount
+                      count={hold.displayCount}
+                      active={hold.activeHold}
+                      numerator={hold.holdNumerator}
+                      attention={hold.holdInfo.attention > 0}
+                      detail={hold.holdDetail}
+                      onApply={hold.applyHold}
+                    />
+                    {" root sessions · by folder"}
+                  </>
+                ) : (
+                  `${subagentSessions.length} subagents · unread first, then newest`
+                )}
               </p>
             </div>
             <div
@@ -1155,7 +1152,7 @@ export const SessionsView = memo(function SessionsView(props: {
             <div className="empty">No root sessions in the loaded page.</div>
           ) : (
             <SessionFolderGroups
-              groups={scope === "root" ? rootFolderGroups : allFolderGroups}
+              groups={hold.displayGroups}
               expanded={expanded}
               onToggle={toggle}
               onOpen={props.onOpen}

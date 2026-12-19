@@ -140,7 +140,7 @@ export function SessionFolderGroups(props: SessionFolderGroupsProps) {
               aria-hidden={!open}
             >
               <div className="session-folder-body-inner">
-                {renderTree(baseVisible)}
+                {baseVisible.length > 0 ? renderTree(baseVisible) : null}
                 {extraNodes.length > 0 ? (
                   <div
                     className="session-folder-extra"

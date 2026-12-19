@@ -1169,15 +1169,9 @@
               : rootLatest(right) - rootLatest(left),
           );
         if (roots.length === 0) return { preview: [], extra: [] };
-        const activeRecent = roots.filter(
+        const preview = roots.filter(
           (root) => isRootActive(root) || NOW() - rootLatest(root) <= 24 * H,
         );
-        const pool = activeRecent.length > 0 ? activeRecent : roots.slice(0, 1);
-        const preview = pool.slice(0, 3);
-        const current = selectedRoot();
-        if (current && roots.includes(current) && !preview.includes(current)) {
-          preview[preview.length - 1] = current;
-        }
         const extra = roots.filter((root) => !preview.includes(root));
         return { preview, extra };
       }

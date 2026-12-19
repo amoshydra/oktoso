@@ -173,13 +173,16 @@ product.
   the 10px circled mark, a standalone 12px question mark in the 6px slot, a
   14px mark that crowds the title, and a 14px mark in a 12px column. The 12px
   version keeps the title start and the 31px row height.
-- [Hover-hold sidebar](sidebar-hover-hold.html) — a synthetic folder sidebar
-  that reorders every 1.4s. Hovering holds the order and membership while live
-  content updates in place. The existing header count becomes a held fraction
-  such as `2/12`; a blocking prompt turns the fraction amber. Hover the count
-  for the detail and click it to sort. No extra icon or line. Leaving the
-  sidebar releases after 250ms; queue a question or a new session to see the
-  held state.
+- [Hover-hold sidebar](sidebar-hover-hold.html) — a synthetic folder list
+  that reorders every 1.4s, shown as both the chat sidebar and the Sessions
+  page. The sidebar holds anywhere inside the panel while hovered; the Sessions
+  page holds while scrolled away from the top, with a sticky head and the same
+  count fraction. A blocking prompt turns the fraction amber. Hover or tap the
+  count to sort; leaving the sidebar releases after 250ms and returning to the
+  top releases the page. No extra icon or line; the flat Subagents audit list
+  does not hold. Folder previews show every recent, attention, running, or
+  unread root; old quiet rows sit behind `+N`, including the sample old rows
+  that move into the preview after an update.
 - [Read-aloud loading cue](tts-loading-cue.html) — hear the quiet 392Hz
   buffering pulse and see the `Part n/N · ···` state. The pulse starts after a
   350ms gap and stops when the next part arrives.

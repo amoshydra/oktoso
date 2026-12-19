@@ -1,12 +1,14 @@
-# Design Lock — v1.135
+# Design Lock — v1.137
 
 Status: **frozen**.
 
-- Version: `design-v1.135`
-- Parent: `design-v1.134`
+- Version: `design-v1.137`
+- Parent: `design-v1.136`
 - Date: 2026-12-19
-- Git tag: `design-v1.135`
+- Git tag: `design-v1.137`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.137 scope: relevant folder previews — every recent, attention, running, or unread root stays visible with no three-row cap, while old quiet roots stay behind `+N` and old-only folders show no stale row.
+- v1.136 scope: the shared sessions hold model extending whole-panel pointer/focus hold to both the chat sidebar and the Sessions page, with a sticky `All sessions` head and Sessions-page scroll hold released at the top; the flat `Subagents` audit list does not hold.
 - v1.135 scope: lazy activity-step derivation for mounted rows, on-demand full artifact derivation behind an incremental content-stable count, and identity-diffed content-stable artifact-path and subagent-ref trackers.
 - v1.134 scope: image thumbnails for image-producing Agent activity steps in the collapsed strip and expanded tile grid, with lazy viewport activation and shared attachment concurrency.
 - v1.133 scope: keyed transcript scroll restoration across reload and history navigation, open-step row pinning, width-change anchoring, and the 5,000-message loaded-history ceiling.
@@ -2922,6 +2924,7 @@ image dots, hidden decorative role, loaded thumbnails, expanded image tiles with
 filename labels, loaded images, and opening the step panel; existing agent
 activity, Locate, and accessibility suites pass.
 
+
 ## Lazy transcript derivations (v1.135)
 
 Loading older pages now keeps the windowed transcript responsive without paying
@@ -2964,3 +2967,82 @@ older-page artifact test: the topbar count updates after the older page loads
 and the artifact tab derives and shows the image on demand; the existing
 windowed, activity-thumbnail, artifact, locate, accessibility, and assistant
 suites pass.
+
+## Sessions page and mobile hold (v1.136)
+
+The chat sidebar hold in v1.124 covered only one desktop panel. The Sessions
+page reorders on the same provider updates, and at 760px and below the chat
+sidebar is hidden so the Sessions list is the phone home screen. Both surfaces
+now share one hold model and one helper hook instead of two copies.
+
+- **The whole panel holds.** The sidebar keeps its order while the pointer or
+  keyboard focus is anywhere inside the `<aside>` — header, search, filters,
+  list, or footer. The Sessions page does the same around its panel, and also
+  holds whenever the page scroll is away from the top, covering touch scrolling
+  on a phone. Leaving the sidebar or panel releases after 250ms; returning the
+  page to the top releases the scroll hold immediately.
+- **The sticky head carries the fraction.** The `All sessions` panel head is
+  sticky at the top of the scroll region so the scope chips and the existing
+  subtitle count stay visible while scrolling. That count becomes the same
+  held fraction (`1/18`, `2/18`) with an accent numerator, faint total, and
+  amber numerator for a blocking prompt. Tapping or clicking the fraction
+  applies the held order immediately and keeps the new baseline held while the
+  surface remains engaged.
+- **Same live content and geometry.** Status dots, question marks, unread cues,
+  titles, relative times, and the header's subagent count update from the held
+  membership; folder order, row order, and preview membership stay fixed. New
+  sessions wait, deletions apply immediately, and the Sessions-page time column
+  matches the sidebar's fixed 34px slot. Manual search, provider/status filters,
+  scope changes, Show archived, Refresh, and Load more re-snapshot the live
+  order. Folder collapse and `+N`/`Less` stay immediate.
+- **Scope limits.** `Root` uses the same hold over root-only folder groups. The
+  flat `Subagents` audit list never holds and never shows a fraction.
+- **No new token or chrome.** Both counts reuse the existing count type,
+  accent, warning, and tabular figures. No extra icon, line, or layout-height
+  change was introduced; Prism keeps its frosted surface behind the sticky head
+  and Broadside keeps its rule.
+
+The prototype now switches between the chat sidebar and the Sessions page,
+with a scrolled panel demonstrating the sticky head, scroll hold, and tap-to-
+sort. The helper layer adds a subagent-count test; the full unit suite passes.
+A live synthetic 18-session check held `1/18` and `2/18` across
+folder moves, status/title/time updates, and attention, with zero deltas for
+header, panel, title, time-column, and row geometry; it verified the sticky
+head at scroll, the 250ms sidebar release, return-to-top release, Subagents
+live ordering, and clicking/tapping the fraction to apply the order. The
+56-capture `ui:review` matrix (seven routes, both themes, 1440/1024/390/320px)
+reported no overflow and no page or console errors.
+
+## Relevant folder previews (v1.137)
+
+The folder preview was capped at three roots when any root was recent, and
+showed one stale root when every root was old. That let a four-day-old quiet
+session show in an old folder, and let old attention or fewer than three
+recent roots push a very recent fourth root behind `+N`.
+
+- **Relevance is per root.** `previewFolderNodes` now keeps every root that is
+  recent (branch activity within 24 hours), needs attention on itself or a
+  descendant, is running itself or through a descendant, or is unread. The
+  three-row cap and the stale-context row are removed.
+- **Old quiet roots wait behind `+N`.** A folder made only of old quiet roots
+  shows its header and `+N` count with no preview rows. Expanding `+N` reveals
+  those roots; `Less` hides them again. Relevant roots keep the existing folder
+  order and attention promotion, and opening `+N` shows relevant roots before
+  old quiet ones.
+- **Same rule everywhere.** The chat sidebar, Sessions page `All`/`Root`
+  scopes, and the prototypes use the same relevance check. `Subagents` remains
+  the flat unread audit list. Deplinks still reveal an old hidden root through
+  `+N` without changing order.
+- **No new chrome.** Folder headers, `+N`/`Less`, row heights, and time slots
+  are unchanged; only which roots appear in the preview and the count in `+N`
+  change.
+
+Unit tests now cover uncapped recent roots, old-only folders showing no rows,
+old quiet roots staying hidden behind recent ones, old attention/running/unread
+roots staying visible, recent child activity keeping an old parent visible, and
+an open old quiet root not being added to the preview. A synthetic Playwright
+check verified all four recent roots visible with the old quiet root behind
+`+1`, an old-only folder with no rows behind `+2`, old attention/running/unread
+roots visible, recent-child parent visibility, `+N`/`Less` toggling, and chat
+sidebar parity. The full unit suite passes, and typecheck and the prototype
+smoke check pass.

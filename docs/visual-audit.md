@@ -3529,7 +3529,7 @@ it with a space. Desktop and mobile were reviewed at 1440, 1024, 390, and
 **What changed.** Experimental C groups sessions by folder in the chat
 sidebar and, while C is active, on the Sessions page. All folders start open.
 A folder previews up to three active or recent roots, or one stale root as
-context; the hidden roots sit behind an inline `+N` in the header that becomes
+context (later superseded by the relevant-preview rule below); the hidden roots sit behind an inline `+N` in the header that becomes
 `Less` when expanded. A collapsed folder shows its root count instead. The
 header is a single quiet row: sentence-case folder path, optional provider when
 the list mixes providers, and the count or `+N` at the trailing edge. Hovering
@@ -4715,6 +4715,7 @@ role, loaded thumbnails, expanded image tiles with filenames, multi-image
 badges and accessible counts, and opening the step panel. Existing agent-activity, artifact, locate,
 accessibility, and assistant e2e suites pass.
 
+
 ## Lazy transcript derivations (v1.135)
 
 Older loaded pages now stay cheap to prepend beyond mounting fewer DOM rows.
@@ -4748,3 +4749,78 @@ and content-stable path/ref trackers. Chat e2e adds an older-page artifact
 flow (topbar count after prepend, then the Artifacts tab derives the thumb on
 demand), while the existing windowed transcript, activity thumbnails,
 artifact, locate, accessibility, and assistant suites pass.
+
+## Sessions page and mobile hold (v1.136)
+
+- **Why the page and phone needed the same hold.** At 760px and below the chat
+  sidebar is hidden, so the Sessions page is the phone's session home. Live
+  provider updates could reorder its folder groups while the reader was
+  halfway down the list. The Sessions panel now holds with the same model as
+  the chat sidebar: pointer or focus anywhere inside the panel, plus a scroll
+  hold whenever the page is away from the top. The sidebar's pointer handlers
+  already covered the full panel; both now share one hook and one set of
+  hold-state helpers.
+- **Sticky head and existing count.** The `All sessions` head sticks to the
+  top of the scrolling region (`top: 0`, full panel width, opaque surface;
+  Prism reuses its frosted glass tokens). The existing subtitle count switches
+  to the held fraction with accent numerator, faint total, and amber attention
+  numerator. The fraction reserves the denominator's digit width so adding a
+  digit to the pending count does not move the following text or wrap the
+  head. The `+N`/Less control and scope chips remain inside the same head.
+- **Fixed geometry.** Both folder-list surfaces pin the time column to 34px so
+  status, title, attention glyph, and relative-time updates do not move the
+  title's left edge, row height, or width. The live synthetic check measured
+  row height 30.9px, time slot 34px, and zero deltas for the panel head,
+  panel width, title start/height, and row geometry across folder reorders and
+  content updates; the head stayed pinned at the scroll region top on mobile.
+- **Behavior boundaries.** New sessions wait for release; deletions disappear
+  immediately; blocking prompts turn the numerator amber. Clicking or tapping
+  the fraction applies the held order and starts a fresh baseline while the
+  surface stays held. Leaving the sidebar or panel releases after 250ms;
+  returning the Sessions page to the top releases immediately. Manual Search,
+  provider/status filters, scope, Show archived, Refresh, and Load more
+  re-snapshot the live order. The flat `Subagents` audit list never holds.
+- **Prototype.** `sidebar-hover-hold.html` switches between the rendered chat
+  sidebar and the Sessions page, with a scrolled panel showing the sticky head,
+  scroll hold, and tap-to-sort alongside the existing sidebar controls.
+
+**Verification.** Synthetic live-update Playwright checks covered the desktop
+Sessions panel (fraction held at 2/18, attention amber, applied sort, 250ms
+leave release, Subagents live), the 390px scroll hold (sticky head, return to
+top release, scope switches), and the chat sidebar hold from its header and
+footer regions (order held at 1/18, applied sort, 250ms release). `ui:review`
+ran 56 captures across overview, inbox, sessions, new-session dialog,
+providers, settings, and search in both themes at 1440/1024/390/320px with zero
+horizontal overflow and zero page or console errors. The prototype was
+smoke-tested in Chromium at desktop width.
+
+## Relevant folder previews (v1.137)
+
+- **Why the old rule missed.** Previewing the newest three roots whenever any
+  root in the folder was recent let old rows fill unused slots; a folder with
+  fewer than three recent roots showed four-day-old quiet sessions. A folder
+  with no recent roots still forced one stale root as context. Meanwhile a
+  fourth very recent root in a busy folder, or an old root promoted by
+  attention, sat behind `+N` while old rows elsewhere stayed visible.
+- **New rule.** A root is in the preview when its branch has activity within
+  24 hours, it or a descendant needs attention, it or a descendant is running,
+  or the root is unread. All relevant roots are shown in the folder's existing
+  order with no three-row cap. Old quiet roots stay behind `+N`; an old-only
+  folder shows its header and hidden count but no stale context row. Expanding
+  `+N` reveals the old roots and `Less` collapses them again.
+- **Surface parity.** The rule lives in `previewFolderNodes` so both the chat
+  sidebar and Sessions page (All/Root folder groups) pick it up; the flat
+  Subagents list is unchanged. Folder headers, `+N`/`Less`, accessibility
+  names, row height, and the fixed 34px time slot are unchanged; the existing
+  deeplink reveal still opens `+N` for hidden old roots without reordering.
+- **Prototype.** `sidebar-hover-hold.html` now includes old sample rows in
+  each folder (hidden behind `+N` initially) that move into the preview when
+  the live update refreshes them; `sidebar-c-interaction.html` and
+  `sidebar-c-selection.html` follow the same relevant-preview rule.
+
+**Verification.** Unit coverage in `session-preview.test.ts` covers uncapped
+recent roots, old-only folders returning no rows, recent-first relevance,
+old attention/running/unread visibility, recent child activity for an old
+parent, and no open-row insertion. The synthetic Playwright check confirmed
+the rendered rows and `+N`/`Less` behavior on both the Sessions page and chat
+sidebar with no page errors. Typecheck and the full unit suite pass.

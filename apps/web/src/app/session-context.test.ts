@@ -3,6 +3,7 @@ import type { Session } from "@amoshydra/oktoso-contracts";
 import {
   cloneFolderGroups,
   countGroupSessions,
+  countGroupSubagents,
   groupPositions,
   groupSessionTreesByFolder,
   groupSessionsByFolder,
@@ -492,6 +493,7 @@ describe("held folder groups", () => {
     ]);
     const nested = groupSessionTreesByFolder(tree.nodes);
     expect(countGroupSessions(nested)).toBe(4);
+    expect(countGroupSubagents(nested)).toBe(1);
     const positions = groupPositions(nested);
     expect(positions.get(first.ref)).toBeDefined();
     expect(positions.get(child.ref)).toBe(`${positions.get(first.ref)}.0`);

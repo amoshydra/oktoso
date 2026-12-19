@@ -810,12 +810,10 @@
         return index >= 0 ? index + 1 : undefined;
       }
 
-      function previewLimit(group) {
-        return group.nodes.some((item) => item.minutes <= 1440) ? 3 : 1;
-      }
-
       function chronologicalPreview(group) {
-        return group.nodes.slice(0, previewLimit(group));
+        return group.nodes.filter(
+          (item) => item.minutes <= 1440 || item.status === "running",
+        );
       }
 
       function previewFor(group) {

@@ -44,7 +44,7 @@ function node(
 describe("previewFolderNodes", () => {
   const now = Date.now();
 
-  it("shows the newest three roots in input order", () => {
+  it("shows every recent root without a three-row cap", () => {
     const nodes = ["a", "b", "c", "d"].map((ref) =>
       node({ ref: `desktop-opencode:ses_${ref}`, updatedAt: now }),
     );
@@ -53,10 +53,11 @@ describe("previewFolderNodes", () => {
       "desktop-opencode:ses_a",
       "desktop-opencode:ses_b",
       "desktop-opencode:ses_c",
+      "desktop-opencode:ses_d",
     ]);
   });
 
-  it("shows one newest root when the whole folder is stale", () => {
+  it("hides a folder whose roots are all old and quiet", () => {
     const nodes = ["a", "b", "c"].map((ref) =>
       node({
         ref: `desktop-opencode:ses_${ref}`,
@@ -64,12 +65,57 @@ describe("previewFolderNodes", () => {
       }),
     );
 
+    expect(previewFolderNodes(nodes, now)).toEqual([]);
+  });
+
+  it("keeps old quiet roots behind the recent ones", () => {
+    const nodes = [
+      node({ ref: "desktop-opencode:ses_new", updatedAt: now }),
+      node({
+        ref: "desktop-opencode:ses_old_quiet",
+        updatedAt: now - STALE_AFTER_MS - 1000,
+      }),
+      node({ ref: "desktop-opencode:ses_recent", updatedAt: now - 2000 }),
+    ];
+
     expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
-      "desktop-opencode:ses_a",
+      "desktop-opencode:ses_new",
+      "desktop-opencode:ses_recent",
     ]);
   });
 
-  it("does not lift an old running root above newer settled roots", () => {
+  it("keeps old roots that need attention, are running, or are unread", () => {
+    const old = now - STALE_AFTER_MS - 1000;
+    const nodes = [
+      node({
+        ref: "desktop-opencode:ses_attention",
+        updatedAt: old,
+        attention: { type: "question", priority: "blocking" },
+      }),
+      node({
+        ref: "desktop-opencode:ses_running",
+        updatedAt: old,
+        status: "running",
+      }),
+      node({
+        ref: "desktop-opencode:ses_unread",
+        updatedAt: old,
+        unread: true,
+      }),
+      node({
+        ref: "desktop-opencode:ses_old_quiet",
+        updatedAt: now - STALE_AFTER_MS - 2000,
+      }),
+    ];
+
+    expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_attention",
+      "desktop-opencode:ses_running",
+      "desktop-opencode:ses_unread",
+    ]);
+  });
+
+  it("keeps a running root visible without lifting it above newer roots", () => {
     const nodes = [
       node({ ref: "desktop-opencode:ses_new", updatedAt: now }),
       node({ ref: "desktop-opencode:ses_mid", updatedAt: now - 1000 }),
@@ -79,19 +125,50 @@ describe("previewFolderNodes", () => {
         status: "running",
         updatedAt: now - STALE_AFTER_MS - 1000,
       }),
+      node({
+        ref: "desktop-opencode:ses_old_quiet",
+        updatedAt: now - STALE_AFTER_MS - 2000,
+      }),
     ];
 
     expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
       "desktop-opencode:ses_new",
       "desktop-opencode:ses_mid",
       "desktop-opencode:ses_recent",
+      "desktop-opencode:ses_old_running",
     ]);
   });
 
-  it("never adds an open session that is outside the chronological preview", () => {
-    const nodes = ["a", "b", "c", "open"].map((ref) =>
-      node({ ref: `desktop-opencode:ses_${ref}`, updatedAt: now }),
+  it("counts a recent child as recent activity for its parent root", () => {
+    const parent = node(
+      {
+        ref: "desktop-opencode:ses_parent",
+        updatedAt: now - STALE_AFTER_MS - 1000,
+      },
+      [
+        node({
+          ref: "desktop-opencode:ses_child",
+          parentRef: "desktop-opencode:ses_parent",
+          updatedAt: now - 1000,
+        }),
+      ],
     );
+
+    expect(previewFolderNodes([parent], now).map((n) => n.session.ref)).toEqual([
+      "desktop-opencode:ses_parent",
+    ]);
+  });
+
+  it("never adds an open old quiet session to the preview", () => {
+    const nodes = [
+      ...["a", "b", "c"].map((ref) =>
+        node({ ref: `desktop-opencode:ses_${ref}`, updatedAt: now }),
+      ),
+      node({
+        ref: "desktop-opencode:ses_open",
+        updatedAt: now - STALE_AFTER_MS - 1000,
+      }),
+    ];
 
     expect(previewFolderNodes(nodes, now).map((n) => n.session.ref)).toEqual([
       "desktop-opencode:ses_a",
