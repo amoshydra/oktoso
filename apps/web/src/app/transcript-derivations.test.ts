@@ -3,6 +3,7 @@ import { artifactPathsFromMessages } from "@amoshydra/oktoso-contracts";
 import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
 import {
   artifactPathsIncremental,
+  createTranscriptDerivationsTracker,
   subagentRefsIncremental,
 } from "./transcript-derivations";
 
@@ -90,5 +91,79 @@ describe("subagentRefsIncremental", () => {
       message("a", [tool("task", {}, { metadata: { sessionID: "ses_1" } })]),
     ];
     expect(subagentRefsIncremental(messages, undefined)).toEqual([]);
+  });
+});
+
+describe("createTranscriptDerivationsTracker", () => {
+  it("keeps artifact paths and subagent refs content-stable across text updates", () => {
+    const tracker = createTranscriptDerivationsTracker();
+    const base = [
+      message("a", [
+        tool("read", { path: "src/a.ts" }),
+        tool("task", {}, { metadata: { sessionID: "ses_1" } }),
+      ]),
+    ];
+    const paths = tracker.artifactPaths(base, "/repo");
+    const refs = tracker.subagentRefs(base, "provider.test");
+    expect(paths).toEqual(["/repo/src/a.ts"]);
+    expect(refs).toEqual(["provider.test:ses_1"]);
+
+    const streaming = [...base, message("b", [{ type: "text", text: "partial" }])];
+    expect(tracker.artifactPaths(streaming, "/repo")).toBe(paths);
+    expect(tracker.subagentRefs(streaming, "provider.test")).toBe(refs);
+
+    const streamedAgain = [...base, message("b", [{ type: "text", text: "done" }])];
+    expect(tracker.artifactPaths(streamedAgain, "/repo")).toBe(paths);
+    expect(tracker.subagentRefs(streamedAgain, "provider.test")).toBe(refs);
+  });
+
+  it("updates incrementally for prepends, additions, removals, and directory changes", () => {
+    const tracker = createTranscriptDerivationsTracker();
+    const latest = [
+      message("c", [
+        tool("write", { file: "docs/c.md" }),
+        tool("subagent", {}, { metadata: { sessionID: "ses_2" } }),
+      ]),
+    ];
+    expect(tracker.artifactPaths(latest, "/repo")).toEqual(["/repo/docs/c.md"]);
+    expect(tracker.subagentRefs(latest, "provider.test")).toEqual([
+      "provider.test:ses_2",
+    ]);
+
+    const older = [
+      message("a", [tool("read", { path: "src/a.ts" })]),
+      message("b", [tool("task", {}, { metadata: { sessionID: "ses_1" } })]),
+    ];
+    const prepended = [...older, ...latest];
+    expect(tracker.artifactPaths(prepended, "/repo").sort()).toEqual(
+      artifactPathsIncremental(prepended, "/repo").sort(),
+    );
+    expect(tracker.subagentRefs(prepended, "provider.test")).toEqual(
+      subagentRefsIncremental(prepended, "provider.test"),
+    );
+
+    const edited = [
+      older[0]!,
+      older[1]!,
+      message("c", [
+        tool("write", { file: "docs/c.md" }),
+        tool("edit", { path: "src/d.ts" }),
+        tool("subagent", {}, { metadata: { sessionID: "ses_3" } }),
+      ]),
+    ];
+    const editedPaths = tracker.artifactPaths(edited, "/repo");
+    expect(editedPaths.sort()).toEqual(
+      artifactPathsIncremental(edited, "/repo").sort(),
+    );
+    expect(tracker.subagentRefs(edited, "provider.test")).toEqual(
+      subagentRefsIncremental(edited, "provider.test"),
+    );
+    const trimmed = edited.slice(1);
+    expect(tracker.artifactPaths(trimmed, "/repo").sort()).toEqual(
+      artifactPathsIncremental(trimmed, "/repo").sort(),
+    );
+    expect(tracker.artifactPaths(trimmed, "/other").sort()).toEqual(
+      artifactPathsIncremental(trimmed, "/other").sort(),
+    );
   });
 });

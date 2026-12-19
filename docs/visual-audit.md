@@ -4708,3 +4708,37 @@ chat e2e "activity mini thumbnails" verifies collapsed dots, hidden decorative
 role, loaded thumbnails, expanded image tiles with filenames, multi-image
 badges and accessible counts, and opening the step panel. Existing agent-activity, artifact, locate,
 accessibility, and assistant e2e suites pass.
+
+## Lazy transcript derivations (v1.135)
+
+Older loaded pages now stay cheap to prepend beyond mounting fewer DOM rows.
+
+- **Activity steps mount lazily.** `groupTranscript` no longer derives steps
+  while grouping messages; the activity row derives and caches them when it
+  mounts. Grouping still classifies rows and builds date separators so offsets,
+  anchors, and message lookup work identically. Mixed message step runs use a
+  per-parts cache.
+- **Artifacts derive on demand.** The topbar `Inspector` count and Artifacts
+  tab count come from a cheap incremental tracker that caches each message's
+  unique artifact identities and diffs message identities on change; an
+  older-page prepend only indexes the older page. Full artifact derivation
+  (snapshots, diff metrics, sorting) waits until the Artifacts tab is mounted.
+  The existing panel controls, paging, viewer, and `Show in chat` behavior are
+  unchanged.
+- **Stable resource inputs.** Artifact-path and subagent-ref trackers cache
+  per-message contributions, diff the changed message region, and keep the
+  same array identity when the set is unchanged. Resolved artifact paths are
+  reused per directory instead of re-resolving every message on each update.
+
+**Measured.** A synthetic 5,000-message fixture in Node (4,800 loaded plus a
+200-message older page) measured a warmed older-page prepend at 1.414 ms for
+full artifact re-derivation versus 0.065 ms for the incremental count tracker,
+and 0.274 ms for brute artifact-path resolution versus 0.072 ms for the
+incremental path/ref trackers. No visual or layout token changed.
+
+**Verification.** Unit tests cover lazy activity grouping and cached step
+runs, count parity across prepends, edits, removals, and directory changes,
+and content-stable path/ref trackers. Chat e2e adds an older-page artifact
+flow (topbar count after prepend, then the Artifacts tab derives the thumb on
+demand), while the existing windowed transcript, activity thumbnails,
+artifact, locate, accessibility, and assistant suites pass.

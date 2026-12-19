@@ -1,12 +1,13 @@
-# Design Lock — v1.134
+# Design Lock — v1.135
 
 Status: **frozen**.
 
-- Version: `design-v1.134`
-- Parent: `design-v1.133`
+- Version: `design-v1.135`
+- Parent: `design-v1.134`
 - Date: 2026-12-19
-- Git tag: `design-v1.134`
+- Git tag: `design-v1.135`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.135 scope: lazy activity-step derivation for mounted rows, on-demand full artifact derivation behind an incremental content-stable count, and identity-diffed content-stable artifact-path and subagent-ref trackers.
 - v1.134 scope: image thumbnails for image-producing Agent activity steps in the collapsed strip and expanded tile grid, with lazy viewport activation and shared attachment concurrency.
 - v1.133 scope: keyed transcript scroll restoration across reload and history navigation, open-step row pinning, width-change anchoring, and the 5,000-message loaded-history ceiling.
 - v1.132 scope: windowed transcript rows with measured spacers, keyed scroll anchoring, focus/editor/locate pinning, and keystroke-isolated composer sizing.
@@ -2920,3 +2921,46 @@ filename, count, and no preview on text reads). Chat e2e checks the collapsed
 image dots, hidden decorative role, loaded thumbnails, expanded image tiles with
 filename labels, loaded images, and opening the step panel; existing agent
 activity, Locate, and accessibility suites pass.
+
+## Lazy transcript derivations (v1.135)
+
+Loading older pages now keeps the windowed transcript responsive without paying
+for offscreen or hidden derivations.
+
+- **Mounted activity steps.** `groupTranscript` still builds the top-level row
+  index and date separators for the whole loaded transcript, but activity steps
+  and image previews are derived only when an activity row mounts. A grouped
+  activity item caches its step list on the item; mixed message step runs reuse
+  a per-parts cache. Offscreen older-page activity groups therefore do not parse
+  tool outputs or resolve previews until the window reaches them.
+- **On-demand artifacts.** The topbar and Artifacts tab counts use a cheap
+  incremental count tracker: each message caches the unique image/file artifact
+  identities it contributes, and the tracker diffs the message list by object
+  identity so an older-page prepend only indexes the new page. Snapshots,
+  diffs, metrics, sorting, and the full artifact objects are derived only while
+  the Artifacts tab is mounted; once visited in an open Inspector the panel
+  keeps its state and full list while tabs switch. Closing the Inspector drops
+  the full derivation again.
+- **Stable transcript inputs.** Artifact paths and subagent refs are updated
+  through incremental set trackers keyed by per-message caches. Prepend and
+  stream updates process only the changed region, and an unchanged set returns
+  the previous array identity so the transcript resource context and child
+  session effects do not churn on every delta.
+- **No visual change.** There are no new tokens, sizes, routes, or controls.
+  The loaded-history ceiling, windowing, artifact panel behavior, and activity
+  step presentation are unchanged.
+
+**Measured.** On a synthetic 5,000-message fixture (4,800 loaded plus a
+200-message older page: 960 image reads, 686 file writes/edits, and 436
+subagent tasks), a warmed Node benchmark measured an older-page prepend at
+1.414 ms for full artifact re-derivation versus 0.065 ms for the incremental
+count tracker, and 0.274 ms for full artifact-path resolution versus 0.072 ms
+for the incremental artifact-path and subagent-ref trackers.
+
+**Verification.** Unit tests cover deferred activity grouping and cached step
+runs, count parity across prepends/edits/removals/directory changes, and
+content-stable tracker updates. The windowed-transcript chat e2e adds an
+older-page artifact test: the topbar count updates after the older page loads
+and the artifact tab derives and shows the image on demand; the existing
+windowed, activity-thumbnail, artifact, locate, accessibility, and assistant
+suites pass.

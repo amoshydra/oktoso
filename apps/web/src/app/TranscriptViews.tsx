@@ -88,7 +88,6 @@ export type TranscriptItem =
       kind: "activity";
       messages: Message[];
       key: string;
-      steps: ActivityStep[];
     }
   | { kind: "compaction"; message: Message; key: string }
   | { kind: "shell"; message: Message; key: string }
@@ -421,7 +420,6 @@ export function groupTranscript(messages: Message[]): TranscriptItem[] {
       {
         kind: "activity",
         messages: activity,
-        steps: stepsFromMessages(activity),
         // Keep the disclosure mounted while new activity appends to the group.
         // Including the last message ID remounts and collapses it on every update.
         key: `activity:${activity[0]!.id}`,
@@ -456,6 +454,29 @@ export function groupTranscript(messages: Message[]): TranscriptItem[] {
   }
   flush();
   return items;
+}
+
+const activityStepsCache = new WeakMap<
+  Extract<TranscriptItem, { kind: "activity" }>,
+  ActivityStep[]
+>();
+
+/**
+ * Derive an activity group's steps only when its row mounts.
+ *
+ * `groupTranscript` still builds the full top-level row index for layout and
+ * windowing, but older loaded pages must not pay for step/preview parsing until
+ * the window actually renders one of their activity rows.
+ */
+export function activityStepsFor(
+  item: Extract<TranscriptItem, { kind: "activity" }>,
+): ActivityStep[] {
+  let steps = activityStepsCache.get(item);
+  if (!steps) {
+    steps = stepsFromMessages(item.messages);
+    activityStepsCache.set(item, steps);
+  }
+  return steps;
 }
 
 export function isActivityMessage(message: Message): boolean {

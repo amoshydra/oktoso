@@ -505,6 +505,52 @@ export interface SessionArtifactsTracker {
     messages: readonly Message[],
     directory: string | undefined,
   ): SessionArtifacts;
+  /**
+   * Cheap total for the topbar badge. It resolves only each event's artifact
+   * identity (no snapshots, diffs, metrics, or sorting), and diffs the message
+   * list by identity so prepending older pages only indexes the new page.
+   * `update` remains the full derivation for the mounted Artifacts panel.
+   */
+  count(
+    messages: readonly Message[],
+    directory: string | undefined,
+  ): number;
+}
+
+interface MessageArtifactKeys {
+  directory: string | undefined;
+  keys: string[];
+}
+
+const countKeysCache = new WeakMap<Message, MessageArtifactKeys>();
+
+function artifactKeyForEvent(
+  event: RawArtifactEvent,
+  directory: string | undefined,
+): string | undefined {
+  const resolved = resolvedPathFor(event, directory);
+  if (event.kind === "image") {
+    const id =
+      event.index > 0 ? `${resolved.absolute}#${event.index}` : resolved.absolute;
+    return `image:${id}`;
+  }
+  return IMAGE_PATH.test(resolved.name) ? undefined : `file:${resolved.absolute}`;
+}
+
+function artifactKeysForMessage(
+  message: Message,
+  directory: string | undefined,
+): string[] {
+  const cached = countKeysCache.get(message);
+  if (cached && cached.directory === directory) return cached.keys;
+  const keys = new Set<string>();
+  for (const event of eventsForMessage(message)) {
+    const key = artifactKeyForEvent(event, directory);
+    if (key) keys.add(key);
+  }
+  const entry: MessageArtifactKeys = { directory, keys: [...keys] };
+  countKeysCache.set(message, entry);
+  return entry.keys;
 }
 
 /**
@@ -519,6 +565,33 @@ export interface SessionArtifactsTracker {
 export function createSessionArtifactsTracker(): SessionArtifactsTracker {
   let lastKey: string | undefined;
   let lastArtifacts: SessionArtifacts | undefined;
+  let previousMessages: readonly Message[] | undefined;
+  let previousDirectory: string | undefined;
+  const keyCounts = new Map<string, number>();
+  let uniqueCount = 0;
+
+  const addMessage = (message: Message, directory: string | undefined) => {
+    for (const key of artifactKeysForMessage(message, directory)) {
+      const next = (keyCounts.get(key) ?? 0) + 1;
+      keyCounts.set(key, next);
+      if (next === 1) uniqueCount += 1;
+    }
+  };
+
+  const removeMessage = (
+    message: Message,
+    directory: string | undefined,
+  ) => {
+    for (const key of artifactKeysForMessage(message, directory)) {
+      const next = (keyCounts.get(key) ?? 0) - 1;
+      if (next <= 0) {
+        if (keyCounts.delete(key)) uniqueCount -= 1;
+      } else {
+        keyCounts.set(key, next);
+      }
+    }
+  };
+
   return {
     update(messages, directory) {
       const descriptors: string[] = [];
@@ -532,6 +605,40 @@ export function createSessionArtifactsTracker(): SessionArtifactsTracker {
       lastKey = key;
       lastArtifacts = next;
       return next;
+    },
+    count(messages, directory) {
+      const previous = previousMessages;
+      if (!previous || previousDirectory !== directory) {
+        keyCounts.clear();
+        uniqueCount = 0;
+        for (const message of messages) addMessage(message, directory);
+      } else {
+        const shared = Math.min(previous.length, messages.length);
+        let prefix = 0;
+        while (prefix < shared && previous[prefix] === messages[prefix]) {
+          prefix += 1;
+        }
+        const maxSuffix = shared - prefix;
+        let suffix = 0;
+        while (
+          suffix < maxSuffix &&
+          previous[previous.length - 1 - suffix] ===
+            messages[messages.length - 1 - suffix]
+        ) {
+          suffix += 1;
+        }
+        const previousEnd = previous.length - suffix;
+        for (let index = prefix; index < previousEnd; index += 1) {
+          removeMessage(previous[index]!, directory);
+        }
+        const nextEnd = messages.length - suffix;
+        for (let index = prefix; index < nextEnd; index += 1) {
+          addMessage(messages[index]!, directory);
+        }
+      }
+      previousMessages = messages;
+      previousDirectory = directory;
+      return uniqueCount;
     },
   };
 }

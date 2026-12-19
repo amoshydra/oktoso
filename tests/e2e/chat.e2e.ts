@@ -7417,6 +7417,48 @@ describe("windowed transcript", () => {
     }
   });
 
+  it("counts older-page artifacts lazily and opens them on demand", async () => {
+    const fixture = await installWindowTranscriptFixture(260, {
+      artifactAt: 10,
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      const inspectorToggle = page!.getByRole("button", { name: /^Inspector/ });
+      await expect
+        .poll(() => inspectorToggle.getAttribute("aria-label"))
+        .toBe("Inspector");
+
+      await expect
+        .poll(
+          async () => {
+            await panel.evaluate((node) => {
+              node.scrollTop = 0;
+            });
+            return fixture.requests();
+          },
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(1);
+      await expect
+        .poll(() => inspectorToggle.getAttribute("aria-label"))
+        .toBe("Inspector, 1 item");
+
+      await ensureInspector("artifacts");
+      const artifactPanel = page!.locator("#session-artifacts");
+      await expect
+        .poll(() => artifactPanel.locator(".artifact-thumb").count())
+        .toBe(1);
+      expect(
+        await artifactPanel.locator(".artifact-thumb").first().getAttribute("title"),
+      ).toContain("window-10.png");
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
   it("does not re-render or reflow the transcript on single-line keystrokes", async () => {
     const fixture = await installWindowTranscriptFixture(240);
     try {

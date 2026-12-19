@@ -24,6 +24,7 @@ import {
   writeScrollAnchor,
 } from "./scroll-store";
 import {
+  activityStepsFor,
   ActivityTiles,
   CompactionRow,
   DateSeparator,
@@ -232,7 +233,7 @@ function renderTranscriptItem(
           }
         >
           <ActivityTiles
-            steps={item.steps}
+            steps={activityStepsFor(item)}
             client={props.client}
             resource={props.resource}
             onPreviewFile={actions.previewFile}

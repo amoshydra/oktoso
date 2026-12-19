@@ -133,7 +133,15 @@ export function stepStatus(part: ToolPart): StepStatus {
   return "completed";
 }
 
+const partsStepsCache = new WeakMap<
+  readonly MessagePart[],
+  Map<string, ActivityStep[]>
+>();
+
 export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivityStep[] {
+  let cachedByPrefix = partsStepsCache.get(parts);
+  const cached = cachedByPrefix?.get(keyPrefix);
+  if (cached) return cached;
   const steps: ActivityStep[] = [];
   for (const part of parts) {
     if (part.type === "reasoning") {
@@ -166,6 +174,13 @@ export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivitySt
       ...(metric ? { metric: metric.label, title: metric.title } : {}),
       ...(preview ? { preview } : {}),
     });
+  }
+  if (parts.length > 0) {
+    if (!cachedByPrefix) {
+      cachedByPrefix = new Map();
+      partsStepsCache.set(parts, cachedByPrefix);
+    }
+    cachedByPrefix.set(keyPrefix, steps);
   }
   return steps;
 }

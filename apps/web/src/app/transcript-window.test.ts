@@ -36,7 +36,6 @@ function activity(id: string, messages: string[]): TranscriptItem {
   return {
     kind: "activity",
     messages: messages.map(message),
-    steps: [],
     key: `activity:${id}`,
   };
 }

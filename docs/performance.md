@@ -31,9 +31,13 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
 5. **Measure layout only when geometry changed.** Reading `scrollHeight` after
    every update forces a reflow of the whole transcript, even for a reader
    scrolled far away.
-6. **Derive incrementally.** Whole-transcript derivations (activity steps,
-   artifact paths, subagent refs) belong in a per-message cache keyed by object
-   identity, so only the changed message recomputes.
+6. **Derive incrementally and on demand.** Whole-transcript derivations
+   (artifact paths, subagent refs) belong in a per-message cache keyed by
+   object identity, with identity-diffed trackers so prepending an older page
+   only processes the new page and an unchanged set keeps its array identity.
+   Activity steps and previews are derived only when an activity row mounts,
+   and full artifact details wait for the mounted Artifacts tab while the
+   topbar badge uses a cheap incremental count.
 7. **Bound what is mounted.** The transcript is windowed: only top-level rows
    within the viewport plus a fixed overscan, and rows pinned by focus, an
    active editor, or a locate target, are mounted. Unmounted ranges sit behind

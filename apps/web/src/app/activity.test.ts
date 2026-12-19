@@ -251,6 +251,18 @@ describe("compactionPart", () => {
   });
 });
 
+describe("stepsFromParts cache", () => {
+  it("reuses the step list for the same immutable parts and prefix", () => {
+    const parts = [tool("read", { id: "r1", output: "one\ntwo" })];
+    const first = stepsFromParts(parts, "m:");
+    const second = stepsFromParts(parts, "m:");
+    expect(second).toBe(first);
+    const otherPrefix = stepsFromParts(parts, "n:");
+    expect(otherPrefix).not.toBe(first);
+    expect(otherPrefix[0]?.key).toBe("n:r1");
+  });
+});
+
 describe("stepsFromMessages", () => {
   it("reuses steps for an unchanged message object", () => {
     const message = {

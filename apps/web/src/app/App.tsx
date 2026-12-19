@@ -212,10 +212,7 @@ import {
   type StepKind,
   type StepStatus,
 } from "./activity";
-import {
-  artifactPathsIncremental,
-  subagentRefsIncremental,
-} from "./transcript-derivations";
+import { createTranscriptDerivationsTracker } from "./transcript-derivations";
 import {
   answeredQuestions,
   type AnsweredQuestionPart,
@@ -5155,10 +5152,37 @@ function SessionDetail(props: {
     () => groupTranscript(transcriptMessages),
     [transcriptMessages],
   );
+  const [derivationsTracker] = useState(() =>
+    createTranscriptDerivationsTracker(),
+  );
   const [artifactsTracker] = useState(() => createSessionArtifactsTracker());
-  const sessionArtifacts = useMemo(
-    () => artifactsTracker.update(transcriptMessages, session?.directory),
+  const [artifactsVisited, setArtifactsVisited] = useState(false);
+  useEffect(() => {
+    if (props.inspectorTab === "artifacts") setArtifactsVisited(true);
+    else if (!props.inspectorTab) setArtifactsVisited(false);
+  }, [props.inspectorTab]);
+  // The topbar badge only needs the cheap incremental count. Full artifact
+  // derivation (snapshots, diffs, metrics) waits until the Artifacts panel is
+  // actually mounted, so loading older pages for the windowed transcript does
+  // not re-derive the whole history.
+  const artifactCount = useMemo(
+    () => artifactsTracker.count(transcriptMessages, session?.directory),
     [artifactsTracker, transcriptMessages, session?.directory],
+  );
+  const artifactsPanelActive =
+    Boolean(props.inspectorTab) &&
+    (props.inspectorTab === "artifacts" || artifactsVisited);
+  const sessionArtifacts = useMemo(
+    () =>
+      artifactsPanelActive
+        ? artifactsTracker.update(transcriptMessages, session?.directory)
+        : undefined,
+    [
+      artifactsTracker,
+      artifactsPanelActive,
+      transcriptMessages,
+      session?.directory,
+    ],
   );
   const artifactFocusToken = useRef(0);
   const [artifactFocus, setArtifactFocus] = useState<{
@@ -5183,8 +5207,8 @@ function SessionDetail(props: {
     [props.onInspectorClose],
   );
   useEffect(() => {
-    props.onArtifactCountChange(sessionArtifacts.total);
-  }, [props.onArtifactCountChange, sessionArtifacts.total]);
+    props.onArtifactCountChange(artifactCount);
+  }, [props.onArtifactCountChange, artifactCount]);
   const sentHandoffs = useMemo(
     () => handoffs.filter((handoff) => handoff.status === "sent"),
     [handoffs],
@@ -5219,8 +5243,8 @@ function SessionDetail(props: {
               : "Sending starts a new branch"
           : draftStatusLabel(draftStatus);
   const artifactPaths = useMemo(
-    () => artifactPathsIncremental(messages, session?.directory),
-    [messages, session?.directory],
+    () => derivationsTracker.artifactPaths(messages, session?.directory),
+    [derivationsTracker, messages, session?.directory],
   );
   // Stable identity matters: it is a prop of the memoized transcript, and a
   // fresh object per render would defeat it.
@@ -5249,8 +5273,8 @@ function SessionDetail(props: {
   // A background subagent's launch call completes immediately, so the tool
   // part keeps a stale `running` status. Liveness comes from the child session.
   const subagentRefsRaw = useMemo(
-    () => subagentRefsIncremental(messages, session?.providerID),
-    [messages, session?.providerID],
+    () => derivationsTracker.subagentRefs(messages, session?.providerID),
+    [derivationsTracker, messages, session?.providerID],
   );
   // Content-stable identity: the derivation returns a fresh array on every
   // transcript update, and these refs feed callbacks and effects that fetch
@@ -6910,7 +6934,7 @@ function SessionDetail(props: {
       {session && props.inspectorTab ? (
         <SessionInspector
           tab={props.inspectorTab}
-          artifactCount={sessionArtifacts.total}
+          artifactCount={artifactCount}
           onTabChange={props.onInspectorTabChange}
           onClose={props.onInspectorClose}
           details={
@@ -6931,13 +6955,15 @@ function SessionDetail(props: {
             />
           }
           artifacts={
-            <SessionArtifactsContent
-              artifacts={sessionArtifacts}
-              client={props.client}
-              resource={resource}
-              loading={loading || checking || phase === "loading"}
-              onLocate={locateArtifact}
-            />
+            sessionArtifacts ? (
+              <SessionArtifactsContent
+                artifacts={sessionArtifacts}
+                client={props.client}
+                resource={resource}
+                loading={loading || checking || phase === "loading"}
+                onLocate={locateArtifact}
+              />
+            ) : null
           }
         />
       ) : null}

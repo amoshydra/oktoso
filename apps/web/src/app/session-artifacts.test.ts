@@ -327,6 +327,85 @@ describe("createSessionArtifactsTracker", () => {
   });
 });
 
+describe("createSessionArtifactsTracker count", () => {
+  it("matches the full derivation total across images, files, and skipped reads", () => {
+    const png = "data:image/png;base64,AAAA";
+    const messages = [
+      message("m1", [
+        tool("img_1", "read", { path: "assets/hero.png" }, {
+          output: [
+            { type: "file", uri: png },
+            { type: "file", uri: "data:image/png;base64,BBBB" },
+          ],
+        }),
+        tool("img_2", "read", { path: "assets/hero.png" }, {
+          output: [{ type: "file", uri: "data:image/png;base64,CCCC" }],
+        }),
+        tool("empty_png", "read", { path: "assets/blank.png" }, {
+          output: { type: "error", message: "binary" },
+        }),
+      ]),
+      message("m2", [
+        tool("read_1", "read", { path: "docs/brief.md" }, { output: "hello" }),
+        tool("write_1", "write", { path: "docs/brief.md", content: "next" }),
+        tool("outside", "write", { path: "/tmp/notes.txt", content: "x" }),
+      ]),
+    ];
+    const tracker = createSessionArtifactsTracker();
+    expect(tracker.count(messages, DIRECTORY)).toBe(
+      deriveSessionArtifacts(messages, DIRECTORY).total,
+    );
+  });
+
+  it("stays consistent across prepends, edits, removals, and directory changes", () => {
+    const tracker = createSessionArtifactsTracker();
+    const latest = [
+      message("m3", [
+        tool("new", "write", { path: "src/new.ts", content: "export {}" }),
+      ], 300),
+    ];
+    expect(tracker.count(latest, DIRECTORY)).toBe(
+      deriveSessionArtifacts(latest, DIRECTORY).total,
+    );
+
+    const older = [
+      message("m1", [
+        tool("old_img", "read", { path: "assets/old.png" }, {
+          output: [{ type: "file", uri: "data:image/png;base64,AAAA" }],
+        }),
+      ], 100),
+      message("m2", [
+        tool("old_file", "read", { path: "src/new.ts" }, { output: "old" }),
+      ], 200),
+    ];
+    const prepended = [...older, ...latest];
+    expect(tracker.count(prepended, DIRECTORY)).toBe(
+      deriveSessionArtifacts(prepended, DIRECTORY).total,
+    );
+
+    const edited = [
+      older[0]!,
+      older[1]!,
+      message("m3", [
+        tool("new", "write", { path: "src/new.ts", content: "updated" }),
+        tool("extra", "write", { path: "src/extra.ts", content: "extra" }),
+      ], 300),
+    ];
+    expect(tracker.count(edited, DIRECTORY)).toBe(
+      deriveSessionArtifacts(edited, DIRECTORY).total,
+    );
+
+    const trimmed = edited.slice(1);
+    expect(tracker.count(trimmed, DIRECTORY)).toBe(
+      deriveSessionArtifacts(trimmed, DIRECTORY).total,
+    );
+
+    expect(tracker.count(trimmed, "/home/me/other")).toBe(
+      deriveSessionArtifacts(trimmed, "/home/me/other").total,
+    );
+  });
+});
+
 describe("isImagePath", () => {
   it("matches raster image extensions only", () => {
     expect(isImagePath("photo.JPG")).toBe(true);
