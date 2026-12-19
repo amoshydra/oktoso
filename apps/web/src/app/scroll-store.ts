@@ -31,6 +31,49 @@ export function writeScroll(
   }
 }
 
+export interface ScrollAnchor {
+  key: string;
+  /** Viewport top relative to the row's top (may be negative above the row). */
+  delta: number;
+}
+
+function anchorKey(entryKey: string, name: string): string {
+  return `${storageKey(entryKey, name)}:anchor`;
+}
+
+export function readScrollAnchor(
+  entryKey: string,
+  name: string,
+): ScrollAnchor | undefined {
+  try {
+    const raw = sessionStorage.getItem(anchorKey(entryKey, name));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { key?: unknown; delta?: unknown };
+    if (typeof parsed.key !== "string" || !parsed.key) return undefined;
+    if (typeof parsed.delta !== "number" || !Number.isFinite(parsed.delta)) {
+      return undefined;
+    }
+    return { key: parsed.key, delta: parsed.delta };
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeScrollAnchor(
+  entryKey: string,
+  name: string,
+  anchor: ScrollAnchor,
+): void {
+  try {
+    sessionStorage.setItem(
+      anchorKey(entryKey, name),
+      JSON.stringify({ key: anchor.key, delta: anchor.delta }),
+    );
+  } catch {
+    // Session storage can be unavailable in private or restricted browsers.
+  }
+}
+
 export function registerScrollReader(reader: () => void): () => void {
   readers.add(reader);
   return () => {

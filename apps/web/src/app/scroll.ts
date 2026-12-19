@@ -23,6 +23,7 @@ export function useScrollRestoration(
   ref: RefObject<HTMLElement | null>,
   name: string,
   ready = true,
+  restore = true,
 ): void {
   const { key } = useHistoryLocation();
   const navigationType = useNavigationType();
@@ -39,6 +40,7 @@ export function useScrollRestoration(
 
     const saved = readScroll(key, name);
     if (
+      restore &&
       (navigationType === "pop" || navigationType === "initial") &&
       saved !== undefined
     ) {
@@ -48,7 +50,7 @@ export function useScrollRestoration(
       lastValue.current = element.scrollTop;
     }
     activeKey.current = key;
-  }, [ready, key, name, navigationType, ref]);
+  }, [ready, key, name, navigationType, ref, restore]);
 
   useEffect(() => {
     const save = () => {
@@ -79,5 +81,5 @@ export function useScrollRestoration(
       element?.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [name, ref]);
+  }, [name, ready, ref]);
 }

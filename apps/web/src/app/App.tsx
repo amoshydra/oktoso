@@ -1890,6 +1890,14 @@ const FIELD_SIZING_SUPPORTED =
 
 const MESSAGE_PAGE_SIZE = 200;
 const MAX_MESSAGE_LOOKUP_PAGES = 20;
+/** Keep the in-memory transcript window bounded even when older pages load. */
+const MAX_LOADED_MESSAGES = 5000;
+
+function boundTranscript(messages: Message[]): Message[] {
+  return messages.length > MAX_LOADED_MESSAGES
+    ? messages.slice(-MAX_LOADED_MESSAGES)
+    : messages;
+}
 const MAX_DICTATION_MS = 120_000;
 
 type DraftStatus = "idle" | "saving" | "saved" | "error";
@@ -2118,6 +2126,7 @@ function SessionDetail(props: {
     "idle" | "loading" | "missing"
   >("idle");
   const lookupMessageRef = useRef<string | undefined>(undefined);
+  const lookupRunRef = useRef(0);
   const [messageBarDismissed, setMessageBarDismissed] = useState(false);
   const [forkingMessageID, setForkingMessageID] = useState<string>();
   useRevalidationIndicator(checking);
@@ -2290,12 +2299,16 @@ function SessionDetail(props: {
   const messageIDRef = useRef(props.messageID);
   messageIDRef.current = props.messageID;
   const transcriptRef = useRef<HTMLElement | null>(null);
-  useScrollRestoration(transcriptRef, "transcript", !loading);
+  // TranscriptTimeline restores the keyed row anchor (with pixel fallback)
+  // after its rows are windowed; this hook still saves the pixel offset.
+  useScrollRestoration(transcriptRef, "transcript", !loading, false);
   const pendingScroll = useRef<PendingScroll | undefined>(undefined);
   const messagesRef = useRef<Message[]>([]);
+  messagesRef.current = messages;
+  const messageCountRef = useRef(0);
+  messageCountRef.current = messages.length;
   const processedSeq = useRef(props.events[0]?.seq ?? 0);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  messagesRef.current = messages;
   const sessionProvider = session
     ? props.providers.find((provider) => provider.id === session.providerID)
     : undefined;
@@ -2719,13 +2732,21 @@ function SessionDetail(props: {
     scroller.classList.toggle("has-below", overflows && !atEnd);
     setScrollable(overflows);
     setShowJump(overflows && !atEnd);
-    if (!stepPanelOpen) {
+    if (restoreScroll.current) {
+      atBottomRef.current = false;
+    } else if (!stepPanelOpen) {
       const nextAtBottom =
         scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
       atBottomRef.current = nextAtBottom;
       setAtBottom(nextAtBottom);
     }
   }, [stepPanelOpen]);
+
+  const finishScrollRestore = useCallback(() => {
+    if (!restoreScroll.current) return;
+    restoreScroll.current = false;
+    requestAnimationFrame(() => updateScrollState());
+  }, [updateScrollState]);
 
   const jumpToLatest = () => {
     const scroller = getScroller();
@@ -3106,7 +3127,7 @@ function SessionDetail(props: {
         !messageIDRef.current;
       setError(undefined);
       setMessages((current) =>
-        replace ? latest : mergeLatestPage(current, latest),
+        boundTranscript(replace ? latest : mergeLatestPage(current, latest)),
       );
       setOlderCursor((current) => (replace ? page.cursor.next : current ?? page.cursor.next));
       if (stick) pendingScroll.current = { mode: "bottom" };
@@ -3184,20 +3205,26 @@ function SessionDetail(props: {
   );
 
   const loadOlder = useCallback(async () => {
-    if (!olderCursor || loadingOlder) return;
+    const remaining = MAX_LOADED_MESSAGES - messageCountRef.current;
+    if (!olderCursor || loadingOlder || remaining <= 0) return;
     setLoadingOlder(true);
     setError(undefined);
     try {
       const page = await props.client.messages(props.sessionRef, {
-        limit: MESSAGE_PAGE_SIZE,
+        limit: Math.min(MESSAGE_PAGE_SIZE, remaining),
         order: "desc",
         cursor: olderCursor,
       });
-      const older = [...page.data].reverse();
+      const raw = [...page.data].reverse();
+      const older = raw.length > remaining ? raw.slice(-remaining) : raw;
       setMessages((current) => {
         const seen = new Set(current.map((message) => message.id));
-        const prepend = older.filter((message) => !seen.has(message.id));
-        return prepend.length > 0 ? [...prepend, ...current] : current;
+        let prepend = older.filter((message) => !seen.has(message.id));
+        const room = Math.max(0, MAX_LOADED_MESSAGES - current.length);
+        if (prepend.length > room) prepend = prepend.slice(-room);
+        return prepend.length > 0
+          ? boundTranscript([...prepend, ...current])
+          : current;
       });
       setOlderCursor(page.cursor.next);
     } catch (reason) {
@@ -3208,6 +3235,7 @@ function SessionDetail(props: {
   }, [olderCursor, loadingOlder, props.client, props.sessionRef]);
 
   useEffect(() => {
+    lookupRunRef.current += 1;
     lookupMessageRef.current = undefined;
     setMessageLookup("idle");
     setMessageBarDismissed(false);
@@ -3217,61 +3245,82 @@ function SessionDetail(props: {
       atBottomRef.current = false;
       setAtBottom(false);
     }
-  }, [props.messageID]);
+    return () => {
+      lookupRunRef.current += 1;
+    };
+  }, [props.messageID, props.sessionRef]);
 
   useEffect(() => {
     const target = props.messageID;
     if (!target) return;
-    if (lookupMessageRef.current === target) return;
     if (loading) return;
     if (messages.some((message) => message.id === target)) {
       lookupMessageRef.current = target;
       setMessageLookup("idle");
       return;
     }
-    if (!olderCursor) {
+    if (lookupMessageRef.current === target) return;
+    if (!olderCursor || messages.length >= MAX_LOADED_MESSAGES) {
       lookupMessageRef.current = target;
       setMessageLookup("missing");
       return;
     }
     lookupMessageRef.current = target;
     setMessageLookup("loading");
-    let cancelled = false;
+    const run = ++lookupRunRef.current;
     let cursor: string | null = olderCursor;
+    let loadedCount = messages.length;
+    const knownIds = new Set(messages.map((message) => message.id));
     void (async () => {
       let found = false;
       for (
         let pageIndex = 0;
-        pageIndex < MAX_MESSAGE_LOOKUP_PAGES && cursor;
+        pageIndex < MAX_MESSAGE_LOOKUP_PAGES &&
+        cursor &&
+        loadedCount < MAX_LOADED_MESSAGES;
         pageIndex += 1
       ) {
+        const remaining = MAX_LOADED_MESSAGES - loadedCount;
         const page = await props.client.messages(props.sessionRef, {
-          limit: MESSAGE_PAGE_SIZE,
+          limit: Math.min(MESSAGE_PAGE_SIZE, remaining),
           order: "desc",
           cursor,
         });
-        const older = [...page.data].reverse();
-        if (older.length === 0) {
+        if (lookupRunRef.current !== run) return;
+        const raw = [...page.data].reverse();
+        if (raw.length === 0) {
           cursor = null;
           break;
         }
-        setMessages((current) => {
-          const seen = new Set(current.map((message) => message.id));
-          const prepend = older.filter((message) => !seen.has(message.id));
-          return prepend.length > 0 ? [...prepend, ...current] : current;
-        });
+        let fresh = raw.filter((message) => !knownIds.has(message.id));
+        const room = Math.max(0, MAX_LOADED_MESSAGES - loadedCount);
+        if (fresh.length > room) fresh = fresh.slice(-room);
+        for (const message of fresh) knownIds.add(message.id);
+        loadedCount += fresh.length;
+        if (fresh.length > 0) {
+          setMessages((current) => {
+            const seen = new Set(current.map((message) => message.id));
+            let prepend = fresh.filter((message) => !seen.has(message.id));
+            const capacity = Math.max(0, MAX_LOADED_MESSAGES - current.length);
+            if (prepend.length > capacity) prepend = prepend.slice(-capacity);
+            return prepend.length > 0
+              ? boundTranscript([...prepend, ...current])
+              : current;
+          });
+        }
         cursor = page.cursor.next;
         setOlderCursor(cursor);
-        if (older.some((message) => message.id === target)) {
+        if (raw.some((message) => message.id === target)) {
           found = true;
           break;
         }
+        if (loadedCount >= MAX_LOADED_MESSAGES) break;
       }
-      if (cancelled) return;
+      if (lookupRunRef.current !== run) return;
       setOlderCursor(cursor);
       setMessageLookup(found ? "idle" : "missing");
     })().catch((reason) => {
-      if (cancelled) return;
+      if (lookupRunRef.current !== run) return;
       setMessageLookup("missing");
       setError(
         reason instanceof Error
@@ -3279,9 +3328,6 @@ function SessionDetail(props: {
           : "Unable to locate the message",
       );
     });
-    return () => {
-      cancelled = true;
-    };
   }, [
     loading,
     messages,
@@ -4128,10 +4174,12 @@ function SessionDetail(props: {
         );
       } else {
         appended = true;
-        setMessages((current) => [
-          ...current,
-          updateOptimisticStatus(created, "queued"),
-        ]);
+        setMessages((current) =>
+          boundTranscript([
+            ...current,
+            updateOptimisticStatus(created, "queued"),
+          ]),
+        );
         pendingScroll.current = { mode: "bottom" };
       }
     };
@@ -4139,7 +4187,7 @@ function SessionDetail(props: {
     try {
       if (!queueDelivery) {
         appended = true;
-        setMessages((current) => [...current, created]);
+        setMessages((current) => boundTranscript([...current, created]));
         pendingScroll.current = { mode: "bottom" };
       }
       setAttachments([]);
@@ -4757,7 +4805,6 @@ function SessionDetail(props: {
         if (!cancelled) {
           setLoading(false);
           setChecking(false);
-          restoreScroll.current = false;
         }
       });
     return () => {
@@ -4831,7 +4878,9 @@ function SessionDetail(props: {
     }
 
     if (upserts.length > 0) {
-      setMessages((current) => mergeMessageUpdates(current, upserts));
+      setMessages((current) =>
+        boundTranscript(mergeMessageUpdates(current, upserts)),
+      );
     }
     if (needsRefresh) {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
@@ -5561,14 +5610,21 @@ function SessionDetail(props: {
 
               {olderCursor ? (
                 <div className="chat-history-control">
-                  <button
-                    className="btn small"
-                    type="button"
-                    disabled={loadingOlder}
-                    onClick={() => void loadOlder()}
-                  >
-                    {loadingOlder ? "Loading older…" : "Load older messages"}
-                  </button>
+                  {messages.length >= MAX_LOADED_MESSAGES ? (
+                    <span className="chat-history-ceiling" role="status">
+                      Earlier messages aren&apos;t loaded in this view. Reload
+                      the session to reset the loaded history.
+                    </span>
+                  ) : (
+                    <button
+                      className="btn small"
+                      type="button"
+                      disabled={loadingOlder}
+                      onClick={() => void loadOlder()}
+                    >
+                      {loadingOlder ? "Loading older…" : "Load older messages"}
+                    </button>
+                  )}
                 </div>
               ) : null}
 
@@ -5630,6 +5686,7 @@ function SessionDetail(props: {
                   {...(artifactFocus ? { artifactFocus } : {})}
                   scrollerRef={transcriptRef}
                   followBottom={atBottom && !stepPanelOpen}
+                  onScrollRestored={finishScrollRestore}
                   actions={transcriptActions}
                 />
               )}
@@ -5770,7 +5827,9 @@ function SessionDetail(props: {
                         ? "Forking…"
                         : "Fork from here"}
                     </button>
-                  ) : messageLookup === "missing" && olderCursor ? (
+                  ) : messageLookup === "missing" &&
+                    olderCursor &&
+                    messages.length < MAX_LOADED_MESSAGES ? (
                     <button
                       className="text-button"
                       type="button"

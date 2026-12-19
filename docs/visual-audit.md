@@ -4648,3 +4648,30 @@ in dark and light (20 captures, zero horizontal overflow, zero page or console
 errors) with `hasG2: false` on every Settings capture. An interaction pass
 confirmed search across sections, tab switching, search-result reveal, and the
 G2 webview Reply suggestions save/reload flow.
+
+## Transcript hardening (v1.133)
+
+- **Anchor restoration.** A keyed `{key, delta}` anchor is written to the
+  history entry's session storage on scroll and on route save, and restored on
+  reload and back/forward; pixel restoration remains the fallback when that row
+  is not in the loaded window. Restoration is tracked per entry so a
+  same-session Inspector push keeps each entry's own anchor, and a wide-screen
+  Inspector auto-open replace on cold reload does not cancel restoration. The
+  saved pixel hook now attaches its scroll listener once the session DOM is
+  ready (`ready` dependency), so the fallback survives cold loads too.
+- **Pinning and resize.** Open Activity step rows join focus, editor, locate,
+  and deep-link rows as pinned segments. Panel width changes clear the height
+  cache while preserving the reading row's viewport offset.
+- **Loaded-history ceiling.** Prepend, lookup, refresh, and live-upsert state
+  updates all trim to at most 5,000 loaded messages, and each older-page fetch
+  requests only the remaining allowance. At the cap the top control switches to
+  `Earlier messages aren't loaded in this view. Reload the session to reset the
+  loaded history.`, the focus bar drops its `Load older` action, and no further
+  older-page fetches occur.
+
+**Verification.** The windowed transcript e2e suite now runs 8 tests, adding
+per-entry restoration across a same-session Inspector push and a bare-URL
+reload without `?inspector`; the ceiling test now fills incrementally with a
+150-message final page and verifies the exact 5,000 cap. `scroll-store.test.ts`
+adds 3 anchor persistence-validation tests. The full unit and
+accessibility/assistant e2e suites pass.

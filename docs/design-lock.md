@@ -1,12 +1,13 @@
-# Design Lock — v1.132
+# Design Lock — v1.133
 
 Status: **frozen**.
 
-- Version: `design-v1.132`
-- Parent: `design-v1.131`
+- Version: `design-v1.133`
+- Parent: `design-v1.132`
 - Date: 2026-12-19
-- Git tag: `design-v1.132`
+- Git tag: `design-v1.133`
 - Scope: information architecture, visual language, type scale, spacing, responsive behavior, interaction states, and the static prototype.
+- v1.133 scope: keyed transcript scroll restoration across reload and history navigation, open-step row pinning, width-change anchoring, and the 5,000-message loaded-history ceiling.
 - v1.132 scope: windowed transcript rows with measured spacers, keyed scroll anchoring, focus/editor/locate pinning, and keystroke-isolated composer sizing.
 - v1.131 scope: Artifact thumbnail lazy loading with skeletons, bottom `Show N more` batch paging, and shown-count live announcements.
 - v1.130 scope: one right-slot Inspector with Details and Artifacts tabs and a single topbar toggle, replacing the separate Details and Artifacts controls.
@@ -2853,3 +2854,35 @@ loads older pages and centers the target, an offscreen artifact locate, and a
 180-message keystroke probe asserting zero transcript renders, mutations,
 layout reads, style writes, and geometry changes. The probe is enabled only
 when `window.__OKTOSO_TRACE_TRANSCRIPT_RENDERS__` is set.
+
+
+## Transcript hardening (v1.133)
+
+- **Keyed restoration.** The transcript saves a keyed row anchor alongside the
+  existing pixel offset and restores the anchor on reload and back/forward.
+  When that row is outside the loaded window it falls back to the saved pixel
+  offset. The pixel-only `useScrollRestoration` restore is bypassed for the
+  transcript while the hook still records the fallback offset.
+- **Open-step pinning.** An open Activity step keeps its row mounted as a
+  pinned segment after focus moves elsewhere and the view scrolls away; the
+  existing focus, active-edit, deep-link, and artifact-locate pins remain.
+- **Width changes.** Clearing the height cache on a panel-width change keeps
+  the keyed reading row anchored at the same viewport offset.
+- **History ceiling.** Loaded messages stay capped at 5,000 per session view
+  across older-page prepends, message lookups, refreshes, and live upserts. At
+  the ceiling the top control is replaced by `Earlier messages aren't loaded in
+  this view. Reload the session to reset the loaded history.`; the focus bar's
+  `Load older` action is hidden instead of calling a no-op, and auto-load and
+  lookup loops stop adding pages. No new visual tokens were added; the notice
+  reuses muted 11px (`--text-xs`) text and the existing centered
+  history-control row.
+
+**Verification.** Chat e2e now runs 8 windowed-transcript tests, adding keyed
+anchor restore across reload (including a bare session URL whose wide-screen
+Inspector auto-open replaces the same entry) and back/forward, per-entry anchor
+restoration across a same-session Inspector push, anchor stability across a
+1440→1024px width change, open-step pinning through focus loss and a far
+scroll, and incremental request-level enforcement of the 5,000-message ceiling.
+`scroll-store.test.ts` adds 3 anchor read/write/validation unit tests. Full
+unit, accessibility, assistant, and targeted chat e2e suites pass, with the
+known hidden-fixture transcript-loading failures unchanged.

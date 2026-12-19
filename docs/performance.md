@@ -40,7 +40,11 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
    measured spacers; a keyed anchor preserves the reading position through
    prepends and height corrections, and the bottom is followed only while the
    reader was already there. Row-height caches invalidate on width changes.
-   Keep any future history expansion that bypasses the window bounded too.
+   Saved history entries restore the keyed anchor rather than a raw pixel
+   offset (falling back to the saved pixel when the row is outside the loaded
+   window). Every transcript-message update trims to a 5,000-message ceiling,
+   and older-page fetches request only the remaining allowance, so the in-memory
+   message/step/artifact working set stays bounded too.
 
 ## PR checklist
 

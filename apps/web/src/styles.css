@@ -2560,6 +2560,14 @@
   padding: 0 0 var(--space-3);
 }
 
+.chat-history-ceiling {
+  max-width: 52ch;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: center;
+}
+
 .new-session-panel {
   margin-bottom: var(--space-4);
 }

@@ -16,6 +16,13 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import type { ResourceContext } from "./urls";
+import { useHistoryLocation, useNavigationType } from "./history";
+import {
+  readScroll,
+  readScrollAnchor,
+  registerScrollReader,
+  writeScrollAnchor,
+} from "./scroll-store";
 import {
   ActivityTiles,
   CompactionRow,
@@ -91,6 +98,8 @@ export interface TranscriptTimelineProps {
   scrollerRef: RefObject<HTMLElement | null>;
   /** True while the reader is following the bottom of the transcript. */
   followBottom: boolean;
+  /** Called once a saved scroll position has been applied (or superseded). */
+  onScrollRestored?: () => void;
   actions: TranscriptActions;
 }
 
@@ -110,6 +119,7 @@ function traceTranscriptRender(): void {
 function renderTranscriptItem(
   item: TranscriptItem,
   props: TranscriptTimelineProps,
+  onStepOpenChange: (ownerID: string, open: boolean) => void,
 ): ReactNode {
   const { actions } = props;
   switch (item.kind) {
@@ -153,7 +163,7 @@ function renderTranscriptItem(
           suppressError={props.suppressError}
           onPreviewFile={actions.previewFile}
           onOpenSession={actions.openSession}
-          onStepOpenChange={actions.stepOpenChange}
+          onStepOpenChange={onStepOpenChange}
           subagentStatus={props.subagentStatus}
           speechEnabled={props.speechEnabled}
           {...(props.artifactFocus?.messageId === item.message.id
@@ -227,7 +237,7 @@ function renderTranscriptItem(
             resource={props.resource}
             onPreviewFile={actions.previewFile}
             onOpenSession={actions.openSession}
-            onStepOpenChange={actions.stepOpenChange}
+            onStepOpenChange={onStepOpenChange}
             subagentStatus={props.subagentStatus}
             {...(props.artifactFocus &&
             item.messages.some(
@@ -273,6 +283,26 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
 ) {
   traceTranscriptRender();
   const { actions } = props;
+  const history = useHistoryLocation();
+  const navigationType = useNavigationType();
+  const entryKeyRef = useRef(history.key);
+  entryKeyRef.current = history.key;
+  const initialSavedRef = useRef<
+    { anchor?: TranscriptAnchor; pixel?: number } | null | undefined
+  >(undefined);
+  if (initialSavedRef.current === undefined) {
+    const savedAnchor = readScrollAnchor(history.key, "transcript");
+    const savedPixel = readScroll(history.key, "transcript");
+    initialSavedRef.current =
+      savedAnchor || savedPixel !== undefined
+        ? {
+            ...(savedAnchor
+              ? { anchor: { key: savedAnchor.key, delta: savedAnchor.delta } }
+              : {}),
+            ...(savedPixel !== undefined ? { pixel: savedPixel } : {}),
+          }
+        : null;
+  }
   const scrollerRef = props.scrollerRef;
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const heightsRef = useRef<Map<string, number>>(new Map());
@@ -280,7 +310,11 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
   const [heightVersion, setHeightVersion] = useState(0);
   const [, setRangeVersion] = useState(0);
   const [, setNavigationVersion] = useState(0);
+  const [, setRestoreVersion] = useState(0);
   const [focusedKey, setFocusedKey] = useState<string | undefined>();
+  const [openStepRows, setOpenStepRows] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const keys = useMemo(() => props.items.map(transcriptItemKey), [props.items]);
   const messageIndex = useMemo(
@@ -298,6 +332,10 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
   const scrollTopRef = useRef(0);
   const listTopRef = useRef(0);
   const anchorRef = useRef<TranscriptAnchor | undefined>(undefined);
+  const anchorEntriesRef = useRef<Map<string, TranscriptAnchor>>(new Map());
+  const activeEntryRef = useRef<string | undefined>(undefined);
+  const actionsRef = useRef(props.actions);
+  actionsRef.current = props.actions;
   const lastRangeRef = useRef<TranscriptRange>({ start: 0, end: 0 });
   const listWidthRef = useRef<number | undefined>(undefined);
   const rowObserverRef = useRef<ResizeObserver | null>(null);
@@ -314,11 +352,36 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
   totalRef.current = totalHeight;
   const previousItemsRef = useRef<TranscriptItem[] | undefined>(undefined);
   const handledNavigationRef = useRef<string | undefined>(undefined);
+  const pendingRestoreRef = useRef<
+    | {
+        entryKey: string;
+        anchor?: TranscriptAnchor;
+        pixel?: number;
+      }
+    | undefined
+  >(undefined);
+  const stepOwnersRef = useRef<Map<string, string>>(new Map());
+  const stepCallbacksRef = useRef<
+    Map<string, (ownerID: string, open: boolean) => void>
+  >(new Map());
+  const mountedRef = useRef(true);
   const pinPendingRef = useRef(false);
-  const localFollowRef = useRef(props.followBottom);
+  const localFollowRef = useRef(
+    props.followBottom && initialSavedRef.current === null,
+  );
   const previousScrollTopRef = useRef(0);
   const programmaticScrollRef = useRef(false);
   const syncRangeRef = useRef<() => void>(() => undefined);
+
+  const markRestored = () => {
+    props.onScrollRestored?.();
+  };
+
+  const rememberAnchor = (anchor: TranscriptAnchor | undefined) => {
+    if (!anchor) return;
+    anchorRef.current = anchor;
+    anchorEntriesRef.current.set(entryKeyRef.current, anchor);
+  };
 
   const artifactTarget = props.artifactFocus
     ? {
@@ -343,13 +406,30 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
     ? messageIndex.get(props.editingMessageID)
     : undefined;
   const editingKey = editingIndex !== undefined ? keys[editingIndex] : undefined;
+  const pendingRestore = pendingRestoreRef.current;
+  const restoreKey =
+    pendingRestore &&
+    pendingRestore.entryKey === history.key &&
+    pendingRestore.anchor &&
+    keys.includes(pendingRestore.anchor.key)
+      ? pendingRestore.anchor.key
+      : undefined;
   const pinnedKeys = useMemo(() => {
     const pinned = new Set<string>();
     if (focusedKey) pinned.add(focusedKey);
     if (editingKey) pinned.add(editingKey);
     if (targetPending && targetKey) pinned.add(targetKey);
+    if (restoreKey) pinned.add(restoreKey);
+    for (const key of openStepRows) pinned.add(key);
     return pinned;
-  }, [focusedKey, editingKey, targetPending, targetKey]);
+  }, [
+    focusedKey,
+    editingKey,
+    targetPending,
+    targetKey,
+    restoreKey,
+    openStepRows,
+  ]);
 
   const viewportHeight = viewportHeightRef.current;
   const followActive = props.followBottom && localFollowRef.current;
@@ -378,6 +458,97 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
   }, [activeTarget]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = history.key;
+    if (navigationType === "push") {
+      activeEntryRef.current = key;
+      pendingRestoreRef.current = undefined;
+      return;
+    }
+    if (navigationType === "replace" && activeEntryRef.current === key) {
+      return;
+    }
+    activeEntryRef.current = key;
+    const anchor = readScrollAnchor(key, "transcript");
+    const pixel = readScroll(key, "transcript");
+    if (!anchor && pixel === undefined) {
+      pendingRestoreRef.current = undefined;
+      return;
+    }
+    pendingRestoreRef.current = {
+      entryKey: key,
+      ...(anchor
+        ? { anchor: { key: anchor.key, delta: anchor.delta } }
+        : {}),
+      ...(pixel !== undefined ? { pixel } : {}),
+    };
+    setRestoreVersion((value) => value + 1);
+  }, [history.key, navigationType]);
+
+  useEffect(() => {
+    const key = history.key;
+    const save = () => {
+      let anchor = anchorEntriesRef.current.get(key);
+      if (key === entryKeyRef.current && offsetsRef.current.length > 1) {
+        const panel = scrollerRef.current;
+        const live = panel
+          ? transcriptAnchor(
+              offsetsRef.current,
+              keysRef.current,
+              panel.scrollTop - listTopRef.current,
+            )
+          : anchorRef.current;
+        if (live) {
+          anchor = live;
+          anchorRef.current = live;
+          anchorEntriesRef.current.set(key, live);
+        }
+      }
+      if (anchor) writeScrollAnchor(key, "transcript", anchor);
+    };
+    const unregister = registerScrollReader(save);
+    return () => {
+      save();
+      unregister();
+    };
+  }, [history.key, scrollerRef]);
+
+  useEffect(() => {
+    stepCallbacksRef.current.clear();
+    stepOwnersRef.current.clear();
+    setOpenStepRows(new Set());
+  }, [props.sessionRef]);
+
+  const stepCallbackFor = (rowKey: string) => {
+    let callback = stepCallbacksRef.current.get(rowKey);
+    if (!callback) {
+      callback = (ownerID, open) => {
+        actionsRef.current.stepOpenChange(ownerID, open);
+        const owners = stepOwnersRef.current;
+        if (open) owners.set(ownerID, rowKey);
+        else owners.delete(ownerID);
+        if (!mountedRef.current) return;
+        const hasOpen = Array.from(owners.values()).includes(rowKey);
+        setOpenStepRows((current) => {
+          if (hasOpen === current.has(rowKey)) return current;
+          const next = new Set(current);
+          if (hasOpen) next.add(rowKey);
+          else next.delete(rowKey);
+          return next;
+        });
+      };
+      stepCallbacksRef.current.set(rowKey, callback);
+    }
+    return callback;
+  };
+
+  useEffect(() => {
     localFollowRef.current = props.followBottom;
   }, [props.followBottom]);
 
@@ -394,8 +565,10 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
     let frame = 0;
     const onScroll = () => {
       if (frame) return;
+      const key = entryKeyRef.current;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        if (key !== entryKeyRef.current) return;
         const timeline = timelineRef.current;
         if (!timeline) return;
         listTopRef.current = readListTop(panel, timeline);
@@ -410,11 +583,18 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
         const offsetsNow = offsetsRef.current;
         const keysNow = keysRef.current;
         if (!programmatic && offsetsNow.length > 1) {
-          anchorRef.current = transcriptAnchor(
+          const nextAnchor = transcriptAnchor(
             offsetsNow,
             keysNow,
             panel.scrollTop - listTopRef.current,
           );
+          if (nextAnchor) {
+            anchorRef.current = nextAnchor;
+            anchorEntriesRef.current.set(key, nextAnchor);
+          }
+        }
+        if (anchorRef.current) {
+          writeScrollAnchor(key, "transcript", anchorRef.current);
         }
         syncRangeRef.current();
       });
@@ -624,10 +804,10 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
           }
           panel.scrollTop = desired;
           scrollTopRef.current = panel.scrollTop;
-          anchorRef.current = {
+          rememberAnchor({
             key: keys[index]!,
             delta: panel.scrollTop - listTop - effectiveOffsets[index]!,
-          };
+          });
           handledNavigationRef.current = activeTarget.token;
           handledNavigation = true;
           localFollowRef.current =
@@ -638,7 +818,65 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
       }
     }
 
+    let handledRestore = false;
+    const restore = pendingRestoreRef.current;
     if (handledNavigation) {
+      if (restore) {
+        pendingRestoreRef.current = undefined;
+        setRestoreVersion((value) => value + 1);
+        markRestored();
+      }
+    } else if (
+      restore &&
+      restore.entryKey === history.key &&
+      props.items.length > 0
+    ) {
+      const anchor = restore.anchor;
+      const index = anchor ? keys.indexOf(anchor.key) : -1;
+      if (anchor && index >= 0) {
+        const relative = effectiveOffsets[index]! + anchor.delta;
+        const max = Math.max(0, panel.scrollHeight - viewport);
+        const desired = Math.max(0, Math.min(max, listTop + relative));
+        if (Math.abs(panel.scrollTop - desired) > 0.5) {
+          programmaticScrollRef.current = true;
+          panel.scrollTop = desired;
+        }
+        scrollTopRef.current = panel.scrollTop;
+        previousScrollTopRef.current = panel.scrollTop;
+        rememberAnchor(anchor);
+        pendingRestoreRef.current = undefined;
+        handledRestore = true;
+        localFollowRef.current = false;
+        setRestoreVersion((value) => value + 1);
+        markRestored();
+      } else if (restore.pixel !== undefined) {
+        const max = Math.max(0, panel.scrollHeight - viewport);
+        const desired = Math.max(0, Math.min(max, restore.pixel));
+        if (Math.abs(panel.scrollTop - desired) > 0.5) {
+          programmaticScrollRef.current = true;
+          panel.scrollTop = desired;
+        }
+        scrollTopRef.current = panel.scrollTop;
+        previousScrollTopRef.current = panel.scrollTop;
+        const restored = transcriptAnchor(
+          effectiveOffsets,
+          keys,
+          panel.scrollTop - listTop,
+        );
+        if (restored) rememberAnchor(restored);
+        pendingRestoreRef.current = undefined;
+        handledRestore = true;
+        localFollowRef.current = false;
+        setRestoreVersion((value) => value + 1);
+        markRestored();
+      } else {
+        pendingRestoreRef.current = undefined;
+        setRestoreVersion((value) => value + 1);
+        markRestored();
+      }
+    }
+
+    if (handledNavigation || handledRestore) {
       pinPendingRef.current = false;
     } else if (props.followBottom && localFollowRef.current) {
       if (heightsChanged || itemsChanged) {
@@ -651,10 +889,12 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
         panel.scrollTop = panel.scrollHeight;
         scrollTopRef.current = panel.scrollTop;
         previousScrollTopRef.current = panel.scrollTop;
-        anchorRef.current = transcriptAnchor(
-          effectiveOffsets,
-          keys,
-          panel.scrollTop - listTop,
+        rememberAnchor(
+          transcriptAnchor(
+            effectiveOffsets,
+            keys,
+            panel.scrollTop - listTop,
+          ),
         );
         pinPendingRef.current = false;
       }
@@ -676,7 +916,10 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
         // Keep the same keyed anchor through subsequent measurement passes;
         // re-deriving from the new scrollTop would pick an estimated row and
         // drift as that row's height is corrected.
-        anchorRef.current = anchor;
+        if (anchor) {
+          anchorRef.current = anchor;
+          anchorEntriesRef.current.set(entryKeyRef.current, anchor);
+        }
       }
     }
 
@@ -740,7 +983,7 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
             data-item-kind={item.kind}
             {...(afterDate ? { "data-after-date": "true" } : {})}
           >
-            {renderTranscriptItem(item, props)}
+            {renderTranscriptItem(item, props, stepCallbackFor(segment.key))}
           </div>
         );
       })}

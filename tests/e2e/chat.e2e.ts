@@ -7399,6 +7399,19 @@ describe("windowed transcript", () => {
           ),
         )
         .toBe(true);
+      // An open step keeps its row mounted even after focus moves elsewhere
+      // and the view scrolls far away.
+      await located.click();
+      await expect.poll(() => target.locator(".activity-step").count()).toBe(1);
+      await page!.locator(".chat-composer textarea").focus();
+      await panel.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      await page!.waitForTimeout(250);
+      await expect(target.count()).resolves.toBe(1);
+      await expect(
+        target.locator(".activity-step").count(),
+      ).resolves.toBe(1);
     } finally {
       await page!.unroute(fixture.route);
     }
@@ -7545,6 +7558,296 @@ describe("windowed transcript", () => {
       expect(result.after).toEqual(result.baseline);
     } finally {
       await page!.unroute(fixture.route);
+    }
+  });
+
+  it("restores the keyed row anchor across reload and back/forward", async () => {
+    const fixture = await installWindowTranscriptFixture(420);
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      await panel.evaluate((node) => {
+        node.scrollTop = 12000;
+      });
+      await page!.waitForTimeout(250);
+      const captureAnchor = () =>
+        page!.evaluate(() => {
+          const scroller = document.querySelector(".chat-panel")!;
+          const bounds = scroller.getBoundingClientRect();
+          const row = Array.from(
+            document.querySelectorAll<HTMLElement>(".chat-row"),
+          ).find((candidate) => {
+            const rect = candidate.getBoundingClientRect();
+            return rect.bottom > bounds.top + 1 && rect.top < bounds.bottom;
+          });
+          return row
+            ? {
+                key: row.dataset.transcriptKey ?? "",
+                top: row.getBoundingClientRect().top - bounds.top,
+              }
+            : null;
+        });
+      const anchor = await captureAnchor();
+      expect(anchor).not.toBeNull();
+      const expectAnchor = async (expected: { key: string; top: number }) =>
+        expect
+          .poll(() =>
+            page!.evaluate((value) => {
+              const scroller = document.querySelector(".chat-panel")!;
+              const bounds = scroller.getBoundingClientRect();
+              const row = document.querySelector<HTMLElement>(
+                `.chat-row[data-transcript-key="${value.key}"]`,
+              );
+              if (!row) return 999;
+              return Math.abs(
+                row.getBoundingClientRect().top - bounds.top - value.top,
+              );
+            }, expected),
+          )
+          .toBeLessThan(4);
+
+      await page!.reload({ waitUntil: "domcontentloaded" });
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expectAnchor(anchor!);
+
+      // Reload the bare session URL (the wide-screen Inspector auto-open
+      // replaces the same entry before the timeline mounts).
+      await page!.evaluate(() => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("inspector");
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `${url.pathname}${url.search}`,
+        );
+      });
+      await page!.reload({ waitUntil: "domcontentloaded" });
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expectAnchor(anchor!);
+
+      await page!.goBack();
+      await page!.waitForURL(/\/sessions$/);
+      await page!.goForward();
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 15_000 });
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expectAnchor(anchor!);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("keeps the reading row anchored across a panel width change", async () => {
+    const fixture = await installWindowTranscriptFixture(420);
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      await panel.evaluate((node) => {
+        node.scrollTop = 12000;
+      });
+      await page!.waitForTimeout(250);
+      const anchor = await page!.evaluate(() => {
+        const scroller = document.querySelector(".chat-panel")!;
+        const bounds = scroller.getBoundingClientRect();
+        const row = Array.from(
+          document.querySelectorAll<HTMLElement>(".chat-row"),
+        ).find((candidate) => {
+          const rect = candidate.getBoundingClientRect();
+          return rect.bottom > bounds.top + 1 && rect.top < bounds.bottom;
+        });
+        return row
+          ? {
+              key: row.dataset.transcriptKey ?? "",
+              top: row.getBoundingClientRect().top - bounds.top,
+              width: scroller.getBoundingClientRect().width,
+            }
+          : null;
+      });
+      expect(anchor).not.toBeNull();
+      await page!.setViewportSize({ width: 1024, height: 900 });
+      await expect
+        .poll(() =>
+          panel.evaluate((node) => node.getBoundingClientRect().width),
+        )
+        .not.toBe(anchor!.width);
+      await expect
+        .poll(() =>
+          page!.evaluate((value) => {
+            const scroller = document.querySelector(".chat-panel")!;
+            const bounds = scroller.getBoundingClientRect();
+            const row = document.querySelector<HTMLElement>(
+              `.chat-row[data-transcript-key="${value.key}"]`,
+            );
+            if (!row) return 999;
+            return Math.abs(
+              row.getBoundingClientRect().top - bounds.top - value.top,
+            );
+          }, anchor!),
+        )
+        .toBeLessThan(4);
+      expect(await page!.locator(".chat-row").count()).toBeLessThan(80);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("restores each entry anchor across same-session Inspector pushes", async () => {
+    const fixture = await installWindowTranscriptFixture(420);
+    try {
+      await page!.setViewportSize({ width: 1024, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      await panel.evaluate((node) => {
+        node.scrollTop = 12000;
+      });
+      await page!.waitForTimeout(250);
+      const anchor = await page!.evaluate(() => {
+        const scroller = document.querySelector(".chat-panel")!;
+        const bounds = scroller.getBoundingClientRect();
+        const row = Array.from(
+          document.querySelectorAll<HTMLElement>(".chat-row"),
+        ).find((candidate) => {
+          const rect = candidate.getBoundingClientRect();
+          return rect.bottom > bounds.top + 1 && rect.top < bounds.bottom;
+        });
+        return row
+          ? { key: row.dataset.transcriptKey ?? "", top: row.getBoundingClientRect().top - bounds.top }
+          : null;
+      });
+      expect(anchor).not.toBeNull();
+
+      // On overlay widths the Inspector pushes a same-session history entry.
+      await page!.getByRole("button", { name: /^Inspector/ }).click();
+      await page!.locator("#session-inspector").waitFor({ timeout: 10_000 });
+      expect(new URL(page!.url()).search).toContain("inspector=details");
+      await panel.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await page!.waitForTimeout(150);
+      await page!.goBack();
+      await expect
+        .poll(() => new URL(page!.url()).search)
+        .not.toContain("inspector");
+      await expect
+        .poll(() =>
+          page!.evaluate((value) => {
+            const scroller = document.querySelector(".chat-panel")!;
+            const bounds = scroller.getBoundingClientRect();
+            const row = document.querySelector<HTMLElement>(
+              `.chat-row[data-transcript-key="${value.key}"]`,
+            );
+            if (!row) return 999;
+            return Math.abs(
+              row.getBoundingClientRect().top - bounds.top - value.top,
+            );
+          }, anchor!),
+        )
+        .toBeLessThan(4);
+    } finally {
+      await page!.unroute(fixture.route);
+    }
+  });
+
+  it("stops loading older pages at the loaded-message ceiling", async () => {
+    const messages = Array.from({ length: 5000 }, (_, index) =>
+      windowTranscriptMessage(
+        `msg_ceiling_${index}_${index % 2 === 0 ? "u" : "a"}`,
+        `Message ${index}`,
+        Date.now() - (5000 - index) * 60_000,
+      ),
+    );
+    const requests: Array<{ cursor: string | null; limit: number }> = [];
+    const route = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(route, async (handler) => {
+      if (handler.request().method() !== "GET") {
+        await handler.continue();
+        return;
+      }
+      const url = new URL(handler.request().url());
+      const cursor = url.searchParams.get("cursor");
+      const limit = Number(url.searchParams.get("limit") ?? "200");
+      requests.push({ cursor, limit });
+      if (cursor === "older") {
+        // The older page is limited to the remaining allowance (150), not a
+        // full 200-message page, so the total lands exactly on the cap.
+        await handler.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: messages.slice(0, 150).reverse().slice(0, limit),
+            cursor: { next: "more" },
+          }),
+        });
+        return;
+      }
+      await handler.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: messages.slice(150).reverse(),
+          cursor: { next: "older" },
+        }),
+      });
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      const panel = page!.locator(".chat-panel");
+      await expect
+        .poll(
+          async () => {
+            await panel.evaluate((node) => {
+              node.scrollTop = 0;
+            });
+            return requests.length;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThanOrEqual(2);
+      await page!
+        .locator(".chat-history-ceiling")
+        .waitFor({ timeout: 10_000 });
+      expect(requests[1]?.limit).toBe(150);
+      const before = requests.length;
+      await panel.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await page!.waitForTimeout(300);
+      expect(requests.length).toBe(before);
+      expect(await page!.locator(".chat-row").count()).toBeLessThan(80);
+    } finally {
+      await page!.unroute(route);
     }
   });
 });
