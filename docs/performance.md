@@ -80,7 +80,12 @@ bytes. Keep these rules:
   a cold page.
 - **Bound polling and retries.** Idempotent GETs retry quick transport
   failures; timeouts are reserved for reads that already waited out the full
-  window. Hidden tabs skip polls, and idle shells do not poll.
+  window. Hidden tabs skip polls and close the live stream, resuming from the
+  saved cursor when visible. The G2 client also pauses its stream and poll
+  fallback while the page is hidden and the glasses report being in the
+  charging case; it resumes when either becomes active. Both live streams ask
+  for a 60-second keepalive; events still arrive immediately. Idle shells do
+  not poll.
 
 ## PR checklist
 

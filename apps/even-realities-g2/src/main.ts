@@ -119,6 +119,7 @@ import {
 import {
   deviceAwake,
   glassesStatusLabel,
+  shouldPauseConnection,
   type GlassesSnapshot,
 } from "./device";
 import { landingScreen, type LaunchSourceName } from "./launch";
@@ -438,6 +439,7 @@ let chatUpdateInFlight = false;
 let chatUpdateQueued = false;
 let eventController: AbortController | undefined;
 let eventStreamOpen = false;
+let connectionPaused = false;
 let eventRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * Keyed so a burst of updates coalesces to one refresh each, not one per event.
@@ -1986,6 +1988,7 @@ function applyDeviceStatus(status: {
   };
   deviceKnown = true;
   if (wasAwake && device.inCase === true && voiceActive) void cancelVoice();
+  syncConnectionActivity();
   if (state.screen === "settings") render();
 }
 
@@ -2190,7 +2193,7 @@ function flushEventSeq(): void {
 function startEventStream(): void {
   eventController?.abort();
   eventStreamOpen = false;
-  if (!client) return;
+  if (!client || connectionPaused) return;
   lastEventSeq = loadEventSeq();
   const controller = new AbortController();
   eventController = controller;
@@ -2389,12 +2392,39 @@ function stopPolling(): void {
 }
 
 /**
+ * The glasses bridge can keep this WebView alive in the background or while
+ * the phone screen is off. Pause network activity only when the page is hidden
+ * and the glasses are asleep; resume from the saved cursor as soon as either
+ * becomes active.
+ */
+function syncConnectionActivity(): void {
+  const paused = shouldPauseConnection(
+    document.visibilityState === "visible",
+    device,
+  );
+  if (paused === connectionPaused) return;
+  connectionPaused = paused;
+  if (paused) {
+    flushEventSeq();
+    stopPolling();
+    const active = eventController;
+    eventController = undefined;
+    eventStreamOpen = false;
+    active?.abort();
+    return;
+  }
+  if (!client) return;
+  pollDelay = POLL_MS;
+  startEventStream();
+}
+
+/**
  * Polling is a fallback for a dropped event stream, not a background rhythm.
  * It stops when the stream is live, and slows down when the glasses are in the
  * case or off the head.
  */
 function schedulePolling(delay = pollDelay): void {
-  if (pollTimer || !client) return;
+  if (connectionPaused || pollTimer || !client) return;
   pollTimer = setTimeout(() => {
     pollTimer = undefined;
     void pollOnce();
@@ -2402,7 +2432,7 @@ function schedulePolling(delay = pollDelay): void {
 }
 
 async function pollOnce(): Promise<void> {
-  if (!client || eventStreamOpen) return;
+  if (connectionPaused || !client || eventStreamOpen) return;
   const awake = deviceAwake(device, deviceKnown);
   if (awake) {
     if (state.screen === "inbox" || state.screen === "home") {
@@ -6610,9 +6640,14 @@ async function init(): Promise<void> {
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  syncConnectionActivity();
+});
+
 window.addEventListener("beforeunload", () => {
   stopPolling();
   flushEventSeq();
+  eventController?.abort();
   if (voiceTimer) clearTimeout(voiceTimer);
   if (voiceActive) void bridge?.audioControl(false);
   readAloud.stop();

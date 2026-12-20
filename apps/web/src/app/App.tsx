@@ -507,6 +507,7 @@ export function App() {
   );
   const [assistantAvailable, setAssistantAvailable] = useState(false);
   const lastSeq = useRef(loadEventSeq());
+  const eventSeqTimer = useRef<number | undefined>(undefined);
   const attentionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const seenAttention = useRef<Set<string>>(new Set());
   const soundSeeded = useRef(false);
@@ -520,6 +521,49 @@ export function App() {
   const inspectorPushed = useRef(false);
 
   useEffect(() => installSoundUnlock(), []);
+
+  const flushEventSeq = useCallback(() => {
+    if (eventSeqTimer.current !== undefined) {
+      window.clearTimeout(eventSeqTimer.current);
+      eventSeqTimer.current = undefined;
+    }
+    try {
+      if (lastSeq.current <= 0) localStorage.removeItem(EVENT_SEQ_KEY);
+      else localStorage.setItem(EVENT_SEQ_KEY, String(lastSeq.current));
+    } catch {
+      // Storage may be unavailable; replay still heals through resync.
+    }
+  }, []);
+
+  const scheduleEventSeqFlush = useCallback(() => {
+    if (eventSeqTimer.current !== undefined) return;
+    eventSeqTimer.current = window.setTimeout(() => {
+      eventSeqTimer.current = undefined;
+      flushEventSeq();
+    }, EVENT_SEQ_SAVE_MS);
+  }, [flushEventSeq]);
+
+  const rememberEventSeq = useCallback(
+    (seq: number) => {
+      if (!Number.isInteger(seq) || seq <= lastSeq.current) return;
+      lastSeq.current = seq;
+      scheduleEventSeqFlush();
+    },
+    [scheduleEventSeqFlush],
+  );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushEventSeq();
+    };
+    const onPageHide = () => flushEventSeq();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [flushEventSeq]);
 
   useEffect(() => {
     setAssistant(historyAssistant ?? null);
@@ -900,6 +944,11 @@ export function App() {
   const signOut = useCallback(() => {
     signingOut.current = true;
     didRefresh.current = false;
+    if (eventSeqTimer.current !== undefined) {
+      window.clearTimeout(eventSeqTimer.current);
+      eventSeqTimer.current = undefined;
+    }
+    lastSeq.current = 0;
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(EVENT_SEQ_KEY);
     clearRouteCache();
@@ -1062,7 +1111,7 @@ export function App() {
         // The snapshot is current through this event sequence, so the stream
         // can resume here instead of replaying stale events or resyncing.
         lastSeq.current = snap.health.eventSeq;
-        rememberEventSeq(lastSeq.current);
+        scheduleEventSeqFlush();
         setAuth("signed-in");
         const applied = applySnapshotData(snap);
         if (!cancelled) {
@@ -1100,75 +1149,111 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [token, applySnapshotData, loadSnapshot, signOut]);
+  }, [token, applySnapshotData, loadSnapshot, scheduleEventSeqFlush, signOut]);
 
   useEffect(() => {
     if (auth !== "signed-in" || !client) return;
-    const controller = new AbortController();
-    setConnection("connecting");
+    let disposed = false;
+    // Background tabs do not need a live SSE radio wakeup: Web Push covers
+    // notifications, and this tab resumes from the saved cursor when visible.
+    let paused = document.visibilityState !== "visible";
+    let controller: AbortController | undefined;
 
-    void client
-      .startEvents({
-        after: lastSeq.current,
-        signal: controller.signal,
-        onStatus: setConnection,
-        onEvent: (event) => {
-          const nextSeq = Math.max(lastSeq.current, event.seq);
-          if (nextSeq !== lastSeq.current) {
-            lastSeq.current = nextSeq;
-            rememberEventSeq(nextSeq);
-          }
-          setHealth((current) =>
-            current ? { ...current, eventSeq: Math.max(current.eventSeq, event.seq) } : current,
-          );
-          setEvents((current) => [event, ...current].slice(0, 100));
-          if (event.type === "resync") {
-            void loadSnapshot(client).catch(() => undefined);
-          }
-          if (
-            event.type.startsWith("attention.") ||
-            event.type === "automation.approval"
-          ) {
-            if (attentionTimer.current) clearTimeout(attentionTimer.current);
-            attentionTimer.current = setTimeout(() => {
-              void Promise.all([
-                client.attention(),
-                client.automationApprovals().catch(() => []),
-              ])
-                .then(([page, approvals]) => {
-                  setAttentionCount(page.data.length);
-                  setApprovalCount(approvals.length);
-                  setAttentionItems(page.data);
-                  setApprovalItems(approvals);
-                  applyAttentionCues(page.data, approvals);
-                })
-                .catch(() => undefined);
-            }, 250);
-          }
-          if (event.type === "provider.status") {
-            const provider = (event.data as { provider?: Provider }).provider;
-            if (provider) {
-              setProviders((current) =>
-                current.map((item) =>
-                  item.id === provider.id ? provider : item,
-                ),
-              );
+    const connect = () => {
+      if (disposed || paused) return;
+      controller?.abort();
+      const active = new AbortController();
+      controller = active;
+      setConnection("connecting");
+
+      void client
+        .startEvents({
+          after: lastSeq.current,
+          // Events still arrive immediately; the keepalive is only liveness.
+          heartbeatMs: 60_000,
+          signal: active.signal,
+          onStatus: (status) => {
+            if (disposed || paused || controller !== active) return;
+            setConnection(status);
+          },
+          onEvent: (event) => {
+            if (disposed || paused || controller !== active) return;
+            rememberEventSeq(event.seq);
+            setHealth((current) =>
+              current ? { ...current, eventSeq: Math.max(current.eventSeq, event.seq) } : current,
+            );
+            setEvents((current) => [event, ...current].slice(0, 100));
+            if (event.type === "resync") {
+              void loadSnapshot(client).catch(() => undefined);
             }
-          }
-        },
-      })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return;
-        setConnection("closed");
-        if (reason instanceof HubError && reason.status === 401) signOut();
-        else setError(reason instanceof Error ? reason.message : "Event stream failed");
-      });
-
-    return () => {
-      controller.abort();
-      if (attentionTimer.current) clearTimeout(attentionTimer.current);
+            if (
+              event.type.startsWith("attention.") ||
+              event.type === "automation.approval"
+            ) {
+              if (attentionTimer.current) clearTimeout(attentionTimer.current);
+              attentionTimer.current = setTimeout(() => {
+                void Promise.all([
+                  client.attention(),
+                  client.automationApprovals().catch(() => []),
+                ])
+                  .then(([page, approvals]) => {
+                    setAttentionCount(page.data.length);
+                    setApprovalCount(approvals.length);
+                    setAttentionItems(page.data);
+                    setApprovalItems(approvals);
+                    applyAttentionCues(page.data, approvals);
+                  })
+                  .catch(() => undefined);
+              }, 250);
+            }
+            if (event.type === "provider.status") {
+              const provider = (event.data as { provider?: Provider }).provider;
+              if (provider) {
+                setProviders((current) =>
+                  current.map((item) =>
+                    item.id === provider.id ? provider : item,
+                  ),
+                );
+              }
+            }
+          },
+        })
+        .catch((reason: unknown) => {
+          if (active.signal.aborted || disposed || paused || controller !== active) return;
+          setConnection("closed");
+          if (reason instanceof HubError && reason.status === 401) signOut();
+          else setError(reason instanceof Error ? reason.message : "Event stream failed");
+        });
     };
-  }, [auth, applyAttentionCues, client, loadSnapshot, signOut]);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (!paused) return;
+        paused = false;
+        connect();
+        return;
+      }
+      paused = true;
+      const active = controller;
+      controller = undefined;
+      active?.abort();
+      if (attentionTimer.current) {
+        window.clearTimeout(attentionTimer.current);
+        attentionTimer.current = undefined;
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    connect();
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      const active = controller;
+      controller = undefined;
+      active?.abort();
+      if (attentionTimer.current) window.clearTimeout(attentionTimer.current);
+    };
+  }, [auth, applyAttentionCues, client, loadSnapshot, rememberEventSeq, signOut]);
 
   const handleConnect = async (nextToken: string) => {
     setLoginBusy(true);
@@ -1912,6 +1997,8 @@ const FIELD_SIZING_SUPPORTED =
   CSS.supports("field-sizing", "content");
 
 const EVENT_SEQ_KEY = "oktoso-event-seq";
+/** Batch cursor writes; one storage write per burst instead of per event. */
+const EVENT_SEQ_SAVE_MS = 5_000;
 /** Small first page keeps a cold open light on a high-latency link. */
 const MESSAGE_PAGE_SIZE = 50;
 /** Older pages and locate scans stay at the provider maximum. */
@@ -1936,13 +2023,6 @@ function loadEventSeq(): number {
   }
 }
 
-function rememberEventSeq(seq: number): void {
-  try {
-    localStorage.setItem(EVENT_SEQ_KEY, String(seq));
-  } catch {
-    // Storage may be unavailable; replay still heals through resync.
-  }
-}
 const MAX_DICTATION_MS = 120_000;
 
 type DraftStatus = "idle" | "saving" | "saved" | "error";

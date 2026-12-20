@@ -20,6 +20,19 @@ export function deviceAwake(snapshot: GlassesSnapshot, known: boolean): boolean 
   return true;
 }
 
+/**
+ * Pause only on the positive charging-case signal. Wear detection can be
+ * unreliable, so it must never stop the stream while the glasses might still
+ * be in use. When the page is hidden and the glasses are in the charging case,
+ * neither surface can show live updates.
+ */
+export function shouldPauseConnection(
+  pageVisible: boolean,
+  snapshot: GlassesSnapshot,
+): boolean {
+  return !pageVisible && snapshot.inCase === true && snapshot.charging === true;
+}
+
 /** One line for the Settings body; empty until the host reports a battery. */
 export function glassesStatusLabel(
   snapshot: GlassesSnapshot,
