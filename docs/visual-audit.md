@@ -4877,9 +4877,12 @@ e2e and unit suites cover the panel and streaming formatter paths.
 hub exposes `speech.capabilities` (`voiceInstruct`, `voiceGender`, `streaming`)
 and persists `speech.instruct`. Qwen engines advertise voice instructions and
 gender metadata: the panel shows a `Voice instruction` textarea and, after
-`Load voices`, selectable voice pills with `Female`/`Male` labels. Kokoro and
-other basic engines keep the editable Voice datalist with no instruction field
-and no gender labels. The Qwen sidecar's `/v1/audio/voices` carries each
+`Load voices`, selectable voice pills with `Female`/`Male` labels. Kokoro adds
+Chinese/Japanese voice select menus and shows no instruction field or gender
+labels. All model fields in the Assistant settings panels and the Even G2
+reply panel are native select menus populated from their endpoint, with the
+saved model retained if the list is empty or stale; no model field uses a
+datalist combo box. The Qwen sidecar's `/v1/audio/voices` carries each
 preset's gender; the hub only forwards it when the capability is present and
 sends `instruct` on Qwen speech requests. Audio and tab caches include the
 instruction in their key. `Preview voice` saves the panel (including a

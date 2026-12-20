@@ -529,8 +529,7 @@
         <label for="reply-base-url">OpenAI-compatible base URL</label>
         <input id="reply-base-url" type="url" placeholder="https://host/v1" autocomplete="off" spellcheck="false" />
         <label for="reply-model">Model</label>
-        <input id="reply-model" type="text" list="reply-model-options" placeholder="4B model" autocomplete="off" spellcheck="false" />
-        <datalist id="reply-model-options"></datalist>
+        <select id="reply-model"></select>
         <label for="reply-timeout">Timeout (ms)</label>
         <input id="reply-timeout" type="number" min="1000" max="60000" value="8000" />
         <label for="reply-api-key"><span id="reply-key-note">API key (optional)</span></label>

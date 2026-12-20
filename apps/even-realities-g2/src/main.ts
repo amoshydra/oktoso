@@ -532,8 +532,7 @@ const replyEnabled = byId<HTMLInputElement>("reply-enabled");
 const replyFields = byId<HTMLDivElement>("reply-fields");
 const replyDisableThinking = byId<HTMLInputElement>("reply-disable-thinking");
 const replyBaseUrl = byId<HTMLInputElement>("reply-base-url");
-const replyModel = byId<HTMLInputElement>("reply-model");
-const replyModelOptions = byId<HTMLDataListElement>("reply-model-options");
+const replyModel = byId<HTMLSelectElement>("reply-model");
 const replyTimeout = byId<HTMLInputElement>("reply-timeout");
 const replyKeyNote = byId<HTMLSpanElement>("reply-key-note");
 const replyApiKey = byId<HTMLInputElement>("reply-api-key");
@@ -6271,7 +6270,7 @@ function setupPhone(): void {
       replyEnabled.checked = config.enabled;
       replyDisableThinking.checked = config.disableThinking;
       replyBaseUrl.value = config.baseUrl;
-      replyModel.value = config.model;
+      ensureReplyModelOption(config.model);
       replyTimeout.value = String(config.timeoutMs);
       replyApiKey.value = "";
     }
@@ -6437,6 +6436,35 @@ function syncReplySettingsFields(): void {
   }
 }
 
+function ensureReplyModelOption(value: string): void {
+  const model = value.trim();
+  if (
+    model &&
+    ![...replyModel.options].some((option) => option.value === model)
+  ) {
+    replyModel.append(new Option(model, model));
+  }
+  if (
+    !model &&
+    ![...replyModel.options].some((option) => option.value === "")
+  ) {
+    replyModel.prepend(new Option("Select a model", ""));
+  }
+  replyModel.value = model;
+}
+
+function setReplyModelOptions(models: string[]): void {
+  const current = replyModel.value.trim();
+  const values =
+    current && !models.includes(current) ? [current, ...models] : [...models];
+  const placeholder = current ? [] : [new Option("Select a model", "")];
+  replyModel.replaceChildren(
+    ...placeholder,
+    ...values.map((model) => new Option(model, model)),
+  );
+  replyModel.value = current;
+}
+
 function fillReplySettings(view: AssistantView): void {
   replySettingsView = view;
   const separate = Boolean(view.g2Reply);
@@ -6445,7 +6473,7 @@ function fillReplySettings(view: AssistantView): void {
   replyEnabled.checked = config.enabled;
   replyDisableThinking.checked = config.disableThinking;
   replyBaseUrl.value = config.baseUrl;
-  replyModel.value = config.model;
+  ensureReplyModelOption(config.model);
   replyTimeout.value = String(config.timeoutMs);
   replyApiKey.value = "";
   syncReplySettingsFields();
@@ -6520,13 +6548,7 @@ async function loadReplyModels(): Promise<void> {
   replyStatus.className = "status";
   try {
     const result = await client.assistantModels("reply-g2");
-    replyModelOptions.replaceChildren(
-      ...result.data.map((model) => {
-        const option = document.createElement("option");
-        option.value = model;
-        return option;
-      }),
-    );
+    setReplyModelOptions(result.data);
     replyStatus.textContent = `Loaded ${result.data.length} model${result.data.length === 1 ? "" : "s"}.`;
   } catch (error) {
     replyStatus.textContent = failureMessage(error);

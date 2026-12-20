@@ -168,15 +168,16 @@ reply's language instead of translating it.
   instruction` textarea (saved as `speech.instruct`, passed as the request
   `instruct` when non-empty) and, after loading voices, selectable voice pills
   with the engine-provided `Female`/`Male` label. Kokoro and other basic
-  engines show neither the instruction field nor gender labels, and the voice
-  field remains the editable datalist.
+  engines show neither the instruction field nor gender labels. The Voice
+  field is a select menu populated from the engine; any saved voice remains an
+  option while the list is empty or stale.
 - `GET /api/v1/speech/voices` asks the configured engine for its voice list
   (`GET {baseUrl}/audio/voices`) and returns `{ "data": [{ "id": "...",
   "name": "...", "gender": "female" | "male" }] }`. `gender` is optional and
   only included when the configured engine advertises voice-gender metadata;
-  the hub strips it for Kokoro. Settings uses the list for the Voice datalist
-  (and capability-gated voice pills for Qwen); the field stays free text so an
-  engine with no list endpoint still works.
+  the hub strips it for Kokoro. Settings uses the list for the Voice select
+  menu (and capability-gated voice pills for Qwen), and Kokoro adds the
+  Chinese/Japanese language voice select menus described above.
 - The prepare, stream, audio, and voice routes require the `speech` scope. Phone and G2
   tokens have it; G2 plays through the phone because the glasses SDK exposes
   only microphone input, not speaker output.

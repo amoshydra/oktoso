@@ -2019,8 +2019,31 @@ describe("G2 hosted app", () => {
       .poll(() => current.locator("#reply-fields").isVisible())
       .toBe(true);
     await current.locator("#reply-base-url").fill("https://g2.example/v1");
-    await current.locator("#reply-model").fill("glass-model");
+    await current.route(
+      "**/api/v1/settings/assistant/reply-g2/models",
+      (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              data: ["glass-model", "other-model"],
+              baseUrl: "https://g2.example/v1",
+            },
+          }),
+        }),
+    );
     try {
+      expect(
+        await current
+          .locator("#reply-model")
+          .evaluate((element) => element.tagName),
+      ).toBe("SELECT");
+      await current.locator("#reply-models").click();
+      await current
+        .getByText("Loaded 2 models.")
+        .waitFor({ state: "visible" });
+      await current.locator("#reply-model").selectOption("glass-model");
       await current.locator("#reply-save").click();
       await current.getByText("Reply suggestions saved.").waitFor();
       const response = await current.request.get(
@@ -2036,6 +2059,7 @@ describe("G2 hosted app", () => {
         model: "glass-model",
       });
     } finally {
+      await current.unroute("**/api/v1/settings/assistant/reply-g2/models");
       await current.request.put(
         `${BASE_URL}/api/v1/settings/assistant/reply-g2`,
         {

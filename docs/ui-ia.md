@@ -731,8 +731,9 @@ The Artifacts panel is a read-only glance at what the agent read, wrote, or edit
 - Pairing links are generic. The app declares its profile when exchanging the code: the G2 app requests `g2`, while a phone/browser defaults to `phone`. You do not choose a profile while pairing. A G2 link cannot be upgraded to `phone`. G2 cannot edit providers, general settings, or automation configuration; it can update only its own reply-suggestion override through the dedicated reply-scoped route.
 - **Assistant agent** is the first panel in the `Assistant` section: enable, allow confirmed
   writes, base URL, model, context messages, timeout, and a masked API key.
-  `Load models` fills the model datalist; `Test connection` checks the unsaved
-  values; `Save` persists. The config file seeds it on first boot.
+  Model is a select menu auto-loaded from the endpoint and refreshed by
+  `Load models`; `Test connection` checks the unsaved values; `Save` persists.
+  The config file seeds it on first boot.
 - **Reply assistance** follows. It uses the same form as the other endpoint
   panels: enable, thinking toggle, base URL, model, timeout, masked API key,
   `Load models`, and `Save`, and controls only the web/laptop composer. The
@@ -751,8 +752,8 @@ The Artifacts panel is a read-only glance at what the agent read, wrote, or edit
   rewrite model` select chooses `Reply assistance model` (inherits the Reply
   assistance endpoint and model when it is enabled) or `Dedicated rewrite
   model`. The dedicated option reveals rewrite thinking toggle, base URL,
-  model with datalist, timeout, masked API key, and a `Load rewrite models`
-  action, so rewriting can stay on while reply suggestions are off. The copy
+  model select menu with `Load models`, timeout, masked API key, so rewriting
+  can stay on while reply suggestions are off. The copy
   explains that block code and tables are skipped, inline code and URLs are
   kept, the formatter supplies spoken versions when it is available, and the
   hub never stores the audio or exposes the engine key to the browser. `Load

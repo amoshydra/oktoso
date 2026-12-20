@@ -186,15 +186,41 @@ const PANEL_LABEL: Record<AssistantTarget, string> = {
   speech: "Voice output",
 };
 
+function ModelSelect(props: {
+  id?: string;
+  value: string;
+  models: string[];
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { id, value, models, disabled = false, onChange } = props;
+  const options =
+    value && !models.includes(value) ? [value, ...models] : models;
+  return (
+    <select
+      id={id}
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    >
+      {!value ? <option value="">Select a model</option> : null}
+      {options.map((model) => (
+        <option value={model} key={model}>
+          {model}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function ReplyFields(props: {
   value: ReplyForm;
   onChange: (update: (current: ReplyForm) => ReplyForm) => void;
   models: string[];
-  listId: string;
   hasApiKey: boolean;
   disabled?: boolean;
 }) {
-  const { value, onChange, models, listId, hasApiKey, disabled = false } = props;
+  const { value, onChange, models, hasApiKey, disabled = false } = props;
   return (
     <div className="form-grid">
       <label className="check-field span-2">
@@ -239,21 +265,14 @@ function ReplyFields(props: {
       </label>
       <label className="form-field">
         <span>Model</span>
-        <input
+        <ModelSelect
           value={value.model}
+          models={models}
           disabled={disabled}
-          list={listId}
-          placeholder="4B model"
-          onChange={(event) => {
-            const model = (event.currentTarget as HTMLInputElement).value;
-            onChange((current) => ({ ...current, model }));
-          }}
+          onChange={(model) =>
+            onChange((current) => ({ ...current, model }))
+          }
         />
-        <datalist id={listId}>
-          {models.map((model) => (
-            <option value={model} key={model} />
-          ))}
-        </datalist>
       </label>
       <label className="form-field">
         <span>Timeout (ms)</span>
@@ -393,6 +412,26 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         apiKey: "",
       });
       setFormatter(speechFormatterFormFrom(next.speech.formatter));
+      if (next.agent?.enabled && next.agent.baseUrl.trim()) {
+        void loadModels("agent", { silent: true });
+      }
+      if (next.reply.enabled && next.reply.baseUrl.trim()) {
+        void loadModels("reply", { silent: true });
+      }
+      if (
+        next.transcription.enabled &&
+        next.transcription.baseUrl.trim()
+      ) {
+        void loadModels("transcription", { silent: true });
+      }
+      if (
+        next.speech.enabled &&
+        next.speech.summarize &&
+        next.speech.formatter.source === "custom" &&
+        next.speech.formatter.baseUrl.trim()
+      ) {
+        void loadModels("speech-formatter", { silent: true });
+      }
       if (next.speech.enabled) void loadVoices({ silent: true });
     } catch (reason) {
       setLoadError(
@@ -537,13 +576,33 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       if (target === "agent") {
         setAgent((current) => ({ ...current, apiKey: "" }));
         setClearAgentKey(false);
+        if (next.agent?.enabled && next.agent.baseUrl.trim()) {
+          void loadModels("agent", { silent: true });
+        }
       } else if (target === "reply") {
         setReply((current) => ({ ...current, apiKey: "" }));
+        if (next.reply.enabled && next.reply.baseUrl.trim()) {
+          void loadModels("reply", { silent: true });
+        }
       } else if (target === "transcription") {
         setTranscription((current) => ({ ...current, apiKey: "" }));
+        if (
+          next.transcription.enabled &&
+          next.transcription.baseUrl.trim()
+        ) {
+          void loadModels("transcription", { silent: true });
+        }
       } else {
         setSpeech((current) => ({ ...current, apiKey: "" }));
         setFormatter((current) => ({ ...current, apiKey: "" }));
+        if (
+          next.speech.enabled &&
+          next.speech.summarize &&
+          next.speech.formatter.source === "custom" &&
+          next.speech.formatter.baseUrl.trim()
+        ) {
+          void loadModels("speech-formatter", { silent: true });
+        }
         if (next.speech.enabled) void loadVoices({ silent: true });
       }
       return next;
@@ -566,8 +625,11 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       | "reply"
       | "transcription"
       | "speech-formatter",
+    options: { silent?: boolean } = {},
   ) => {
-    setFeedback((current) => ({ ...current, [target]: {} }));
+    if (!options.silent) {
+      setFeedback((current) => ({ ...current, [target]: {} }));
+    }
     try {
       const result = await props.client.assistantModels(target);
       let notice = "";
@@ -584,11 +646,13 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         setTranscriptionModels(result.data);
         notice = `Loaded ${result.data.length} transcription model${result.data.length === 1 ? "" : "s"}.`;
       }
+      if (options.silent) return;
       setFeedback((current) => ({
         ...current,
         [target]: { notice },
       }));
     } catch (reason) {
+      if (options.silent) return;
       setFeedback((current) => ({
         ...current,
         [target]: {
@@ -828,20 +892,13 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           </label>
           <label className="form-field">
             <span>Model</span>
-            <input
+            <ModelSelect
               value={agent.model}
-              list="agent-model-options"
-              placeholder="Model id"
-              onChange={(event) => {
-                const model = (event.currentTarget as HTMLInputElement).value;
-                setAgent((current) => ({ ...current, model }));
-              }}
+              models={agentModels}
+              onChange={(model) =>
+                setAgent((current) => ({ ...current, model }))
+              }
             />
-            <datalist id="agent-model-options">
-              {agentModels.map((model) => (
-                <option value={model} key={model} />
-              ))}
-            </datalist>
           </label>
           <label className="form-field">
             <span>Context messages</span>
@@ -980,7 +1037,6 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           value={reply}
           onChange={(update) => setReply(update)}
           models={replyModels}
-          listId="reply-model-options"
           hasApiKey={Boolean(view?.reply.hasApiKey)}
         />
         <div className="form-actions">
@@ -1054,20 +1110,13 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           </label>
           <label className="form-field">
             <span>Model</span>
-            <input
+            <ModelSelect
               value={transcription.model}
-              list="transcription-model-options"
-              placeholder="whisper-large-v3"
-              onChange={(event) => {
-                const model = (event.currentTarget as HTMLInputElement).value;
-                setTranscription((current) => ({ ...current, model }));
-              }}
+              models={transcriptionModels}
+              onChange={(model) =>
+                setTranscription((current) => ({ ...current, model }))
+              }
             />
-            <datalist id="transcription-model-options">
-              {transcriptionModels.map((model) => (
-                <option value={model} key={model} />
-              ))}
-            </datalist>
           </label>
           <label className="form-field">
             <span>Timeout (ms)</span>
@@ -1550,23 +1599,14 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
                         Load models
                       </button>
                     </div>
-                    <input
+                    <ModelSelect
                       id="speech-formatter-model"
                       value={formatter.model}
-                      list="speech-formatter-model-options"
-                      placeholder="Model id"
-                      onChange={(event) => {
-                        const model = (
-                          event.currentTarget as HTMLInputElement
-                        ).value;
-                        setFormatter((current) => ({ ...current, model }));
-                      }}
+                      models={formatterModels}
+                      onChange={(model) =>
+                        setFormatter((current) => ({ ...current, model }))
+                      }
                     />
-                    <datalist id="speech-formatter-model-options">
-                      {formatterModels.map((model) => (
-                        <option value={model} key={model} />
-                      ))}
-                    </datalist>
                   </div>
                   <label className="form-field">
                     <span>Rewrite timeout (ms)</span>
