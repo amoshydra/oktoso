@@ -3,6 +3,7 @@ import type {
   CreateSessionInput,
   EditMessageInput,
   ForkInput,
+  Message,
   MessagePage,
   MessagesQuery,
   ProviderOptions,
@@ -601,15 +602,19 @@ export class SessionService {
 
     try {
       const signal = operationSignal(this.registry, adapter.id, 15_000);
-      const session = this.applyReadMarker(
-        await adapter.getSession(ref, signal),
-      );
-      if (adapter.capabilities?.workspace && adapter.workspaceStatus) {
-        const workspace = await adapter
-          .workspaceStatus(ref, signal)
-          .catch(() => undefined);
-        if (workspace) session.workspace = workspace;
-      }
+      // The workspace probe only needs the ref; run it alongside the session
+      // read instead of adding a second provider round trip.
+      const sessionPromise = adapter.getSession(ref, signal);
+      const workspacePromise =
+        adapter.capabilities?.workspace && adapter.workspaceStatus
+          ? adapter.workspaceStatus(ref, signal).catch(() => undefined)
+          : Promise.resolve(undefined);
+      const [rawSession, workspace] = await Promise.all([
+        sessionPromise,
+        workspacePromise,
+      ]);
+      const session = this.applyReadMarker(rawSession);
+      if (workspace) session.workspace = workspace;
       const archive = this.archiveRecord(ref);
       if (archive) {
         if (session.workspace?.state === "attached") {
@@ -862,11 +867,10 @@ export class SessionService {
       return { data: [], cursor: { next: null, previous: null } };
     }
     this.assertProviderAvailable(adapter.id);
-    const page = await adapter.getMessages(
-      ref,
-      query,
-      operationSignal(this.registry, adapter.id, 15_000),
-    );
+    const signal = operationSignal(this.registry, adapter.id, 15_000);
+    const page = query.after
+      ? await this.messagesAfter(adapter, ref, query, signal)
+      : await adapter.getMessages(ref, query, signal);
     // Write-through only. A cache failure must never fail a transcript read,
     // and the provider response is what the client sees.
     const session = this.sessions.get(ref);
@@ -880,6 +884,52 @@ export class SessionService {
       });
     }
     return page;
+  }
+
+  /**
+   * Return only messages newer than `after` without exposing a new provider
+   * cursor shape. Providers stay authoritative: we walk backwards from the
+   * newest page until the anchor is found, bounded so an unknown anchor cannot
+   * scan a whole history.
+   */
+  private async messagesAfter(
+    adapter: ProviderAdapter,
+    ref: string,
+    query: MessagesQuery,
+    signal: AbortSignal,
+  ): Promise<MessagePage> {
+    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+    const collected: Message[] = [];
+    let cursor: string | undefined;
+    for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+      const page = await adapter.getMessages(
+        ref,
+        {
+          limit: 200,
+          order: "desc",
+          ...(cursor ? { cursor } : {}),
+        },
+        signal,
+      );
+      const anchorIndex = page.data.findIndex(
+        (message) => message.id === query.after,
+      );
+      if (anchorIndex >= 0) {
+        collected.push(
+          ...page.data.slice(0, query.includeLast ? anchorIndex + 1 : anchorIndex),
+        );
+        break;
+      }
+      collected.push(...page.data);
+      if (collected.length >= limit) break;
+      cursor = page.cursor.next ?? undefined;
+      if (!cursor || page.data.length === 0) break;
+    }
+    const newestFirst = collected.slice(0, limit);
+    return {
+      data: query.order === "asc" ? [...newestFirst].reverse() : newestFirst,
+      cursor: { next: null, previous: null },
+    };
   }
 
   /**

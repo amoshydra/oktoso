@@ -165,7 +165,9 @@ export function OverviewShells(props: {
   const live = shells.some((shell) => shell.status === "running");
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => void refresh(false), POLL_MS);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(false);
+    }, POLL_MS);
     return () => clearInterval(timer);
   }, [live, refresh]);
 

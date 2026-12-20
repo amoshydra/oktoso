@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@amoshydra/oktoso-contracts";
-import { mergeLatestPage, mergeMessageUpdates } from "./message-order";
+import {
+  applyMessageDeltas,
+  mergeLatestPage,
+  mergeMessageUpdates,
+} from "./message-order";
 
 const NOW = 1_800_000_000_000;
 
@@ -158,5 +162,44 @@ describe("mergeMessageUpdates", () => {
   it("returns the current transcript when there are no updates", () => {
     const current = [message("a", "user", NOW)];
     expect(mergeMessageUpdates(current, [])).toEqual(current);
+  });
+});
+
+describe("applyMessageDeltas", () => {
+  it("applies streaming appends in place without reordering", () => {
+    const first = message("a", "user", NOW, "A");
+    const second = message("b", "assistant", NOW, "Hello");
+    const third = message("c", "user", NOW + 1, "C");
+
+    const merged = applyMessageDeltas([first, second, third], [
+      {
+        messageID: "b",
+        ops: [
+          {
+            op: "append",
+            index: 0,
+            field: "text",
+            offset: 5,
+            value: " world",
+          },
+        ],
+        streaming: true,
+      },
+    ]);
+
+    expect(ids(merged)).toEqual(["a", "b", "c"]);
+    expect(merged[1]?.parts).toEqual([
+      { type: "text", text: "Hello world" },
+    ]);
+    expect(merged[1]?.streaming).toBe(true);
+  });
+
+  it("ignores a delta for a message that is not loaded", () => {
+    const current = [message("a", "user", NOW)];
+    expect(
+      applyMessageDeltas(current, [
+        { messageID: "missing", ops: [], streaming: true },
+      ]),
+    ).toBe(current);
   });
 });

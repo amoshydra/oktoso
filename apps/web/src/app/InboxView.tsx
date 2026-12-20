@@ -118,7 +118,9 @@ export function InboxView(props: {
 
   useEffect(() => {
     void load(hydrated ? "revalidate" : "initial");
-    const timer = setInterval(() => void load("silent"), 15_000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load("silent");
+    }, 60_000);
     return () => clearInterval(timer);
   }, [props.client]);
 

@@ -40,6 +40,87 @@ function makeRegistry(adapters: ProviderAdapter[]): ProviderRegistry {
 }
 
 
+describe("SessionService.messages after", () => {
+  it("returns only messages newer than the anchor", async () => {
+    const calls: unknown[] = [];
+    const page = (ids: string[], next: string | null = null) => ({
+      data: ids.map((id) => ({
+        id,
+        sessionRef: "test:ses_a",
+        role: "assistant" as const,
+        parts: [{ type: "text" as const, text: id }],
+        createdAt: 1,
+      })),
+      cursor: { previous: null, next },
+    });
+    const adapter = {
+      id: "test",
+      getMessages: vi.fn(async (_ref, query) => {
+        calls.push(query);
+        if (query.cursor === "older") return page(["m1", "m2"]);
+        return page(["m5", "m4", "m3"], "older");
+      }),
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger);
+
+    const result = await service.messages("test:ses_a", {
+      after: "m3",
+      order: "desc",
+      limit: 50,
+    });
+
+    expect(result.data.map((message) => message.id)).toEqual(["m5", "m4"]);
+    expect(result.cursor).toEqual({ next: null, previous: null });
+    expect(calls[0]).toMatchObject({ limit: 200, order: "desc" });
+
+    const withAnchor = await service.messages("test:ses_a", {
+      after: "m3",
+      includeLast: true,
+      order: "desc",
+      limit: 50,
+    });
+    expect(withAnchor.data.map((message) => message.id)).toEqual([
+      "m5",
+      "m4",
+      "m3",
+    ]);
+  });
+
+  it("pages backwards when the anchor is on an older page", async () => {
+    const page = (ids: string[], next: string | null = null) => ({
+      data: ids.map((id) => ({
+        id,
+        sessionRef: "test:ses_a",
+        role: "assistant" as const,
+        parts: [{ type: "text" as const, text: id }],
+        createdAt: 1,
+      })),
+      cursor: { previous: null, next },
+    });
+    const adapter = {
+      id: "test",
+      getMessages: vi.fn(async (_ref, query) =>
+        query.cursor
+          ? page(["m1", "m0"])
+          : page(["m3", "m2"], "older"),
+      ),
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger);
+
+    const result = await service.messages("test:ses_a", {
+      after: "m0",
+      order: "desc",
+      limit: 10,
+    });
+
+    expect(result.data.map((message) => message.id)).toEqual([
+      "m3",
+      "m2",
+      "m1",
+    ]);
+  });
+});
+
 describe("SessionService.compact", () => {
   it("refuses to compact a running session", async () => {
     const session = makeSession({

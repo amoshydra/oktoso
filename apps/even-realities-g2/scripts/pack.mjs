@@ -5,17 +5,24 @@ import { resolve } from "node:path";
 
 const manifestPath = resolve("app.json");
 const generatedManifestPath = resolve(".app.pack.json");
-const hubOrigin = process.env.HUB_ORIGIN?.trim();
+const rawHubOrigins = [
+  ...(process.env.HUB_ORIGIN ? [process.env.HUB_ORIGIN] : []),
+  ...(process.env.HUB_ORIGINS ? process.env.HUB_ORIGINS.split(",") : []),
+]
+  .map((value) => value.trim())
+  .filter(Boolean);
 
 let manifestToPack = manifestPath;
 
 try {
-  if (hubOrigin) {
-    let origin;
-    try {
-      origin = new URL(hubOrigin).origin;
-    } catch {
-      throw new Error(`HUB_ORIGIN is not a valid URL: ${hubOrigin}`);
+  if (rawHubOrigins.length > 0) {
+    const origins = [];
+    for (const raw of rawHubOrigins) {
+      try {
+        origins.push(new URL(raw).origin);
+      } catch {
+        throw new Error(`HUB_ORIGIN is not a valid URL: ${raw}`);
+      }
     }
 
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -26,13 +33,15 @@ try {
       throw new Error("app.json has no network permission to configure");
     }
 
-    network.whitelist = [origin, "http://127.0.0.1:8787"];
+    network.whitelist = [
+      ...new Set([...origins, "http://127.0.0.1:8787"]),
+    ];
     writeFileSync(
       generatedManifestPath,
       `${JSON.stringify(manifest, null, 2)}\n`,
     );
     manifestToPack = generatedManifestPath;
-    console.log(`Packing with hub origin ${origin}`);
+    console.log(`Packing with hub origins ${origins.join(", ")}`);
   } else {
     console.warn(
       "HUB_ORIGIN is not set; packing the placeholder whitelist from app.json",

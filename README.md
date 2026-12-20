@@ -164,6 +164,8 @@ With the packaged CLI, that is `npx @amoshydra/oktoso pair`. It prints one-time 
 node dist/hub.js --pair
 ```
 
+In an interactive terminal the `pair` command opens the same pairing TUI panel and waits for keys: `c` copies the link, `t` copies the code, `p` creates a new link, `o` opens it, and `esc` or `Ctrl+C` quits. With `--plain`, `--log-json`, `HUB_TUI=0`, or a non-TTY stdout it prints the one-shot panel and exits.
+
 When the terminal is a TTY and there is a LAN address, the command also prints a **Scan to pair** QR code. Scan it with the phone camera to open the confirmation page. On supported secure-context browsers, the login screen also offers **Scan pairing QR** using the browser Barcode Detection API. On plain-HTTP LAN origins or browsers without that API, use the phone camera app instead.
 
 Use `--url https://hub.example.com` when the hub is behind a proxy. The CLI authenticates with the owner token from the config and must run on a host that can reach the hub. If the hub is bound to a loopback address, bind `0.0.0.0` or pass `--url` to pair another device. If you start the hub with `HUB_HOST` or `HUB_PORT` overrides, pass the same variables to the `pair` command so the printed links match. For the dev configuration, use `pnpm pair:dev`.
@@ -229,12 +231,12 @@ Keys:
 - `l` — toggle activity and logs; `j`/`k` scroll
 - `r` — re-check providers and refresh caches
 - `o` — open the web UI, or the pairing link while the modal is open
-- `c` — copy the pairing link or the first-run owner token
+- `c` — copy the pairing command on the dashboard/help, the pairing link in the pairing modal, or the first-run owner token in setup
 - `t` — copy only the pairing code while the pairing modal is open
 - `?` — key help
 - `Ctrl+C` — quit
 
-On first run the hub opens a setup panel with the owner token shown once. Press `p` to pair. The pairing modal keeps the QR, primary LAN link, and expiry time visible without repainting, so the link stays selectable. After a device pairs, the panel returns to the dashboard after five seconds.
+On first run the hub opens a setup panel with the owner token shown once. Press `p` to pair. The pairing modal keeps the QR, primary LAN link, and expiry time visible without repainting, so the link stays selectable. The dashboard hint `c cmd` copies the equivalent `npx @amoshydra/oktoso pair` command line (shown in `?` help) for pasting into another terminal. After a device pairs, the panel returns to the dashboard after five seconds.
 
 ### Running the command again
 

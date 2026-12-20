@@ -50,6 +50,38 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
    and older-page fetches request only the remaining allowance, so the in-memory
    message/step/artifact working set stays bounded too.
 
+## Wire budget
+
+Latency on a poor or satellite link is dominated by round trips, not only
+bytes. Keep these rules:
+
+- **One boot read.** `GET /api/v1/snapshot` returns auth, health, providers,
+  diagnostics, attention, approvals, assistant settings, and assistant status
+  in one compressed response. The client starts the event stream at the
+  snapshot's `health.eventSeq` instead of replaying stale events.
+- **Compress text responses.** The hub negotiates Brotli/Gzip for JSON, HTML,
+  JS, CSS, SVG, and XML, skips event streams and media, and marks hashed
+  `/assets/` files immutable.
+- **Deltas, not snapshots, while streaming.** `message.delta` carries appended
+  text/output with offsets and small part patches; the final full
+  `message.updated` snapshot heals any gap. Appends are idempotent under replay.
+- **Incremental reads.** Message refreshes send `after=<last message id>` and
+  only ask for `includeLast` when the latest message is still streaming. The
+  first page stays small (50 messages) and older pages load on demand.
+- **Session and message reads stay separate for progressive headers**, while
+  `GET /api/v1/sessions/:ref/thread` is available for clients that can take
+  both in one request.
+- **Defer secondary chat reads** (`history`, `branches`, `file roots`,
+  `provider options`, `handoffs`, `inbox`, `shells`) until the transcript has
+  painted. Do not let them compete with the first message page.
+- **Cache across reloads.** The web client keeps the transcript in IndexedDB,
+  the SSE cursor in `localStorage`, and the shell in the service worker. A
+  resync with a cached transcript recovers from its anchor instead of fetching
+  a cold page.
+- **Bound polling and retries.** Idempotent GETs retry quick transport
+  failures; timeouts are reserved for reads that already waited out the full
+  window. Hidden tabs skip polls, and idle shells do not poll.
+
 ## PR checklist
 
 - Which state changes per keystroke or per stream event?

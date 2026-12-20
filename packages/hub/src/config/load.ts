@@ -50,6 +50,7 @@ export async function loadConfig(
   if (env.HUB_PORT) interpolated.port = env.HUB_PORT;
   if (env.HUB_TOKEN) interpolated.token = env.HUB_TOKEN;
   if (env.HUB_DATA_DIR) interpolated.dataDir = env.HUB_DATA_DIR;
+  if (env.HUB_PUBLIC_URL) interpolated.publicUrl = env.HUB_PUBLIC_URL;
   if (env.HUB_CORS !== undefined) {
     interpolated.cors = env.HUB_CORS.split(",")
       .map((origin) => origin.trim())

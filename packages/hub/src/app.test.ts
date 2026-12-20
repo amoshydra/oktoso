@@ -293,6 +293,43 @@ describe("hub app", () => {
     });
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    const patch = await app.request("/api/v1/handoffs/h1", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost",
+        "Access-Control-Request-Method": "PATCH",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    });
+    expect(patch.status).toBe(204);
+    expect(patch.headers.get("access-control-allow-methods")).toContain("PATCH");
+  });
+
+  it("returns boot snapshot and session thread in one request each", async () => {
+    const { app } = await createTestApp();
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const snapshot = await app.request("/api/v1/snapshot", { headers });
+    expect(snapshot.status).toBe(200);
+    expect(await snapshot.json()).toMatchObject({
+      auth: { kind: "owner", profile: "owner" },
+      health: { ok: true, version: VERSION },
+      diagnostics: { storage: { kind: "memory" } },
+      assistantSettings: { reply: { baseUrl: expect.any(String) } },
+    });
+
+    const thread = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_auth/thread?order=asc",
+      { headers },
+    );
+    expect(thread.status).toBe(200);
+    const body = (await thread.json()) as {
+      session: { ref: string };
+      messages: { data: Array<{ role: string }> };
+    };
+    expect(body.session.ref).toBe("desktop-opencode:ses_auth");
+    expect(body.messages.data).toHaveLength(3);
+    expect(body.messages.data[0]?.role).toBe("user");
   });
 
   it("serves device apps under /apps/<id>/ with per-app fallback", async () => {

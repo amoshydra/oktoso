@@ -202,6 +202,7 @@ The type scale, spacing, radii, palette, semantic color rules, navigation, and a
 - The action reuses existing surfaces, borders, radii, and control styles. It adds no new type, spacing, or color tokens.
 - The server-rendered `/pair/<code>` confirmation page sits outside the app shell and uses the same neutral palette.
 - The action is hidden on unsupported or insecure browsers. The phone camera app remains the fallback.
+- The signed-out copy leads with the three pairing steps (run `oktoso pair` or `p`, open the link, click Pair this device) before one token/pairing form. The field accepts a token, a `/pair/<code>` link, or a 22-character pairing code and routes links/codes to the confirmation page. The steps and divider reuse the existing muted/faint type roles, spacing scale, and subtle border; no new token was added.
 
 ## Brand mark (2026-11-02)
 

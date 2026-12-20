@@ -90,11 +90,31 @@ For the optional packaged build, provide the hub at build time and whitelist its
 ```sh
 VITE_HUB_URL=https://hub.example.com pnpm --filter @amoshydra/oktoso-even-g2 build
 HUB_ORIGIN=https://hub.example.com pnpm pack:even-g2
+# multiple origins (for example public hub + local fallback):
+HUB_ORIGINS=https://hub.example.com,http://192.0.2.10:8787 pnpm pack:even-g2
 ```
 
-`HUB_ORIGIN` must include the scheme and any non-default port. The pack script writes the generated whitelist to an ignored `.app.pack.json`, packs `dist`, and removes the temporary manifest. Before a hardware run, use `pnpm build:single-port && pnpm hardware:check`; the checklist is in [`g2-hardware-validation.md`](g2-hardware-validation.md).
+`HUB_ORIGIN` / `HUB_ORIGINS` must include the scheme and any non-default port.
+The pack script writes every origin plus `http://127.0.0.1:8787` into the
+generated whitelist at `.app.pack.json`, packs `dist`, and removes the temporary
+manifest. Before a hardware run, use `pnpm build:single-port && pnpm hardware:check`; the checklist is in [`g2-hardware-validation.md`](g2-hardware-validation.md).
 
-Packaged Even Hub builds may run under a different webview origin than the dev server. For trusted local hardware testing, start the hub with `HUB_CORS=*`; do not use wildcard CORS on a reachable deployment.
+Packaged Even Hub builds may run under a different webview origin than the dev
+server. Configure `cors` (or `HUB_CORS`) with that webview origin, not just the
+hub URL, and use exact origins on a reachable deployment rather than `*`.
+Mutating requests include `PATCH`, so the hub's CORS policy must allow it; the
+built-in CORS middleware does. For trusted local hardware testing only,
+`HUB_CORS=*` works; never use wildcard CORS on an exposed hub.
+
+Remote or satellite links should terminate TLS in front of the hub and set
+`publicUrl` so pairing links and the G2 build point at the same public origin.
+The proxy must pass SSE through without buffering (`Cache-Control: no-cache` and
+`X-Accel-Buffering: no` are already sent by the event stream). HTTP/2 is
+recommended where the proxy supports it, since it lets the cookie/token,
+snapshot, session, and event-stream requests multiplex over one connection.
+The G2 webview uses the same combined `/api/v1/snapshot` boot request,
+incremental `after`/`includeLast` message reads, SSE deltas, and GET retries as
+the web client.
 
 ## Hub settings
 

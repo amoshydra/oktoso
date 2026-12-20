@@ -17,3 +17,4 @@ export * from "./local-data";
 export * from "./assistant";
 export * from "./handoffs";
 export * from "./provider-runs";
+export * from "./snapshot";

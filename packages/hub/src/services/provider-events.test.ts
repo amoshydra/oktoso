@@ -103,6 +103,84 @@ describe("ProviderEventService", () => {
     service.stop();
   });
 
+  it("streams compact deltas until the final full snapshot", async () => {
+    const store = new MemoryStateStore();
+    const bus = new EventBus(store, logger);
+    await bus.init();
+
+    let emit: ((event: ProviderEvent) => void) | undefined;
+    const adapter = {
+      id: "fake",
+      subscribe: async (onEvent: (event: ProviderEvent) => void) => {
+        emit = onEvent;
+        return () => undefined;
+      },
+    } as unknown as ProviderAdapter;
+    const registry = {
+      adapters: () => [adapter],
+      get: (id: string) => ({ id, enabled: true, status: "online" }),
+    } as unknown as ProviderRegistry;
+    const sessions = {
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+    const service = new ProviderEventService(
+      registry,
+      bus,
+      sessions,
+      logger,
+      undefined,
+      10,
+      5,
+    );
+    await service.start();
+
+    emit!({
+      type: "message.created",
+      sessionRef: "fake:ses_1",
+      data: { message: message("Hello") },
+      at: 1,
+    });
+    await wait(20);
+    emit!({
+      type: "message.updated",
+      sessionRef: "fake:ses_1",
+      data: { message: message("Hello world") },
+      at: 2,
+    });
+    await wait(20);
+    emit!({
+      type: "message.updated",
+      sessionRef: "fake:ses_1",
+      data: { message: { ...message("Hello world!"), streaming: undefined } },
+      at: 3,
+    });
+    await wait(20);
+
+    const events = bus.replay(0).events;
+    expect(events.map((event) => event.type)).toEqual([
+      "message.created",
+      "message.delta",
+      "message.updated",
+    ]);
+    expect(events[0]?.data).toMatchObject({
+      message: { parts: [{ type: "text", text: "Hello" }] },
+    });
+    expect(events[1]?.data).toEqual({
+      messageID: "msg_1",
+      ops: [{ op: "append", index: 0, field: "text", offset: 5, value: " world" }],
+    });
+    expect(events[2]?.data).toMatchObject({
+      message: {
+        id: "msg_1",
+        parts: [{ type: "text", text: "Hello world!" }],
+      },
+    });
+    expect(
+      (events[2]?.data as { message: Message }).message.streaming,
+    ).toBeUndefined();
+    service.stop();
+  });
+
   it("coalesces cache invalidation instead of invalidating on every event", async () => {
     const store = new MemoryStateStore();
     const bus = new EventBus(store, logger);

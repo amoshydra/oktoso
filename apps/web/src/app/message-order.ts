@@ -1,4 +1,5 @@
-import type { Message } from "@amoshydra/oktoso-contracts";
+import type { Message, MessageDeltaData } from "@amoshydra/oktoso-contracts";
+import { applyMessageDelta } from "@amoshydra/oktoso-client";
 import { reconcileOptimistic } from "./optimistic";
 
 /**
@@ -57,4 +58,27 @@ export function mergeMessageUpdates(
   }
 
   return order.map((id) => byId.get(id)!);
+}
+
+/** Apply streaming deltas in event order without reordering the transcript. */
+export function applyMessageDeltas(
+  current: readonly Message[],
+  deltas: readonly MessageDeltaData[],
+): Message[] {
+  if (deltas.length === 0) return current as Message[];
+  let indexById: Map<string, number> | undefined;
+  let next: Message[] | undefined;
+  for (const delta of deltas) {
+    if (!indexById) {
+      indexById = new Map(current.map((message, index) => [message.id, index]));
+    }
+    const index = indexById.get(delta.messageID);
+    if (index === undefined) continue;
+    const base = next ? next[index]! : current[index]!;
+    const updated = applyMessageDelta(base, delta);
+    if (updated === base) continue;
+    if (!next) next = [...current];
+    next[index] = updated;
+  }
+  return next ?? (current as Message[]);
 }

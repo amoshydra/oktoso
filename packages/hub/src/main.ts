@@ -33,6 +33,7 @@ import { TerminalUi } from "./cli/tui";
 import type { PairingLinkInfo, UiSnapshot } from "./cli/types";
 import {
   hubBaseUrls,
+  pairingCommandLine,
   pairingRequestUrl,
   webUrl,
 } from "./cli/urls";
@@ -176,18 +177,9 @@ async function waitForListen(
   });
 }
 
-async function requestPairing(
+async function fetchPairing(
   config: HubPairingConfig,
-  override?: string,
-  color = Boolean(process.stdout.isTTY && !process.env.NO_COLOR),
-): Promise<void> {
-  if (override) {
-    const parsed = new URL(override);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error("--url must be an http or https URL");
-    }
-  }
-
+): Promise<PairingLinkInfo> {
   const endpoint = pairingRequestUrl(config);
   let response: Response;
   try {
@@ -211,13 +203,82 @@ async function requestPairing(
     throw new Error(`Hub returned HTTP ${response.status}`);
   }
 
-  const pairing = (await response.json()) as PairingLinkInfo;
+  return (await response.json()) as PairingLinkInfo;
+}
+
+async function requestPairing(
+  config: HubPairingConfig,
+  override?: string,
+  color = Boolean(process.stdout.isTTY && !process.env.NO_COLOR),
+  options: {
+    interactive?: boolean;
+    version?: string;
+    configPath?: string;
+  } = {},
+): Promise<void> {
+  if (override) {
+    const parsed = new URL(override);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("--url must be an http or https URL");
+    }
+  }
+
+  const urls = override
+    ? [override.replace(/\/+$/, "")]
+    : hubBaseUrls(config);
+  const pairing = await fetchPairing(config);
+
+  if (options.interactive) {
+    let finish: (() => void) | undefined;
+    const closed = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const snapshot: UiSnapshot = {
+      version: options.version ?? VERSION,
+      host: config.host,
+      port: config.port,
+      urls,
+      startedAt: Date.now(),
+      storage: "remote",
+      providers: [],
+      sessions: 0,
+      attention: 0,
+      subscribers: 0,
+      eventSeq: 0,
+      requests: 0,
+      errors: 0,
+      hasWebRoot: false,
+      webUrl: urls[0],
+      pairCommand: pairingCommandLine({
+        ...(options.configPath ? { configPath: options.configPath } : {}),
+        ...(override ? { url: override } : {}),
+      }),
+    };
+    const ui = new TerminalUi({
+      version: snapshot.version,
+      color,
+      pairingOnly: true,
+      onQuit: () => finish?.(),
+      onPair: () => fetchPairing(config),
+      onRefresh: () => undefined,
+      onOpen: (url) => {
+        if (!openExternal(url)) {
+          ui.notify("Could not open a browser. Open the link manually.");
+        }
+      },
+      snapshot: () => snapshot,
+    });
+    ui.showPairing(pairing);
+    if (ui.start()) {
+      await closed;
+      return;
+    }
+  }
+
   printPairingPanel(
     config,
     pairing,
-    override
-      ? { urls: [override.replace(/\/+$/, "")], color }
-      : { color },
+    override ? { urls, color } : { color },
   );
 }
 
@@ -436,6 +497,7 @@ async function main(): Promise<void> {
     requests: 0,
     errors: 0,
     hasWebRoot: false,
+    pairCommand: "npx @amoshydra/oktoso pair",
   });
   let requests = 0;
   let errors = 0;
@@ -549,7 +611,16 @@ async function main(): Promise<void> {
       const pairingConfig = await loadPairingConfig(options.configPath);
       if (options.host) pairingConfig.host = options.host;
       if (options.port) pairingConfig.port = options.port;
-      await requestPairing(pairingConfig, options.url, color);
+      await requestPairing(pairingConfig, options.url, color, {
+        interactive:
+          tty &&
+          !options.plain &&
+          !options.logJson &&
+          process.env.TERM !== "dumb" &&
+          process.env.HUB_TUI !== "0",
+        version: VERSION,
+        configPath: options.configPath,
+      });
       await logFile?.close();
       return;
     }
@@ -883,6 +954,11 @@ async function main(): Promise<void> {
       errors,
       hasWebRoot: Boolean(configuredWebRoot),
       webUrl: hubWebUrl,
+      pairCommand: pairingCommandLine({
+        configPath: options.configPath,
+        defaultConfigPath: defaultConfigPath(process.env, process.platform),
+        ...(options.url ? { url: options.url } : {}),
+      }),
     });
 
     refreshAll = () => {

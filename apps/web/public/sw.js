@@ -1,4 +1,4 @@
-const CACHE = "oktoso-shell-v2";
+const CACHE = "oktoso-shell-v3";
 const SHELL = ["/", "/site.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {

@@ -48,11 +48,13 @@ import type {
   SessionStatus,
   SessionWarning,
   Shell,
+  Snapshot,
 } from "@amoshydra/oktoso-contracts";
 import {
   HubClient,
   HubError,
   canScanPairingQr,
+  messageDeltaFromHubEvent,
   messageFromHubEvent,
   scanPairingQr,
   type ConnectionStatus,
@@ -88,7 +90,11 @@ import {
 import { createID } from "./ids";
 import { groupModelOptions } from "./model-options";
 import { contextLimits, contextUsage } from "./context-usage";
-import { mergeLatestPage, mergeMessageUpdates } from "./message-order";
+import {
+  applyMessageDeltas,
+  mergeLatestPage,
+  mergeMessageUpdates,
+} from "./message-order";
 import {
   useBackTo,
   useHistoryLocation,
@@ -152,6 +158,12 @@ import {
   removeTranscriptCache,
   writeTranscriptCache,
 } from "./transcript-cache";
+import {
+  clearPersistedTranscripts,
+  readPersistedTranscript,
+  removePersistedTranscript,
+  writePersistedTranscript,
+} from "./persisted-transcript";
 import {
   enqueueSend,
   isOnline,
@@ -494,7 +506,7 @@ export function App() {
     historyAssistant ?? null,
   );
   const [assistantAvailable, setAssistantAvailable] = useState(false);
-  const lastSeq = useRef(0);
+  const lastSeq = useRef(loadEventSeq());
   const attentionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const seenAttention = useRef<Set<string>>(new Set());
   const soundSeeded = useRef(false);
@@ -508,22 +520,6 @@ export function App() {
   const inspectorPushed = useRef(false);
 
   useEffect(() => installSoundUnlock(), []);
-
-  useEffect(() => {
-    if (!client) return;
-    let cancelled = false;
-    client
-      .assistantStatus()
-      .then((status) => {
-        if (!cancelled) setAssistantAvailable(status.enabled);
-      })
-      .catch(() => {
-        if (!cancelled) setAssistantAvailable(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
 
   useEffect(() => {
     setAssistant(historyAssistant ?? null);
@@ -905,8 +901,10 @@ export function App() {
     signingOut.current = true;
     didRefresh.current = false;
     sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(EVENT_SEQ_KEY);
     clearRouteCache();
     clearTranscriptCache();
+    void clearPersistedTranscripts();
     void new HubClient({}).signOut().catch(() => undefined);
     setToken("");
     setClient(null);
@@ -952,36 +950,41 @@ export function App() {
     });
   }, []);
 
-  const loadSnapshot = useCallback(async (hub: HubClient) => {
-    const [
-      nextHealth,
-      nextProviders,
-      nextDiagnostics,
-      nextAttention,
-      nextApprovals,
-    ] = await Promise.all([
-      hub.health(),
-      hub.providers(),
-      hub.diagnostics(),
-      hub.attention().catch(() => undefined),
-      hub.automationApprovals().catch(() => []),
-    ]);
-    setHealth(nextHealth);
-    setProviders(nextProviders);
-    setDiagnostics(nextDiagnostics);
-    if (nextAttention) {
-      setAttentionCount(nextAttention.data.length);
-      setAttentionItems(nextAttention.data);
-      applyAttentionCues(nextAttention.data, nextApprovals);
-    }
-    setApprovalCount(nextApprovals.length);
-    setApprovalItems(nextApprovals);
-    return {
-      health: nextHealth,
-      providers: nextProviders,
-      diagnostics: nextDiagnostics,
-    };
-  }, [applyAttentionCues]);
+  const applySnapshotData = useCallback(
+    (snap: Snapshot) => {
+      setHealth(snap.health);
+      if (snap.providers) setProviders(snap.providers);
+      if (snap.diagnostics) setDiagnostics(snap.diagnostics);
+      if (snap.assistantStatus) {
+        setAssistantAvailable(snap.assistantStatus.enabled);
+      }
+      const approvals = snap.approvals?.data ?? [];
+      if (snap.attention) {
+        setAttentionCount(snap.attention.data.length);
+        setAttentionItems(snap.attention.data);
+        applyAttentionCues(snap.attention.data, approvals);
+      }
+      if (snap.approvals) {
+        setApprovalCount(approvals.length);
+        setApprovalItems(approvals);
+      }
+      return {
+        health: snap.health,
+        providers: snap.providers ?? [],
+        diagnostics: snap.diagnostics,
+      };
+    },
+    [applyAttentionCues],
+  );
+
+  const loadSnapshot = useCallback(
+    async (hub: HubClient) => {
+      const snap = await hub.snapshot();
+      if (snap.auth) setAuthIdentity(snap.auth);
+      return applySnapshotData(snap);
+    },
+    [applySnapshotData],
+  );
 
   const checkProviders = useCallback(
     async (hub: HubClient, list: Provider[] = providers) => {
@@ -1021,14 +1024,18 @@ export function App() {
     let cancelled = false;
     // A paired browser has an HttpOnly session cookie and no local token.
     // A token, when present, is the explicit owner/dev fallback.
-    const hub = new HubClient(token ? { token } : {});
+    const hub = new HubClient({
+      ...(token ? { token } : {}),
+      retries: 2,
+    });
     setClient(hub);
     setAuth("checking");
 
     hub
-      .authCheck()
-      .then(async (check) => {
+      .snapshot()
+      .then(async (snap) => {
         if (cancelled) return;
+        const check = { auth: snap.auth };
         if (check.auth) setAuthIdentity(check.auth);
 
         // A pasted session token is not refreshed by the cookie middleware.
@@ -1052,10 +1059,18 @@ export function App() {
           }
         }
 
+        // The snapshot is current through this event sequence, so the stream
+        // can resume here instead of replaying stale events or resyncing.
+        lastSeq.current = snap.health.eventSeq;
+        rememberEventSeq(lastSeq.current);
         setAuth("signed-in");
-        const snapshot = await loadSnapshot(hub);
+        const applied = applySnapshotData(snap);
         if (!cancelled) {
-          await checkProviders(hub, snapshot.providers);
+          // Health probes are advisory and can wait until the first screen has
+          // painted; the snapshot already carries the last known statuses.
+          window.setTimeout(() => {
+            if (!cancelled) void checkProviders(hub, applied.providers);
+          }, 1_500);
         }
       })
       .catch((reason: unknown) => {
@@ -1071,8 +1086,9 @@ export function App() {
           reason instanceof HubError &&
           (reason.code === "network_error" || reason.code === "timeout")
         ) {
+          // The snapshot read already retried quick transport failures. Keep
+          // the cached shell usable instead of repeating a failed boot read.
           setAuth("signed-in");
-          void loadSnapshot(hub).catch(() => undefined);
           return;
         }
         setAuth("signed-out");
@@ -1084,7 +1100,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [token, loadSnapshot, signOut]);
+  }, [token, applySnapshotData, loadSnapshot, signOut]);
 
   useEffect(() => {
     if (auth !== "signed-in" || !client) return;
@@ -1097,7 +1113,11 @@ export function App() {
         signal: controller.signal,
         onStatus: setConnection,
         onEvent: (event) => {
-          lastSeq.current = Math.max(lastSeq.current, event.seq);
+          const nextSeq = Math.max(lastSeq.current, event.seq);
+          if (nextSeq !== lastSeq.current) {
+            lastSeq.current = nextSeq;
+            rememberEventSeq(nextSeq);
+          }
           setHealth((current) =>
             current ? { ...current, eventSeq: Math.max(current.eventSeq, event.seq) } : current,
           );
@@ -1155,7 +1175,7 @@ export function App() {
     setLoginError(undefined);
     signingOut.current = false;
     didRefresh.current = false;
-    const hub = new HubClient({ token: nextToken });
+    const hub = new HubClient({ token: nextToken, retries: 2 });
     try {
       const check = await hub.authCheck();
       if (check.auth) setAuthIdentity(check.auth);
@@ -1891,7 +1911,11 @@ const FIELD_SIZING_SUPPORTED =
   typeof CSS.supports === "function" &&
   CSS.supports("field-sizing", "content");
 
-const MESSAGE_PAGE_SIZE = 200;
+const EVENT_SEQ_KEY = "oktoso-event-seq";
+/** Small first page keeps a cold open light on a high-latency link. */
+const MESSAGE_PAGE_SIZE = 50;
+/** Older pages and locate scans stay at the provider maximum. */
+const OLDER_MESSAGE_PAGE_SIZE = 200;
 const MAX_MESSAGE_LOOKUP_PAGES = 20;
 /** Keep the in-memory transcript window bounded even when older pages load. */
 const MAX_LOADED_MESSAGES = 5000;
@@ -1900,6 +1924,24 @@ function boundTranscript(messages: Message[]): Message[] {
   return messages.length > MAX_LOADED_MESSAGES
     ? messages.slice(-MAX_LOADED_MESSAGES)
     : messages;
+}
+
+function loadEventSeq(): number {
+  try {
+    const raw = localStorage.getItem(EVENT_SEQ_KEY);
+    const seq = raw ? Number(raw) : 0;
+    return Number.isInteger(seq) && seq >= 0 ? seq : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function rememberEventSeq(seq: number): void {
+  try {
+    localStorage.setItem(EVENT_SEQ_KEY, String(seq));
+  } catch {
+    // Storage may be unavailable; replay still heals through resync.
+  }
 }
 const MAX_DICTATION_MS = 120_000;
 
@@ -2312,9 +2354,19 @@ function SessionDetail(props: {
   messageCountRef.current = messages.length;
   const processedSeq = useRef(props.events[0]?.seq ?? 0);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshSeq = useRef(0);
   const sessionProvider = session
     ? props.providers.find((provider) => provider.id === session.providerID)
     : undefined;
+  const optionProviderID =
+    session?.providerID ??
+    (props.sessionRef.includes(":")
+      ? props.sessionRef.slice(0, props.sessionRef.indexOf(":"))
+      : undefined);
+  const optionsSupported = Boolean(
+    props.providers.find((provider) => provider.id === optionProviderID)
+      ?.capabilities.options,
+  );
 
   const dictationSupported =
     dictationEnabled &&
@@ -2413,14 +2465,15 @@ function SessionDetail(props: {
   }, [canQueue, props.client, props.sessionRef]);
 
   useEffect(() => {
+    if (loading) return;
     void refreshInbox();
-  }, [refreshInbox]);
+  }, [loading, refreshInbox]);
 
   useEffect(() => {
     if (!canQueue) return;
     if (!running && queuedItems.length === 0) return;
     const timer = window.setInterval(() => {
-      void refreshInbox();
+      if (document.visibilityState === "visible") void refreshInbox();
     }, 5_000);
     return () => window.clearInterval(timer);
   }, [canQueue, queuedItems.length, refreshInbox, running]);
@@ -2455,8 +2508,9 @@ function SessionDetail(props: {
   }, [props.client, props.sessionRef]);
 
   useEffect(() => {
+    if (loading) return;
     void loadHandoffs().catch(() => undefined);
-  }, [loadHandoffs]);
+  }, [loading, loadHandoffs]);
 
   const latestHandoffEvent = useMemo(() => {
     let latest: HubEvent | undefined;
@@ -3106,14 +3160,33 @@ function SessionDetail(props: {
   }, [props.client, props.sessionRef, sessionProvider?.capabilities.undo]);
 
   const refreshLatest = useCallback(
-    async (forceBottom = false, replace = false) => {
-      // Apply the header as soon as it arrives: a slow transcript should not
-      // hold the context strip and title hostage.
+    async (forceBottom = false, replace = false, full = false) => {
+      // With a loaded transcript, ask only for messages after the newest one
+      // we already hold. A full page is reserved for a cold load, a resync, or
+      // a branch/revert replacement.
+      let anchor: string | undefined;
+      let includeLast = false;
+      if (!replace && !full) {
+        const list = messagesRef.current;
+        for (let index = list.length - 1; index >= 0; index -= 1) {
+          const message = list[index]!;
+          if (!isOptimisticMessage(message)) {
+            anchor = message.id;
+            // Providers that only announce a streaming update through
+            // session.updated still need the open message's latest snapshot.
+            includeLast = message.streaming === true;
+            break;
+          }
+        }
+      }
+      const requestSeq = ++refreshSeq.current;
       const sessionPromise = props.client
         .session(props.sessionRef)
         .then((nextSession) => {
-          setSession(nextSession);
-          writeSessionCache(nextSession);
+          if (requestSeq === refreshSeq.current) {
+            setSession(nextSession);
+            writeSessionCache(nextSession);
+          }
           return nextSession;
         });
       const [nextSession, page] = await Promise.all([
@@ -3121,18 +3194,33 @@ function SessionDetail(props: {
         props.client.messages(props.sessionRef, {
           limit: MESSAGE_PAGE_SIZE,
           order: "desc",
+          ...(anchor ? { after: anchor } : {}),
+          ...(includeLast ? { includeLast: true } : {}),
         }),
       ]);
+      if (requestSeq !== refreshSeq.current) return nextSession;
       const latest = [...page.data].reverse();
       const stick =
         (forceBottom || isAtBottom()) &&
         !restoreScroll.current &&
         !messageIDRef.current;
       setError(undefined);
-      setMessages((current) =>
-        boundTranscript(replace ? latest : mergeLatestPage(current, latest)),
+      setMessages((current) => {
+        if (replace) return boundTranscript(latest);
+        if (anchor) {
+          return latest.length === 0
+            ? current
+            : boundTranscript(mergeMessageUpdates(current, latest));
+        }
+        return boundTranscript(mergeLatestPage(current, latest));
+      });
+      setOlderCursor((current) =>
+        replace
+          ? page.cursor.next
+          : anchor
+            ? current
+            : current ?? page.cursor.next,
       );
-      setOlderCursor((current) => (replace ? page.cursor.next : current ?? page.cursor.next));
       if (stick) pendingScroll.current = { mode: "bottom" };
       return nextSession;
     },
@@ -3140,6 +3228,7 @@ function SessionDetail(props: {
   );
 
   useEffect(() => {
+    if (loading) return;
     let cancelled = false;
     setHistory(undefined);
     setHistoryError(undefined);
@@ -3158,6 +3247,7 @@ function SessionDetail(props: {
       cancelled = true;
     };
   }, [
+    loading,
     props.client,
     props.sessionRef,
     sessionProvider?.capabilities.undo,
@@ -3214,7 +3304,7 @@ function SessionDetail(props: {
     setError(undefined);
     try {
       const page = await props.client.messages(props.sessionRef, {
-        limit: Math.min(MESSAGE_PAGE_SIZE, remaining),
+        limit: Math.min(OLDER_MESSAGE_PAGE_SIZE, remaining),
         order: "desc",
         cursor: olderCursor,
       });
@@ -3285,7 +3375,7 @@ function SessionDetail(props: {
       ) {
         const remaining = MAX_LOADED_MESSAGES - loadedCount;
         const page = await props.client.messages(props.sessionRef, {
-          limit: Math.min(MESSAGE_PAGE_SIZE, remaining),
+          limit: Math.min(OLDER_MESSAGE_PAGE_SIZE, remaining),
           order: "desc",
           cursor,
         });
@@ -3381,8 +3471,9 @@ function SessionDetail(props: {
   }, [branchesSupported, props.client, props.sessionRef]);
 
   useEffect(() => {
+    if (loading) return;
     void refreshBranches();
-  }, [refreshBranches]);
+  }, [loading, refreshBranches]);
 
   const refreshFileRoots = useCallback(async () => {
     if (!sessionProvider?.capabilities.files) {
@@ -3397,8 +3488,9 @@ function SessionDetail(props: {
   }, [props.client, props.sessionRef, sessionProvider?.capabilities.files]);
 
   useEffect(() => {
+    if (loading) return;
     void refreshFileRoots();
-  }, [refreshFileRoots]);
+  }, [loading, refreshFileRoots]);
 
   const retryMessage = async (messageId: string) => {
     if (retryBusy) return;
@@ -4603,13 +4695,14 @@ function SessionDetail(props: {
   };
 
   useEffect(() => {
-    if (!session || !sessionProvider?.capabilities.options) {
+    if (loading) return;
+    if (!optionProviderID || !optionsSupported) {
       setSelectionOptions(undefined);
       return;
     }
     let cancelled = false;
     props.client
-      .options(session.providerID)
+      .options(optionProviderID)
       .then((options) => {
         if (!cancelled) setSelectionOptions(options);
       })
@@ -4619,7 +4712,7 @@ function SessionDetail(props: {
     return () => {
       cancelled = true;
     };
-  }, [props.client, session?.providerID, sessionProvider?.capabilities.options]);
+  }, [loading, optionProviderID, optionsSupported, props.client]);
 
   useEffect(() => {
     if (!session || !selectionOptions) return;
@@ -4662,8 +4755,6 @@ function SessionDetail(props: {
 
   useEffect(() => {
     void loadAttention();
-    const timer = setInterval(() => void loadAttention(), 15_000);
-    return () => clearInterval(timer);
   }, [loadAttention]);
 
   useEffect(() => {
@@ -4758,11 +4849,12 @@ function SessionDetail(props: {
     restoreScroll.current = hasSavedScroll("transcript");
     autoRetried.current = false;
     const cachedSession = readSessionCache(props.sessionRef);
+    const queued = queuedMessages(props.sessionRef);
     setSession(cachedSession);
     setMessages(
       cachedTranscript
-        ? [...cachedTranscript.messages, ...queuedMessages(props.sessionRef)]
-        : queuedMessages(props.sessionRef),
+        ? [...cachedTranscript.messages, ...queued]
+        : queued,
     );
     setOlderCursor(cachedTranscript?.olderCursor ?? null);
     setLoading(!cachedTranscript || !cachedSession);
@@ -4782,18 +4874,35 @@ function SessionDetail(props: {
     setAtBottom(initialAtBottom);
     setShowJump(false);
     setScrollable(false);
-    refreshLatest(true)
-      .then((next) => {
+
+    const hydrateAndRefresh = async () => {
+      if (!cachedTranscript) {
+        const persisted = await readPersistedTranscript(props.sessionRef).catch(
+          () => undefined,
+        );
+        if (cancelled) return;
+        if (persisted && persisted.messages.length > 0) {
+          // Give the refresh an anchor before it resolves, so a reload fetches
+          // only the messages that arrived since the cached transcript.
+          messagesRef.current = persisted.messages;
+          setMessages([...persisted.messages, ...queued]);
+          setOlderCursor(persisted.olderCursor);
+          setLoading(!cachedSession);
+          setChecking(true);
+        }
+      }
+      try {
+        const next = await refreshLatest(true);
         if (!cancelled) {
           markedReadAt.current = next.updatedAt;
           void props.client.markRead(props.sessionRef).catch(() => undefined);
         }
-      })
-      .catch((reason) => {
+      } catch (reason) {
         if (cancelled) return;
         if ((reason as { status?: number } | undefined)?.status === 404) {
           removeSessionCache(props.sessionRef);
           removeTranscriptCache(props.sessionRef);
+          void removePersistedTranscript(props.sessionRef);
           setSession(undefined);
           setMessages([]);
           props.onSessionChange(undefined);
@@ -4803,13 +4912,14 @@ function SessionDetail(props: {
             ? reason.message
             : "Unable to load the session",
         );
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) {
           setLoading(false);
           setChecking(false);
         }
-      });
+      }
+    };
+    void hydrateAndRefresh();
     return () => {
       cancelled = true;
     };
@@ -4821,8 +4931,13 @@ function SessionDetail(props: {
     // transcript into the cache each time is pure churn; the settled version is
     // written when the stream ends.
     if (messages.at(-1)?.streaming) return;
+    const settled = messages.filter((message) => !isOptimisticMessage(message));
     writeTranscriptCache(props.sessionRef, {
-      messages: messages.filter((message) => !isOptimisticMessage(message)),
+      messages: settled,
+      olderCursor,
+    });
+    void writePersistedTranscript(props.sessionRef, {
+      messages: settled,
       olderCursor,
     });
   }, [checking, error, loading, messages, olderCursor, props.sessionRef]);
@@ -4841,7 +4956,9 @@ function SessionDetail(props: {
   }, [phase, retryTranscript]);
 
   useEffect(() => {
-    const fresh = props.events.filter((event) => event.seq > processedSeq.current);
+    const fresh = props.events
+      .filter((event) => event.seq > processedSeq.current)
+      .sort((left, right) => left.seq - right.seq);
     if (fresh.length === 0) return;
     processedSeq.current = Math.max(
       processedSeq.current,
@@ -4849,13 +4966,18 @@ function SessionDetail(props: {
     );
 
     const upserts: Message[] = [];
+    const deltas: NonNullable<ReturnType<typeof messageDeltaFromHubEvent>>[] = [];
     let needsRefresh = false;
     let needsHistory = false;
     let replaceTranscript = false;
+    let fullRefresh = false;
     for (const event of fresh) {
       if (event.type === "resync") {
         needsRefresh = true;
         needsHistory = true;
+        // A cached transcript can recover incrementally from its anchor; a
+        // cold view still needs the full latest page.
+        fullRefresh = messagesRef.current.length === 0;
         continue;
       }
       if (event.sessionRef !== props.sessionRef) continue;
@@ -4864,7 +4986,16 @@ function SessionDetail(props: {
         if (message) upserts.push(message);
         continue;
       }
-      if (event.type === "session.updated" || event.type === "message.delta") {
+      if (event.type === "message.delta") {
+        const delta = messageDeltaFromHubEvent(event);
+        if (!delta) {
+          needsRefresh = true;
+          continue;
+        }
+        deltas.push(delta);
+        continue;
+      }
+      if (event.type === "session.updated") {
         needsRefresh = true;
         const eventType =
           event.data && typeof event.data === "object" && "eventType" in event.data
@@ -4885,11 +5016,23 @@ function SessionDetail(props: {
         boundTranscript(mergeMessageUpdates(current, upserts)),
       );
     }
+    if (deltas.length > 0) {
+      const ids = new Set(messagesRef.current.map((message) => message.id));
+      const missing = deltas.some((delta) => !ids.has(delta.messageID));
+      if (missing) {
+        needsRefresh = true;
+        fullRefresh = true;
+      } else {
+        setMessages((current) =>
+          boundTranscript(applyMessageDeltas(current, deltas)),
+        );
+      }
+    }
     if (needsRefresh) {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = undefined;
-        void refreshLatest(false, replaceTranscript)
+        void refreshLatest(false, replaceTranscript, fullRefresh)
           .then((next) => {
             if (
               next.status !== "running" &&
@@ -5371,7 +5514,11 @@ function SessionDetail(props: {
       (ref) => childStatus[ref] === "running",
     );
     if (!live) return;
-    const timer = setInterval(() => void refreshChildren().catch(() => undefined), 15_000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshChildren().catch(() => undefined);
+      }
+    }, 15_000);
     return () => clearInterval(timer);
   }, [childStatus, refreshChildren, stableSubagentRefs]);
 
@@ -5399,8 +5546,9 @@ function SessionDetail(props: {
   }, [props.client, props.sessionRef, session?.providerID]);
 
   useEffect(() => {
+    if (loading) return;
     void refreshShells();
-  }, [refreshShells]);
+  }, [loading, refreshShells]);
 
   const lastShellEvent = useMemo(() => {
     // Events arrive newest first; the first match is the live tip.
@@ -5427,10 +5575,12 @@ function SessionDetail(props: {
     (shell) => shell.status === "running",
   );
   useEffect(() => {
-    const timer = setInterval(
-      () => void refreshShells(),
-      hasLiveShells ? 5_000 : 15_000,
-    );
+    // Shell events already announce lifecycle changes. Only poll while a shell
+    // is actually running, and never from a hidden tab.
+    if (!hasLiveShells) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refreshShells();
+    }, 15_000);
     return () => clearInterval(timer);
   }, [hasLiveShells, refreshShells]);
 

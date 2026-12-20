@@ -5,6 +5,7 @@ import type { ProviderRegistry } from "./provider-registry";
 import type { SessionService } from "./session-service";
 import type { AttentionService } from "./attention-service";
 import type { Logger } from "../lib/logger";
+import { planMessageDelta } from "./message-delta";
 
 export class ProviderEventService {
   private readonly controller = new AbortController();
@@ -15,6 +16,8 @@ export class ProviderEventService {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly messageTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pendingMessages = new Map<string, ProviderEvent>();
+  /** Last published snapshot of each in-flight streaming message. */
+  private readonly liveMessages = new Map<string, Message>();
   private invalidateTimer?: ReturnType<typeof setTimeout>;
   private started = false;
 
@@ -25,7 +28,7 @@ export class ProviderEventService {
     private readonly logger: Logger,
     private readonly attention?: AttentionService,
     private readonly coalesceMs = 200,
-    private readonly messageCoalesceMs = 50,
+    private readonly messageCoalesceMs = 200,
     private readonly invalidateMs = 2_000,
   ) {}
 
@@ -101,12 +104,11 @@ export class ProviderEventService {
     this.timers.clear();
     this.messageTimers.clear();
     this.pendingMessages.clear();
+    this.liveMessages.clear();
     this.started = false;
   }
 
   private handle(event: ProviderEvent): void {
-    this.scheduleInvalidate();
-
     if (
       event.type === "shell.created" ||
       event.type === "shell.updated" ||
@@ -179,28 +181,73 @@ export class ProviderEventService {
       if (!latest) return;
       const latestMessage = messageFromProviderEvent(latest);
       if (!latestMessage) return;
-
-      void this.eventBus
-        .publish(
-          latest.type === "message.created" ? "message.created" : "message.updated",
-          { message: latestMessage },
-          { sessionRef: latest.sessionRef },
-        )
-        .catch((error) => {
-          this.logger.warn("Failed to publish message update", {
-            sessionRef: latest.sessionRef,
-            messageID: latestMessage.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        });
+      this.publishMessage(key, latest, latestMessage);
     }, this.messageCoalesceMs);
 
     this.messageTimers.set(key, timer);
   }
 
+  private publishMessage(
+    key: string,
+    latest: ProviderEvent,
+    message: Message,
+  ): void {
+    const previous = this.liveMessages.get(key);
+    const sessionRef = latest.sessionRef ?? message.sessionRef;
+    if (previous && message.streaming === true) {
+      const plan = planMessageDelta(previous, message);
+      if (plan.kind === "unchanged") return;
+      if (plan.kind === "delta") {
+        this.rememberLiveMessage(key, message);
+        void this.eventBus
+          .publish("message.delta", plan.delta, { sessionRef })
+          .catch((error) => {
+            this.logger.warn("Failed to publish message delta", {
+              sessionRef,
+              messageID: message.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+        return;
+      }
+    }
+
+    const type =
+      latest.type === "message.created" && !previous
+        ? "message.created"
+        : "message.updated";
+    if (message.streaming === true) {
+      this.rememberLiveMessage(key, message);
+    } else {
+      this.liveMessages.delete(key);
+    }
+    void this.eventBus
+      .publish(type, { message }, { sessionRef })
+      .catch((error) => {
+        this.logger.warn("Failed to publish message update", {
+          sessionRef,
+          messageID: message.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }
+
+  private rememberLiveMessage(key: string, message: Message): void {
+    this.liveMessages.delete(key);
+    this.liveMessages.set(key, message);
+    while (this.liveMessages.size > 500) {
+      const oldest = this.liveMessages.keys().next().value;
+      if (!oldest) break;
+      this.liveMessages.delete(oldest);
+    }
+  }
+
   private publishSessionUpdated(event: ProviderEvent): void {
     const sessionRef = event.sessionRef;
     if (!sessionRef) return;
+    // Message parts arrive many times a second; only session-level changes
+    // need to invalidate the cached session list and attention scan.
+    this.scheduleInvalidate();
     const providerID = sessionRef.slice(0, sessionRef.indexOf(":"));
     const pending = this.timers.get(sessionRef);
     if (pending) clearTimeout(pending);

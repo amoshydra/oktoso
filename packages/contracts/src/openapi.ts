@@ -46,7 +46,9 @@ import {
   zPairingExchange,
   zPairingSession,
   zSessionRefresh,
+  zSessionThread,
   zSessionUpdateInput,
+  zSnapshot,
   zProvider,
   zProviderCapabilities,
   zProviderInput,
@@ -173,6 +175,8 @@ const ProviderOptionsSchema = registry.register(
 );
 const SessionSchema = registry.register("Session", zSession);
 const SessionPageSchema = registry.register("SessionPage", zSessionPage);
+const SnapshotSchema = registry.register("Snapshot", zSnapshot);
+const SessionThreadSchema = registry.register("SessionThread", zSessionThread);
 const CreateSessionInputSchema = registry.register(
   "CreateSessionInput",
   zCreateSessionInput,
@@ -515,6 +519,19 @@ registry.registerPath({
 
 registry.registerPath({
   method: "get",
+  path: "/api/v1/snapshot",
+  tags: ["health"],
+  summary: "Combined boot snapshot",
+  description:
+    "Auth identity, health, providers, diagnostics, attention, approvals, and assistant settings in one compressed response.",
+  responses: {
+    200: { description: "Boot snapshot", content: json(SnapshotSchema) },
+    401: errorResponse("Missing or invalid hub credential"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
   path: "/api/v1/auth/check",
   tags: ["auth"],
   summary: "Check the hub credential",
@@ -833,12 +850,35 @@ registry.registerPath({
     params,
     query: z.object({
       cursor: z.string().optional(),
+      after: z.string().min(1).optional(),
+      includeLast: z.boolean().optional(),
       limit: z.coerce.number().int().min(1).max(200).optional(),
       order: z.enum(["asc", "desc"]).optional(),
     }),
   },
   responses: {
     200: { description: "Message page", content: json(MessagePageSchema) },
+    404: errorResponse("Session not found"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/sessions/{ref}/thread",
+  tags: ["sessions"],
+  summary: "Session header and message page in one request",
+  request: {
+    params,
+    query: z.object({
+      cursor: z.string().optional(),
+      after: z.string().min(1).optional(),
+      includeLast: z.boolean().optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional(),
+      order: z.enum(["asc", "desc"]).optional(),
+    }),
+  },
+  responses: {
+    200: { description: "Session thread", content: json(SessionThreadSchema) },
     404: errorResponse("Session not found"),
   },
 });

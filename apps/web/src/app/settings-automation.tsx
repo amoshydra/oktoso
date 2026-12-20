@@ -75,7 +75,9 @@ export function AutomationSettingsPanel(props: {
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => void load(false), 15_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(false);
+    }, 15_000);
     return () => window.clearInterval(timer);
   }, [props.client]);
 

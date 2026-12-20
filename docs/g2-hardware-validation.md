@@ -59,8 +59,12 @@ For a packaged hardware build:
 VITE_HUB_URL=https://hub.example.com \
   pnpm --filter @amoshydra/oktoso-even-g2 build
 HUB_ORIGIN=https://hub.example.com pnpm pack:even-g2
+# multiple origins: HUB_ORIGINS=https://hub.example.com,http://192.0.2.10:8787
 ```
 
+Add the packaged webview origin to the hub's `cors` / `HUB_CORS` configuration;
+the hub's CORS policy allows `PATCH` for the app's mutating requests. Terminate
+TLS and pass SSE without buffering in front of a remote/satellite deployment.
 Install the package through Even Hub, then open **Oktoso G2**.
 
 If the webview has a different cookie jar, pair with the phone surface instead

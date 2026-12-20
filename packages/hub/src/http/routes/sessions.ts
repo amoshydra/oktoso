@@ -295,7 +295,28 @@ export function registerSessionRoutes(
         issues: parsed.error.issues,
       });
     }
+    if (parsed.data.after && parsed.data.cursor) {
+      throw badRequest("after and cursor cannot be combined");
+    }
     return c.json(await sessions.messages(c.req.param("ref"), parsed.data));
+  });
+
+  app.get("/api/v1/sessions/:ref/thread", async (c) => {
+    const parsed = zMessagesQuery.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw badRequest("Invalid message query", {
+        issues: parsed.error.issues,
+      });
+    }
+    if (parsed.data.after && parsed.data.cursor) {
+      throw badRequest("after and cursor cannot be combined");
+    }
+    const ref = c.req.param("ref");
+    const [session, messages] = await Promise.all([
+      sessions.get(ref),
+      sessions.messages(ref, parsed.data),
+    ]);
+    return c.json({ session, messages });
   });
 
   app.post("/api/v1/sessions/:ref/messages", async (c) => {

@@ -996,12 +996,13 @@ The foreground CLI is a dashboard, not a log stream:
 - Header: bind URL, uptime, storage; status: providers, sessions, attention, SSE, event/request/error counts.
 - Activity feed: selected domain events and warnings; raw request logs stay out.
 - `p` opens a pairing modal with the primary LAN link, QR, and expiry time. `c` copies the link, `t` copies the code only, `o` opens, `p` regenerates, `esc` closes. The panel does not repaint on a timer, so terminal selection survives. After a device pairs, it returns to the dashboard after five seconds.
+- On the dashboard and in `?` help, `c` copies the equivalent `npx @amoshydra/oktoso pair` command line (with `--config`/`--url` when non-default); help shows the command so it can be pasted into another terminal. In first-run setup `c` still copies the owner token.
 - `l` toggles a bounded in-memory logs view; `j`/`k` scroll. `r` re-checks providers. `o` opens the web UI. `?` shows keys. `Ctrl+C` quits.
 - First run opens a setup panel with the owner token once; `p` moves to pairing.
 - The TUI uses a small custom ANSI renderer with alternate screen, raw key input, resize handling, and clean terminal restoration. It is not React/Ink and adds no native modules.
 - `--plain` keeps the scrollback-friendly output: human output on stdout, JSON logs on stderr.
 - `--log-json` writes JSON logs to stdout and disables the TUI for service managers.
-- A non-TTY process never starts the TUI. Pairing for a service uses `oktoso pair` from any terminal, which calls the running hub over HTTP.
+- A non-TTY process never starts the TUI. Pairing for a service uses `oktoso pair` from any terminal, which calls the running hub over HTTP. In a foreground TTY (without `--plain`, `--log-json`, or `HUB_TUI=0`) the `pair` command uses the same pairing TUI with `c` link, `t` code, `p` new, `o` open, and `esc`/`Ctrl+C` quit; its initial fetch still errors before drawing when the hub is unreachable.
 - A second start against a live hub probes `/api/v1/health` before opening state or the TUI. It prints a status card (version, pid, uptime, web URL, pair/status/stop hints) and exits successfully. `status` performs the same probe; `pair` connects to the running hub; `--host` and `--port` override the bind target. If another process owns the port, the command reports it and suggests another port instead of throwing `EADDRINUSE`. A second instance needs separate state and log directories.
 
 Structured logs in TUI mode go to the platform log directory:

@@ -845,6 +845,114 @@ describe("HubClient.deleteSession", () => {
   });
 });
 
+describe("HubClient batched reads and retries", () => {
+  it("reads the boot snapshot and a session thread in one request each", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response(
+        JSON.stringify({
+          version: "test",
+          auth: { kind: "owner" },
+          health: { ok: true },
+          session: { ref: "desktop-opencode:ses_auth" },
+          messages: { data: [], cursor: { previous: null, next: null } },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({ baseUrl: "http://hub", fetchImpl });
+
+    await hub.snapshot();
+    await hub.thread("desktop-opencode:ses_auth", {
+      limit: 50,
+      order: "desc",
+      after: "msg_1",
+      includeLast: true,
+    });
+
+    expect(urls).toEqual([
+      "http://hub/api/v1/snapshot",
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/thread?after=msg_1&includeLast=true&limit=50&order=desc",
+    ]);
+  });
+
+  it("falls back to individual reads when an older hub lacks snapshot", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith("/api/v1/snapshot")) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "forbidden",
+              message: "This device profile cannot access admin",
+              retryable: false,
+            },
+          }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
+      const body = url.endsWith("/api/v1/auth/check")
+        ? {
+            ok: true,
+            version: "old",
+            auth: { kind: "session", profile: "phone", scopes: [], expiresAt: 1 },
+          }
+        : url.endsWith("/api/v1/health")
+          ? { ok: true, version: "old", pid: 1, uptimeMs: 1, startedAt: 0, eventSeq: 4 }
+          : url.endsWith("/api/v1/providers")
+            ? { data: [] }
+            : url.endsWith("/api/v1/diagnostics")
+              ? { version: "old", node: "v24", uptimeMs: 1, startedAt: 0, providers: [], events: { lastSeq: 4, bufferSize: 0, subscribers: 0 }, storage: { kind: "memory" } }
+              : url.endsWith("/api/v1/attention")
+                ? { data: [] }
+                : url.endsWith("/api/v1/automation/approvals")
+                  ? { data: [] }
+                  : url.endsWith("/api/v1/settings/assistant")
+                    ? { data: { reply: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true }, transcription: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000 }, speech: { enabled: false, baseUrl: "", model: "", voice: "", format: "mp3", speed: 1, timeoutMs: 1000, summarize: false, alwaysSummarize: false, instruct: "", capabilities: { voiceInstruct: false, voiceGender: false, streaming: false }, formatter: { source: "reply", enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true } }, agent: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, maxContextMessages: 10, allowWrite: false } } }
+                    : { data: { enabled: false, model: "m", readOnly: true, canWrite: false, maxContextMessages: 10 } };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({ baseUrl: "http://hub", fetchImpl });
+
+    const snapshot = await hub.snapshot();
+
+    expect(snapshot.version).toBe("old");
+    expect(snapshot.health.eventSeq).toBe(4);
+    expect(urls.some((url) => url.endsWith("/api/v1/auth/check"))).toBe(true);
+    expect(urls.some((url) => url.endsWith("/api/v1/attention"))).toBe(true);
+  });
+
+  it("retries an idempotent GET after a transport failure", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      if (calls === 1) throw new TypeError("failed to fetch");
+      return new Response(
+        JSON.stringify({
+          version: "test",
+          auth: { kind: "owner" },
+          health: { ok: true },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      fetchImpl,
+      retries: 1,
+    });
+
+    await expect(hub.snapshot()).resolves.toMatchObject({ version: "test" });
+    expect(calls).toBe(2);
+  });
+});
+
 describe("HubClient.setSessionArchived", () => {
   it("patches the hub-owned archive flag", async () => {
     let captured: { url: string; method: string | undefined; body?: unknown } | undefined;

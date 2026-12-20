@@ -17,6 +17,8 @@ export interface EventStreamOptions {
   maxReconnectMs?: number;
   /** Keepalive interval. The hub caps it at 5–120 s. */
   heartbeatMs?: number;
+  /** Reconnect when no bytes arrive for this long. Defaults to 2× heartbeat + 15 s. */
+  idleTimeoutMs?: number;
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -57,8 +59,24 @@ export async function runEventStream(options: EventStreamOptions): Promise<void>
   let attempt = 0;
   const minReconnectMs = options.minReconnectMs ?? 500;
   const maxReconnectMs = options.maxReconnectMs ?? 15_000;
+  const idleTimeoutMs =
+    options.idleTimeoutMs ??
+    Math.max(45_000, (options.heartbeatMs ?? 15_000) * 2 + 15_000);
 
   while (!options.signal.aborted) {
+    const attemptController = new AbortController();
+    const abortAttempt = () => attemptController.abort(options.signal.reason);
+    options.signal.addEventListener("abort", abortAttempt, { once: true });
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    const armIdle = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        attemptController.abort(
+          new DOMException("Event stream idle timeout", "TimeoutError"),
+        );
+      }, idleTimeoutMs);
+    };
+    armIdle();
     try {
       options.onStatus?.(attempt === 0 ? "connecting" : "reconnecting");
       const headers: Record<string, string> = { Accept: "text/event-stream" };
@@ -73,7 +91,7 @@ export async function runEventStream(options: EventStreamOptions): Promise<void>
         {
           headers,
           credentials: options.credentials ?? "same-origin",
-          signal: options.signal,
+          signal: attemptController.signal,
         },
       );
 
@@ -109,6 +127,7 @@ export async function runEventStream(options: EventStreamOptions): Promise<void>
         while (!options.signal.aborted) {
           const { done, value } = await reader.read();
           if (done) break;
+          armIdle();
           const chunk = decoder.decode(value, { stream: true });
           for (const sse of parser.push(chunk)) {
             if (sse.id && /^\d+$/.test(sse.id)) cursor = Number(sse.id);
@@ -126,6 +145,9 @@ export async function runEventStream(options: EventStreamOptions): Promise<void>
       if (options.signal.aborted) break;
       if (error instanceof HubError && error.status === 401) throw error;
       if (error instanceof HubError && !error.retryable) throw error;
+    } finally {
+      if (idleTimer) clearTimeout(idleTimer);
+      options.signal.removeEventListener("abort", abortAttempt);
     }
 
     if (options.signal.aborted) break;

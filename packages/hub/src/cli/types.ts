@@ -40,6 +40,8 @@ export interface UiSnapshot {
   errors: number;
   hasWebRoot: boolean;
   webUrl?: string;
+  /** Copyable `pair` command for another terminal. */
+  pairCommand: string;
 }
 
 export type CliLogRecord = LogRecord;

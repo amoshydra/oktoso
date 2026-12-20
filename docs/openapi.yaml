@@ -1015,6 +1015,995 @@ components:
       required:
         - data
         - cursor
+    Snapshot:
+      type: object
+      properties:
+        version:
+          type: string
+        auth:
+          type: object
+          properties:
+            kind:
+              type: string
+              enum:
+                - owner
+                - session
+            profile:
+              type: string
+              enum:
+                - owner
+                - phone
+                - g2
+            scopes:
+              type: array
+              items:
+                type: string
+            expiresAt:
+              type: integer
+              description: Unix epoch milliseconds for a paired session
+          required:
+            - kind
+        health:
+          type: object
+          properties:
+            ok:
+              type: boolean
+            version:
+              type: string
+            pid:
+              type: integer
+              exclusiveMinimum: 0
+            uptimeMs:
+              type: integer
+              minimum: 0
+            startedAt:
+              type: integer
+            eventSeq:
+              type: integer
+              minimum: 0
+          required:
+            - ok
+            - version
+            - pid
+            - uptimeMs
+            - startedAt
+            - eventSeq
+        providers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                minLength: 1
+              type:
+                type: string
+              name:
+                type: string
+              baseUrl:
+                type: string
+              enabled:
+                type: boolean
+              authKind:
+                type: string
+                enum:
+                  - basic
+                  - bearer
+                  - none
+              authUsername:
+                type: string
+              status:
+                type: string
+                enum:
+                  - online
+                  - offline
+                  - auth-error
+                  - unknown
+              version:
+                type: string
+              lastCheckedAt:
+                type: integer
+              capabilities:
+                type: object
+                properties:
+                  list:
+                    type: boolean
+                  read:
+                    type: boolean
+                  send:
+                    type: boolean
+                  steer:
+                    type: boolean
+                  queue:
+                    type: boolean
+                  create:
+                    type: boolean
+                  stream:
+                    type: boolean
+                  interrupt:
+                    type: boolean
+                  compact:
+                    type: boolean
+                  permissions:
+                    type: boolean
+                  forms:
+                    type: boolean
+                  attachments:
+                    type: boolean
+                  attach:
+                    type: boolean
+                  files:
+                    type: boolean
+                  branches:
+                    type: boolean
+                  fork:
+                    type: boolean
+                  retry:
+                    type: boolean
+                  undo:
+                    type: boolean
+                  redo:
+                    type: boolean
+                  branchEdit:
+                    type: boolean
+                  move:
+                    type: boolean
+                  restoreFiles:
+                    type: boolean
+                  shells:
+                    type: boolean
+                  search:
+                    type: boolean
+                  options:
+                    type: boolean
+                  directory:
+                    type: boolean
+                  markRead:
+                    type: boolean
+                  rename:
+                    type: boolean
+                  delete:
+                    type: boolean
+                  workspace:
+                    type: boolean
+                required:
+                  - list
+                  - read
+                  - send
+                  - steer
+                  - queue
+                  - create
+                  - stream
+                  - interrupt
+                  - compact
+                  - permissions
+                  - forms
+                  - attachments
+                  - attach
+                  - files
+                  - branches
+                  - fork
+                  - retry
+                  - undo
+                  - redo
+                  - branchEdit
+                  - move
+                  - restoreFiles
+                  - shells
+                  - search
+                  - options
+                  - directory
+                  - markRead
+                  - rename
+                  - delete
+            required:
+              - id
+              - type
+              - name
+              - baseUrl
+              - enabled
+              - status
+              - capabilities
+        diagnostics:
+          type: object
+          properties:
+            version:
+              type: string
+            node:
+              type: string
+            uptimeMs:
+              type: integer
+              minimum: 0
+            startedAt:
+              type: integer
+            providers:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    minLength: 1
+                  type:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - online
+                      - offline
+                      - auth-error
+                      - unknown
+                  lastCheckedAt:
+                    type: integer
+                  lastSyncAt:
+                    type: integer
+                  lastError:
+                    type: string
+                  nextRetryAt:
+                    type: integer
+                required:
+                  - id
+                  - type
+                  - status
+            events:
+              type: object
+              properties:
+                lastSeq:
+                  type: integer
+                  minimum: 0
+                bufferSize:
+                  type: integer
+                  minimum: 0
+                subscribers:
+                  type: integer
+                  minimum: 0
+              required:
+                - lastSeq
+                - bufferSize
+                - subscribers
+            storage:
+              type: object
+              properties:
+                kind:
+                  type: string
+              required:
+                - kind
+          required:
+            - version
+            - node
+            - uptimeMs
+            - startedAt
+            - providers
+            - events
+            - storage
+        attention:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  sessionRef:
+                    type: string
+                  parentRef:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - permission
+                      - approval
+                      - question
+                      - unread
+                      - error
+                  priority:
+                    type: string
+                    enum:
+                      - blocking
+                      - high
+                      - normal
+                  title:
+                    type: string
+                  summary:
+                    type: string
+                  createdAt:
+                    type: integer
+                  actions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        style:
+                          type: string
+                          enum:
+                            - primary
+                            - danger
+                            - default
+                      required:
+                        - id
+                        - label
+                  fields:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - text
+                            - textarea
+                            - number
+                            - boolean
+                            - select
+                            - multiselect
+                        required:
+                          type: boolean
+                        placeholder:
+                          type: string
+                        description:
+                          type: string
+                        defaultValue: {}
+                        options:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              value:
+                                type: string
+                              label:
+                                type: string
+                              description:
+                                type: string
+                            required:
+                              - value
+                              - label
+                        custom:
+                          type: boolean
+                      required:
+                        - id
+                        - label
+                        - type
+                  openInProviderUrl:
+                    type: string
+                  payload: {}
+                required:
+                  - id
+                  - sessionRef
+                  - type
+                  - priority
+                  - title
+                  - summary
+                  - createdAt
+                  - actions
+          required:
+            - data
+        approvals:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  watcherID:
+                    type: string
+                  attentionID:
+                    type: string
+                  sessionRef:
+                    type: string
+                  title:
+                    type: string
+                  summary:
+                    type: string
+                  action:
+                    oneOf:
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - answer
+                          choice:
+                            type: string
+                            enum:
+                              - first-safe
+                              - id
+                              - label
+                            default: first-safe
+                          value:
+                            type: string
+                            minLength: 1
+                        required:
+                          - kind
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - escalate
+                        required:
+                          - kind
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - notify
+                        required:
+                          - kind
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - retry
+                        required:
+                          - kind
+                      - type: object
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - start
+                          template:
+                            type: string
+                            minLength: 1
+                        required:
+                          - kind
+                          - template
+                  reason:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - pending
+                      - approved
+                      - denied
+                      - expired
+                  createdAt:
+                    type: integer
+                  expiresAt:
+                    type: integer
+                  decidedAt:
+                    type: integer
+                  actionable:
+                    type: boolean
+                  proposed:
+                    type: object
+                    properties:
+                      label:
+                        type: string
+                        maxLength: 80
+                      text:
+                        type: string
+                        maxLength: 500
+                    required:
+                      - text
+                  allowShape:
+                    type: boolean
+                required:
+                  - id
+                  - watcherID
+                  - attentionID
+                  - sessionRef
+                  - title
+                  - summary
+                  - action
+                  - reason
+                  - status
+                  - createdAt
+                  - expiresAt
+                  - actionable
+                  - allowShape
+          required:
+            - data
+        assistantSettings:
+          type: object
+          properties:
+            agent:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                timeoutMs:
+                  type: integer
+                maxContextMessages:
+                  type: integer
+                allowWrite:
+                  type: boolean
+                hasApiKey:
+                  type: boolean
+              required:
+                - enabled
+                - baseUrl
+                - model
+                - timeoutMs
+                - maxContextMessages
+                - allowWrite
+                - hasApiKey
+            reply:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                timeoutMs:
+                  type: integer
+                hasApiKey:
+                  type: boolean
+                disableThinking:
+                  type: boolean
+              required:
+                - enabled
+                - baseUrl
+                - model
+                - timeoutMs
+                - hasApiKey
+                - disableThinking
+            g2Reply:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                timeoutMs:
+                  type: integer
+                hasApiKey:
+                  type: boolean
+                disableThinking:
+                  type: boolean
+              required:
+                - enabled
+                - baseUrl
+                - model
+                - timeoutMs
+                - hasApiKey
+                - disableThinking
+            transcription:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                timeoutMs:
+                  type: integer
+                hasApiKey:
+                  type: boolean
+              required:
+                - enabled
+                - baseUrl
+                - model
+                - timeoutMs
+                - hasApiKey
+            speech:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                voice:
+                  type: string
+                format:
+                  type: string
+                  enum:
+                    - mp3
+                    - wav
+                    - opus
+                    - flac
+                    - aac
+                    - pcm
+                speed:
+                  type: number
+                timeoutMs:
+                  type: integer
+                summarize:
+                  type: boolean
+                alwaysSummarize:
+                  type: boolean
+                hasApiKey:
+                  type: boolean
+              required:
+                - enabled
+                - baseUrl
+                - model
+                - voice
+                - format
+                - speed
+                - timeoutMs
+                - summarize
+                - alwaysSummarize
+                - hasApiKey
+          required:
+            - reply
+            - transcription
+            - speech
+        assistantStatus:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            model:
+              type: string
+            readOnly:
+              type: boolean
+            canWrite:
+              type: boolean
+            maxContextMessages:
+              type: integer
+              minimum: 0
+          required:
+            - enabled
+            - model
+            - readOnly
+            - canWrite
+            - maxContextMessages
+      required:
+        - version
+        - health
+    SessionThread:
+      type: object
+      properties:
+        session:
+          type: object
+          properties:
+            ref:
+              type: string
+            providerID:
+              type: string
+              minLength: 1
+            nativeID:
+              type: string
+            title:
+              type: string
+            origin:
+              type: string
+            readOnly:
+              type: boolean
+            project:
+              type: string
+            directory:
+              type: string
+            parentRef:
+              type: string
+            forkRef:
+              type: string
+            agent:
+              type: string
+            model:
+              type: string
+            status:
+              type: string
+              enum:
+                - running
+                - idle
+                - error
+                - offline
+            runningSubagents:
+              type: integer
+              minimum: 0
+            workspace:
+              type: object
+              properties:
+                state:
+                  type: string
+                  enum:
+                    - attached
+                    - missing
+                    - archived
+                directories:
+                  type: array
+                  items:
+                    type: string
+                archivedAt:
+                  type: integer
+                  minimum: 0
+                lastDirectory:
+                  type: string
+              required:
+                - state
+            archived:
+              type: boolean
+            archivedAt:
+              type: integer
+              minimum: 0
+            unread:
+              type: boolean
+            updatedAt:
+              type: integer
+            createdAt:
+              type: integer
+            cost:
+              type: number
+            tokens:
+              type: object
+              properties:
+                input:
+                  type: integer
+                  minimum: 0
+                output:
+                  type: integer
+                  minimum: 0
+                total:
+                  type: integer
+                  minimum: 0
+            attention:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - permission
+                    - approval
+                    - question
+                    - unread
+                    - error
+                priority:
+                  type: string
+                  enum:
+                    - blocking
+                    - high
+                    - normal
+              required:
+                - type
+                - priority
+            nativeUrl:
+              type: string
+          required:
+            - ref
+            - providerID
+            - nativeID
+            - title
+            - status
+            - unread
+            - updatedAt
+            - createdAt
+        messages:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  sessionRef:
+                    type: string
+                  role:
+                    type: string
+                    enum:
+                      - user
+                      - assistant
+                      - system
+                      - tool
+                  parts:
+                    type: array
+                    items:
+                      oneOf:
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - text
+                            text:
+                              type: string
+                          required:
+                            - type
+                            - text
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - reasoning
+                            text:
+                              type: string
+                          required:
+                            - type
+                            - text
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - tool
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            status:
+                              type: string
+                            input: {}
+                            output: {}
+                            metadata:
+                              type: object
+                              additionalProperties: {}
+                            startedAt:
+                              type: integer
+                            completedAt:
+                              type: integer
+                          required:
+                            - type
+                            - id
+                            - name
+                            - status
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - shell
+                            id:
+                              type: string
+                            command:
+                              type: string
+                            status:
+                              type: string
+                            background:
+                              type: boolean
+                            exit:
+                              type: number
+                            output:
+                              type: string
+                            truncated:
+                              type: boolean
+                            startedAt:
+                              type: integer
+                            completedAt:
+                              type: integer
+                          required:
+                            - type
+                            - id
+                            - command
+                            - status
+                            - background
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - compaction
+                            reason:
+                              type: string
+                            status:
+                              type: string
+                            summary:
+                              type: string
+                            error:
+                              type: string
+                            retryable:
+                              type: boolean
+                            model:
+                              type: string
+                            cost:
+                              type: number
+                            tokens:
+                              type: object
+                              properties:
+                                input:
+                                  type: integer
+                                output:
+                                  type: integer
+                                reasoning:
+                                  type: integer
+                              required:
+                                - input
+                                - output
+                                - reasoning
+                          required:
+                            - type
+                            - reason
+                            - status
+                            - summary
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - file
+                            name:
+                              type: string
+                            mimeType:
+                              type: string
+                            url:
+                              type: string
+                          required:
+                            - type
+                            - name
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
+                                - unknown
+                            raw: {}
+                          required:
+                            - type
+                  createdAt:
+                    type: integer
+                  completedAt:
+                    type: integer
+                  streaming:
+                    type: boolean
+                  usage:
+                    type: object
+                    properties:
+                      input:
+                        type: integer
+                        minimum: 0
+                      output:
+                        type: integer
+                        minimum: 0
+                      reasoning:
+                        type: integer
+                        minimum: 0
+                      cacheRead:
+                        type: integer
+                        minimum: 0
+                      cacheWrite:
+                        type: integer
+                        minimum: 0
+                      model:
+                        type: string
+                    required:
+                      - input
+                  metadata:
+                    type: object
+                    additionalProperties: {}
+                required:
+                  - id
+                  - sessionRef
+                  - role
+                  - parts
+                  - createdAt
+            cursor:
+              type: object
+              properties:
+                next:
+                  type:
+                    - string
+                    - "null"
+                previous:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - next
+          required:
+            - data
+            - cursor
+      required:
+        - session
+        - messages
     CreateSessionInput:
       type: object
       properties:
@@ -7719,6 +8708,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/v1/snapshot:
+    get:
+      tags:
+        - health
+      summary: Combined boot snapshot
+      description: Auth identity, health, providers, diagnostics, attention, approvals, and assistant settings in one compressed response.
+      responses:
+        "200":
+          description: Boot snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "401":
+          description: Missing or invalid hub credential
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/auth/check:
     get:
       tags:
@@ -8371,6 +9379,17 @@ paths:
           name: cursor
           in: query
         - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: after
+          in: query
+        - schema:
+            type: boolean
+          required: false
+          name: includeLast
+          in: query
+        - schema:
             type: integer
             minimum: 1
             maximum: 200
@@ -8440,6 +9459,61 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/thread:
+    get:
+      tags:
+        - sessions
+      summary: Session header and message page in one request
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+        - schema:
+            type: string
+          required: false
+          name: cursor
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+          required: false
+          name: after
+          in: query
+        - schema:
+            type: boolean
+          required: false
+          name: includeLast
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum:
+              - asc
+              - desc
+          required: false
+          name: order
+          in: query
+      responses:
+        "200":
+          description: Session thread
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionThread"
+        "404":
+          description: Session not found
           content:
             application/json:
               schema:

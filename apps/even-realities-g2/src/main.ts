@@ -24,11 +24,15 @@ import type {
   SendAnswer,
   SendInput,
   Session,
+  SessionPage,
+  Snapshot,
   SpeechPreview,
 } from "@amoshydra/oktoso-contracts";
 import {
   HubClient,
+  applyMessageDelta,
   canScanPairingQr,
+  messageDeltaFromHubEvent,
   messageFromHubEvent,
   pairingCodeFromInput,
   scanPairingQr,
@@ -1715,7 +1719,56 @@ function restoreCurrent(): void {
   renderPhoneSessionSelect();
 }
 
-async function activateClient(hub: HubClient): Promise<void> {
+function applySnapshotState(snap: Snapshot): void {
+  if (snap.providers) {
+    providerStates = Object.fromEntries(
+      snap.providers.map((provider) => [provider.id, provider.status]),
+    );
+  }
+  if (snap.attention || snap.approvals) {
+    const approvals = snap.approvals?.data ?? [];
+    const items = snap.attention?.data ?? [];
+    state.attention = sortAttention([
+      ...items,
+      ...approvals.map(approvalAttention),
+    ]);
+    state.attentionTotal = state.attention.length;
+    const openFormID = phoneFormItem?.id;
+    if (openFormID && !state.attention.some((item) => item.id === openFormID)) {
+      resolvePhoneForm(openFormID);
+    }
+    for (const id of phoneFormCancelled) {
+      if (!state.attention.some((item) => item.id === id)) {
+        phoneFormCancelled.delete(id);
+      }
+    }
+    for (const id of phoneFormSubmitted) {
+      if (!state.attention.some((item) => item.id === id)) {
+        phoneFormSubmitted.delete(id);
+      }
+    }
+    autoSurfacePhoneForm();
+    renderPhoneNeeds();
+    updatePhoneState();
+  }
+  if (snap.assistantSettings) {
+    fillReplySettings(snap.assistantSettings);
+    replyStatus.textContent = "";
+    replySaveButton.disabled = false;
+    voiceAvailable = transcriptionConfigured(snap.assistantSettings);
+    replyAvailable = replyModelConfigured(snap.assistantSettings);
+    speechAvailable =
+      speechConfigured(snap.assistantSettings) && typeof Audio !== "undefined";
+  }
+}
+
+async function activateClient(
+  hub: HubClient,
+  preloaded?: {
+    snapshot?: Snapshot;
+    sessions?: Promise<SessionPage | undefined>;
+  },
+): Promise<void> {
   client = hub;
   const tokenInput = byId<HTMLInputElement>("hub-token");
   tokenInput.value = "";
@@ -1726,10 +1779,29 @@ async function activateClient(hub: HubClient): Promise<void> {
   setConnection("Connected");
   restoreCurrent();
   log("Hub connected");
+  if (preloaded?.snapshot) {
+    // The snapshot already contains state up to this sequence. Resuming from
+    // it avoids replaying old attention events and the resync that follows.
+    lastEventSeq = preloaded.snapshot.health.eventSeq;
+    try {
+      localStorage.setItem(eventSeqKey(), String(lastEventSeq));
+    } catch {
+      // Ignore storage failure.
+    }
+  }
   startEventStream();
-  void refreshPhoneSessions();
-  void loadReplySettings();
-  await refreshInbox();
+  if (preloaded?.sessions) {
+    void preloaded.sessions.then((page) => {
+      if (!page || client !== hub) return;
+      phoneSessionOptions = page.data;
+      renderPhoneSessionSelect();
+    });
+  } else {
+    void refreshPhoneSessions();
+  }
+  const snap = preloaded?.snapshot ?? (await hub.snapshot());
+  applySnapshotState(snap);
+  if (!snap.assistantSettings) void loadReplySettings();
   state.screen = "home";
   render();
 }
@@ -1737,11 +1809,14 @@ async function activateClient(hub: HubClient): Promise<void> {
 async function connectWithToken(token: string): Promise<boolean> {
   const baseUrl = hubBaseURL();
   try {
-    const hub = new HubClient({ baseUrl, token });
-    const check = await hub.authCheck();
+    const hub = new HubClient({ baseUrl, token, retries: 2 });
+    const sessions = hub
+      .sessions({ limit: 25, scope: "root" })
+      .catch(() => undefined);
+    const snap = await hub.snapshot();
     storeSessionToken(token);
-    await refreshStoredSession(hub, check, true);
-    await activateClient(hub);
+    await refreshStoredSession(hub, { auth: snap.auth }, true);
+    await activateClient(hub, { snapshot: snap, sessions });
     return true;
   } catch (error) {
     log(`Token connect failed: ${errorMessage(error)}`);
@@ -1758,11 +1833,14 @@ async function connect(): Promise<void> {
   if (token && (await connectWithToken(token))) return;
 
   try {
-    const hub = new HubClient({ baseUrl: hubBaseURL() });
-    await hub.authCheck();
+    const hub = new HubClient({ baseUrl: hubBaseURL(), retries: 2 });
+    const session = await hub
+      .sessions({ limit: 25, scope: "root" })
+      .catch(() => undefined);
+    const snap = await hub.snapshot();
     storedToken = "";
     localStorage.removeItem(TOKEN_KEY);
-    await activateClient(hub);
+    await activateClient(hub, { snapshot: snap, sessions: Promise.resolve(session) });
     return;
   } catch {
     // Try the next credential.
@@ -1790,7 +1868,7 @@ async function pairWithCode(raw: string): Promise<void> {
   pairButton.disabled = true;
   setPairingStatus("Pairing…");
   try {
-    const hub = new HubClient({ baseUrl: hubBaseURL() });
+    const hub = new HubClient({ baseUrl: hubBaseURL(), retries: 2 });
     const session = await hub.connect(code, "g2");
     pairingCodeInput.value = "";
     if (await connectWithToken(session.token)) {
@@ -2016,42 +2094,45 @@ async function restoreConnection(): Promise<void> {
 
   const candidates: Array<{ hub: HubClient; viaToken: boolean }> = [
     ...(storedToken
-      ? [{ hub: new HubClient({ baseUrl, token: storedToken }), viaToken: true }]
+      ? [
+          {
+            hub: new HubClient({ baseUrl, token: storedToken, retries: 2 }),
+            viaToken: true,
+          },
+        ]
       : []),
     // A browser paired through /api/v1/auth/connect has an HttpOnly cookie.
-    { hub: new HubClient({ baseUrl }), viaToken: false },
+    { hub: new HubClient({ baseUrl, retries: 2 }), viaToken: false },
   ];
 
   for (const candidate of candidates) {
+    // Snapshot and the optional phone session picker are independent; start
+    // both so a high-latency link pays one round trip, not two.
+    const snapPromise = candidate.hub.snapshot();
+    const sessionsPromise = candidate.hub
+      .sessions({ limit: 25, scope: "root" })
+      .catch(() => undefined);
     try {
-      const check = await candidate.hub.authCheck();
-      await refreshStoredSession(candidate.hub, check, candidate.viaToken);
-      client = candidate.hub;
+      const snap = await snapPromise;
+      await refreshStoredSession(
+        candidate.hub,
+        { auth: snap.auth },
+        candidate.viaToken,
+      );
       if (!candidate.viaToken) {
         storedToken = "";
         localStorage.removeItem(TOKEN_KEY);
       }
-      byId<HTMLInputElement>("hub-token").placeholder = storedToken
-        ? "Saved token"
-        : "Paired with cookie";
-      resetPhoneForms();
-      resetPhoneCompose();
-      clearFailure();
-      setConnection("Connected");
-      restoreCurrent();
-      log("Restored hub session");
-      startEventStream();
-      void refreshPhoneSessions();
-      void refreshProviders();
-      void loadReplySettings();
-      await refreshInbox();
-      state.screen = "home";
-      render();
+      await activateClient(candidate.hub, {
+        snapshot: snap,
+        sessions: sessionsPromise,
+      });
       booted = true;
       await applyLanding();
       return;
     } catch {
       // Try the next credential.
+      void sessionsPromise.catch(() => undefined);
     }
   }
 
@@ -2200,6 +2281,29 @@ function startEventStream(): void {
           }
         }
         if (
+          event.type === "message.delta" &&
+          state.screen === "chat" &&
+          event.sessionRef === state.sessionRef
+        ) {
+          const delta = messageDeltaFromHubEvent(event);
+          if (!delta) {
+            scheduleEventRefresh("chat", () => loadChat(true));
+          } else {
+            const current = state.chatMessages.find(
+              (message) => message.id === delta.messageID,
+            );
+            if (!current) {
+              scheduleEventRefresh("chat", () => loadChat(true));
+            } else {
+              const next = applyMessageDelta(current, delta);
+              state.chatMessages = state.chatMessages.map((message) =>
+                message.id === next.id ? next : message,
+              );
+              liveMessages.push(next.id, next);
+            }
+          }
+        }
+        if (
           (event.type === "message.created" ||
             event.type === "message.updated") &&
           (state.screen === "home" ||
@@ -2226,10 +2330,20 @@ function startEventStream(): void {
           (event.data as { priority?: unknown } | undefined)?.priority ===
             "blocking"
         ) {
-          // A blocking item arrived while the user was sitting on Home: show
-          // it instead of waiting for them to check.
-          state.screen = "inbox";
-          render();
+          const attentionID =
+            event.attentionID ??
+            (event.data as { id?: unknown } | undefined)?.id;
+          // A replayed event can describe an item the boot snapshot already
+          // showed; that is not a new arrival and must not steal Home.
+          const known =
+            typeof attentionID === "string" &&
+            state.attention.some((item) => item.id === attentionID);
+          if (!known) {
+            // A blocking item arrived while the user was sitting on Home: show
+            // it instead of waiting for them to check.
+            state.screen = "inbox";
+            render();
+          }
         }
         if (
           (event.type.startsWith("attention.") ||
@@ -2443,10 +2557,17 @@ async function refreshInbox(): Promise<void> {
   const previousTotal = state.attentionTotal;
   const previousFailure = state.failure;
   try {
-    const [page, approvals] = await Promise.all([
-      client.attention(),
-      client.automationApprovals().catch(() => []),
-    ]);
+    const snap = await client.snapshot();
+    if (!snap.attention) {
+      throw new Error("Snapshot is missing attention");
+    }
+    const page = snap.attention;
+    const approvals = snap.approvals?.data ?? [];
+    if (snap.providers) {
+      providerStates = Object.fromEntries(
+        snap.providers.map((provider) => [provider.id, provider.status]),
+      );
+    }
     state.attention = sortAttention([
       ...page.data,
       ...approvals.map(approvalAttention),
@@ -3582,7 +3703,12 @@ async function loadChat(quiet: boolean): Promise<void> {
   const ref = state.sessionRef;
   const sequence = ++chatLoadSequence;
   try {
-    const messages = await loadReadableMessages(ref);
+    const anchor = quiet
+      ? [...state.chatMessages].reverse().find((message) => !message.id.startsWith("local:"))
+      : undefined;
+    const messages = anchor
+      ? await loadMessagesAfter(ref, anchor.id, anchor.streaming === true)
+      : await loadReadableMessages(ref);
     if (sequence !== chatLoadSequence || state.sessionRef !== ref) return;
     const previousIDs = new Set(state.chatMessages.map((message) => message.id));
     const newMessageID = messages.findLast(
@@ -3741,6 +3867,21 @@ async function loadReadableMessages(ref: string): Promise<Message[]> {
     cursor = page.cursor.next;
   }
   return [...collected].reverse();
+}
+
+async function loadMessagesAfter(
+  ref: string,
+  after: string,
+  includeLast: boolean,
+): Promise<Message[]> {
+  if (!client) return [];
+  const page = await client.messages(ref, {
+    limit: 50,
+    order: "desc",
+    after,
+    ...(includeLast ? { includeLast: true } : {}),
+  });
+  return [...page.data].reverse();
 }
 
 function hasReadableText(messages: Message[]): boolean {

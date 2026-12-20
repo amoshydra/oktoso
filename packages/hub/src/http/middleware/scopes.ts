@@ -20,6 +20,7 @@ export function requiredApiScope(
   if (path === "/api/v1/health" || path.startsWith("/api/v1/auth/")) {
     return undefined;
   }
+  if (path === "/api/v1/snapshot") return "sessions.read";
   if (path.startsWith("/api/v1/mcp/tokens")) return "admin";
   if (path.startsWith("/api/v1/handoffs")) return "handoffs";
   if (path.startsWith("/api/v1/providers")) {

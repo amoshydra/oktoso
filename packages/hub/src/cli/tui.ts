@@ -27,10 +27,12 @@ export interface TuiOptions {
   version: string;
   color: boolean;
   onQuit: () => void;
-  onPair: () => PairingLinkInfo;
+  onPair: () => PairingLinkInfo | Promise<PairingLinkInfo>;
   onRefresh: () => void;
   onOpen: (url: string) => void;
   snapshot: () => UiSnapshot;
+  /** Standalone pairing session: esc quits instead of returning to a dashboard. */
+  pairingOnly?: boolean;
 }
 
 interface SetupInfo {
@@ -327,6 +329,10 @@ export class TerminalUi {
       return;
     }
     if (data === "\u001b") {
+      if (this.options.pairingOnly) {
+        this.quit();
+        return;
+      }
       if (this.setup) {
         this.setup = undefined;
       } else if (this.pairing) {
@@ -372,6 +378,10 @@ export class TerminalUi {
         if (this.pairing && this.pairingState === "active") {
           const url = this.pairingUrl();
           if (url) this.copy(url, "Pairing link copied");
+          continue;
+        }
+        if (!this.setup) {
+          this.copy(this.options.snapshot().pairCommand, "Pair command copied");
           continue;
         }
       }
@@ -421,13 +431,25 @@ export class TerminalUi {
   }
 
   private openPairing(): void {
-    this.showPairing(this.options.onPair());
-    this.addActivity({
-      at: Date.now(),
-      label: "pairing",
-      detail: "link issued",
-      tone: "muted",
-    });
+    void Promise.resolve(this.options.onPair())
+      .then((pairing) => {
+        if (!this.active) return;
+        this.showPairing(pairing);
+        this.addActivity({
+          at: Date.now(),
+          label: "pairing",
+          detail: "link issued",
+          tone: "muted",
+        });
+      })
+      .catch((error: unknown) => {
+        if (!this.active) return;
+        this.notify(
+          `Unable to create a pairing link: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
   }
 
   private pairingUrl(): string | undefined {
@@ -522,7 +544,7 @@ export class TerminalUi {
       ),
       leftRight(
         `Event ${snapshot.eventSeq}   Requests ${snapshot.requests}   Errors ${snapshot.errors}`,
-        this.notice ?? this.theme.muted("p pair · ? help"),
+        this.notice ?? this.theme.muted("p pair · c cmd · ? help"),
         columns,
       ),
     ];
@@ -532,8 +554,8 @@ export class TerminalUi {
         ? "l close · j/k · ^C quit"
         : "l close · j/k scroll · ^C quit"
       : columns < 64
-        ? "p pair · l logs · ^C quit · ? help"
-        : "p pair · l logs · r refresh · o open · ^C quit · ? help";
+        ? "p pair · c cmd · l logs · ^C quit"
+        : "p pair · c cmd · l logs · r refresh · o open · ^C quit · ?";
 
     const bodyRows = Math.max(1, rows - header.length - status.length - 3);
     const body: string[] = [];
@@ -629,7 +651,9 @@ export class TerminalUi {
   }
 
   private helpFrame(columns: number, rows: number): string[] {
-    const width = Math.min(columns - 4, 58);
+    const width = Math.min(columns - 4, 64);
+    const inner = width - 4;
+    const snapshot = this.options.snapshot();
     const panel = boxedPanel({
       lines: [
         "p      pair a device",
@@ -637,10 +661,13 @@ export class TerminalUi {
         "j / k  scroll logs",
         "r      re-check providers",
         "o      open the web UI or pairing link",
-        "c      copy link or owner token",
+        "c      copy pair command / link / owner token",
         "t      copy the pairing code only",
         "esc    close this help",
         "Ctrl+C quit",
+        "",
+        "Pair command:",
+        ...wrap(snapshot.pairCommand, inner),
       ],
       width,
       title: "Keys",
@@ -666,7 +693,7 @@ export class TerminalUi {
           "The device now has a 30-day session.",
           "",
           "Returning to the dashboard in 5 seconds.",
-          "esc close now",
+          this.options.pairingOnly ? "esc quit now" : "esc close now",
         ],
         width,
         title: "Pair a device",
@@ -676,6 +703,7 @@ export class TerminalUi {
       return this.centerPanel(panel, columns, rows);
     }
 
+    const closeLabel = this.options.pairingOnly ? "esc quit" : "esc close";
     if (this.pairingState === "expired" || !link) {
       const panel = boxedPanel({
         lines: [
@@ -683,7 +711,7 @@ export class TerminalUi {
           ...notice,
           "",
           "Expired. Press p for a new link.",
-          "p new · esc close",
+          `p new · ${closeLabel}`,
         ],
         width,
         title: "Pair a device",
@@ -708,7 +736,7 @@ export class TerminalUi {
       const right = [
         ...wrap("Scan with your phone camera or open the link.", textWidth),
         "",
-        ...wrap("c link · t code · p new · o open · esc close", textWidth),
+        ...wrap(`c link · t code · p new · o open · ${closeLabel}`, textWidth),
       ];
       const side: string[] = [];
       const height = Math.max(qr.length, right.length);
@@ -723,7 +751,7 @@ export class TerminalUi {
         ...topLines,
         "",
         "QR hidden: terminal is too narrow.",
-        "c link · t code · p new · o open · esc close",
+        `c link · t code · p new · o open · ${closeLabel}`,
       ];
     }
 
@@ -743,7 +771,7 @@ export class TerminalUi {
         "",
         "QR hidden to fit this terminal. Use the link.",
         "",
-        "c link · t code · p new · o open · esc close",
+        `c link · t code · p new · o open · ${closeLabel}`,
       ];
       panel = boxedPanel({
         lines: compact,

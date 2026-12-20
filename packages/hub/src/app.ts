@@ -38,6 +38,7 @@ import { bearerAuth } from "./http/middleware/auth";
 import { apiScopeGuard } from "./http/middleware/scopes";
 import { requestContext } from "./http/middleware/request";
 import { requestLimits, securityHeaders } from "./http/middleware/security";
+import { responseCompression } from "./http/middleware/compression";
 import { registerHealthRoutes } from "./http/routes/health";
 import { registerAuthRoutes } from "./http/routes/auth";
 import { registerPairRoutes } from "./http/routes/pair";
@@ -63,6 +64,7 @@ import { registerNotificationRoutes } from "./http/routes/notifications";
 import { registerAutomationRoutes } from "./http/routes/automation";
 import { registerAssistantRoutes } from "./http/routes/assistant";
 import { registerHandoffRoutes } from "./http/routes/handoffs";
+import { registerSnapshotRoute } from "./http/routes/snapshot";
 import { registerLlmsRoutes } from "./http/routes/llms";
 import { registerMcpTokenRoutes } from "./http/routes/mcp-tokens";
 import { registerMcpRoutes } from "./mcp/http";
@@ -116,6 +118,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
 
   app.use("*", requestContext(deps.logger));
   app.use("*", securityHeaders());
+  app.use("*", responseCompression());
   app.use("/api/v1/*", requestLimits());
 
   if (deps.config.cors.length > 0) {
@@ -128,7 +131,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
       cors({
         origin: wildcard ? "*" : deps.config.cors,
         credentials: !wildcard,
-        allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowHeaders: [
           "Authorization",
           "Content-Type",
@@ -173,6 +176,16 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   registerLlmsRoutes(app);
   registerAuthRoutes(app, { auth, version: VERSION });
   registerPairRoutes(app, { auth });
+  registerSnapshotRoute(app, {
+    startedAt,
+    eventBus: deps.eventBus,
+    registry: deps.registry,
+    store: deps.store,
+    attention: deps.attention,
+    settings: deps.settings,
+    ...(deps.automation ? { automation: deps.automation } : {}),
+    ...(deps.assistant ? { assistant: deps.assistant } : {}),
+  });
   registerProviderRoutes(app, deps.registry, deps.providerAdmin);
   registerAttachmentRoutes(app, deps.registry, deps.attachments);
   registerFileRoutes(app, deps.sessions);

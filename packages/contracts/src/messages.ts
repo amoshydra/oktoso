@@ -227,6 +227,13 @@ export const zInboxDeliveryInput = z.object({
 
 export const zMessagesQuery = z.object({
   cursor: z.string().optional(),
+  /** Return only messages newer than this message id, for cheap refreshes. */
+  after: z.string().min(1).optional(),
+  /** Also return the anchor itself, for providers that only signal a streaming update. */
+  includeLast: z
+    .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
+    .transform((value) => value === true || value === "true" || value === "1")
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
   order: z.enum(["asc", "desc"]).optional(),
 });

@@ -98,20 +98,65 @@ export function Login(props: {
           <BrandMark size={40} />
         </div>
         <p className="eyebrow">Oktoso</p>
-        <h1>One workbench for your agents.</h1>
+        <h1>Connect to your hub</h1>
         <p className="login-copy">
-          Enter the hub token, or open a pairing link from the hub. On first
-          run, the hub prints a link when it starts. Provider credentials stay
-          on the hub and never reach this client.
+          Pair this browser once, or paste a token or pairing code below.
         </p>
+        <ol className="login-steps">
+          <li>
+            On the machine running the hub, run{" "}
+            <span className="mono">oktoso pair</span> or type{" "}
+            <span className="mono">p</span> in the hub terminal.
+          </li>
+          <li>Open the pairing link it prints in this browser.</li>
+          <li>
+            Click <strong>Pair this device</strong>. This browser stays signed
+            in for 30 days.
+          </li>
+        </ol>
+        {canScan ? (
+          <button
+            className="btn login-scan"
+            type="button"
+            onClick={() => setScanning(true)}
+          >
+            Scan pairing QR
+          </button>
+        ) : null}
+        <div className="login-divider" role="separator">
+          <span>Or use a token</span>
+        </div>
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (value.trim()) void props.onSubmit(value.trim());
+            const trimmed = value.trim();
+            if (!trimmed) return;
+            // Pasting the whole pairing link is a common shortcut; follow it
+            // to the server-rendered confirmation page instead of submitting
+            // it as a token.
+            try {
+              const url = new URL(trimmed, window.location.origin);
+              if (
+                url.origin === window.location.origin &&
+                url.pathname.startsWith("/pair/")
+              ) {
+                window.location.assign(url.pathname);
+                return;
+              }
+            } catch {
+              // Not a URL; treat it as a token.
+            }
+            // Pairing codes are 16 random bytes, base64url (22 chars). A
+            // pasted code belongs on the pairing page, not the token check.
+            if (/^[A-Za-z0-9_-]{22}$/.test(trimmed)) {
+              window.location.assign(`/pair/${encodeURIComponent(trimmed)}`);
+              return;
+            }
+            void props.onSubmit(trimmed);
           }}
         >
           <label className="field-label" htmlFor="hub-token">
-            Hub token
+            Token or pairing code
           </label>
           <input
             id="hub-token"
@@ -119,7 +164,7 @@ export function Login(props: {
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Paste the owner or session token"
+            placeholder="Paste token or code"
             value={value}
             onChange={(event) =>
               setValue((event.currentTarget as HTMLInputElement).value)
@@ -138,15 +183,6 @@ export function Login(props: {
             {props.busy ? "Connecting…" : "Connect to hub"}
           </button>
         </form>
-        {canScan ? (
-          <button
-            className="btn login-scan"
-            type="button"
-            onClick={() => setScanning(true)}
-          >
-            Scan pairing QR
-          </button>
-        ) : null}
         {import.meta.env.DEV && import.meta.env.VITE_DEV_TOKEN ? (
           <p className="dev-hint">
             Development token prefilled from{" "}
@@ -154,10 +190,7 @@ export function Login(props: {
           </p>
         ) : null}
         <p className="login-footnote">
-          Single-owner build. A paired browser uses an HttpOnly cookie; a pasted
-          token stays in this tab. If you run the hub, type{" "}
-          <span className="mono">p</span> in its terminal or run its{" "}
-          <span className="mono">pair</span> command.
+          Provider credentials stay on the hub and never reach this browser.
         </p>
       </div>
 
@@ -171,7 +204,10 @@ export function Login(props: {
         >
           <div className="qr-scan-panel">
             <h2>Scan pairing QR</h2>
-            <p>Point the camera at the QR code shown in the hub terminal.</p>
+            <p>
+              Type <span className="mono">p</span> in the hub terminal, then
+              point the camera at the QR code it shows.
+            </p>
             <video
               ref={scanVideo}
               className="qr-scan-video"

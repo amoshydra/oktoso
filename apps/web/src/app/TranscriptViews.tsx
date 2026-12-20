@@ -23,6 +23,7 @@ import { formatContextReading, type ContextReading } from "./context-usage";
 import { originLabel } from "./session-context";
 import { removeSessionCache } from "./offline-cache";
 import { removeTranscriptCache } from "./transcript-cache";
+import { removePersistedTranscript } from "./persisted-transcript";
 import { selectShellOutput } from "./shell-output";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
@@ -2277,6 +2278,7 @@ export const SessionDetails = memo(function SessionDetails(props: {
     try {
       await props.client.deleteSession(session.ref);
       removeTranscriptCache(session.ref);
+      void removePersistedTranscript(session.ref);
       removeSessionCache(session.ref);
       props.onSessionDeleted?.();
     } catch (reason) {

@@ -543,6 +543,7 @@ function isComplete(
   previousComplete: boolean | undefined,
 ): boolean {
   if (previousComplete) return true;
+  if (query.after !== undefined) return false;
   if (page.data.length === 0) return false;
   if (query.order !== "asc") return page.cursor.next === null;
   return !query.cursor && page.cursor.next === null;

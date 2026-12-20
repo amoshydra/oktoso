@@ -37,6 +37,7 @@ export function useSettledSessionRefresh(
   const settleTimer = useRef<number | undefined>(undefined);
   const maxTimer = useRef<number | undefined>(undefined);
   const armedAt = useRef(0);
+  const skippedWhileHidden = useRef(false);
 
   useEffect(() => {
     if (liveSeq <= seen.current) return;
@@ -59,6 +60,10 @@ export function useSettledSessionRefresh(
         maxTimer.current = undefined;
       }
       armedAt.current = 0;
+      if (document.visibilityState !== "visible") {
+        skippedWhileHidden.current = true;
+        return;
+      }
       refreshRef.current();
     };
 
@@ -97,4 +102,15 @@ export function useSettledSessionRefresh(
     },
     [],
   );
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!skippedWhileHidden.current) return;
+      skippedWhileHidden.current = false;
+      refreshRef.current();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 }

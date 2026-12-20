@@ -77,6 +77,8 @@ import type {
   ShellOutputQuery,
   ShellPage,
   ShellStopQuery,
+  SessionThread,
+  Snapshot,
   SpeechAudioInput,
   SpeechInput,
   SpeechPreview,
@@ -104,6 +106,8 @@ export interface HubClientOptions {
   token?: string;
   credentials?: RequestCredentials;
   fetchImpl?: typeof fetch;
+  /** Retries for idempotent GET reads after a network/timeout/5xx failure. */
+  retries?: number;
 }
 
 /** Synthesized audio plus the text-preparation notes the UI can show. */
@@ -173,6 +177,7 @@ export class HubClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly credentials: RequestCredentials;
+  private readonly retries: number;
   private token: string | undefined;
 
   constructor(options: HubClientOptions) {
@@ -180,6 +185,7 @@ export class HubClient {
     this.token = options.token?.trim() || undefined;
     this.credentials = options.credentials ?? "same-origin";
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
+    this.retries = Math.max(0, options.retries ?? 0);
   }
 
   setToken(token: string | undefined): void {
@@ -192,6 +198,55 @@ export class HubClient {
 
   async authCheck(): Promise<AuthCheck> {
     return this.request<AuthCheck>("/api/v1/auth/check");
+  }
+
+  /** One compressed boot read: auth, health, providers, attention, settings. */
+  async snapshot(): Promise<Snapshot> {
+    try {
+      return await this.request<Snapshot>("/api/v1/snapshot", {
+        timeoutMs: 20_000,
+      });
+    } catch (error) {
+      // A browser can pick up new static assets before the hub process is
+      // restarted. An older hub treats the unknown route as admin-only, so
+      // fall back to the individual boot reads instead of locking the screen.
+      if (
+        !(error instanceof HubError) ||
+        (error.status !== 403 && error.status !== 404 && error.status !== 405)
+      ) {
+        throw error;
+      }
+      const [
+        authCheck,
+        health,
+        providers,
+        diagnostics,
+        attention,
+        approvals,
+        assistantSettings,
+        assistantStatus,
+      ] = await Promise.all([
+        this.authCheck(),
+        this.health(),
+        this.providers().catch(() => undefined),
+        this.diagnostics().catch(() => undefined),
+        this.attention().catch(() => undefined),
+        this.automationApprovals().catch(() => undefined),
+        this.assistantSettings().catch(() => undefined),
+        this.assistantStatus().catch(() => undefined),
+      ]);
+      return {
+        version: health.version,
+        ...(authCheck.auth ? { auth: authCheck.auth } : {}),
+        health,
+        ...(providers ? { providers } : {}),
+        ...(diagnostics ? { diagnostics } : {}),
+        ...(attention ? { attention } : {}),
+        ...(approvals ? { approvals: { data: approvals } } : {}),
+        ...(assistantSettings ? { assistantSettings } : {}),
+        ...(assistantStatus ? { assistantStatus } : {}),
+      };
+    }
   }
 
   async pair(profile?: "phone" | "g2"): Promise<PairingCode> {
@@ -450,11 +505,32 @@ export class HubClient {
   async messages(ref: string, query: MessagesQuery = {}): Promise<MessagePage> {
     const params = new URLSearchParams();
     if (query.cursor) params.set("cursor", query.cursor);
+    if (query.after) params.set("after", query.after);
+    if (query.includeLast) params.set("includeLast", "true");
     if (query.limit) params.set("limit", String(query.limit));
     if (query.order) params.set("order", query.order);
     const suffix = params.size > 0 ? `?${params.toString()}` : "";
     return this.request<MessagePage>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/messages${suffix}`,
+      { timeoutMs: 90_000 },
+    );
+  }
+
+  /** Session header and one message page in a single round trip. */
+  async thread(
+    ref: string,
+    query: MessagesQuery = {},
+  ): Promise<SessionThread> {
+    const params = new URLSearchParams();
+    if (query.cursor) params.set("cursor", query.cursor);
+    if (query.after) params.set("after", query.after);
+    if (query.includeLast) params.set("includeLast", "true");
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.order) params.set("order", query.order);
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return this.request<SessionThread>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/thread${suffix}`,
+      { timeoutMs: 90_000 },
     );
   }
 
@@ -1480,6 +1556,7 @@ export class HubClient {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
 
+    const requestSignal = signal ?? AbortSignal.timeout(120_000);
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
@@ -1487,7 +1564,7 @@ export class HubClient {
         headers,
         credentials: this.credentials,
         body: form,
-        signal,
+        signal: requestSignal,
       });
     } catch (error) {
       throw new HubError("network_error", "Unable to reach the hub", {
@@ -1528,7 +1605,43 @@ export class HubClient {
       keepalive?: boolean;
       headers?: Record<string, string>;
       signal?: AbortSignal;
+      timeoutMs?: number;
+      retries?: number;
     } = {},
+  ): Promise<T> {
+    const method = options.method ?? "GET";
+    const idempotent = method === "GET" || method === "HEAD";
+    const retries = idempotent
+      ? Math.max(0, options.retries ?? this.retries)
+      : 0;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.requestOnce<T>(path, method, options);
+      } catch (error) {
+        if (
+          attempt >= retries ||
+          options.signal?.aborted ||
+          !isRetryableRequest(error)
+        ) {
+          throw error;
+        }
+        const delay = Math.min(2_000, 400 * 2 ** attempt) + Math.floor(Math.random() * 200);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+  }
+
+  private async requestOnce<T>(
+    path: string,
+    method: string,
+    options: {
+      auth?: boolean;
+      body?: unknown;
+      keepalive?: boolean;
+      headers?: Record<string, string>;
+      signal?: AbortSignal;
+      timeoutMs?: number;
+    },
   ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -1538,6 +1651,9 @@ export class HubClient {
       headers.Authorization = `Bearer ${this.token}`;
     }
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    // A caller-supplied signal owns cancellation; otherwise bound the request
+    // so a half-open connection cannot hang a screen forever.
+    const signal = options.signal ?? AbortSignal.timeout(options.timeoutMs ?? 30_000);
 
     let response: Response;
     try {
@@ -1545,25 +1661,12 @@ export class HubClient {
         headers,
         credentials: this.credentials,
         keepalive: options.keepalive,
-        method: options.method ?? "GET",
-        signal: options.signal,
+        method,
+        signal,
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       });
     } catch (error) {
-      const reason = options.signal?.reason as { name?: string } | undefined;
-      if (
-        (error as { name?: string } | undefined)?.name === "TimeoutError" ||
-        reason?.name === "TimeoutError"
-      ) {
-        throw new HubError("timeout", "The request timed out", {
-          retryable: true,
-          cause: error,
-        });
-      }
-      throw new HubError("network_error", "Unable to reach the hub", {
-        retryable: true,
-        cause: error,
-      });
+      throw transportError(error, signal);
     }
 
     if (!response.ok) {
@@ -1586,8 +1689,43 @@ export class HubClient {
     }
 
     if (response.status === 204) return undefined as T;
-    return (await response.json()) as T;
+    try {
+      return (await response.json()) as T;
+    } catch (error) {
+      throw transportError(error, signal);
+    }
   }
+}
+
+function transportError(error: unknown, signal: AbortSignal): HubError {
+  const reason = signal.reason as { name?: string } | undefined;
+  if (
+    (error as { name?: string } | undefined)?.name === "TimeoutError" ||
+    (error as { name?: string } | undefined)?.name === "AbortError" && reason?.name === "TimeoutError" ||
+    reason?.name === "TimeoutError"
+  ) {
+    return new HubError("timeout", "The request timed out", {
+      retryable: true,
+      cause: error,
+    });
+  }
+  return new HubError("network_error", "Unable to reach the hub", {
+    retryable: true,
+    cause: error,
+  });
+}
+
+function isRetryableRequest(error: unknown): boolean {
+  if (!(error instanceof HubError)) return false;
+  // Retry quick transport/gateway failures. A timeout already cost the full
+  // read window and retrying it would keep a slow-link screen stuck.
+  if (error.code === "network_error") return true;
+  return (
+    error.status === 429 ||
+    error.status === 502 ||
+    error.status === 503 ||
+    error.status === 504
+  );
 }
 
 function audioExtension(type: string): string {

@@ -64,3 +64,26 @@ export function webUrl(config: UrlConfig): string {
     : formatHost(config.host);
   return `http://${host}:${config.port}`;
 }
+
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,~-]+$/.test(value)
+    ? value
+    : `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+/** Copyable CLI command for creating a pairing link against this hub. */
+export function pairingCommandLine(options: {
+  configPath?: string;
+  defaultConfigPath?: string;
+  url?: string;
+} = {}): string {
+  const parts = ["npx", "@amoshydra/oktoso", "pair"];
+  if (
+    options.configPath &&
+    options.configPath !== options.defaultConfigPath
+  ) {
+    parts.push("--config", shellArg(options.configPath));
+  }
+  if (options.url) parts.push("--url", shellArg(options.url));
+  return parts.join(" ");
+}

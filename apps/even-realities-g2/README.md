@@ -407,11 +407,21 @@ whitelist matches the deployment:
 VITE_HUB_URL=https://hub.example.com \
   pnpm --filter @amoshydra/oktoso-even-g2 build
 HUB_ORIGIN=https://hub.example.com pnpm pack:even-g2
+# or whitelist several origins (public hub plus LAN fallback):
+HUB_ORIGINS=https://hub.example.com,http://192.0.2.10:8787 pnpm pack:even-g2
 ```
 
-`HUB_ORIGIN` must include the scheme and any non-default port. The pack script
-writes a temporary `.app.pack.json`, packs `dist`, and removes the temporary
-manifest.
+`HUB_ORIGIN` / `HUB_ORIGINS` must include the scheme and any non-default port.
+The pack script writes the origins plus `http://127.0.0.1:8787` to a temporary
+`.app.pack.json`, packs `dist`, and removes the temporary manifest.
+
+If the packaged webview origin differs from the hub origin, add that exact
+webview origin to the hub's `cors` list (or `HUB_CORS`). The hub allows the
+mutating verbs the app uses, including `PATCH`. For remote or satellite links,
+put TLS in front of the hub, set `publicUrl`, pass SSE without proxy buffering,
+and prefer HTTP/2 on the proxy so the boot snapshot, session reads, and event
+stream share one connection. See `docs/wearables.md` for the full network
+configuration.
 
 Release-please bumps `app.json` and `package.json` through the root
 `release-please-config.json` extra files, so the Even Hub listing stays in sync

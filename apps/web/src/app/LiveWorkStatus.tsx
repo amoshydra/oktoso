@@ -24,7 +24,7 @@ export type LiveWorkItem =
 
 type SubagentItem = Extract<LiveWorkItem, { kind: "subagent" }>;
 
-const OUTPUT_PAGE_BYTES = 256 * 1024;
+const OUTPUT_PAGE_BYTES = 32 * 1024;
 const OUTPUT_MAX_PAGES = 8;
 const LINK_PREVIEW_COUNT = 2;
 
@@ -388,7 +388,8 @@ export function LiveWorkStatus(props: {
     const shell = outputShell;
     let cancelled = false;
     const tick = () => {
-      if (!cancelled) void refreshOutputTail(shell);
+      if (cancelled || document.visibilityState !== "visible") return;
+      void refreshOutputTail(shell);
     };
     if (!outputShellRunning) {
       tick();
@@ -396,7 +397,7 @@ export function LiveWorkStatus(props: {
         cancelled = true;
       };
     }
-    const timer = setInterval(tick, 3_000);
+    const timer = setInterval(tick, 5_000);
     return () => {
       cancelled = true;
       clearInterval(timer);

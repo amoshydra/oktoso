@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hubBaseUrls, pairingRequestUrl, webUrl } from "./urls";
+import {
+  hubBaseUrls,
+  pairingCommandLine,
+  pairingRequestUrl,
+  webUrl,
+} from "./urls";
 
 const local = { host: "127.0.0.1", port: 8787 };
 
@@ -24,5 +29,25 @@ describe("hub URLs", () => {
   it("formats IPv6 hosts", () => {
     const config = { host: "::1", port: 8787 };
     expect(webUrl(config)).toBe("http://[::1]:8787");
+  });
+});
+
+describe("pairing command line", () => {
+  it("omits the default config path and quotes custom flags", () => {
+    expect(
+      pairingCommandLine({
+        configPath: "/home/me/.config/oktoso/hub.config.json",
+        defaultConfigPath: "/home/me/.config/oktoso/hub.config.json",
+      }),
+    ).toBe("npx @amoshydra/oktoso pair");
+    expect(
+      pairingCommandLine({
+        configPath: "/home/me/My Hub/config.json",
+        defaultConfigPath: "/home/me/.config/oktoso/hub.config.json",
+        url: "https://hub.example.com",
+      }),
+    ).toBe(
+      "npx @amoshydra/oktoso pair --config '/home/me/My Hub/config.json' --url https://hub.example.com",
+    );
   });
 });
