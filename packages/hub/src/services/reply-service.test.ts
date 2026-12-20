@@ -51,6 +51,8 @@ const baseConfig: AssistantConfig = {
     timeoutMs: 90_000,
     summarize: true,
     alwaysSummarize: false,
+    instruct: "",
+    languageVoices: { zh: "", ja: "" },
   },
 };
 

@@ -35,6 +35,23 @@ export const zSpeechFormat = z.enum([
   "pcm",
 ]);
 
+/**
+ * Optional dedicated endpoint/model for spoken-version formatting. When unset
+ * the formatter inherits the web reply-suggestion (`reply`) config.
+ */
+export const zAssistantSpeechFormatterConfig = z.object({
+  baseUrl: z.string(),
+  model: z.string(),
+  apiKey: z.string().optional(),
+  disableThinking: z.boolean().default(true),
+  timeoutMs: z.number().int().min(1_000).max(60_000),
+});
+
+export const zSpeechLanguageVoices = z.object({
+  zh: z.string().default(""),
+  ja: z.string().default(""),
+});
+
 export const zAssistantSpeechConfig = z.object({
   enabled: z.boolean(),
   baseUrl: z.string(),
@@ -43,10 +60,16 @@ export const zAssistantSpeechConfig = z.object({
   format: zSpeechFormat,
   speed: z.number().min(0.25).max(4),
   timeoutMs: z.number().int().min(1_000).max(180_000),
-  /** Use the reply model to condense long or code-heavy replies. */
+  /** Use the spoken formatter to condense long or code-heavy replies. */
   summarize: z.boolean().default(true),
   /** Also summarize short prose, not just long or code-heavy replies. */
   alwaysSummarize: z.boolean().default(false),
+  /** Optional style guidance for engines that support voice instructions. */
+  instruct: z.string().max(2_000).default(""),
+  /** Per-language Kokoro voice overrides; blank auto-matches the main voice. */
+  languageVoices: zSpeechLanguageVoices.default({ zh: "", ja: "" }),
+  /** Dedicated spoken-formatter override; unset inherits the web reply config. */
+  formatter: zAssistantSpeechFormatterConfig.optional(),
   apiKey: z.string().optional(),
 });
 
@@ -84,7 +107,20 @@ export const zAssistantConfig = z.object({
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
     summarize: true,
     alwaysSummarize: false,
+    instruct: "",
+    languageVoices: { zh: "", ja: "" },
   }),
+});
+
+const zSpeechCapabilities = z.object({
+  /** Engine accepts a per-request voice style instruction. */
+  voiceInstruct: z.boolean(),
+  /** Engine voice list carries male/female metadata. */
+  voiceGender: z.boolean(),
+  /** Engine supports per-language voice overrides for mixed scripts. */
+  languageVoices: z.boolean(),
+  /** Engine can emit progressive audio for the configured format. */
+  streaming: z.boolean(),
 });
 
 const zAssistantReplyView = z.object({
@@ -127,7 +163,21 @@ export const zAssistantView = z.object({
     timeoutMs: z.number().int(),
     summarize: z.boolean(),
     alwaysSummarize: z.boolean(),
+    instruct: z.string(),
+    languageVoices: zSpeechLanguageVoices,
+    capabilities: zSpeechCapabilities,
     hasApiKey: z.boolean(),
+    formatter: z.object({
+      /** `reply` inherits Reply assistance; `custom` uses the override. */
+      source: z.enum(["reply", "custom"]),
+      /** Effective availability (custom configured, or inherited reply enabled). */
+      enabled: z.boolean(),
+      baseUrl: z.string(),
+      model: z.string(),
+      timeoutMs: z.number().int(),
+      hasApiKey: z.boolean(),
+      disableThinking: z.boolean(),
+    }),
   }),
 });
 
@@ -158,6 +208,14 @@ export const zAssistantAgentInput = z.object({
   allowWrite: z.boolean().optional(),
 });
 
+export const zAssistantSpeechFormatterInput = z.object({
+  baseUrl: z.string().optional(),
+  model: z.string().optional(),
+  apiKey: z.string().nullable().optional(),
+  disableThinking: z.boolean().optional(),
+  timeoutMs: z.number().int().min(1_000).max(60_000).optional(),
+});
+
 export const zAssistantSpeechInput = z.object({
   enabled: z.boolean().optional(),
   baseUrl: z.string().optional(),
@@ -168,6 +226,15 @@ export const zAssistantSpeechInput = z.object({
   timeoutMs: z.number().int().min(1_000).max(180_000).optional(),
   summarize: z.boolean().optional(),
   alwaysSummarize: z.boolean().optional(),
+  instruct: z.string().max(2_000).optional(),
+  languageVoices: z
+    .object({
+      zh: z.string().max(80).optional(),
+      ja: z.string().max(80).optional(),
+    })
+    .optional(),
+  /** Set to null to clear the dedicated formatter and inherit Reply assistance. */
+  formatter: zAssistantSpeechFormatterInput.nullable().optional(),
   apiKey: z.string().nullable().optional(),
 });
 
@@ -207,6 +274,8 @@ export const zSpeechPreview = z.object({
   summaryFailed: z.boolean(),
   codeSkipped: z.boolean(),
   truncated: z.boolean(),
+  /** The engine can render audio incrementally for this configuration. */
+  streaming: z.boolean().optional(),
 });
 
 /** Server-sent events for the streamed spoken rewrite. */
@@ -215,6 +284,8 @@ export const zSpeechStreamEvent = z.discriminatedUnion("type", [
     type: z.literal("segment"),
     index: z.number().int().nonnegative(),
     text: z.string().min(1),
+    /** Stream this segment directly instead of waiting for a complete blob. */
+    streaming: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("done"),
@@ -228,9 +299,13 @@ export const zSpeechStreamEvent = z.discriminatedUnion("type", [
   }),
 ]);
 
+export const zSpeechVoiceGender = z.enum(["female", "male"]);
+
 export const zSpeechVoice = z.object({
   id: z.string().min(1),
   name: z.string().optional(),
+  /** Engine-provided voice metadata; omitted when the engine lacks it. */
+  gender: zSpeechVoiceGender.optional(),
 });
 
 export const zSpeechVoices = z.object({
@@ -399,6 +474,8 @@ export const DEFAULT_ASSISTANT_CONFIG = {
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
     summarize: true,
     alwaysSummarize: false,
+    instruct: "",
+    languageVoices: { zh: "", ja: "" },
   },
 } satisfies z.infer<typeof zAssistantConfig>;
 
@@ -413,11 +490,20 @@ export type AssistantTranscriptionConfig = z.infer<
   typeof zAssistantTranscriptionConfig
 >;
 export type AssistantSpeechConfig = z.infer<typeof zAssistantSpeechConfig>;
+export type AssistantSpeechFormatterConfig = z.infer<
+  typeof zAssistantSpeechFormatterConfig
+>;
+export type AssistantSpeechFormatterInput = z.infer<
+  typeof zAssistantSpeechFormatterInput
+>;
 export type SpeechFormat = z.infer<typeof zSpeechFormat>;
 export type SpeechInput = z.infer<typeof zSpeechInput>;
 export type SpeechAudioInput = z.infer<typeof zSpeechAudioInput>;
 export type SpeechPreview = z.infer<typeof zSpeechPreview>;
+export type SpeechLanguageVoices = z.infer<typeof zSpeechLanguageVoices>;
+export type SpeechVoiceGender = z.infer<typeof zSpeechVoiceGender>;
 export type SpeechVoice = z.infer<typeof zSpeechVoice>;
+export type SpeechCapabilities = z.infer<typeof zSpeechCapabilities>;
 export type SpeechStreamEvent = z.infer<typeof zSpeechStreamEvent>;
 export type TranscriptCacheSettings = z.infer<typeof zTranscriptCacheSettings>;
 export type TranscriptCacheInput = z.infer<typeof zTranscriptCacheInput>;

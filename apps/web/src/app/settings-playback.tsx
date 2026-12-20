@@ -54,10 +54,7 @@ export function PlaybackSettingsPanel() {
       <div className="panel-head">
         <div>
           <h2>Read-aloud playback</h2>
-          <p>
-            Device-local auto-play and audio output. The hub still owns the
-            speech endpoint and key.
-          </p>
+          <p>Device-local playback options. The hub owns the speech endpoint and key.</p>
         </div>
         <span className="mode-badge">this device</span>
       </div>
@@ -74,8 +71,7 @@ export function PlaybackSettingsPanel() {
         <span>
           Auto-speak new replies when headphones are connected
           <span className="form-note">
-            Only the visible session, after a turn finishes. The tab must be
-            visible. This is best-effort: browsers may hide audio output names.
+            Visible session only, after a turn finishes; the tab must be visible.
           </span>
         </span>
       </label>
@@ -91,8 +87,7 @@ export function PlaybackSettingsPanel() {
         <span>
           Play a loading pulse while audio is being prepared
           <span className="form-note">
-            One 392Hz pulse per second at speech level during the first load
-            and between parts. It stops as soon as audio starts.
+            392Hz once per second after 350ms; stops when audio starts.
           </span>
         </span>
       </label>
@@ -126,10 +121,9 @@ export function PlaybackSettingsPanel() {
         </p>
       ) : null}
       <p className="form-note">
-        Changes save automatically in this browser. Checking asks for
-        microphone permission so the browser can expose device labels; the
-        microphone is closed immediately. On browsers that do not expose
-        outputs, the system audio route still decides where playback goes.
+        Saved in this browser. Headphone checks use microphone permission only
+        to read device labels; without output labels the system audio route
+        decides playback.
       </p>
     </article>
   );

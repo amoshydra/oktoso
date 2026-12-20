@@ -121,6 +121,17 @@ export interface SpeechAudio {
   characters: number;
 }
 
+/** Progressive audio bytes with the same preparation notes as `speak`. */
+export interface SpeechStreamAudio {
+  stream: ReadableStream<Uint8Array>;
+  mimeType: string;
+  summaryUsed: boolean;
+  summaryFailed: boolean;
+  codeSkipped: boolean;
+  truncated: boolean;
+  characters: number;
+}
+
 function parseSpeechStreamEvent(data: string): SpeechStreamEvent | undefined {
   if (!data) return undefined;
   let value: unknown;
@@ -134,6 +145,7 @@ function parseSpeechStreamEvent(data: string): SpeechStreamEvent | undefined {
     type?: unknown;
     index?: unknown;
     text?: unknown;
+    streaming?: unknown;
     preview?: unknown;
     code?: unknown;
     message?: unknown;
@@ -147,7 +159,14 @@ function parseSpeechStreamEvent(data: string): SpeechStreamEvent | undefined {
     typeof event.text === "string" &&
     event.text.length > 0
   ) {
-    return { type: "segment", index: event.index, text: event.text };
+    return {
+      type: "segment",
+      index: event.index,
+      text: event.text,
+      ...(typeof event.streaming === "boolean"
+        ? { streaming: event.streaming }
+        : {}),
+    };
   }
   if (
     event.type === "done" &&
@@ -875,7 +894,12 @@ export class HubClient {
   }
 
   async assistantModels(
-    target: "agent" | "reply" | "reply-g2" | "transcription",
+    target:
+      | "agent"
+      | "reply"
+      | "reply-g2"
+      | "transcription"
+      | "speech-formatter",
   ): Promise<{ data: string[]; baseUrl: string }> {
     const response = await this.request<{
       data: { data: string[]; baseUrl: string };
@@ -1149,6 +1173,77 @@ export class HubClient {
       mimeType:
         response.headers.get("content-type") ??
         (blob.type || "audio/mpeg"),
+      summaryUsed:
+        response.headers.get("x-oktoso-speech-summary") === "used",
+      summaryFailed:
+        response.headers.get("x-oktoso-speech-summary") === "failed",
+      codeSkipped:
+        response.headers.get("x-oktoso-speech-code-skipped") === "true",
+      truncated:
+        response.headers.get("x-oktoso-speech-truncated") === "true",
+      characters: Number(
+        response.headers.get("x-oktoso-speech-characters") ?? 0,
+      ),
+    };
+  }
+
+  /**
+   * Open a progressive audio stream. Same error contract as `speak`; the
+   * caller reads `stream` incrementally as the speech engine emits audio.
+   */
+  async speakStream(
+    input: SpeechAudioInput,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<SpeechStreamAudio> {
+    const headers: Record<string, string> = {
+      Accept: "audio/*",
+      "Content-Type": "application/json",
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}/api/v1/speech/stream`, {
+        method: "POST",
+        headers,
+        credentials: this.credentials,
+        body: JSON.stringify(input),
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw new HubError("network_error", "Unable to reach the hub", {
+        retryable: true,
+        cause: error,
+      });
+    }
+
+    if (!response.ok) {
+      let payload: ErrorResponse | undefined;
+      try {
+        payload = (await response.json()) as ErrorResponse;
+      } catch {
+        payload = undefined;
+      }
+      throw new HubError(
+        payload?.error.code ?? "http_error",
+        payload?.error.message ?? `Hub returned HTTP ${response.status}`,
+        {
+          status: response.status,
+          retryable: payload?.error.retryable ?? response.status >= 500,
+          requestId: payload?.error.requestId,
+          details: payload?.error.details,
+        },
+      );
+    }
+    if (!response.body) {
+      throw new HubError("network_error", "The audio stream was empty", {
+        retryable: true,
+      });
+    }
+    return {
+      stream: response.body,
+      mimeType: response.headers.get("content-type") ?? "audio/mpeg",
       summaryUsed:
         response.headers.get("x-oktoso-speech-summary") === "used",
       summaryFailed:

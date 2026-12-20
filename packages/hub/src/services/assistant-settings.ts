@@ -6,10 +6,12 @@ import {
   type AssistantConfig,
   type AssistantInput,
   type AssistantReplyConfig,
+  type AssistantSpeechConfig,
   type AssistantView,
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import type { SecretBox } from "../lib/secret-box";
+import { speechEngineCapabilities } from "../domain/speech-capabilities";
 
 const KEY_TARGETS = ["agent", "transcription", "speech"] as const;
 
@@ -34,7 +36,18 @@ export class AssistantSettingsService {
         ? { g2Reply: this.open(settings.g2Reply) }
         : {}),
       transcription: this.open(settings.transcription),
-      speech: this.open(settings.speech),
+      speech: this.openSpeech(settings.speech),
+    };
+  }
+
+  /** Open the speech engine key and the optional dedicated formatter key. */
+  private openSpeech(config: AssistantSpeechConfig): AssistantSpeechConfig {
+    const opened = this.open(config);
+    if (!config.formatter) return opened;
+    const { formatter: _sealed, ...rest } = opened;
+    return {
+      ...rest,
+      formatter: this.open(config.formatter),
     };
   }
 
@@ -48,10 +61,14 @@ export class AssistantSettingsService {
       const key = config.apiKey;
       return key !== undefined && key.length > 0 && !this.secrets.isSealed(key);
     };
-    const hasStale = KEY_TARGETS.some((target) => stale(settings[target])) ||
+    const hasStale =
+      KEY_TARGETS.some((target) => stale(settings[target])) ||
       [settings.reply, ...(settings.g2Reply ? [settings.g2Reply] : [])].some(
         stale,
-      );
+      ) ||
+      (settings.speech.formatter
+        ? stale(settings.speech.formatter)
+        : false);
     if (!hasStale) return;
     await this.store.update((state) => {
       for (const target of KEY_TARGETS) {
@@ -63,6 +80,9 @@ export class AssistantSettingsService {
       for (const config of [
         state.settings.reply,
         ...(state.settings.g2Reply ? [state.settings.g2Reply] : []),
+        ...(state.settings.speech.formatter
+          ? [state.settings.speech.formatter]
+          : []),
       ]) {
         const key = config.apiKey;
         if (key !== undefined && key.length > 0 && !this.secrets.isSealed(key)) {
@@ -115,10 +135,32 @@ export class AssistantSettingsService {
         );
       }
       if (input.speech) {
+        const { formatter, languageVoices, ...speechInput } = input.speech;
         state.settings.speech = mergeConfig(
           current.speech,
-          this.seal(input.speech),
+          this.seal(speechInput),
         );
+        if (languageVoices) {
+          state.settings.speech.languageVoices = {
+            ...current.speech.languageVoices,
+            ...languageVoices,
+          };
+        }
+        if (formatter === null) {
+          delete state.settings.speech.formatter;
+        } else if (formatter !== undefined) {
+          const base = current.speech.formatter ?? {
+            baseUrl: current.reply.baseUrl,
+            model: current.reply.model,
+            ...(current.reply.apiKey ? { apiKey: current.reply.apiKey } : {}),
+            disableThinking: current.reply.disableThinking,
+            timeoutMs: current.reply.timeoutMs,
+          };
+          state.settings.speech.formatter = mergeConfig(
+            base,
+            this.seal(formatter),
+          );
+        }
       }
     });
     return this.view();
@@ -179,7 +221,12 @@ export class AssistantSettingsService {
   }
 
   async listModels(
-    target: "agent" | "reply" | "reply-g2" | "transcription",
+    target:
+      | "agent"
+      | "reply"
+      | "reply-g2"
+      | "transcription"
+      | "speech-formatter",
   ): Promise<{ data: string[]; baseUrl: string }> {
     const all = this.config();
     const config =
@@ -187,7 +234,11 @@ export class AssistantSettingsService {
         ? replyConfigForSurface(all, "g2")
         : target === "reply"
           ? all.reply
-          : all[target];
+          : target === "speech-formatter"
+            ? all.speech.formatter ?? all.reply
+            : target === "agent"
+              ? all.agent
+              : all.transcription;
     if (!config.baseUrl) {
       throw new Error(`${target} endpoint is not configured`);
     }
@@ -225,6 +276,8 @@ function replyView(config: AssistantReplyConfig) {
 }
 
 function toView(config: AssistantConfig): AssistantView {
+  const formatter = config.speech.formatter ?? config.reply;
+  const formatterSource = config.speech.formatter ? "custom" : "reply";
   return {
     agent: {
       enabled: config.agent.enabled,
@@ -254,7 +307,21 @@ function toView(config: AssistantConfig): AssistantView {
       timeoutMs: config.speech.timeoutMs,
       summarize: config.speech.summarize,
       alwaysSummarize: config.speech.alwaysSummarize,
+      instruct: config.speech.instruct,
+      languageVoices: config.speech.languageVoices,
+      capabilities: speechEngineCapabilities(config.speech),
       hasApiKey: Boolean(config.speech.apiKey),
+      formatter: {
+        source: formatterSource,
+        enabled: config.speech.formatter
+          ? Boolean(formatter.baseUrl.trim() && formatter.model.trim())
+          : config.reply.enabled,
+        baseUrl: formatter.baseUrl,
+        model: formatter.model,
+        timeoutMs: formatter.timeoutMs,
+        hasApiKey: Boolean(formatter.apiKey),
+        disableThinking: formatter.disableThinking,
+      },
     },
   };
 }

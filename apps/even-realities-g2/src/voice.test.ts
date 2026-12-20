@@ -43,7 +43,24 @@ function assistantView(
       timeoutMs: 90_000,
       summarize: true,
       alwaysSummarize: false,
+      instruct: "",
+      languageVoices: { zh: "", ja: "" },
+      capabilities: {
+        voiceInstruct: false,
+        voiceGender: false,
+        languageVoices: false,
+        streaming: false,
+      },
       hasApiKey: false,
+      formatter: {
+        source: "reply",
+        enabled: true,
+        baseUrl: "http://127.0.0.1:8080/v1",
+        model: "gemma",
+        timeoutMs: 8_000,
+        hasApiKey: false,
+        disableThinking: true,
+      },
     },
   };
 }

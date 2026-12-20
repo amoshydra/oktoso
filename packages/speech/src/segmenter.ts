@@ -127,6 +127,10 @@ export function createSpeechSegmenter(
       text.lastIndexOf(", "),
       text.lastIndexOf("; "),
       text.lastIndexOf(": "),
+      text.lastIndexOf("，"),
+      text.lastIndexOf("；"),
+      text.lastIndexOf("："),
+      text.lastIndexOf("、"),
     );
   }
 
@@ -135,7 +139,9 @@ export function createSpeechSegmenter(
     const clause = lastClause(window);
     if (clause >= Math.floor(at * 0.5)) return clause + 1;
     const space = window.lastIndexOf(" ");
-    return space > 0 ? space : at;
+    if (space > 0) return space;
+    if (clause > 0) return clause + 1;
+    return at;
   }
 
   function splitCurrent(output: string[]): void {
@@ -223,9 +229,9 @@ export function createSpeechSegmenter(
     }
 
     for (;;) {
-      const match = /[.!?](?=\s)/.exec(pending);
+      const match = /(?:[。！？]|[.!?](?=\s))/u.exec(pending);
       if (!match) break;
-      const boundary = match.index + 1;
+      const boundary = match.index + match[0].length;
       const sentence = pending.slice(0, boundary);
       pending = pending.slice(boundary).replace(/^\s+/, "");
       appendSentence(sentence, output);

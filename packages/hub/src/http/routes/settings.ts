@@ -64,12 +64,18 @@ export function registerSettingsRoutes(
 
 function parseTarget(
   value: string,
-): "agent" | "reply" | "reply-g2" | "transcription" {
+):
+  | "agent"
+  | "reply"
+  | "reply-g2"
+  | "transcription"
+  | "speech-formatter" {
   if (
     value === "agent" ||
     value === "reply" ||
     value === "reply-g2" ||
-    value === "transcription"
+    value === "transcription" ||
+    value === "speech-formatter"
   ) {
     return value;
   }

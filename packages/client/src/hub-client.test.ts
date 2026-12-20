@@ -73,6 +73,52 @@ describe("HubClient.speak", () => {
     expect(result.characters).toBe(42);
   });
 
+  it("opens a progressive audio stream and reads notes", async () => {
+    let captured: { url: string; init: RequestInit | undefined } | undefined;
+    const payload = new Uint8Array([4, 5, 6]);
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(payload);
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "audio/mpeg",
+          "x-oktoso-speech-summary": "used",
+          "x-oktoso-speech-code-skipped": "false",
+          "x-oktoso-speech-truncated": "false",
+          "x-oktoso-speech-characters": "12",
+        },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const result = await hub.speakStream({ preparedId: "prep-1", chunk: 0 });
+    const reader = result.stream.getReader();
+    const first = await reader.read();
+    await reader.cancel();
+
+    expect(captured?.url).toBe("http://hub/api/v1/speech/stream");
+    const headers = new Headers(captured?.init?.headers);
+    expect(headers.get("authorization")).toBe("Bearer owner-token");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      preparedId: "prep-1",
+      chunk: 0,
+    });
+    expect(first.value).toEqual(payload);
+    expect(result.mimeType).toBe("audio/mpeg");
+    expect(result.summaryUsed).toBe(true);
+    expect(result.characters).toBe(12);
+  });
+
   it("lists speech voices", async () => {
     let captured = "";
     const fetchImpl = (async (input: RequestInfo | URL) => {
@@ -168,6 +214,41 @@ describe("HubClient.speak", () => {
       { type: "segment", index: 0, text: "First sentence." },
       { type: "segment", index: 1, text: "Second sentence." },
       { type: "done", preview },
+    ]);
+  });
+
+  it("keeps the streaming flag on segment events", async () => {
+    const frames = `event: segment\ndata: ${JSON.stringify({
+      type: "segment",
+      index: 0,
+      text: "First sentence.",
+      streaming: true,
+    })}\n\n`;
+    const encoded = new TextEncoder().encode(frames);
+    const fetchImpl = (async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoded);
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+    const hub = new HubClient({ baseUrl: "http://hub", fetchImpl });
+    const events = [];
+    for await (const event of hub.speechPrepareStream({ text: "Raw." })) {
+      events.push(event);
+    }
+    expect(events).toEqual([
+      {
+        type: "segment",
+        index: 0,
+        text: "First sentence.",
+        streaming: true,
+      },
     ]);
   });
 

@@ -80,6 +80,12 @@ export function SpeechPlayer(props: {
     playback.partCount > 1
       ? `Part ${playback.partIndex + 1}/${playback.partCount} · `
       : "";
+  // Progressive MediaSource streams report an unknown duration until their
+  // final bytes arrive; show elapsed time alone rather than a fake 0:00 total.
+  const timeLabel =
+    duration > 0
+      ? `${formatTime(currentTime)} / ${formatTime(duration)}`
+      : formatTime(currentTime);
   const status =
     phase === "preparing"
       ? "Preparing spoken text…"
@@ -90,9 +96,9 @@ export function SpeechPlayer(props: {
           : phase === "starting"
             ? "Starting audio…"
             : phase === "playing"
-            ? `${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
+            ? `${partLabel}${timeLabel}`
             : phase === "paused"
-              ? `Paused · ${partLabel}${formatTime(currentTime)} / ${formatTime(duration)}`
+              ? `Paused · ${partLabel}${timeLabel}`
               : phase === "finished"
                 ? `Finished${playback.partCount > 1 ? "" : ` · ${formatTime(duration)}`}`
                 : (playback.error ?? "Read-aloud failed");

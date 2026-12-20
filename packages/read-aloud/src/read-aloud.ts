@@ -1,5 +1,9 @@
 import type { SpeechPreview } from "@amoshydra/oktoso-contracts";
-import type { HubClient, SpeechAudio } from "@amoshydra/oktoso-client";
+import type {
+  HubClient,
+  SpeechAudio,
+  SpeechStreamAudio,
+} from "@amoshydra/oktoso-client";
 import {
   isLoadingCueEnabled,
   startLoadingCue,
@@ -56,7 +60,7 @@ export interface ReadAloudState {
 export interface ReadAloudOptions {
   cache?: ReadAloudCache;
   createAudio?: (url: string) => HTMLAudioElement;
-  createObjectUrl?: (blob: Blob) => string;
+  createObjectUrl?: (source: Blob | MediaSource) => string;
   revokeObjectUrl?: (url: string) => void;
 }
 
@@ -64,6 +68,7 @@ interface LiveStream {
   segments: string[];
   audio: Map<number, Promise<Blob>>;
   ready: Set<number>;
+  streaming: boolean;
   done?: SpeechPreview;
   error?: Error;
   ended: boolean;
@@ -124,7 +129,7 @@ export class ReadAloudController {
   private readonly listeners = new Set<() => void>();
   private readonly cache?: ReadAloudCache;
   private readonly createAudio: (url: string) => HTMLAudioElement;
-  private readonly createObjectUrl: (blob: Blob) => string;
+  private readonly createObjectUrl: (source: Blob | MediaSource) => string;
   private readonly revokeObjectUrl: (url: string) => void;
   private state: ReadAloudState = { ...EMPTY_STATE };
   private client?: HubClient;
@@ -142,7 +147,7 @@ export class ReadAloudController {
       options.createAudio ?? ((url) => new Audio(url));
     this.createObjectUrl =
       options.createObjectUrl ??
-      ((blob) => URL.createObjectURL(blob));
+      ((source) => URL.createObjectURL(source));
     this.revokeObjectUrl =
       options.revokeObjectUrl ??
       ((url) => URL.revokeObjectURL(url));
@@ -194,6 +199,7 @@ export class ReadAloudController {
       segments: [],
       audio: new Map(),
       ready: new Set(),
+      streaming: false,
       ended: false,
       partCount: 1,
     };
@@ -208,23 +214,26 @@ export class ReadAloudController {
           if (token !== this.generation) return;
           if (event.type === "segment") {
             live.segments[event.index] = event.text;
-            live.partCount = Math.max(live.partCount, event.index + 1);
-            const audio = audioChain.then(async () => {
-              const result = await client.speak(
-                { text: event.text, summarize: false },
-                { signal: controller.signal },
+            if (event.streaming === true) live.streaming = true;
+            if (!live.streaming) {
+              live.partCount = Math.max(live.partCount, event.index + 1);
+              const audio = audioChain.then(async () => {
+                const result = await client.speak(
+                  { text: event.text, summarize: false },
+                  { signal: controller.signal },
+                );
+                return result.blob;
+              });
+              live.audio.set(event.index, audio);
+              audioChain = audio.catch(() => undefined);
+              void audio.then(
+                () => {
+                  live.ready.add(event.index);
+                  wake(live);
+                },
+                () => wake(live),
               );
-              return result.blob;
-            });
-            live.audio.set(event.index, audio);
-            audioChain = audio.catch(() => undefined);
-            void audio.then(
-              () => {
-                live.ready.add(event.index);
-                wake(live);
-              },
-              () => wake(live),
-            );
+            }
             this.emit({
               text: live.segments.filter(Boolean).join(" "),
               ...(this.state.phase === "preparing" ||
@@ -236,7 +245,7 @@ export class ReadAloudController {
           } else if (event.type === "done") {
             live.done = event.preview;
             live.ended = true;
-            this.applyPreview(event.preview, live.partCount);
+            this.applyPreview(event.preview, live.partCount, live.streaming);
           } else {
             live.error = new Error(event.message);
             live.ended = true;
@@ -350,12 +359,18 @@ export class ReadAloudController {
     for (const listener of this.listeners) listener();
   }
 
-  private applyPreview(preview: SpeechPreview, partCount: number): void {
+  private applyPreview(
+    preview: SpeechPreview,
+    partCount: number,
+    singleStream = false,
+  ): void {
     this.emit({
       text: preview.text,
       note: noteFor(preview),
       summaryFailed: preview.summaryFailed,
-      partCount: Math.max(partCount, preview.segments.length),
+      partCount: singleStream
+        ? 1
+        : Math.max(partCount, preview.segments.length),
     });
   }
 
@@ -407,6 +422,10 @@ export class ReadAloudController {
     token: number,
     producer: Promise<void>,
   ): Promise<void> {
+    if (live.streaming) {
+      await this.playStreamedWhole(live, token, producer);
+      return;
+    }
     const blobs: Blob[] = [];
     let index = 0;
     for (;;) {
@@ -473,9 +492,69 @@ export class ReadAloudController {
     this.emit({ phase: "finished" });
   }
 
+  /**
+   * Streaming engines synthesize the complete formatted reply as one take.
+   * The formatter preview still streams into `live.segments`, but we wait for
+   * its final text before opening a single TTS stream so sampling context,
+   * voice, and prosody stay continuous across the whole reply.
+   */
+  private async playStreamedWhole(
+    live: LiveStream,
+    token: number,
+    producer: Promise<void>,
+  ): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    await waitFor(
+      live,
+      () => live.ended || live.stopped === true,
+    );
+    if (token !== this.generation) return;
+    await producer.catch(() => undefined);
+    if (token !== this.generation) return;
+    if (live.error) {
+      this.fail(live.error);
+      return;
+    }
+    const prepared = live.done;
+    const text = prepared?.text || live.segments.filter(Boolean).join(" ");
+    if (!prepared && !text) {
+      this.fail(new Error("The formatter returned no spoken text."));
+      return;
+    }
+    const outcome = await this.playStream(
+      () =>
+        prepared
+          ? client.speakStream(
+              { preparedId: prepared.id },
+              { signal: this.abort?.signal },
+            )
+          : client.speakStream(
+              { text, summarize: false },
+              { signal: this.abort?.signal },
+            ),
+      token,
+      0,
+      1,
+    );
+    if (!outcome.finished) return;
+    this.endLoadingCue();
+    if (token !== this.generation) return;
+    if (outcome.blob && prepared) {
+      this.storeCache(
+        [outcome.blob],
+        prepared.text,
+        noteFor(prepared),
+        prepared.summaryFailed,
+      );
+    }
+    this.emit({ phase: "finished" });
+  }
+
   private async playPrepared(prepared: SpeechPreview, token: number): Promise<void> {
     const segments =
       prepared.segments.length > 0 ? prepared.segments : [prepared.text];
+    const singleStream = prepared.streaming === true;
     const note = noteFor(prepared);
     this.emit({
       text: prepared.text,
@@ -483,10 +562,35 @@ export class ReadAloudController {
       summaryFailed: prepared.summaryFailed,
       phase: "synthesizing",
       partIndex: 0,
-      partCount: segments.length,
+      partCount: singleStream ? 1 : segments.length,
     });
     const client = this.client;
     if (!client) return;
+    if (singleStream && typeof client.speakStream === "function") {
+      const outcome = await this.playStream(
+        () =>
+          client.speakStream(
+            { preparedId: prepared.id },
+            { signal: this.abort?.signal },
+          ),
+        token,
+        0,
+        1,
+      );
+      if (!outcome.finished) return;
+      this.endLoadingCue();
+      if (token !== this.generation) return;
+      if (outcome.blob) {
+        this.storeCache(
+          [outcome.blob],
+          prepared.text,
+          note,
+          prepared.summaryFailed,
+        );
+      }
+      this.emit({ phase: "finished" });
+      return;
+    }
     let first: SpeechAudio;
     try {
       first = await client.speak(
@@ -654,6 +758,215 @@ export class ReadAloudController {
           finish(false);
         });
     });
+  }
+
+  private supportsMse(mimeType: string): boolean {
+    if (
+      typeof MediaSource === "undefined" ||
+      typeof MediaSource.isTypeSupported !== "function"
+    ) {
+      return false;
+    }
+    try {
+      return MediaSource.isTypeSupported(mimeType);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Play one progressively streamed audio response. When the browser supports
+   * MSE for the content type, bytes are appended as they arrive and playback
+   * starts before the stream completes. Otherwise the bytes are buffered and
+   * played once through the normal audio-element path.
+   */
+  private async playStream(
+    open: () => Promise<SpeechStreamAudio>,
+    token: number,
+    partIndex: number,
+    partCount: number,
+  ): Promise<{ finished: boolean; blob: Blob | null }> {
+    let result: SpeechStreamAudio;
+    try {
+      result = await open();
+    } catch (error) {
+      if (token !== this.generation) return { finished: false, blob: null };
+      this.fail(error);
+      return { finished: false, blob: null };
+    }
+    if (token !== this.generation) {
+      void result.stream.cancel().catch(() => undefined);
+      return { finished: false, blob: null };
+    }
+    const reader = result.stream.getReader();
+    const chunks: Uint8Array[] = [];
+
+    if (!this.supportsMse(result.mimeType)) {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (token !== this.generation) {
+            void reader.cancel().catch(() => undefined);
+            return { finished: false, blob: null };
+          }
+          if (done) break;
+          if (value && value.byteLength > 0) chunks.push(value);
+        }
+      } catch (error) {
+        if (token !== this.generation) return { finished: false, blob: null };
+        this.fail(error);
+        return { finished: false, blob: null };
+      }
+      const blob = new Blob(chunks as BlobPart[], { type: result.mimeType });
+      const finished = await this.playChunk(blob, token, partIndex, partCount);
+      return { finished, blob: finished ? blob : null };
+    }
+
+    let settle!: (value: boolean) => void;
+    const playback = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    let settled = false;
+    let cancel: () => void = () => undefined;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (!value) void reader.cancel().catch(() => undefined);
+      if (this.cancelChunk === cancel) this.cancelChunk = undefined;
+      settle(value);
+    };
+    cancel = () => finish(false);
+    this.cancelChunk = cancel;
+
+    this.endLoadingCue();
+    this.releaseAudio();
+    const mediaSource = new MediaSource();
+    const url = this.createObjectUrl(mediaSource);
+    this.objectUrl = url;
+    const audio = this.createAudio(url);
+    this.audio = audio;
+
+    audio.onended = () => {
+      if (token !== this.generation) {
+        finish(false);
+        return;
+      }
+      this.releaseAudio();
+      finish(true);
+    };
+    audio.onerror = () => {
+      if (token !== this.generation) {
+        finish(false);
+        return;
+      }
+      this.releaseAudio();
+      this.fail("The audio could not be played.");
+      finish(false);
+    };
+
+    void (async () => {
+      try {
+        await new Promise<void>((resolve) => {
+          if (mediaSource.readyState === "open") {
+            resolve();
+            return;
+          }
+          const onOpen = () => {
+            mediaSource.removeEventListener("sourceopen", onOpen);
+            resolve();
+          };
+          mediaSource.addEventListener("sourceopen", onOpen, { once: true });
+        });
+        if (token !== this.generation || settled) {
+          void reader.cancel().catch(() => undefined);
+          finish(false);
+          return;
+        }
+        const sourceBuffer = mediaSource.addSourceBuffer(result.mimeType);
+        void audio
+          .play()
+          .then(() => {
+            if (token !== this.generation) {
+              finish(false);
+              return;
+            }
+            this.emit({ phase: "playing", partIndex, partCount });
+          })
+          .catch(() => {
+            if (token !== this.generation) {
+              finish(false);
+              return;
+            }
+            this.releaseAudio();
+            this.fail("The browser blocked playback. Press Listen again.");
+            finish(false);
+          });
+        const append = (chunk: Uint8Array) =>
+          new Promise<void>((resolve, reject) => {
+            if (token !== this.generation || settled) {
+              resolve();
+              return;
+            }
+            const cleanup = () => {
+              sourceBuffer.removeEventListener("updateend", onEnd);
+              sourceBuffer.removeEventListener("error", onError);
+            };
+            const onEnd = () => {
+              cleanup();
+              resolve();
+            };
+            const onError = () => {
+              cleanup();
+              reject(new Error("Audio buffer append failed."));
+            };
+            sourceBuffer.addEventListener("updateend", onEnd);
+            sourceBuffer.addEventListener("error", onError);
+            try {
+              sourceBuffer.appendBuffer(chunk as BufferSource);
+            } catch (error) {
+              cleanup();
+              reject(error);
+            }
+          });
+        for (;;) {
+          if (token !== this.generation || settled) {
+            void reader.cancel().catch(() => undefined);
+            break;
+          }
+          const { done, value } = await reader.read();
+          if (token !== this.generation || settled) {
+            void reader.cancel().catch(() => undefined);
+            break;
+          }
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            chunks.push(value);
+            await append(value);
+          }
+        }
+        if (
+          !settled &&
+          token === this.generation &&
+          mediaSource.readyState === "open" &&
+          !sourceBuffer.updating
+        ) {
+          try {
+            mediaSource.endOfStream();
+          } catch {
+            // Stream already closed.
+          }
+        }
+      } catch (error) {
+        if (token !== this.generation || settled) return;
+        this.releaseAudio();
+        this.fail(error instanceof Error ? error : "The audio stream failed.");
+        finish(false);
+      }
+    })();
+
+    const completed = await playback;
+    const blob = new Blob(chunks as BlobPart[], { type: result.mimeType });
+    return { finished: completed, blob: completed ? blob : null };
   }
 
   private releaseAudio(): void {

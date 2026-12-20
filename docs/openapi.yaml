@@ -1628,8 +1628,63 @@ components:
                   type: boolean
                 alwaysSummarize:
                   type: boolean
+                instruct:
+                  type: string
+                languageVoices:
+                  type: object
+                  properties:
+                    zh:
+                      type: string
+                      default: ""
+                    ja:
+                      type: string
+                      default: ""
+                capabilities:
+                  type: object
+                  properties:
+                    voiceInstruct:
+                      type: boolean
+                    voiceGender:
+                      type: boolean
+                    languageVoices:
+                      type: boolean
+                    streaming:
+                      type: boolean
+                  required:
+                    - voiceInstruct
+                    - voiceGender
+                    - languageVoices
+                    - streaming
                 hasApiKey:
                   type: boolean
+                formatter:
+                  type: object
+                  properties:
+                    source:
+                      type: string
+                      enum:
+                        - reply
+                        - custom
+                    enabled:
+                      type: boolean
+                    baseUrl:
+                      type: string
+                    model:
+                      type: string
+                    timeoutMs:
+                      type: integer
+                    hasApiKey:
+                      type: boolean
+                    disableThinking:
+                      type: boolean
+                  required:
+                    - source
+                    - enabled
+                    - baseUrl
+                    - model
+                    - timeoutMs
+                    - hasApiKey
+                    - disableThinking
               required:
                 - enabled
                 - baseUrl
@@ -1640,7 +1695,11 @@ components:
                 - timeoutMs
                 - summarize
                 - alwaysSummarize
+                - instruct
+                - languageVoices
+                - capabilities
                 - hasApiKey
+                - formatter
           required:
             - reply
             - transcription
@@ -2218,8 +2277,63 @@ components:
               type: boolean
             alwaysSummarize:
               type: boolean
+            instruct:
+              type: string
+            languageVoices:
+              type: object
+              properties:
+                zh:
+                  type: string
+                  default: ""
+                ja:
+                  type: string
+                  default: ""
+            capabilities:
+              type: object
+              properties:
+                voiceInstruct:
+                  type: boolean
+                voiceGender:
+                  type: boolean
+                languageVoices:
+                  type: boolean
+                streaming:
+                  type: boolean
+              required:
+                - voiceInstruct
+                - voiceGender
+                - languageVoices
+                - streaming
             hasApiKey:
               type: boolean
+            formatter:
+              type: object
+              properties:
+                source:
+                  type: string
+                  enum:
+                    - reply
+                    - custom
+                enabled:
+                  type: boolean
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                timeoutMs:
+                  type: integer
+                hasApiKey:
+                  type: boolean
+                disableThinking:
+                  type: boolean
+              required:
+                - source
+                - enabled
+                - baseUrl
+                - model
+                - timeoutMs
+                - hasApiKey
+                - disableThinking
           required:
             - enabled
             - baseUrl
@@ -2230,7 +2344,11 @@ components:
             - timeoutMs
             - summarize
             - alwaysSummarize
+            - instruct
+            - languageVoices
+            - capabilities
             - hasApiKey
+            - formatter
       required:
         - reply
         - transcription
@@ -4392,6 +4510,37 @@ components:
               type: boolean
             alwaysSummarize:
               type: boolean
+            instruct:
+              type: string
+              maxLength: 2000
+            languageVoices:
+              type: object
+              properties:
+                zh:
+                  type: string
+                  maxLength: 80
+                ja:
+                  type: string
+                  maxLength: 80
+            formatter:
+              type:
+                - object
+                - "null"
+              properties:
+                baseUrl:
+                  type: string
+                model:
+                  type: string
+                apiKey:
+                  type:
+                    - string
+                    - "null"
+                disableThinking:
+                  type: boolean
+                timeoutMs:
+                  type: integer
+                  minimum: 1000
+                  maximum: 60000
             apiKey:
               type:
                 - string
@@ -4474,6 +4623,8 @@ components:
           type: boolean
         truncated:
           type: boolean
+        streaming:
+          type: boolean
       required:
         - id
         - text
@@ -4498,6 +4649,11 @@ components:
                 minLength: 1
               name:
                 type: string
+              gender:
+                type: string
+                enum:
+                  - female
+                  - male
             required:
               - id
       required:
@@ -4516,6 +4672,8 @@ components:
             text:
               type: string
               minLength: 1
+            streaming:
+              type: boolean
           required:
             - type
             - index
@@ -4554,6 +4712,8 @@ components:
                 codeSkipped:
                   type: boolean
                 truncated:
+                  type: boolean
+                streaming:
                   type: boolean
               required:
                 - id
@@ -10625,9 +10785,11 @@ paths:
         - schema:
             type: string
             enum:
+              - agent
               - reply
               - reply-g2
               - transcription
+              - speech-formatter
           required: true
           name: target
           in: path
@@ -10728,6 +10890,56 @@ paths:
           description: Synthesized audio in the configured format
           content:
             application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid text or an unsupported request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Read-aloud is disabled or unconfigured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The message has no speakable text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Speech endpoint failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: Speech timed out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/speech/stream:
+    post:
+      tags:
+        - speech
+      summary: Stream synthesized read-aloud audio
+      description: Accepts the same fresh-text or prepared-id body as /api/v1/speech and returns progressive audio bytes from an engine that supports token-level streaming. The response uses the engine's MIME type and the same X-Oktoso-Speech-* metadata headers; clients play it with MediaSource and fall back to the complete-blob route when streaming is unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpeechAudioInput"
+      responses:
+        "200":
+          description: Progressive synthesized audio stream
+          content:
+            audio/mpeg:
               schema:
                 type: string
                 format: binary

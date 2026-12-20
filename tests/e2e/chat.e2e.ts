@@ -67,7 +67,12 @@ function silentWav(seconds = 0.25): Buffer {
   return Buffer.concat([header, data]);
 }
 
-async function startSpeechServer(): Promise<{
+async function startSpeechServer(
+  options: {
+    delayMs?: number;
+    voices?: Array<{ id: string; name?: string; gender?: string }>;
+  } = {},
+): Promise<{
   server: Server;
   url: string;
   body: () => string;
@@ -89,7 +94,10 @@ async function startSpeechServer(): Promise<{
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(
         JSON.stringify({
-          voices: [{ id: "af_heart" }, { id: "am_michael" }],
+          voices: options.voices ?? [
+            { id: "af_heart", gender: "female" },
+            { id: "am_michael", gender: "male" },
+          ],
         }),
       );
       return;
@@ -107,8 +115,12 @@ async function startSpeechServer(): Promise<{
     request.on("end", () => {
       captured = Buffer.concat(chunks).toString("utf8");
       if (calls === 1) resolveFirstBody?.(captured);
-      response.writeHead(200, { "Content-Type": "audio/wav" });
-      response.end(wav);
+      const respond = () => {
+        response.writeHead(200, { "Content-Type": "audio/wav" });
+        response.end(wav);
+      };
+      if (options.delayMs) setTimeout(respond, options.delayMs);
+      else respond();
     });
   });
   await new Promise<void>((resolve) => {
@@ -4088,7 +4100,7 @@ describe("voice output", () => {
         .getByText("Loaded 2 voices.")
         .waitFor({ state: "visible" });
       expect(
-        await panel.locator("#speech-voice-options option").count(),
+        await panel.locator("#speech-voice option").count(),
       ).toBe(2);
 
       const settingsSpeech = async () => {
@@ -4244,8 +4256,12 @@ describe("voice output", () => {
         .getByText("Loaded 2 voices.")
         .waitFor({ state: "visible" });
       expect(
-        await panel.locator("#speech-voice-options option").count(),
+        await panel.locator("#speech-voice option").count(),
       ).toBe(2);
+      expect(
+        await panel.getByLabel("Voice instruction", { exact: true }).count(),
+      ).toBe(0);
+      expect(await panel.locator(".voice-option").count()).toBe(0);
 
       await panel
         .getByRole("button", { name: "Preview the selected voice" })
@@ -4287,6 +4303,285 @@ describe("voice output", () => {
       await page!.setViewportSize({ width: 1280, height: 800 });
       await stopPreview.click();
       await expect.poll(() => stopPreview.innerText()).toBe("Preview voice");
+    } finally {
+      await speech.server.close();
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
+
+  it("shows instruction and gendered voice metadata only for capable engines", async () => {
+    const speech = await startSpeechServer({
+      delayMs: 800,
+      voices: [
+        { id: "Vivian", name: "Vivian", gender: "female" },
+        { id: "Aiden", name: "Aiden", gender: "male" },
+      ],
+    });
+    const saved = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: speech.url,
+          model: "qwen3-tts",
+          voice: "Vivian",
+          format: "wav",
+          speed: 1,
+          timeoutMs: 30_000,
+          summarize: false,
+          alwaysSummarize: false,
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+    try {
+      await page!.addInitScript({
+        content: `
+          HTMLMediaElement.prototype.play = function () {
+            return Promise.resolve();
+          };
+          const state = { starts: 0 };
+          window.__loadingCueStarts = state;
+          class FakeAudioContext {
+            state = "running";
+            currentTime = 0;
+            destination = {};
+            createOscillator() {
+              return {
+                type: "sine",
+                frequency: { setValueAtTime() {} },
+                connect() { return this; },
+                start() { state.starts += 1; },
+                stop() {},
+              };
+            }
+            createGain() {
+              return {
+                gain: {
+                  setValueAtTime() {},
+                  exponentialRampToValueAtTime() {},
+                },
+                connect() { return this; },
+              };
+            }
+            resume() { return Promise.resolve(); }
+          }
+          window.AudioContext = FakeAudioContext;
+        `,
+      });
+      await page!.goto(`${BASE_URL}/settings?section=assistant`);
+      await page!
+        .getByRole("heading", { name: "Voice output" })
+        .waitFor({ timeout: 15_000 });
+      const panel = page!.locator("article.panel", {
+        has: page!.getByRole("heading", { name: "Voice output" }),
+      });
+      const instruction = panel.getByLabel("Voice instruction", {
+        exact: true,
+      });
+      await instruction.waitFor({ state: "visible", timeout: 10_000 });
+      expect(await panel.locator("#speech-zh-voice").count()).toBe(0);
+      expect(await panel.locator("#speech-ja-voice").count()).toBe(0);
+      const previewText = panel.getByLabel("Preview text", { exact: true });
+      expect(await previewText.inputValue()).toBe(
+        "The release passed 12 checks. 请运行 npm install 命令，然后重启 API 服务，可以吗？",
+      );
+      await panel
+        .getByRole("button", { name: "Load speech voices" })
+        .click();
+      await page!
+        .getByText("Loaded 2 voices.")
+        .waitFor({ state: "visible" });
+      const options = panel.locator(".voice-option");
+      expect(await options.count()).toBe(2);
+      expect((await options.nth(0).innerText()).toLowerCase()).toContain(
+        "female",
+      );
+      expect((await options.nth(1).innerText()).toLowerCase()).toContain(
+        "male",
+      );
+      await options.nth(1).click();
+      await expect
+        .poll(() =>
+          panel.locator("#speech-voice").inputValue(),
+        )
+        .toBe("Aiden");
+      await instruction.fill(
+        "Speak like a calm airport terminal announcer.",
+      );
+      await panel.getByRole("button", { name: "Save voice output" }).click();
+      await page!.getByText("Voice output saved.").waitFor({ state: "visible" });
+      const response = await page!.request.get(
+        `${BASE_URL}/api/v1/settings/assistant`,
+        { headers: { Authorization: `Bearer ${TOKEN}` } },
+      );
+      const body = (await response.json()) as {
+        data: {
+          speech: {
+            instruct: string;
+            capabilities: {
+              voiceInstruct: boolean;
+              voiceGender: boolean;
+            };
+          };
+        };
+      };
+      expect(body.data.speech.instruct).toBe(
+        "Speak like a calm airport terminal announcer.",
+      );
+      expect(body.data.speech.capabilities).toMatchObject({
+        voiceInstruct: true,
+        voiceGender: true,
+      });
+
+      // Editing the instruction and pressing Preview saves and auditions the
+      // new text in the same click, while the loading pulse covers synthesis.
+      await instruction.fill(
+        "Speak like a calm airport announcer with a formal, even tone.",
+      );
+      await previewText.fill(
+        "Custom preview: 你好，检查 42 项测试。",
+      );
+      const previewButton = panel.getByRole("button", {
+        name: "Preview the selected voice",
+      });
+      await previewButton.click();
+      await expect
+        .poll(
+          () =>
+            page!.evaluate(
+              () =>
+                (
+                  window as unknown as {
+                    __loadingCueStarts?: { starts: number };
+                  }
+                ).__loadingCueStarts?.starts ?? 0,
+            ),
+          { timeout: 2_500 },
+        )
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() => previewButton.innerText(), { timeout: 10_000 })
+        .toBe("Stop preview");
+      const previewPayload = JSON.parse(speech.body()) as {
+        input: string;
+        instruct: string;
+      };
+      expect(previewPayload.input).toBe(
+        "Custom preview: 你好，检查 42 项测试。",
+      );
+      expect(previewPayload.instruct).toBe(
+        "Speak like a calm airport announcer with a formal, even tone.",
+      );
+      await previewButton.click();
+      await expect
+        .poll(() => previewButton.innerText())
+        .toBe("Preview voice");
+      await panel.getByRole("button", { name: "Reset preview text" }).click();
+      expect(await previewText.inputValue()).toBe(
+        "The release passed 12 checks. 请运行 npm install 命令，然后重启 API 服务，可以吗？",
+      );
+      await panel
+        .getByRole("button", { name: "Reset voice instruction" })
+        .click();
+      expect(await instruction.inputValue()).toBe("");
+    } finally {
+      await speech.server.close();
+      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ speech: { enabled: false } }),
+      }).catch(() => undefined);
+    }
+  });
+
+  it("lets Kokoro choose per-language voices from select menus", async () => {
+    const speech = await startSpeechServer({
+      voices: [
+        { id: "af_heart", gender: "female" },
+        { id: "zf_xiaoxiao", gender: "female" },
+        { id: "zf_xiaoyi", gender: "female" },
+        { id: "jf_nezumi", gender: "female" },
+      ],
+    });
+    const saved = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: speech.url,
+          model: "kokoro",
+          voice: "af_heart",
+          format: "mp3",
+          speed: 1,
+          timeoutMs: 30_000,
+          summarize: false,
+          alwaysSummarize: false,
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+    try {
+      await page!.goto(`${BASE_URL}/settings?section=assistant`);
+      await page!
+        .getByRole("heading", { name: "Voice output" })
+        .waitFor({ timeout: 15_000 });
+      const panel = page!.locator("article.panel", {
+        has: page!.getByRole("heading", { name: "Voice output" }),
+      });
+      const voiceSelect = panel.locator("#speech-voice");
+      expect(await voiceSelect.evaluate((element) => element.tagName)).toBe(
+        "SELECT",
+      );
+      await expect
+        .poll(() => voiceSelect.locator("option").count())
+        .toBe(4);
+      const zhVoice = panel.locator("#speech-zh-voice");
+      const jaVoice = panel.locator("#speech-ja-voice");
+      expect(await zhVoice.locator("option").count()).toBe(3);
+      expect(await zhVoice.locator("option").first().innerText()).toContain(
+        "Automatic — zf_xiaoxiao",
+      );
+      expect(await jaVoice.locator("option").count()).toBe(2);
+      await zhVoice.selectOption("zf_xiaoyi");
+      await jaVoice.selectOption("jf_nezumi");
+      await panel.getByRole("button", { name: "Save voice output" }).click();
+      await page!.getByText("Voice output saved.").waitFor({ state: "visible" });
+      const response = await page!.request.get(
+        `${BASE_URL}/api/v1/settings/assistant`,
+        { headers: { Authorization: `Bearer ${TOKEN}` } },
+      );
+      const body = (await response.json()) as {
+        data: {
+          speech: {
+            languageVoices: { zh: string; ja: string };
+            capabilities: { languageVoices: boolean };
+          };
+        };
+      };
+      expect(body.data.speech.languageVoices).toEqual({
+        zh: "zf_xiaoyi",
+        ja: "jf_nezumi",
+      });
+      expect(body.data.speech.capabilities.languageVoices).toBe(true);
     } finally {
       await speech.server.close();
       await fetch(`${BASE_URL}/api/v1/settings/assistant`, {

@@ -2384,6 +2384,77 @@ describe("hub app", () => {
     });
   });
 
+  it("stores a dedicated speech formatter override and clears it back to Reply assistance", async () => {
+    const { app } = await createTestApp();
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+    const initial = await app.request("/api/v1/settings/assistant", { headers });
+    expect(await initial.json()).toMatchObject({
+      data: {
+        speech: {
+          formatter: {
+            source: "reply",
+            enabled: true,
+            model: "gemma-3-4b-it",
+            hasApiKey: false,
+          },
+        },
+      },
+    });
+
+    const saved = await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        reply: { enabled: false, model: "reply-model" },
+        speech: {
+          formatter: {
+            baseUrl: "https://formatter.example/v1",
+            model: "formatter-model",
+            apiKey: "formatter-key",
+            disableThinking: true,
+            timeoutMs: 20_000,
+          },
+        },
+      }),
+    });
+    expect(saved.status).toBe(200);
+    const savedBody = (await saved.json()) as {
+      data: { speech: { formatter: Record<string, unknown> } };
+    };
+    expect(savedBody.data.speech.formatter).toMatchObject({
+      source: "custom",
+      enabled: true,
+      baseUrl: "https://formatter.example/v1",
+      model: "formatter-model",
+      hasApiKey: true,
+      disableThinking: true,
+      timeoutMs: 20_000,
+    });
+    expect(JSON.stringify(savedBody)).not.toContain("formatter-key");
+
+    const cleared = await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ speech: { formatter: null } }),
+    });
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toMatchObject({
+      data: {
+        speech: {
+          formatter: {
+            source: "reply",
+            enabled: false,
+            model: "reply-model",
+            hasApiKey: false,
+          },
+        },
+      },
+    });
+  });
+
   it("synthesizes speech through the configured endpoint", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;
     const speechFetch = (async (
@@ -2549,9 +2620,11 @@ describe("hub app", () => {
       const url = String(input);
       if (url.endsWith("/chat/completions")) {
         const body = JSON.parse(String(init?.body)) as {
-          messages: Array<{ content: string }>;
+          messages: Array<{ role?: string; content: string }>;
         };
-        summaryPrompt = body.messages[0]?.content ?? "";
+        summaryPrompt =
+          body.messages.find((message) => message.role === "user")?.content ??
+          "";
         return new Response(
           JSON.stringify({
             choices: [{ message: { content: "The short spoken answer." } }],

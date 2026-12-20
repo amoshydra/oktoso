@@ -97,6 +97,257 @@ describe("ReadAloudController", () => {
     });
   });
 
+  it("streams a whole reply in one request for streaming engines", async () => {
+    const streamed: Array<{ preparedId?: string; chunk?: number }> = [];
+    const client = {
+      async *speechPrepareStream() {
+        yield {
+          type: "segment",
+          index: 0,
+          text: "One.",
+          streaming: true,
+        };
+        yield {
+          type: "segment",
+          index: 1,
+          text: "Two.",
+          streaming: true,
+        };
+        yield {
+          type: "done",
+          preview: preview({
+            streaming: true,
+            segments: ["One.", "Two."],
+            text: "One. Two.",
+          }),
+        };
+      },
+      async speak() {
+        throw new Error("streaming playback must not use blob speak");
+      },
+      async speakStream(input: { preparedId?: string; chunk?: number }) {
+        streamed.push(input);
+        const payload = new TextEncoder().encode("whole-audio");
+        return {
+          stream: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(payload);
+              controller.close();
+            },
+          }),
+          mimeType: "audio/wav",
+          summaryUsed: false,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 8,
+        };
+      },
+      speechPrepare: async () =>
+        preview({
+          streaming: true,
+          segments: ["One.", "Two."],
+          text: "One. Two.",
+        }),
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:stream",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const started = controller.start(client, { text: "Raw reply" });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await started;
+
+    expect(streamed).toEqual([{ preparedId: "prepared-1" }]);
+    expect(controller.getState()).toMatchObject({
+      phase: "finished",
+      partCount: 1,
+    });
+  });
+
+  it("caches completed streamed audio for replay", async () => {
+    let streamed = 0;
+    const cache = new Map<string, { blobs: Blob[]; spokenText: string }>();
+    const client = {
+      async *speechPrepareStream() {
+        yield {
+          type: "done",
+          preview: preview({
+            streaming: true,
+            segments: ["One."],
+            text: "One.",
+          }),
+        };
+      },
+      speechPrepare: async () =>
+        preview({ streaming: true, segments: ["One."], text: "One." }),
+      async speak() {
+        throw new Error("streaming playback must not use blob speak");
+      },
+      async speakStream() {
+        streamed += 1;
+        const payload = new TextEncoder().encode("streamed-audio");
+        return {
+          stream: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(payload);
+              controller.close();
+            },
+          }),
+          mimeType: "audio/wav",
+          summaryUsed: false,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 4,
+        };
+      },
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      cache: {
+        get: (key) => cache.get(key),
+        set: (key, value) => cache.set(key, value),
+        delete: (key) => cache.delete(key),
+      },
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:stream-cache",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const first = controller.start(client, {
+      text: "Raw reply",
+      cacheKey: "message-stream",
+    });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await first;
+    expect(cache.has("message-stream")).toBe(true);
+
+    const replay = controller.start(client, {
+      text: "Raw reply",
+      cacheKey: "message-stream",
+    });
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
+    await replay;
+    expect(streamed).toBe(1);
+    expect(controller.getState().phase).toBe("finished");
+  });
+
+  it("appends MP3 stream chunks to MediaSource and plays progressively", async () => {
+    const instances: Array<{
+      endOfStreamCalls: number;
+      appended: number[];
+      readyState: string;
+    }> = [];
+    class FakeSourceBuffer extends EventTarget {
+      updating = false;
+      appendBuffer(chunk: Uint8Array): void {
+        record.appended.push(chunk.byteLength);
+        this.updating = true;
+        setTimeout(() => {
+          this.updating = false;
+          this.dispatchEvent(new Event("updateend"));
+        }, 0);
+      }
+    }
+    let record = { appended: [] as number[], endOfStreamCalls: 0, readyState: "closed" };
+    class FakeMediaSource extends EventTarget {
+      readyState = "closed";
+      static isTypeSupported(): boolean {
+        return true;
+      }
+      constructor() {
+        super();
+        instances.push(record);
+        setTimeout(() => {
+          this.readyState = "open";
+          record.readyState = "open";
+          this.dispatchEvent(new Event("sourceopen"));
+        }, 0);
+      }
+      addSourceBuffer(): FakeSourceBuffer {
+        return new FakeSourceBuffer();
+      }
+      endOfStream(): void {
+        this.readyState = "ended";
+        record.endOfStreamCalls += 1;
+        record.readyState = "ended";
+      }
+    }
+    record = { appended: [], endOfStreamCalls: 0, readyState: "closed" };
+    vi.stubGlobal("MediaSource", FakeMediaSource);
+    try {
+      const payloads = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
+      const client = {
+        async *speechPrepareStream() {
+          yield {
+            type: "done",
+            preview: preview({
+              streaming: true,
+              segments: ["One."],
+              text: "One.",
+            }),
+          };
+        },
+        speechPrepare: async () =>
+          preview({ streaming: true, segments: ["One."], text: "One." }),
+        async speak() {
+          throw new Error("streaming playback must not use blob speak");
+        },
+        async speakStream() {
+          return {
+            stream: new ReadableStream<Uint8Array>({
+              start(controller) {
+                for (const payload of payloads) controller.enqueue(payload);
+                controller.close();
+              },
+            }),
+            mimeType: "audio/mpeg",
+            summaryUsed: false,
+            summaryFailed: false,
+            codeSkipped: false,
+            truncated: false,
+            characters: 4,
+          };
+        },
+      } as unknown as HubClient;
+      const audios: FakeAudio[] = [];
+      const controller = new ReadAloudController({
+        createAudio: () => {
+          const audio = new FakeAudio();
+          audios.push(audio);
+          return audio as unknown as HTMLAudioElement;
+        },
+        createObjectUrl: () => "blob:mse",
+        revokeObjectUrl: () => undefined,
+      });
+
+      const started = controller.start(client, { text: "Raw reply" });
+      await vi.waitFor(() => expect(audios).toHaveLength(1));
+      await vi.waitFor(() => expect(record.appended).toEqual([3, 2]));
+      await vi.waitFor(() => expect(record.endOfStreamCalls).toBe(1));
+      audios[0]!.end();
+      await started;
+      expect(controller.getState().phase).toBe("finished");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses the host cache on replay", async () => {
     const cache = new Map<string, { blobs: Blob[]; spokenText: string }>();
     const client = {

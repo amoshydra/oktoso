@@ -1,5 +1,6 @@
 import type { Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { SpeechSynthesisResult, SpeechStreamSynthesisResult } from "../../services/speech-service";
 import {
   zSpeechAudioInput,
   zSpeechInput,
@@ -7,6 +8,42 @@ import {
 import type { SpeechService } from "../../services/speech-service";
 import type { AppEnv } from "../types";
 import { AppError, badRequest } from "../../domain/errors";
+
+function applySpeechHeaders(
+  c: Context<AppEnv>,
+  result: SpeechSynthesisResult | SpeechStreamSynthesisResult,
+): void {
+  c.header("Content-Type", result.mimeType);
+  c.header("Cache-Control", "no-store");
+  c.header("X-Oktoso-Speech-Model", result.model);
+  c.header("X-Oktoso-Speech-Voice", result.voice);
+  c.header("X-Oktoso-Speech-Characters", String(result.document.text.length));
+  c.header("X-Oktoso-Speech-Chunks", String(result.chunkCount));
+  if (result.chunkIndex !== undefined) {
+    c.header(
+      "X-Oktoso-Speech-Chunk",
+      `${result.chunkIndex}/${result.chunkCount}`,
+    );
+  }
+  c.header(
+    "X-Oktoso-Speech-Summary",
+    result.document.notes.summaryUsed
+      ? "used"
+      : result.document.notes.summaryFailed
+        ? "failed"
+        : "off",
+  );
+  c.header(
+    "X-Oktoso-Speech-Code-Skipped",
+    result.document.notes.codeBlocks > 0 || result.document.notes.tables > 0
+      ? "true"
+      : "false",
+  );
+  c.header(
+    "X-Oktoso-Speech-Truncated",
+    result.document.notes.truncated ? "true" : "false",
+  );
+}
 
 export function registerSpeechRoutes(
   app: Hono<AppEnv>,
@@ -25,37 +62,26 @@ export function registerSpeechRoutes(
       ...parsed.data,
       signal: c.req.raw.signal,
     });
-    c.header("Content-Type", result.mimeType);
-    c.header("Cache-Control", "no-store");
-    c.header("X-Oktoso-Speech-Model", result.model);
-    c.header("X-Oktoso-Speech-Voice", result.voice);
-    c.header("X-Oktoso-Speech-Characters", String(result.document.text.length));
-    c.header("X-Oktoso-Speech-Chunks", String(result.chunkCount));
-    if (result.chunkIndex !== undefined) {
-      c.header(
-        "X-Oktoso-Speech-Chunk",
-        `${result.chunkIndex}/${result.chunkCount}`,
-      );
-    }
-    c.header(
-      "X-Oktoso-Speech-Summary",
-      result.document.notes.summaryUsed
-        ? "used"
-        : result.document.notes.summaryFailed
-          ? "failed"
-          : "off",
-    );
-    c.header(
-      "X-Oktoso-Speech-Code-Skipped",
-      result.document.notes.codeBlocks > 0 || result.document.notes.tables > 0
-        ? "true"
-        : "false",
-    );
-    c.header(
-      "X-Oktoso-Speech-Truncated",
-      result.document.notes.truncated ? "true" : "false",
-    );
+    applySpeechHeaders(c, result);
     return c.body(result.audio);
+  });
+
+  app.post("/api/v1/speech/stream", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zSpeechAudioInput.safeParse(body);
+    if (!parsed.success) {
+      throw badRequest("Invalid speech request", {
+        issues: parsed.error.issues,
+      });
+    }
+
+    const result = await speech.stream({
+      ...parsed.data,
+      signal: c.req.raw.signal,
+    });
+    applySpeechHeaders(c, result);
+    c.header("X-Accel-Buffering", "no");
+    return c.body(result.stream);
   });
 
   app.get("/api/v1/speech/voices", async (c) =>

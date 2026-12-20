@@ -107,6 +107,172 @@ describe("AssistantSettingsService agent settings", () => {
     expect(service.config().g2Reply).toBeUndefined();
   });
 
+  it("splits the speech formatter from Reply assistance with inheritance and a dedicated override", async () => {
+    const store = new MemoryStateStore();
+    const service = new AssistantSettingsService(store, box());
+    await service.update({
+      reply: {
+        enabled: false,
+        baseUrl: "https://reply.example/v1",
+        model: "reply-model",
+        apiKey: "reply-secret",
+      },
+    });
+    expect(service.view().speech.formatter).toMatchObject({
+      source: "reply",
+      enabled: false,
+      baseUrl: "https://reply.example/v1",
+      model: "reply-model",
+      hasApiKey: true,
+    });
+    expect(service.config().speech.formatter).toBeUndefined();
+
+    await service.update({
+      speech: {
+        formatter: { model: "formatter-model", timeoutMs: 20_000 },
+      },
+    });
+    expect(service.view().speech.formatter).toMatchObject({
+      source: "custom",
+      enabled: true,
+      baseUrl: "https://reply.example/v1",
+      model: "formatter-model",
+      timeoutMs: 20_000,
+      hasApiKey: true,
+    });
+    // The first custom formatter inherits the sealed reply key.
+    expect(service.config().speech.formatter?.apiKey).toBe("reply-secret");
+    expect(service.config().speech.formatter?.timeoutMs).toBe(20_000);
+
+    await service.update({
+      speech: { formatter: { apiKey: "formatter-secret" } },
+    });
+    expect(service.config().speech.formatter?.apiKey).toBe("formatter-secret");
+    const stored = store.getState().settings.speech.formatter?.apiKey ?? "";
+    expect(stored.startsWith("v1:")).toBe(true);
+    expect(stored).not.toContain("formatter-secret");
+    expect(JSON.stringify(service.view())).not.toContain("formatter-secret");
+
+    await service.update({ speech: { formatter: null } });
+    expect(service.view().speech.formatter.source).toBe("reply");
+    expect(service.config().speech.formatter).toBeUndefined();
+  });
+
+  it("saves a voice instruction and exposes engine capabilities", async () => {
+    const service = new AssistantSettingsService(
+      new MemoryStateStore(),
+      box(),
+    );
+    await service.update({
+      speech: {
+        model: "qwen3-tts",
+        voice: "Serena",
+        format: "mp3",
+        instruct: "Speak like a calm airport announcer.",
+      },
+    });
+    expect(service.view().speech).toMatchObject({
+      instruct: "Speak like a calm airport announcer.",
+      capabilities: {
+        voiceInstruct: true,
+        voiceGender: true,
+        streaming: true,
+      },
+    });
+
+    await service.update({
+      speech: { model: "kokoro", voice: "af_heart" },
+    });
+    expect(service.view().speech.capabilities).toEqual({
+      voiceInstruct: false,
+      voiceGender: false,
+      languageVoices: true,
+      streaming: false,
+    });
+    expect(service.config().speech.instruct).toBe(
+      "Speak like a calm airport announcer.",
+    );
+
+    await service.update({
+      speech: {
+        languageVoices: { zh: "zf_xiaoyi" },
+      },
+    });
+    expect(service.view().speech.languageVoices).toEqual({
+      zh: "zf_xiaoyi",
+      ja: "",
+    });
+    await service.update({
+      speech: {
+        languageVoices: { ja: "jf_nezumi" },
+      },
+    });
+    expect(service.view().speech.languageVoices).toEqual({
+      zh: "zf_xiaoyi",
+      ja: "jf_nezumi",
+    });
+  });
+
+  it("seals a plaintext speech formatter key left by an older build", async () => {
+    const store = new MemoryStateStore();
+    await store.update((state) => {
+      state.settings.speech.formatter = {
+        baseUrl: "https://formatter.example/v1",
+        model: "formatter",
+        apiKey: "formatter-legacy",
+        disableThinking: true,
+        timeoutMs: 8_000,
+      };
+    });
+    const service = new AssistantSettingsService(store, box());
+    await service.migrate();
+    const stored = store.getState().settings.speech.formatter?.apiKey ?? "";
+    expect(stored.startsWith("v1:")).toBe(true);
+    expect(stored).not.toContain("formatter-legacy");
+    expect(service.config().speech.formatter?.apiKey).toBe("formatter-legacy");
+  });
+
+  it("loads formatter models from the dedicated or inherited endpoint", async () => {
+    const service = new AssistantSettingsService(new MemoryStateStore(), box());
+    await service.update({
+      reply: {
+        enabled: false,
+        baseUrl: "https://reply-models.example/v1",
+        model: "reply",
+      },
+    });
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+      if (url.startsWith("https://formatter-models.example/v1")) {
+        return new Response(JSON.stringify({ data: [{ id: "formatter-model" }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      expect(url).toBe("https://reply-models.example/v1/models");
+      return new Response(JSON.stringify({ data: [{ id: "reply-model" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await service.listModels("speech-formatter")).data).toEqual([
+      "reply-model",
+    ]);
+    await service.update({
+      speech: {
+        formatter: {
+          baseUrl: "https://formatter-models.example/v1",
+          model: "formatter-model",
+        },
+      },
+    });
+    expect((await service.listModels("speech-formatter")).data).toEqual([
+      "formatter-model",
+    ]);
+  });
+
   it("seals a plaintext Even G2 reply key left by an older build", async () => {
     const store = new MemoryStateStore();
     await store.update((state) => {

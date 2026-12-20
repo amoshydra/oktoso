@@ -33,16 +33,57 @@ is retired.
 
 `SpeechService` calls `POST {baseUrl}/audio/speech` with the OpenAI body
 (`model`, `input`, `voice`, `response_format`, `speed`, `stream: false`) and
-returns the audio bytes. The prepared text is split at sentence boundaries. The
-batch first segment is capped at 350 characters so playback can start quickly;
-the streamed formatter caps its first segment at 120 characters at a clause or
-space boundary, then targets 400 for later streamed segments so the next chunk
-is ready before the current one ends. Batch chunks target 900. Each segment is
-one audio
-request. The player asks
-for chunk 0 first, starts it as soon as it arrives, and prefetches the next
-chunk while the current one plays. The prepared id is kept for the whole
-segment sequence, so the model is not called again.
+returns the audio bytes. Non-streaming engines still synthesize sentence
+segments: the batch first segment is capped at 350 characters so playback can
+start quickly; the streamed formatter caps its first segment at 120 characters
+at a clause or space boundary, then targets 400 for later streamed segments so
+the next chunk is ready before the current one ends. Batch chunks target 900.
+Each segment is one audio request, the player asks for chunk 0 first and
+prefetches the next, and the prepared id is kept for the whole sequence.
+
+Streaming engines (Qwen MP3) do not use that audio chunk loop. The formatter
+still streams sentence events into the preview, but the player waits for its
+`done` preview and sends the whole formatted reply to `/api/v1/speech/stream`
+with `preparedId` and no `chunk`. One continuous token stream covers the reply,
+so the model keeps one sampling context, speaker, pace, and tone instead of
+restarting per sentence. The audio response reports one chunk and the player
+shows no `Part n/N` label.
+
+### Multilingual text
+
+Kokoro derives its phonemizer from the voice prefix, so an English voice
+(`af_heart`) sends CJK text through the English G2P, where espeak
+pronounces every Han character as “Chinese letter”, and a Chinese voice on
+English text drops the Latin words. For Kokoro configs the hub therefore
+selects a native voice per detected language, matching the configured voice's
+gender when the voice does not already belong to that language: Han text uses
+`zf_xiaoxiao`/`zm_yunxi`, kana uses `jf_alpha`/`jm_kumo`, and Latin text uses
+`af_heart`/`am_michael` when the configured voice is a CJK voice. The configured
+voice stays in place when it already matches the script.
+
+A segment that mixes CJK and Latin keeps its sentence intact in one audio
+request. Kokoro's `allow_voice_tags` switch gets `[voice:...]` spans around the
+script runs, so each run uses its native voice inside one continuous audio
+response instead of separate chunks with pauses between them. Control tags
+already present in the reply text are neutralized before the hub adds its own.
+
+For Kokoro, `speech.languageVoices.zh` and `speech.languageVoices.ja` can
+override the native voice for Han and kana runs. Blank means automatic: the
+hub uses the configured voice if its prefix already matches that language,
+otherwise the default for the configured voice's gender (`zf_xiaoxiao`/
+`zm_yunxi` for Chinese, `jf_alpha`/`jm_kumo` for Japanese). An explicit
+override takes precedence. The Settings panel exposes these as `Chinese voice`
+and `Japanese voice` select menus when `capabilities.languageVoices` is true;
+only Kokoro currently reports that capability. Audio cache keys include both
+overrides.
+
+If an engine rejects `allow_voice_tags`, a default voice, or `lang_code` with
+HTTP 400 or 422, the hub falls back to the next simpler request: the dominant
+language with one native voice, the configured voice with `lang_code`, then the
+configured voice without language fields. Non-Kokoro engines always keep the
+configured voice, try `lang_code` for CJK text, and retry without it when the
+engine rejects the field. The spoken formatter is also told to write in the
+reply's language instead of translating it.
 
 `POST /api/v1/speech/prepare` accepts:
 
@@ -70,10 +111,11 @@ segment sequence, so the model is not called again.
   first segment is emitted as soon as one complete sentence or clause of at
   least 40 characters is available, without waiting for sentence-ending
   punctuation. It is capped at 120 characters at a clause or space boundary;
-  later streamed segments target 400, so the next chunk can be synthesized
-  before the current one finishes playing.
+  later streamed segments target 400. These frames drive the live text preview;
+  non-streaming engines use them as synthesis chunks, while streaming engines
+  wait for `done` and synthesize the whole text once.
   When no spoken version is used, the stream emits `done` only and the client
-  uses the prepared id and the existing chunk path. If the formatter fails
+  uses the prepared id and the existing path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
   `summaryFailed`; if it fails later, the received segments are kept. Passing
   `refresh: true` bypasses the prepared-text cache and retries the formatter.
@@ -82,21 +124,59 @@ segment sequence, so the model is not called again.
   so an Always pass is not generated twice. `chunk` is zero-based; omit it to
   synthesize the whole prepared text in one request. The response reports
   `X-Oktoso-Speech-Chunk` and `X-Oktoso-Speech-Chunks`.
+- `POST /api/v1/speech/stream` accepts the same body and opens a progressive
+  audio response for streaming engines (Qwen3-TTS with `model` containing
+  `qwen` and `format: "mp3"`). It returns `audio/mpeg` chunks as the engine
+  emits them plus the same `X-Oktoso-Speech-*` headers. Prepared previews and
+  formatter `segment` events carry `streaming: true` so clients know to use
+  this route; without a `chunk` index the hub sends the whole prepared reply
+  with `stream: true` upstream and reports one streamed chunk, and it does not
+  wait for the full utterance.
 - The audio response is `audio/*` with `Cache-Control: no-store`, the notes in
   `X-Oktoso-Speech-*` headers, and no persisted file or database row. Synthesized
   chunks are also kept in a bounded hub memory cache (64 MB, ten minutes) keyed
   by prepared id and chunk, or by the final text for streamed segments, so G2,
-  a reload, or a repeated request does not call the TTS engine again.
-- The browser fetches the route with its normal bearer token and creates a
-  short-lived `blob:` URL. No hub token is placed in an `<audio src>` or media
-  URL. A `blob:` URL is the short-lived ticket.
-- In Settings, `Load voices` fills the datalist from the engine and `Preview
-  voice` saves the panel first, then plays a short unfiltered sample so the
-  voice can be judged without generating a spoken version.
+  a reload, or a repeated request does not call the TTS engine again. The
+  streaming route uses the same key: a completed stream is stored on completion
+  (a cancelled stream is not) and a later request receives the cached MP3
+  immediately. The Qwen sidecar uses sampling with a fixed seed by default, so
+  the same speaker and text produce byte-identical audio.
+- The browser fetches the route with its normal bearer token. Complete segments
+  play from a short-lived `blob:` URL; streamed segments are appended to a
+  `MediaSource` audio element as bytes arrive, and the completed stream is
+  kept as a blob for replay. No hub token is placed in an `<audio src>` or
+  media URL, and browsers without MediaSource support fall back to buffering
+  the same stream before playback.
+- In Settings, the Voice field is a select menu populated automatically from
+  the engine (`Load voices` refreshes it). Kokoro adds capability-gated
+  `Chinese voice` and `Japanese voice` select menus with `Automatic — <voice>`
+  options; choosing explicit voices stores them in `speech.languageVoices`.
+  The `Voice preview` group exposes an editable `Preview text`
+  field (device-local, stored in the browser) pre-filled with "The release
+  passed 12 checks. 请运行 npm install 命令，然后重启 API 服务，可以吗？"; it
+  exercises mixed English/Chinese script preservation, a number, an embedded
+  command, and a question in one short take. Users can type any preview text and
+  reset it to the default. For Qwen, the group also has a capability-gated
+  `Voice instruction` field with its own `Reset` (blank uses the preset's
+  built-in voice and improved steady, language-preserving delivery default).
+  `Preview voice` saves the panel first, including any just-edited instruction,
+  then prepares and plays the unfiltered preview text. The same 392Hz loading
+  pulse plays after a 350ms delay while the sample is preparing and stops when
+  audio starts; it respects the device-local loading pulse switch. The previous
+  sample is stopped before a new one starts. Capability-gated
+  fields appear only for engines that support them: Qwen shows a `Voice
+  instruction` textarea (saved as `speech.instruct`, passed as the request
+  `instruct` when non-empty) and, after loading voices, selectable voice pills
+  with the engine-provided `Female`/`Male` label. Kokoro and other basic
+  engines show neither the instruction field nor gender labels, and the voice
+  field remains the editable datalist.
 - `GET /api/v1/speech/voices` asks the configured engine for its voice list
   (`GET {baseUrl}/audio/voices`) and returns `{ "data": [{ "id": "...",
-  "name": "..." }] }`. Settings uses it to fill the Voice datalist; the field
-  stays free text so an engine with no list endpoint still works.
+  "name": "...", "gender": "female" | "male" }] }`. `gender` is optional and
+  only included when the configured engine advertises voice-gender metadata;
+  the hub strips it for Kokoro. Settings uses the list for the Voice datalist
+  (and capability-gated voice pills for Qwen); the field stays free text so an
+  engine with no list endpoint still works.
 - The prepare, stream, audio, and voice routes require the `speech` scope. Phone and G2
   tokens have it; G2 plays through the phone because the glasses SDK exposes
   only microphone input, not speaker output.
@@ -131,10 +211,13 @@ Behavior:
 - Inline code is protected while the surrounding Markdown is cleaned, so an
   inline `<div>` is not mistaken for an HTML tag.
 - Emphasis markers are removed without damaging identifiers.
+- CJK sentence punctuation (`。`, `！`, `？`) ends a sentence without needing a
+  following space, and CJK clause punctuation (`，`, `；`, `：`, `、`) is used as
+  a chunk boundary before a hard cut.
 - The text is normalized and truncated at a sentence boundary if it exceeds
   `maxChars`.
-- `segments` splits at sentence boundaries, then at spaces for an oversized
-  sentence.
+- `segments` splits at sentence boundaries, then at clauses or spaces for an
+  oversized sentence.
 
 Defaults: 8,000 spoken characters, 900 characters per segment, and a spoken
 version threshold of 2,000 raw characters. The hub tells the formatter not to
@@ -164,10 +247,15 @@ UI adapters. The hub still owns the formatter and TTS transport.
 The hub wires the hook to one shared formatter transport. Batch callers ask
 for a JSON completion; the streamed player asks for SSE deltas. Both use the
 same prompt, model parameters, output-token limit, timeout, and content
-extraction. The formatter uses only the web reply config (`reply`); the Even G2 override
-does not apply to web speech. If reply assistance is off, unconfigured, or
-returns an error, the spoken version is skipped and the stripped draft is read
-instead.
+extraction. The formatter uses the dedicated `speech.formatter` override when
+it is set, and otherwise inherits the web reply config (`reply`); the Even G2
+override does not apply to web speech. The dedicated override can enable
+formatting while Reply assistance stays off, and can point at a different
+model, endpoint, key, thinking mode, or timeout. If neither formatter is
+enabled or configured, or the endpoint returns an error, the spoken version is
+skipped and the stripped draft is read instead. Prepared-text cache keys
+include the resolved formatter endpoint/model/thinking mode, so changing the
+dedicated override invalidates prior formatted text.
 
 The spoken version is requested when the raw reply reaches the threshold, or
 when a short reply is mostly block code or table content. **Always** passes a
@@ -177,7 +265,10 @@ or empty result falls back to the stripped text instead of failing the turn.
 `buildSpeechSummaryPrompt` sends the **full raw reply**, including fenced code
 blocks and tables, as context. Its job is formatting, not compression: it must
 preserve every factual detail, decision, number, date, name, instruction,
-caveat, and next action. It keeps the original order, turns headings, lists,
+caveat, and next action, and preserve the reply's language and writing system
+(Chinese characters, kana/kanji, Hangul, mixed-language phrases) instead of
+translating or transliterating them. It keeps the
+original order, turns headings, lists,
 links, and inline code into speech, and describes a code block or table by its
 key inputs, outputs, and values instead of reading punctuation line by line.
 It is told not to exceed 7,500 characters, as a ceiling rather than a target,
@@ -220,11 +311,13 @@ beside Copy when Voice output is enabled. Pressing it:
 
 1. calls `/api/v1/speech/prepare/stream` and shows the exact spoken text in the
    player as it arrives;
-2. starts `/api/v1/speech` for the first streamed segment while the formatter is
-   still writing, or uses the prepared id and chunk 0 when no spoken version is
+2. for a streaming engine, waits for the formatter's `done` preview and opens
+   one `/api/v1/speech/stream` request for the whole prepared text; otherwise
+   starts `/api/v1/speech` for the first segment while the formatter is still
+   writing, or uses the prepared id and chunk 0 when no spoken version is
    needed;
-3. plays the first segment while later segments are synthesized, then continues
-   through the rest, without a second spoken-version call.
+3. plays the one continuous stream as its audio chunks arrive, or plays each
+   non-streaming segment as it finishes, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
 While the initial audio or the next segment is loading, the player plays a
@@ -243,10 +336,14 @@ composer owns the bottom edge and Details owns the right edge, so a floating
 card would cover one of them at 1024 or 1320. The bar pushes content instead.
 
 - The bar shows the session title, state, elapsed/duration, a 2px progress line,
-  Play/Pause/Replay, `Show text`/`Hide text`, and Stop. For chunked audio it
-  reads `Part 2/5` and the progress line covers the whole segment sequence. The
-  part count grows as formatter segments arrive. The title opens the source
-  session.
+  Play/Pause/Replay, `Show text`/`Hide text`, and Stop. For chunked
+  non-streaming audio it reads `Part 2/5` and the progress line covers the
+  whole segment sequence; the part count grows as formatter segments arrive. A
+  streaming engine plays one whole-reply stream with no `Part` label, so its
+  progress line follows that single stream. The title opens the source session.
+  While a progressive MediaSource stream is still open its total duration is
+  unknown, so the bar shows elapsed time only; `current / total` appears once
+  the stream closes.
 - The expanded preview is medium length: 10rem desktop and 8rem mobile, then
   scrolls. It shows `Reformatted for speech`, `Read without reformatting`,
   `Block code skipped`, or `Trimmed`.
@@ -309,5 +406,8 @@ Pick one up from here; do not start a parallel plan.
 - [ ] **Pronunciation stages.** Names, file paths, and house style, applied
   after formatting so the spoken rewrite stays separate from the displayed
   reply.
-- [ ] **Upstream streaming TTS** as an alternative to per-segment requests.
+- [x] **Upstream streaming TTS.** Qwen3-TTS streams token-level MP3 chunks
+  through `/api/v1/speech/stream`; the player appends them to MediaSource and
+  caches the completed stream as a blob. Other engines still use per-segment
+  complete responses.
 - [ ] **VR playback** once the hardware audio path is confirmed.

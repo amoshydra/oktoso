@@ -3,20 +3,25 @@ import {
   buildSpeechSummaryPrompt,
   createSpeechStreamSegmenter,
   prepareSpeech,
+  SPEECH_FORMATTER_SYSTEM_PROMPT,
   stripMarkdownForSpeech,
   type SpeechSummarizer,
   type SpeechSummaryRequest,
   type SpeechTextDocument,
 } from "@amoshydra/oktoso-speech";
 import type {
-  AssistantReplyConfig,
   AssistantSpeechConfig,
+  AssistantSpeechFormatterConfig,
   SpeechFormat,
   SpeechPreview,
   SpeechStreamEvent,
   SpeechVoice,
 } from "@amoshydra/oktoso-contracts";
 import { AppError } from "../domain/errors";
+import {
+  isKokoroSpeechConfig,
+  speechEngineCapabilities,
+} from "../domain/speech-capabilities";
 import type { Logger } from "../lib/logger";
 import type { AssistantSettingsService } from "./assistant-settings";
 
@@ -77,6 +82,17 @@ export interface SpeechSynthesisResult {
   chunkCount: number;
 }
 
+export interface SpeechStreamSynthesisResult {
+  stream: ReadableStream<Uint8Array>;
+  mimeType: string;
+  model: string;
+  voice: string;
+  format: SpeechFormat;
+  document: SpeechTextDocument;
+  chunkIndex?: number;
+  chunkCount: number;
+}
+
 /**
  * Text-to-speech adapter for an OpenAI-compatible `/audio/speech` endpoint.
  *
@@ -98,6 +114,7 @@ export class SpeechService {
   /** List the voices exposed by the configured OpenAI-compatible engine. */
   async voices(): Promise<SpeechVoice[]> {
     const config = this.settings.config().speech;
+    const capabilities = speechEngineCapabilities(config);
     if (!config.enabled) {
       throw new AppError(
         "speech_disabled",
@@ -177,7 +194,20 @@ export class SpeechService {
         entry && typeof entry === "object" && typeof (entry as { name?: unknown }).name === "string"
           ? (entry as { name: string }).name
           : undefined;
-      voices.push({ id, ...(name ? { name } : {}) });
+      const rawGender =
+        entry && typeof entry === "object"
+          ? (entry as { gender?: unknown }).gender
+          : undefined;
+      const gender: SpeechVoice["gender"] =
+        capabilities.voiceGender &&
+        (rawGender === "female" || rawGender === "male")
+          ? rawGender
+          : undefined;
+      voices.push({
+        id,
+        ...(name ? { name } : {}),
+        ...(gender ? { gender } : {}),
+      });
     }
     return voices;
   }
@@ -192,19 +222,23 @@ export class SpeechService {
     refresh?: boolean;
   }): Promise<SpeechPreview> {
     const config = this.configured();
-    const reply = this.settings.config().reply;
+    const streaming = speechEngineCapabilities(config).streaming;
+    const formatter = this.formatterConfig();
     const contentKey = preparedContentKey(
       input.text,
       input.summarize,
       config,
-      reply,
+      formatter,
     );
     if (input.refresh) {
       this.preparedByContent.delete(contentKey);
     } else {
       const cached = this.cachedPrepared(contentKey);
       if (cached) {
-        return { id: cached.id, ...previewNotes(cached.document) };
+        return {
+          id: cached.id,
+          ...previewNotes(cached.document, streaming),
+        };
       }
     }
 
@@ -213,7 +247,7 @@ export class SpeechService {
       input.summarize,
       config,
     );
-    return this.storePrepared(document, contentKey);
+    return this.storePrepared(document, contentKey, streaming);
   }
 
   /**
@@ -231,24 +265,30 @@ export class SpeechService {
     signal?: AbortSignal;
   }): AsyncGenerator<SpeechStreamEvent> {
     const config = this.configured();
-    const reply = this.settings.config().reply;
+    const streaming = speechEngineCapabilities(config).streaming;
+    const formatter = this.formatterConfig();
     const useSummary = input.summarize ?? config.summarize;
     const contentKey = preparedContentKey(
       input.text,
       input.summarize,
       config,
-      reply,
+      formatter,
     );
     if (!input.refresh) {
       const cached = this.cachedPrepared(contentKey);
       if (cached) {
         const preview = {
           id: cached.id,
-          ...previewNotes(cached.document),
+          ...previewNotes(cached.document, streaming),
         };
         if (cached.document.notes.summaryUsed) {
           for (const [index, segment] of cached.document.segments.entries()) {
-            yield { type: "segment", index, text: segment };
+            yield {
+              type: "segment",
+              index,
+              text: segment,
+              ...(streaming ? { streaming: true } : {}),
+            };
           }
         }
         yield { type: "done", preview };
@@ -258,12 +298,7 @@ export class SpeechService {
       this.preparedByContent.delete(contentKey);
     }
 
-    if (
-      !useSummary ||
-      !reply.enabled ||
-      !reply.baseUrl.trim() ||
-      !reply.model.trim()
-    ) {
+    if (!useSummary || !formatter) {
       const preview = await this.prepare({
         text: input.text,
         summarize: input.summarize,
@@ -296,13 +331,23 @@ export class SpeechService {
         signal: input.signal,
       })) {
         for (const segment of segmenter.push(text)) {
-          yield { type: "segment", index: emitted, text: segment };
+          yield {
+            type: "segment",
+            index: emitted,
+            text: segment,
+            ...(streaming ? { streaming: true } : {}),
+          };
           emitted += 1;
         }
         if (segmenter.truncated) break;
       }
       for (const segment of segmenter.flush()) {
-        yield { type: "segment", index: emitted, text: segment };
+        yield {
+          type: "segment",
+          index: emitted,
+          text: segment,
+          ...(streaming ? { streaming: true } : {}),
+        };
         emitted += 1;
       }
     } catch (error) {
@@ -345,7 +390,7 @@ export class SpeechService {
       };
       yield {
         type: "done",
-        preview: this.storePrepared(document, contentKey),
+        preview: this.storePrepared(document, contentKey, streaming),
       };
       return;
     }
@@ -373,7 +418,7 @@ export class SpeechService {
     };
     yield {
       type: "done",
-      preview: this.storePrepared(document, contentKey),
+      preview: this.storePrepared(document, contentKey, streaming),
     };
     if (partial) {
       this.logger.warn("Speech formatter stopped early", {
@@ -474,30 +519,56 @@ export class SpeechService {
     const signal = input.signal
       ? AbortSignal.any([input.signal, timeout])
       : timeout;
+    const plans = speechRequestPlans(speechText, config);
+    const instruct = voiceInstructFor(config);
+    let plan = plans[0]!;
+    const requestBody = (candidate: SpeechRequestPlan) =>
+      JSON.stringify({
+        model: config.model,
+        input: candidate.text,
+        voice: candidate.voice,
+        response_format: config.format,
+        speed: config.speed,
+        stream: false,
+        ...(instruct ? { instruct } : {}),
+        ...(candidate.langCode ? { lang_code: candidate.langCode } : {}),
+        ...(candidate.allowVoiceTags ? { allow_voice_tags: true } : {}),
+      });
+    const send = (candidate: SpeechRequestPlan) =>
+      this.fetchImpl(`${trimSlash(config.baseUrl)}/audio/speech`, {
+        method: "POST",
+        headers: {
+          Accept: SPEECH_MIME[config.format],
+          "Content-Type": "application/json",
+          ...(config.apiKey
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : {}),
+        },
+        body: requestBody(candidate),
+        signal,
+      });
     let response: Response;
     try {
-      response = await this.fetchImpl(
-        `${trimSlash(config.baseUrl)}/audio/speech`,
-        {
-          method: "POST",
-          headers: {
-            Accept: SPEECH_MIME[config.format],
-            "Content-Type": "application/json",
-            ...(config.apiKey
-              ? { Authorization: `Bearer ${config.apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            model: config.model,
-            input: speechText,
-            voice: config.voice,
-            response_format: config.format,
-            speed: config.speed,
-            stream: false,
-          }),
-          signal,
-        },
-      );
+      let planIndex = 0;
+      for (;;) {
+        plan = plans[planIndex]!;
+        response = await send(plan);
+        if (response.ok) break;
+        const canRetry =
+          (response.status === 400 || response.status === 422) &&
+          planIndex + 1 < plans.length;
+        if (!canRetry) break;
+        const rejected = response.status;
+        await response.body?.cancel().catch(() => undefined);
+        planIndex += 1;
+        this.logger.debug("Speech engine rejected language request; retrying", {
+          model: config.model,
+          voice: plan.voice,
+          langCode: plan.langCode,
+          voiceTags: plan.allowVoiceTags,
+          status: rejected,
+        });
+      }
     } catch (error) {
       const timedOut = isTimeoutError(error);
       this.logger.warn("Speech endpoint request failed", {
@@ -566,11 +637,13 @@ export class SpeechService {
     }
     this.logger.info("Synthesized speech", {
       model: config.model,
-      voice: config.voice,
+      voice: plan.voice,
       format: config.format,
       characters: speechText.length,
       chunk: chunkIndex,
       chunks: chunkCount,
+      ...(plan.langCode ? { langCode: plan.langCode } : {}),
+      ...(plan.allowVoiceTags ? { voiceTags: true } : {}),
       summaryUsed: document.notes.summaryUsed,
       truncated: document.notes.truncated,
       bytes: audio.byteLength,
@@ -587,6 +660,293 @@ export class SpeechService {
       ...(chunkIndex !== undefined ? { chunkIndex } : {}),
       chunkCount,
     };
+  }
+
+  /**
+   * Open a streaming synthesis response. Used by `/api/v1/speech/stream` for
+   * engines that emit audio progressively (Qwen token-level MP3 streaming).
+   */
+  async stream(
+    input: SpeechSynthesisInput,
+  ): Promise<SpeechStreamSynthesisResult> {
+    const config = this.configured();
+    let document: SpeechTextDocument;
+    let chunkIndex: number | undefined;
+
+    if (input.preparedId) {
+      const prepared = this.prepared.get(input.preparedId);
+      if (!prepared || prepared.expiresAt <= Date.now()) {
+        this.prepared.delete(input.preparedId);
+        throw new AppError(
+          "speech_prepared_expired",
+          "The spoken text expired; press Listen again",
+          409,
+          { retryable: true, details: { reason: "expired" } },
+        );
+      }
+      document = prepared.document;
+      if (input.chunk !== undefined) {
+        if (
+          !Number.isInteger(input.chunk) ||
+          input.chunk < 0 ||
+          input.chunk >= document.segments.length
+        ) {
+          throw new AppError(
+            "speech_chunk_invalid",
+            "The requested speech chunk is out of range",
+            400,
+            {
+              details: {
+                chunk: input.chunk,
+                chunks: document.segments.length,
+              },
+            },
+          );
+        }
+        chunkIndex = input.chunk;
+      }
+    } else if (input.text) {
+      if (input.chunk !== undefined) {
+        throw new AppError(
+          "speech_chunk_invalid",
+          "Prepared text is required for chunked speech",
+          400,
+          { details: { reason: "unprepared_chunk" } },
+        );
+      }
+      document = await this.prepareDocument(
+        input.text,
+        input.summarize,
+        config,
+      );
+    } else {
+      throw new AppError(
+        "speech_empty",
+        "The message has no speakable text",
+        422,
+        { details: { reason: "empty" } },
+      );
+    }
+
+    const chunkCount = document.segments.length;
+    const streamChunkCount = chunkIndex !== undefined ? chunkCount : 1;
+    const speechText =
+      chunkIndex !== undefined
+        ? document.segments[chunkIndex]!
+        : document.text;
+    const audioKey = input.preparedId
+      ? `${input.preparedId}:${chunkIndex ?? "whole"}:${speechAudioKey(config)}`
+      : `text:${createHash("sha256").update(speechText).digest("hex").slice(0, 24)}:${speechAudioKey(config)}`;
+    const cachedAudio = this.audioCache.get(audioKey);
+    if (cachedAudio && cachedAudio.expiresAt > Date.now()) {
+      this.logger.info("Served cached speech stream", {
+        model: config.model,
+        voice: config.voice,
+        characters: speechText.length,
+        chunk: chunkIndex,
+        chunks: streamChunkCount,
+        bytes: cachedAudio.bytes,
+      });
+      return {
+        stream: streamFromBytes(cachedAudio.audio),
+        mimeType: cachedAudio.mimeType,
+        model: config.model,
+        voice: config.voice,
+        format: config.format,
+        document,
+        ...(chunkIndex !== undefined ? { chunkIndex } : {}),
+        chunkCount: streamChunkCount,
+      };
+    }
+    if (cachedAudio) this.audioCache.delete(audioKey);
+    const startedAt = Date.now();
+    const timeout = AbortSignal.timeout(config.timeoutMs);
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, timeout])
+      : timeout;
+    const plans = speechRequestPlans(speechText, config);
+    const instruct = voiceInstructFor(config);
+    let plan = plans[0]!;
+    const requestBody = (candidate: SpeechRequestPlan) =>
+      JSON.stringify({
+        model: config.model,
+        input: candidate.text,
+        voice: candidate.voice,
+        response_format: config.format,
+        speed: config.speed,
+        stream: true,
+        ...(instruct ? { instruct } : {}),
+        ...(candidate.langCode ? { lang_code: candidate.langCode } : {}),
+        ...(candidate.allowVoiceTags ? { allow_voice_tags: true } : {}),
+      });
+    const send = (candidate: SpeechRequestPlan) =>
+      this.fetchImpl(`${trimSlash(config.baseUrl)}/audio/speech`, {
+        method: "POST",
+        headers: {
+          Accept: SPEECH_MIME[config.format],
+          "Content-Type": "application/json",
+          ...(config.apiKey
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : {}),
+        },
+        body: requestBody(candidate),
+        signal,
+      });
+    let response: Response;
+    try {
+      let planIndex = 0;
+      for (;;) {
+        plan = plans[planIndex]!;
+        response = await send(plan);
+        if (response.ok) break;
+        const canRetry =
+          (response.status === 400 || response.status === 422) &&
+          planIndex + 1 < plans.length;
+        if (!canRetry) break;
+        const rejected = response.status;
+        await response.body?.cancel().catch(() => undefined);
+        planIndex += 1;
+        this.logger.debug("Speech engine rejected language request; retrying", {
+          model: config.model,
+          voice: plan.voice,
+          langCode: plan.langCode,
+          voiceTags: plan.allowVoiceTags,
+          status: rejected,
+        });
+      }
+    } catch (error) {
+      const timedOut = isTimeoutError(error);
+      this.logger.warn("Speech endpoint request failed", {
+        model: config.model,
+        characters: speechText.length,
+        chunk: chunkIndex,
+        timeout: timedOut,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new AppError(
+        timedOut ? "speech_timeout" : "speech_failed",
+        timedOut
+          ? "Read-aloud timed out"
+          : "Unable to reach the speech endpoint",
+        timedOut ? 504 : 502,
+        {
+          retryable: true,
+          details: { reason: timedOut ? "timeout" : "network" },
+        },
+      );
+    }
+
+    if (!response.ok) {
+      const detail = await safeErrorDetail(response);
+      this.logger.warn("Speech endpoint returned an error", {
+        model: config.model,
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+        detail,
+      });
+      throw new AppError(
+        "speech_failed",
+        `Speech endpoint returned HTTP ${response.status}`,
+        502,
+        {
+          retryable: response.status >= 500 || response.status === 429,
+          details: { reason: "upstream", status: response.status },
+        },
+      );
+    }
+    if (!response.body) {
+      this.logger.warn("Speech endpoint returned no audio stream", {
+        model: config.model,
+        durationMs: Date.now() - startedAt,
+      });
+      throw new AppError(
+        "speech_failed",
+        "The speech endpoint returned no audio",
+        502,
+        { retryable: true, details: { reason: "empty" } },
+      );
+    }
+
+    const mimeType = audioMimeType(response, config.format);
+    this.logger.info("Opened speech stream", {
+      model: config.model,
+      voice: plan.voice,
+      format: config.format,
+      characters: speechText.length,
+      chunk: chunkIndex,
+      chunks: streamChunkCount,
+      ...(plan.langCode ? { langCode: plan.langCode } : {}),
+      ...(plan.allowVoiceTags ? { voiceTags: true } : {}),
+      summaryUsed: document.notes.summaryUsed,
+      truncated: document.notes.truncated,
+      durationMs: Date.now() - startedAt,
+    });
+
+    return {
+      stream: this.cacheAudioStream(audioKey, mimeType, response.body),
+      mimeType,
+      model: config.model,
+      voice: config.voice,
+      format: config.format,
+      document,
+      ...(chunkIndex !== undefined ? { chunkIndex } : {}),
+      chunkCount: streamChunkCount,
+    };
+  }
+
+  private cacheAudioStream(
+    audioKey: string,
+    mimeType: string,
+    body: ReadableStream<Uint8Array>,
+  ): ReadableStream<Uint8Array> {
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let closed = false;
+    return new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (closed) return;
+            if (done) {
+              if (total > 0) {
+                const bytes = new Uint8Array(total);
+                let offset = 0;
+                for (const chunk of chunks) {
+                  bytes.set(chunk, offset);
+                  offset += chunk.byteLength;
+                }
+                this.audioCache.set(audioKey, {
+                  audio: bytes.buffer as ArrayBuffer,
+                  mimeType,
+                  expiresAt: Date.now() + PREPARED_TTL_MS,
+                  bytes: total,
+                });
+                this.pruneAudio();
+              }
+              closed = true;
+              controller.close();
+              return;
+            }
+            if (value && value.byteLength > 0) {
+              chunks.push(value);
+              total += value.byteLength;
+              controller.enqueue(value);
+              return;
+            }
+          }
+        } catch (error) {
+          if (!closed) controller.error(error);
+          closed = true;
+        }
+      },
+      cancel: (reason) => {
+        closed = true;
+        chunks.length = 0;
+        return reader.cancel(reason);
+      },
+    });
   }
 
   private async prepareDocument(
@@ -639,6 +999,7 @@ export class SpeechService {
   private storePrepared(
     document: SpeechTextDocument,
     contentKey: string,
+    streaming = false,
   ): SpeechPreview {
     this.prunePrepared();
     const id = randomUUID();
@@ -648,7 +1009,7 @@ export class SpeechService {
     });
     this.preparedByContent.set(contentKey, id);
     this.prunePrepared();
-    return { id, ...previewNotes(document) };
+    return { id, ...previewNotes(document, streaming) };
   }
 
   private prunePrepared(now = Date.now()): void {
@@ -709,9 +1070,37 @@ export class SpeechService {
   }
 
   /**
-   * Best-effort spoken summary through the reply model. A missing or broken
-   * reply endpoint returns undefined and `prepareSpeech` reads the stripped
-   * draft instead.
+   * Resolve the dedicated spoken-formatter config, or inherit the web reply
+   * model when no override is set. Returns undefined when no usable formatter
+   * endpoint is enabled, so callers fall back to the stripped draft.
+   */
+  private formatterConfig(): AssistantSpeechFormatterConfig | undefined {
+    const settings = this.settings.config();
+    const custom = settings.speech.formatter;
+    if (custom) {
+      if (!custom.baseUrl.trim() || !custom.model.trim()) return undefined;
+      return custom;
+    }
+    if (
+      !settings.reply.enabled ||
+      !settings.reply.baseUrl.trim() ||
+      !settings.reply.model.trim()
+    ) {
+      return undefined;
+    }
+    return {
+      baseUrl: settings.reply.baseUrl,
+      model: settings.reply.model,
+      ...(settings.reply.apiKey ? { apiKey: settings.reply.apiKey } : {}),
+      disableThinking: settings.reply.disableThinking,
+      timeoutMs: settings.reply.timeoutMs,
+    };
+  }
+
+  /**
+   * Best-effort spoken summary through the configured formatter model. A
+   * missing or broken formatter endpoint returns undefined and `prepareSpeech`
+   * reads the stripped draft instead.
    */
   private async summarize(
     request: SpeechSummaryRequest,
@@ -738,12 +1127,8 @@ export class SpeechService {
     request: SpeechSummaryRequest,
     options: { stream: boolean; signal?: AbortSignal },
   ): AsyncGenerator<string> {
-    const config = this.settings.config().reply;
-    if (
-      !config.enabled ||
-      !config.baseUrl.trim() ||
-      !config.model.trim()
-    ) {
+    const config = this.formatterConfig();
+    if (!config || !config.baseUrl.trim() || !config.model.trim()) {
       return;
     }
     const timeout = AbortSignal.timeout(
@@ -769,6 +1154,10 @@ export class SpeechService {
         body: JSON.stringify({
           model: config.model,
           messages: [
+            {
+              role: "system",
+              content: SPEECH_FORMATTER_SYSTEM_PROMPT,
+            },
             {
               role: "user",
               content: buildSpeechSummaryPrompt(request),
@@ -837,6 +1226,233 @@ export class SpeechService {
   }
 }
 
+type SpeechLanguage = "en" | "zh" | "ja";
+type ScriptKind = "cjk" | "latin";
+
+interface SpeechRequestPlan {
+  voice: string;
+  text: string;
+  langCode?: string;
+  allowVoiceTags?: boolean;
+}
+
+const HAS_KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HAS_HAN = /\p{Script=Han}/u;
+const HAS_LATIN = /\p{Script=Latin}/u;
+const HAS_CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HAS_LATIN_CHARACTER = /\p{Script=Latin}/u;
+const VOICE_GENDER = /^[a-z]([fm])_/i;
+const KOKORO_DEFAULT_VOICES: Record<SpeechLanguage, { f: string; m: string }> = {
+  en: { f: "af_heart", m: "am_michael" },
+  zh: { f: "zf_xiaoxiao", m: "zm_yunxi" },
+  ja: { f: "jf_alpha", m: "jm_kumo" },
+};
+
+/**
+ * Streaming audio is implemented for the Qwen sidecar's token-level MP3
+ * stream today; other engines keep the complete-blob path.
+ */
+function voiceInstructFor(config: AssistantSpeechConfig): string {
+  if (!speechEngineCapabilities(config).voiceInstruct) return "";
+  return config.instruct.trim();
+}
+
+function voiceGender(voice: string): "f" | "m" {
+  return VOICE_GENDER.exec(voice.trim())?.[1]?.toLowerCase() === "m"
+    ? "m"
+    : "f";
+}
+
+/**
+ * Pick a native Kokoro voice for a language: an explicit language override
+ * wins, otherwise keep the configured voice when its prefix already belongs to
+ * that language, then fall back to a default matching the voice's gender.
+ */
+function targetKokoroVoice(
+  language: SpeechLanguage,
+  voice: string,
+  overrides?: AssistantSpeechConfig["languageVoices"],
+): string {
+  const override =
+    language === "zh"
+      ? overrides?.zh?.trim()
+      : language === "ja"
+        ? overrides?.ja?.trim()
+        : undefined;
+  if (override) return override;
+  const first = voice.trim().toLowerCase().charAt(0);
+  if (language === "zh" && first === "z") return voice;
+  if (language === "ja" && first === "j") return voice;
+  if (language === "en" && (first === "a" || first === "b")) return voice;
+  return KOKORO_DEFAULT_VOICES[language][voiceGender(voice)];
+}
+
+function dominantLanguage(
+  text: string,
+  cjkLanguage: "zh" | "ja",
+): SpeechLanguage {
+  const cjk = (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) ?? []).length;
+  const latinWords = (text.match(/\p{Script=Latin}+/gu) ?? []).length;
+  return cjk >= latinWords ? cjkLanguage : "en";
+}
+
+function neutralizeVoiceControlTags(text: string): string {
+  return text.replace(/\[(?=(?:voice|rate|baserate|pause):)/gi, "");
+}
+
+/**
+ * Wrap script runs in Kokoro voice tags so one request can mix native voices
+ * without splitting the sentence into separate audio parts.
+ */
+function buildVoiceTaggedText(
+  text: string,
+  targetForKind: (kind: ScriptKind) => string,
+  startingVoice: string,
+): string {
+  let active = startingVoice;
+  let kind: ScriptKind | undefined;
+  let pending = "";
+  let output = "";
+  for (const character of text) {
+    const isCjk = HAS_CJK_CHARACTER.test(character);
+    const isLatin = !isCjk && HAS_LATIN_CHARACTER.test(character);
+    if (!isCjk && !isLatin) {
+      pending += character;
+      continue;
+    }
+    const nextKind: ScriptKind = isCjk ? "cjk" : "latin";
+    if (kind === nextKind) {
+      output += pending + character;
+      pending = "";
+      continue;
+    }
+    output += pending;
+    pending = "";
+    const target = targetForKind(nextKind);
+    if (target !== active) {
+      output += `[voice:${target}]`;
+      active = target;
+    }
+    output += character;
+    kind = nextKind;
+  }
+  return output + pending;
+}
+
+/**
+ * Build the synthesis request sequence.
+ *
+ * Kokoro derives the phonemizer from the voice prefix. An English voice on
+ * Chinese text runs the English G2P and espeak pronounces every Han character
+ * as "Chinese letter", while a Chinese voice on English text drops the Latin
+ * words. Kokoro therefore gets a native voice per language; mixed scripts use
+ * voice tags inside one request so the audio stays continuous. Non-Kokoro
+ * engines keep the configured voice and use `lang_code`, retrying without
+ * language fields when the engine rejects them.
+ */
+function speechRequestPlans(
+  text: string,
+  config: AssistantSpeechConfig,
+): SpeechRequestPlan[] {
+  const plans: SpeechRequestPlan[] = [];
+  const add = (plan: SpeechRequestPlan): void => {
+    if (
+      plans.some(
+        (existing) =>
+          existing.voice === plan.voice &&
+          existing.text === plan.text &&
+          existing.langCode === plan.langCode &&
+          Boolean(existing.allowVoiceTags) === Boolean(plan.allowVoiceTags),
+      )
+    ) {
+      return;
+    }
+    plans.push(plan);
+  };
+  const configured = config.voice;
+  const hasKana = HAS_KANA.test(text);
+  const hasHan = HAS_HAN.test(text);
+  const hasLatin = HAS_LATIN.test(text);
+  const cjkLanguage: "zh" | "ja" | undefined = hasKana
+    ? "ja"
+    : hasHan
+      ? "zh"
+      : undefined;
+
+  if (!isKokoroSpeechConfig(config)) {
+    if (cjkLanguage) {
+      add({
+        voice: configured,
+        text,
+        langCode: cjkLanguage === "zh" ? "z" : "j",
+      });
+      add({ voice: configured, text });
+    } else {
+      add({ voice: configured, text });
+    }
+    return plans;
+  }
+
+  if (!cjkLanguage) {
+    const first = configured.trim().toLowerCase().charAt(0);
+    if (first === "z" || first === "j") {
+      add({
+        voice: targetKokoroVoice("en", configured, config.languageVoices),
+        text,
+      });
+      add({ voice: configured, text, langCode: "a" });
+      add({ voice: configured, text });
+    } else {
+      add({ voice: configured, text });
+    }
+    return plans;
+  }
+
+  const cjkVoice = targetKokoroVoice(
+    cjkLanguage,
+    configured,
+    config.languageVoices,
+  );
+  if (hasLatin) {
+    const englishVoice = targetKokoroVoice(
+      "en",
+      configured,
+      config.languageVoices,
+    );
+    if (englishVoice !== cjkVoice) {
+      const source = neutralizeVoiceControlTags(text);
+      const tagged = buildVoiceTaggedText(
+        source,
+        (kind) => (kind === "cjk" ? cjkVoice : englishVoice),
+        configured,
+      );
+      if (tagged !== source) {
+        add({ voice: configured, text: tagged, allowVoiceTags: true });
+      }
+    }
+    const dominant = dominantLanguage(text, cjkLanguage);
+    const dominantVoice = targetKokoroVoice(
+      dominant,
+      configured,
+      config.languageVoices,
+    );
+    add({ voice: dominantVoice, text });
+    if (dominantVoice !== configured) add({ voice: configured, text });
+    return plans;
+  }
+
+  add({ voice: cjkVoice, text });
+  if (cjkVoice !== configured) {
+    add({
+      voice: configured,
+      text,
+      langCode: cjkLanguage === "zh" ? "z" : "j",
+    });
+    add({ voice: configured, text });
+  }
+  return plans;
+}
+
 function speechAudioKey(config: AssistantSpeechConfig): string {
   return createHash("sha256")
     .update(
@@ -846,6 +1462,9 @@ function speechAudioKey(config: AssistantSpeechConfig): string {
         config.voice,
         config.format,
         String(config.speed),
+        config.instruct.trim(),
+        config.languageVoices.zh.trim(),
+        config.languageVoices.ja.trim(),
       ].join("|"),
     )
     .digest("hex")
@@ -856,16 +1475,20 @@ function preparedContentKey(
   text: string,
   summarizeRequest: boolean | undefined,
   speech: AssistantSpeechConfig,
-  reply: AssistantReplyConfig,
+  formatter: AssistantSpeechFormatterConfig | undefined,
 ): string {
   const useSummary = summarizeRequest ?? speech.summarize;
   const fingerprint = [
     useSummary ? "summary" : "plain",
     useSummary && speech.alwaysSummarize ? "always" : "useful",
-    reply.enabled ? "reply-on" : "reply-off",
-    reply.baseUrl,
-    reply.model,
-    reply.disableThinking ? "no-thinking" : "thinking",
+    formatter ? "formatter-on" : "formatter-off",
+    formatter?.baseUrl ?? "",
+    formatter?.model ?? "",
+    formatter
+      ? formatter.disableThinking
+        ? "no-thinking"
+        : "thinking"
+      : "",
   ].join("|");
   return createHash("sha256")
     .update(fingerprint)
@@ -888,8 +1511,19 @@ function contentText(value: unknown): string {
   return "";
 }
 
+function streamFromBytes(audio: ArrayBuffer): ReadableStream<Uint8Array> {
+  const bytes = new Uint8Array(audio);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
 function previewNotes(
   document: SpeechTextDocument,
+  streaming = false,
 ): Omit<SpeechPreview, "id"> {
   return {
     text: document.text,
@@ -901,6 +1535,7 @@ function previewNotes(
     summaryFailed: document.notes.summaryFailed,
     codeSkipped: document.notes.codeBlocks > 0 || document.notes.tables > 0,
     truncated: document.notes.truncated,
+    ...(streaming ? { streaming: true } : {}),
   };
 }
 

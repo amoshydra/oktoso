@@ -2963,11 +2963,18 @@ inline panel are gone.
 The app-level player is a 56px bar under the topbar, 58px on mobile. It shows
 the session title, state/time, a 2px progress line, Play/Pause/Replay, `Show
 text`/`Hide text`, and Stop. The title opens the source session. The medium
-preview is 10rem desktop and 8rem mobile, then scrolls. Audio is synthesized in
-sentence segments: batch chunks cap the first at 350 characters, the streamed
-first segment caps at 120 at a clause or space boundary, streamed later
-segments target 400 (batch later segments target 900), and the first plays while the next is generated. The bar reads `Part 2/5`, and the progress line covers the
-sequence. It persists
+preview is 10rem desktop and 8rem mobile, then scrolls. Non-streaming engines
+synthesize in sentence segments: batch chunks cap the first at 350 characters,
+the streamed first segment caps at 120 at a clause or space boundary, streamed
+later segments target 400 (batch later segments target 900), and the first
+plays while the next is generated. The bar reads `Part 2/5`, and the progress
+line covers the sequence. Streaming engines (Qwen MP3) still stream the
+formatter text into the preview but wait for the complete formatted text, then
+open one MediaSource stream for the whole reply; no `Part` label appears, which
+also keeps one sampling context, speaker, and pace across the whole response.
+Progressive MediaSource streams report no finite duration until they close, so
+the status shows elapsed time alone during playback and switches to
+`elapsed / total` once the duration is known. It persists
 across session and view changes. A tab-local chunk cache (12 entries, 64 MB)
 makes a completed replay immediate without another prepare or audio request;
 changing voice/format/speed/spoken-version settings or signing out clears it.
@@ -4842,3 +4849,76 @@ Providers, Settings, and chat at 1440, 1024, 390, and 320px in dark and light:
 no horizontal overflow and no page or console errors; the topbar carries no
 connection chip at any width. The Overview triage e2e asserts the connection
 bar and the named sidebar dot are present and the topbar status is gone.
+
+## Dedicated spoken formatter (2026-12-20)
+
+**What changed.** Spoken-version formatting no longer depends solely on the
+web Reply assistance model. `speech.formatter` is an optional dedicated
+endpoint/model/key/thinking/timeout override; when unset, `SpeechService`
+inherits the web `reply` config as before. The Voice output panel adds a
+`Spoken formatter` select (`Reply assistance model` or `Dedicated formatter
+model`, shown when Spoken version is not Off). Choosing the dedicated option
+reveals fields in the existing form-grid grammar for thinking, base URL,
+model, timeout, masked key, plus a `Load formatter models` action; the
+inherited state names when Reply assistance is currently off. `formatter:
+null` clears the override. The API view exposes the effective source and
+values; keys are sealed and the model-list target accepts
+`speech-formatter`. Prepared-text cache keys include the resolved formatter
+endpoint/model/thinking mode.
+
+**Verification.** Unit and app tests cover inheritance, custom overrides,
+sealed key migration, clearing to inherit, model listing, and formatting with
+Reply assistance disabled; OpenAPI is regenerated. The existing voice-output
+e2e and unit suites cover the panel and streaming formatter paths.
+
+## Voice instructions and voice metadata (2026-12-20)
+
+**What changed.** The Voice output panel is capability-gated per engine. The
+hub exposes `speech.capabilities` (`voiceInstruct`, `voiceGender`, `streaming`)
+and persists `speech.instruct`. Qwen engines advertise voice instructions and
+gender metadata: the panel shows a `Voice instruction` textarea and, after
+`Load voices`, selectable voice pills with `Female`/`Male` labels. Kokoro and
+other basic engines keep the editable Voice datalist with no instruction field
+and no gender labels. The Qwen sidecar's `/v1/audio/voices` carries each
+preset's gender; the hub only forwards it when the capability is present and
+sends `instruct` on Qwen speech requests. Audio and tab caches include the
+instruction in their key. `Preview voice` saves the panel (including a
+just-edited instruction) before synthesis, and plays the editable, device-local
+preview text (default: "The release passed 12 checks. 请运行 npm install 命令，
+然后重启 API 服务，可以吗？") that exercises Chinese-script preservation, a
+number, an embedded English command, and a question in one short take. Both the
+instruction and preview text have quiet `Reset` actions; loading voices and
+rewrite models moved from the footer to inline field actions, and the footer
+keeps only status and Save. Preparation is covered by the 350ms-delayed loading
+pulse unless the device-local pulse switch is off.
+
+**Design rationale.** Instructions are style guidance, not a required field, so
+the panel keeps them secondary and blank means the server's per-preset default.
+Gender is engine-provided metadata, never inferred from a voice id; hiding both
+controls for engines without the capability keeps Kokoro's established panel
+unchanged. Voice pills reuse the existing small-control grammar and accent
+inset active state so the 9 Qwen presets remain scannable without turning every
+label into a card.
+
+The Voice field is now a native select menu (not a datalist combo box),
+auto-loaded from the configured engine. Capability-gated Kokoro language
+mapping adds `Chinese voice` and `Japanese voice` select menus whose automatic
+options name the resolved voice (`Automatic — zf_xiaoxiao`, `Automatic —
+jf_alpha`); explicit choices persist in `speech.languageVoices` and invalidate
+audio caches. Qwen keeps its instruction textarea and gender pills, while
+Kokoro hides both.
+
+**Measured.** Reviewed live at 1440, 1024, 390, and 320px in dark and light:
+8 captures clean with no horizontal overflow, page errors, or console errors.
+The Voice preview group spans both grid columns; instruction and preview text
+field headers carry quiet text Resets; `Load voices` and `Load models` sit
+inline with their fields; the preview action aligns right above the remaining
+connection fields; and the footer keeps only status and Save. The shortened
+Read-aloud playback copy removes repeated explanations without changing its
+controls or targets. No type, spacing, radius, or colour token was added.
+
+**Verification.** Unit tests cover capability resolution, gender stripping for
+Kokoro, Qwen gender preservation, instruction forwarding to synthesis and
+streaming, and cache-key separation; OpenAPI is regenerated. The voice-output
+e2e suite covers custom preview text, edited-instruction preview, both Resets,
+loading pulse, and capability gating.

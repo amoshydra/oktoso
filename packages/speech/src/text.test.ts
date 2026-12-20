@@ -199,6 +199,22 @@ describe("prepareSpeech", () => {
     expect(doc.notes.stageFailures).toBe(1);
   });
 
+  it("keeps mixed-language Chinese sentences whole", async () => {
+    const doc = await prepareSpeech("请运行 npm install 命令。");
+    expect(doc.text).toBe("请运行 npm install 命令。");
+    expect(doc.segments).toEqual(["请运行 npm install 命令。"]);
+  });
+
+  it("splits Chinese replies at Chinese sentence punctuation", async () => {
+    const doc = await prepareSpeech(
+      "第一句话已经完成。第二句话也已经完成！第三句话好了吗？",
+      { firstChunkChars: 120, chunkChars: 20 },
+    );
+    expect(doc.segments.every((segment) => segment.endsWith("。") ||
+      segment.endsWith("！") || segment.endsWith("？"))).toBe(true);
+    expect(doc.segments.join("")).toContain("第一句话已经完成。");
+  });
+
   it("returns an empty document for whitespace", async () => {
     const doc = await prepareSpeech("   ");
     expect(doc.text).toBe("");
@@ -223,8 +239,28 @@ describe("buildSpeechSummaryPrompt", () => {
     expect(prompt).toContain("Do not shorten, compress, or omit");
     expect(prompt).toContain("must not exceed 200 characters");
     expect(prompt).toContain("ceiling, not a target");
+    expect(prompt).toContain("language and writing system");
+    expect(prompt).toContain("Chinese characters");
+    expect(prompt).toContain("mixes languages");
+    expect(prompt).toContain("Language reminder: Keep the reply's original language");
     expect(prompt).not.toContain("two to four short sentences");
     expect(prompt).toContain("Full reply:\nThe build passed.");
+  });
+
+  it("adds a Chinese character-preservation reminder next to the reply", () => {
+    const prompt = buildSpeechSummaryPrompt({
+      rawText: "The release passed all checks. 请运行 npm install 命令。",
+      strippedText: "The release passed all checks. 请运行 npm install 命令。",
+      codeBlocks: 0,
+      inlineCode: 0,
+      tables: 0,
+      images: 0,
+      urls: 0,
+      maxChars: 200,
+    });
+    expect(prompt).toContain(
+      "Language reminder: The reply contains Chinese text. Keep every Chinese character and phrase in its original Chinese wording and script; do not translate or romanize it, even inside English or other-language sentences.",
+    );
   });
 
   it("sends the full reply, including block code, to the summarizer", () => {

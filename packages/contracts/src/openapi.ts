@@ -486,7 +486,13 @@ const params = z.object({ ref: z.string() });
 const attachmentParams = z.object({ id: z.string() });
 const providerParams = z.object({ providerID: z.string() });
 const assistantTargetParams = z.object({
-  target: z.enum(["reply", "reply-g2", "transcription"]),
+  target: z.enum([
+    "agent",
+    "reply",
+    "reply-g2",
+    "transcription",
+    "speech-formatter",
+  ]),
 });
 const attentionParams = z.object({
   attentionID: z.string(),
@@ -1526,6 +1532,36 @@ registry.registerPath({
       description: "Synthesized audio in the configured format",
       content: {
         "application/octet-stream": {
+          schema: z.string().openapi({ format: "binary" }),
+        },
+      },
+    },
+    400: errorResponse("Invalid text or an unsupported request"),
+    409: errorResponse("Read-aloud is disabled or unconfigured"),
+    422: errorResponse("The message has no speakable text"),
+    502: errorResponse("Speech endpoint failed"),
+    504: errorResponse("Speech timed out"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/speech/stream",
+  tags: ["speech"],
+  summary: "Stream synthesized read-aloud audio",
+  description:
+    "Accepts the same fresh-text or prepared-id body as /api/v1/speech and returns progressive audio bytes from an engine that supports token-level streaming. The response uses the engine's MIME type and the same X-Oktoso-Speech-* metadata headers; clients play it with MediaSource and fall back to the complete-blob route when streaming is unavailable.",
+  request: {
+    body: {
+      content: json(SpeechAudioInputSchema),
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      description: "Progressive synthesized audio stream",
+      content: {
+        "audio/mpeg": {
           schema: z.string().openapi({ format: "binary" }),
         },
       },

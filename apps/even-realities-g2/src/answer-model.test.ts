@@ -430,7 +430,24 @@ describe("G2 answer model", () => {
           timeoutMs: 90_000,
           summarize: true,
           alwaysSummarize: false,
+          instruct: "",
+          languageVoices: { zh: "", ja: "" },
+          capabilities: {
+            voiceInstruct: false,
+            voiceGender: false,
+            languageVoices: false,
+            streaming: false,
+          },
           hasApiKey: false,
+          formatter: {
+            source: "reply",
+            enabled: true,
+            baseUrl: "http://model.test/v1",
+            model: "small",
+            timeoutMs: 1_000,
+            hasApiKey: false,
+            disableThinking: true,
+          },
         },
       }) satisfies AssistantView;
 

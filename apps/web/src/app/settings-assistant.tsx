@@ -3,13 +3,92 @@ import type {
   AssistantInput,
   AssistantView,
   SpeechFormat,
+  SpeechVoice,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import {
+  startLoadingCue,
+  stopLoadingCue,
+} from "@amoshydra/oktoso-read-aloud";
 import { stopSpeech } from "./speech";
 import { SettingsStatus } from "./settings-status";
 import { PlaybackSettingsPanel } from "./settings-playback";
+import { isLoadingCueEnabled } from "./playback-settings";
 
 type SpeechSummaryMode = "off" | "auto" | "always";
+
+const DEFAULT_VOICE_PREVIEW_TEXT =
+  "The release passed 12 checks. 请运行 npm install 命令，然后重启 API 服务，可以吗？";
+const VOICE_PREVIEW_STORAGE_KEY = "oktoso-voice-preview-text";
+const PREVIEW_CUE_DELAY_MS = 350;
+
+function readVoicePreviewText(): string {
+  if (typeof window === "undefined") return DEFAULT_VOICE_PREVIEW_TEXT;
+  try {
+    const stored = window.localStorage.getItem(VOICE_PREVIEW_STORAGE_KEY);
+    return stored?.trim() ? stored : DEFAULT_VOICE_PREVIEW_TEXT;
+  } catch {
+    return DEFAULT_VOICE_PREVIEW_TEXT;
+  }
+}
+
+function storeVoicePreviewText(value: string): void {
+  try {
+    if (value) window.localStorage.setItem(VOICE_PREVIEW_STORAGE_KEY, value);
+    else window.localStorage.removeItem(VOICE_PREVIEW_STORAGE_KEY);
+  } catch {
+    // A blocked storage area still keeps the in-memory preview text.
+  }
+}
+
+function voiceGenderLabel(
+  gender: NonNullable<SpeechVoice["gender"]>,
+): string {
+  return gender === "female" ? "Female" : "Male";
+}
+
+function voiceOptionLabel(voice: SpeechVoice): string {
+  const base =
+    voice.name && voice.name !== voice.id
+      ? `${voice.name} (${voice.id})`
+      : voice.id;
+  return voice.gender
+    ? `${base} — ${voiceGenderLabel(voice.gender)}`
+    : base;
+}
+
+const KOKORO_AUTO_LANGUAGE_VOICES = {
+  zh: { female: "zf_xiaoxiao", male: "zm_yunxi" },
+  ja: { female: "jf_alpha", male: "jm_kumo" },
+} as const;
+
+function kokoroAutomaticVoice(
+  language: "zh" | "ja",
+  voice: string,
+): string {
+  const trimmed = voice.trim();
+  const first = trimmed.toLowerCase().charAt(0);
+  if (language === "zh" && first === "z") return trimmed;
+  if (language === "ja" && first === "j") return trimmed;
+  const gender = /^[a-z]([fm])_/i.exec(trimmed)?.[1]?.toLowerCase() === "m"
+    ? "male"
+    : "female";
+  return KOKORO_AUTO_LANGUAGE_VOICES[language][gender];
+}
+
+function languageVoiceOptions(
+  voices: SpeechVoice[],
+  language: "zh" | "ja",
+  current: string,
+): SpeechVoice[] {
+  const prefix = language === "zh" ? /^z[fm]_/i : /^j[fm]_/i;
+  const matching = voices.filter((voice) => prefix.test(voice.id));
+  return matching.some((voice) => voice.id === current)
+    ? matching
+    : current
+      ? [{ id: current }, ...matching]
+      : matching;
+}
 
 function summaryModeFor(speech: {
   summarize: boolean;
@@ -59,6 +138,39 @@ function sameReply(value: ReplyForm, view: NonNullable<AssistantView["reply"]>):
     value.disableThinking === view.disableThinking &&
     value.apiKey.trim() === ""
   );
+}
+
+type SpeechFormatterForm = {
+  source: "reply" | "custom";
+  baseUrl: string;
+  model: string;
+  timeoutMs: number;
+  disableThinking: boolean;
+  apiKey: string;
+};
+
+function speechFormatterFormFrom(
+  formatter: AssistantView["speech"]["formatter"],
+): SpeechFormatterForm {
+  return {
+    source: formatter.source,
+    baseUrl: formatter.baseUrl,
+    model: formatter.model,
+    timeoutMs: formatter.timeoutMs,
+    disableThinking: formatter.disableThinking,
+    apiKey: "",
+  };
+}
+
+function emptySpeechFormatterForm(): SpeechFormatterForm {
+  return {
+    source: "reply",
+    baseUrl: "",
+    model: "",
+    timeoutMs: 60_000,
+    disableThinking: true,
+    apiKey: "",
+  };
 }
 
 type AssistantTarget =
@@ -216,14 +328,24 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     speed: 1,
     timeoutMs: 90000,
     summaryMode: "auto" as SpeechSummaryMode,
+    instruct: "",
+    languageVoices: { zh: "", ja: "" },
     apiKey: "",
   });
-  const [voiceOptions, setVoiceOptions] = useState<string[]>([]);
+  const [formatter, setFormatter] = useState<SpeechFormatterForm>(
+    emptySpeechFormatterForm,
+  );
+  const [formatterModels, setFormatterModels] = useState<string[]>([]);
+  const [voiceOptions, setVoiceOptions] = useState<SpeechVoice[]>([]);
+  const [previewText, setPreviewText] = useState(readVoicePreviewText);
   const [previewState, setPreviewState] = useState<
     "idle" | "preparing" | "playing"
   >("idle");
   const sampleAudio = useRef<HTMLAudioElement | null>(null);
   const sampleUrl = useRef<string | undefined>(undefined);
+  const previewCueTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<AssistantTarget>();
   const [loadError, setLoadError] = useState<string>();
@@ -266,8 +388,12 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         speed: next.speech.speed,
         timeoutMs: next.speech.timeoutMs,
         summaryMode: summaryModeFor(next.speech),
+        instruct: next.speech.instruct,
+        languageVoices: { ...next.speech.languageVoices },
         apiKey: "",
       });
+      setFormatter(speechFormatterFormFrom(next.speech.formatter));
+      if (next.speech.enabled) void loadVoices({ silent: true });
     } catch (reason) {
       setLoadError(
         reason instanceof Error
@@ -297,13 +423,30 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     }
   };
 
+  const stopPreviewCue = () => {
+    clearTimeout(previewCueTimer.current);
+    previewCueTimer.current = undefined;
+    stopLoadingCue();
+  };
+
+  const schedulePreviewCue = () => {
+    stopPreviewCue();
+    if (!isLoadingCueEnabled()) return;
+    previewCueTimer.current = setTimeout(() => {
+      previewCueTimer.current = undefined;
+      startLoadingCue();
+    }, PREVIEW_CUE_DELAY_MS);
+  };
+
   const stopPreview = () => {
+    stopPreviewCue();
     releaseSample();
     setPreviewState("idle");
   };
 
   useEffect(
     () => () => {
+      stopPreviewCue();
       releaseSample();
     },
     [],
@@ -363,6 +506,23 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           speed: speech.speed,
           summarize: speech.summaryMode !== "off",
           alwaysSummarize: speech.summaryMode === "always",
+          instruct: speech.instruct.trim(),
+          languageVoices: {
+            zh: speech.languageVoices.zh,
+            ja: speech.languageVoices.ja,
+          },
+          formatter:
+            formatter.source === "custom"
+              ? {
+                  baseUrl: formatter.baseUrl.trim(),
+                  model: formatter.model.trim(),
+                  timeoutMs: formatter.timeoutMs,
+                  disableThinking: formatter.disableThinking,
+                  ...(formatter.apiKey.trim()
+                    ? { apiKey: formatter.apiKey.trim() }
+                    : {}),
+                }
+              : null,
           ...(speech.apiKey.trim() ? { apiKey: speech.apiKey.trim() } : {}),
         },
       };
@@ -383,6 +543,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         setTranscription((current) => ({ ...current, apiKey: "" }));
       } else {
         setSpeech((current) => ({ ...current, apiKey: "" }));
+        setFormatter((current) => ({ ...current, apiKey: "" }));
+        if (next.speech.enabled) void loadVoices({ silent: true });
       }
       return next;
     } catch (reason) {
@@ -399,7 +561,11 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
   };
 
   const loadModels = async (
-    target: "agent" | "reply" | "transcription",
+    target:
+      | "agent"
+      | "reply"
+      | "transcription"
+      | "speech-formatter",
   ) => {
     setFeedback((current) => ({ ...current, [target]: {} }));
     try {
@@ -411,6 +577,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       } else if (target === "reply") {
         setReplyModels(result.data);
         notice = `Loaded ${result.data.length} reply model${result.data.length === 1 ? "" : "s"}.`;
+      } else if (target === "speech-formatter") {
+        setFormatterModels(result.data);
+        notice = `Loaded ${result.data.length} formatter model${result.data.length === 1 ? "" : "s"}.`;
       } else {
         setTranscriptionModels(result.data);
         notice = `Loaded ${result.data.length} transcription model${result.data.length === 1 ? "" : "s"}.`;
@@ -432,11 +601,14 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     }
   };
 
-  const loadVoices = async () => {
-    setFeedback((current) => ({ ...current, speech: {} }));
+  const loadVoices = async (options: { silent?: boolean } = {}) => {
+    if (!options.silent) {
+      setFeedback((current) => ({ ...current, speech: {} }));
+    }
     try {
       const voices = await props.client.speechVoices();
-      setVoiceOptions(voices.map((voice) => voice.id));
+      setVoiceOptions(voices);
+      if (options.silent) return;
       setFeedback((current) => ({
         ...current,
         speech: {
@@ -444,6 +616,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         },
       }));
     } catch (reason) {
+      if (options.silent) return;
       setFeedback((current) => ({
         ...current,
         speech: {
@@ -460,17 +633,21 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       return;
     }
     if (previewState === "preparing") return;
+    const text = previewText.trim();
+    if (!text) return;
     setFeedback((current) => ({ ...current, speech: {} }));
     stopSpeech();
+    schedulePreviewCue();
     setPreviewState("preparing");
     const saved = await save("speech");
     if (!saved) {
+      stopPreviewCue();
       setPreviewState("idle");
       return;
     }
     try {
       const prepared = await props.client.speechPrepare({
-        text: "This is how this voice sounds. The quick brown fox jumps over the lazy dog.",
+        text,
         summarize: false,
       });
       const audio = await props.client.speak({
@@ -486,6 +663,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         setPreviewState("idle");
       };
       player.onerror = () => {
+        stopPreviewCue();
         releaseSample();
         setPreviewState("idle");
         setFeedback((current) => ({
@@ -494,8 +672,10 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         }));
       };
       await player.play();
+      stopPreviewCue();
       setPreviewState("playing");
     } catch (reason) {
+      stopPreviewCue();
       releaseSample();
       setPreviewState("idle");
       setFeedback((current) => ({
@@ -565,7 +745,18 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     speech.format !== view!.speech.format ||
     speech.speed !== view!.speech.speed ||
     speech.summaryMode !== summaryModeFor(view!.speech) ||
-    speech.apiKey.trim().length > 0
+    speech.instruct.trim() !== view!.speech.instruct.trim() ||
+    speech.languageVoices.zh !== view!.speech.languageVoices.zh ||
+    speech.languageVoices.ja !== view!.speech.languageVoices.ja ||
+    speech.apiKey.trim().length > 0 ||
+    formatter.source !== view!.speech.formatter.source ||
+    (formatter.source === "custom" && (
+      formatter.baseUrl.trim() !== view!.speech.formatter.baseUrl ||
+      formatter.model.trim() !== view!.speech.formatter.model ||
+      formatter.timeoutMs !== view!.speech.formatter.timeoutMs ||
+      formatter.disableThinking !== view!.speech.formatter.disableThinking ||
+      formatter.apiKey.trim().length > 0
+    ))
   );
 
   return (
@@ -1002,23 +1193,210 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               }}
             />
           </label>
-          <label className="form-field">
-            <span>Voice</span>
-            <input
+          <div className="form-field">
+            <div className="voice-field-head">
+              <label htmlFor="speech-voice">Voice</label>
+              <button
+                className="voice-reset"
+                type="button"
+                aria-label="Load speech voices"
+                onClick={() => void loadVoices()}
+              >
+                Load voices
+              </button>
+            </div>
+            <select
+              id="speech-voice"
               value={speech.voice}
-              list="speech-voice-options"
-              placeholder="af_heart"
               onChange={(event) => {
-                const voice = (event.currentTarget as HTMLInputElement).value;
+                const voice = (event.currentTarget as HTMLSelectElement).value;
                 setSpeech((current) => ({ ...current, voice }));
               }}
-            />
-            <datalist id="speech-voice-options">
+            >
+              {!voiceOptions.some((voice) => voice.id === speech.voice) ? (
+                <option value={speech.voice}>
+                  {speech.voice || "Select a voice"}
+                </option>
+              ) : null}
               {voiceOptions.map((voice) => (
-                <option value={voice} key={voice} />
+                <option value={voice.id} key={voice.id}>
+                  {voiceOptionLabel(voice)}
+                </option>
               ))}
-            </datalist>
-          </label>
+            </select>
+          </div>
+          {view?.speech.capabilities.languageVoices ? (
+            <>
+              <label className="form-field">
+                <span>Chinese voice</span>
+                <select
+                  id="speech-zh-voice"
+                  value={speech.languageVoices.zh}
+                  onChange={(event) => {
+                    const zh = (event.currentTarget as HTMLSelectElement).value;
+                    setSpeech((current) => ({
+                      ...current,
+                      languageVoices: { ...current.languageVoices, zh },
+                    }));
+                  }}
+                >
+                  <option value="">
+                    Automatic — {kokoroAutomaticVoice("zh", speech.voice)}
+                  </option>
+                  {languageVoiceOptions(
+                    voiceOptions,
+                    "zh",
+                    speech.languageVoices.zh,
+                  ).map((voice) => (
+                    <option value={voice.id} key={voice.id}>
+                      {voiceOptionLabel(voice)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Japanese voice</span>
+                <select
+                  id="speech-ja-voice"
+                  value={speech.languageVoices.ja}
+                  onChange={(event) => {
+                    const ja = (event.currentTarget as HTMLSelectElement).value;
+                    setSpeech((current) => ({
+                      ...current,
+                      languageVoices: { ...current.languageVoices, ja },
+                    }));
+                  }}
+                >
+                  <option value="">
+                    Automatic — {kokoroAutomaticVoice("ja", speech.voice)}
+                  </option>
+                  {languageVoiceOptions(
+                    voiceOptions,
+                    "ja",
+                    speech.languageVoices.ja,
+                  ).map((voice) => (
+                    <option value={voice.id} key={voice.id}>
+                      {voiceOptionLabel(voice)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : null}
+          {view?.speech.capabilities.voiceGender &&
+          voiceOptions.length > 0 ? (
+            <div
+              className="voice-options span-2"
+              role="group"
+              aria-label="Available voices"
+            >
+              {voiceOptions.map((voice) => (
+                <button
+                  className={`voice-option${speech.voice === voice.id ? " active" : ""}`}
+                  key={voice.id}
+                  type="button"
+                  aria-pressed={speech.voice === voice.id}
+                  onClick={() => {
+                    setSpeech((current) => ({
+                      ...current,
+                      voice: voice.id,
+                    }));
+                  }}
+                >
+                  <span>{voice.name ?? voice.id}</span>
+                  {voice.gender ? (
+                    <span className="voice-option-gender">
+                      {voiceGenderLabel(voice.gender)}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="voice-group-head span-2">Voice preview</div>
+          {view?.speech.capabilities.voiceInstruct ? (
+            <div className="form-field span-2">
+              <div className="voice-field-head">
+                <label htmlFor="voice-instruction">Voice instruction</label>
+                <button
+                  className="voice-reset"
+                  type="button"
+                  aria-label="Reset voice instruction"
+                  disabled={!speech.instruct.trim()}
+                  onClick={() => {
+                    setSpeech((current) => ({ ...current, instruct: "" }));
+                  }}
+                >
+                  Reset
+                </button>
+              </div>
+              <textarea
+                id="voice-instruction"
+                className="voice-instruction-input"
+                value={speech.instruct}
+                maxLength={2000}
+                rows={4}
+                placeholder="Leave blank for the preset's built-in voice. Example: Speak like a calm airport announcer."
+                onChange={(event) => {
+                  const instruct = (
+                    event.currentTarget as HTMLTextAreaElement
+                  ).value;
+                  setSpeech((current) => ({ ...current, instruct }));
+                }}
+              />
+              <span className="voice-field-note">
+                Blank uses the selected preset&apos;s built-in style. Preview
+                saves and applies this edit before speaking.
+              </span>
+            </div>
+          ) : null}
+          <div className="form-field span-2">
+            <div className="voice-field-head">
+              <label htmlFor="voice-preview-text">Preview text</label>
+              <button
+                className="voice-reset"
+                type="button"
+                aria-label="Reset preview text"
+                disabled={previewText === DEFAULT_VOICE_PREVIEW_TEXT}
+                onClick={() => {
+                  setPreviewText(DEFAULT_VOICE_PREVIEW_TEXT);
+                  storeVoicePreviewText("");
+                }}
+              >
+                Reset
+              </button>
+            </div>
+            <textarea
+              id="voice-preview-text"
+              className="voice-preview-text-input"
+              value={previewText}
+              maxLength={1000}
+              rows={2}
+              placeholder="Type anything to preview with the selected voice."
+              onChange={(event) => {
+                const value = (
+                  event.currentTarget as HTMLTextAreaElement
+                ).value;
+                setPreviewText(value);
+                storeVoicePreviewText(value);
+              }}
+            />
+          </div>
+          <div className="voice-preview-actions span-2">
+            <button
+              className="btn small"
+              type="button"
+              aria-label="Preview the selected voice"
+              disabled={previewState === "preparing" || !previewText.trim()}
+              onClick={() => void previewVoice()}
+            >
+              {previewState === "preparing"
+                ? "Preparing…"
+                : previewState === "playing"
+                  ? "Stop preview"
+                  : "Preview voice"}
+            </button>
+          </div>
           <label className="form-field">
             <span>Format</span>
             <select
@@ -1103,25 +1481,146 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               <option value="always">Always</option>
             </select>
           </label>
+          {speech.summaryMode !== "off" ? (
+            <>
+              <label className="form-field span-2">
+                <span>Spoken rewrite model</span>
+                <select
+                  value={formatter.source}
+                  onChange={(event) => {
+                    const source = (event.currentTarget as HTMLSelectElement)
+                      .value as SpeechFormatterForm["source"];
+                    setFormatter((current) => ({ ...current, source }));
+                  }}
+                >
+                  <option value="reply">Reply assistance model</option>
+                  <option value="custom">Dedicated rewrite model</option>
+                </select>
+              </label>
+              {formatter.source === "reply" ? (
+                <p className="form-note span-2">
+                  Inherits Reply assistance.{" "}
+                  {view?.speech.formatter.source === "reply" &&
+                  !view.speech.formatter.enabled
+                    ? "Reply assistance is currently off, so the stripped draft is read instead."
+                    : "Choose a dedicated model to enable rewriting while reply suggestions stay off."}
+                </p>
+              ) : (
+                <>
+                  <label className="check-field span-2">
+                    <input
+                      type="checkbox"
+                      checked={formatter.disableThinking}
+                      onChange={(event) => {
+                        const disableThinking = (
+                          event.currentTarget as HTMLInputElement
+                        ).checked;
+                        setFormatter((current) => ({
+                          ...current,
+                          disableThinking,
+                        }));
+                      }}
+                    />
+                    <span>Disable rewrite thinking</span>
+                  </label>
+                  <label className="form-field span-2">
+                    <span>Rewrite base URL</span>
+                    <input
+                      value={formatter.baseUrl}
+                      placeholder="https://host/v1"
+                      onChange={(event) => {
+                        const baseUrl = (
+                          event.currentTarget as HTMLInputElement
+                        ).value;
+                        setFormatter((current) => ({ ...current, baseUrl }));
+                      }}
+                    />
+                  </label>
+                  <div className="form-field">
+                    <div className="voice-field-head">
+                      <label htmlFor="speech-formatter-model">
+                        Rewrite model
+                      </label>
+                      <button
+                        className="voice-reset"
+                        type="button"
+                        aria-label="Load rewrite models"
+                        onClick={() => void loadModels("speech-formatter")}
+                      >
+                        Load models
+                      </button>
+                    </div>
+                    <input
+                      id="speech-formatter-model"
+                      value={formatter.model}
+                      list="speech-formatter-model-options"
+                      placeholder="Model id"
+                      onChange={(event) => {
+                        const model = (
+                          event.currentTarget as HTMLInputElement
+                        ).value;
+                        setFormatter((current) => ({ ...current, model }));
+                      }}
+                    />
+                    <datalist id="speech-formatter-model-options">
+                      {formatterModels.map((model) => (
+                        <option value={model} key={model} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <label className="form-field">
+                    <span>Rewrite timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={60000}
+                      value={formatter.timeoutMs}
+                      onChange={(event) => {
+                        const timeoutMs = Number(
+                          (event.currentTarget as HTMLInputElement).value,
+                        );
+                        setFormatter((current) => ({ ...current, timeoutMs }));
+                      }}
+                    />
+                  </label>
+                  <label className="form-field span-2">
+                    <span>
+                      Rewrite API key{" "}
+                      {view?.speech.formatter.hasApiKey
+                        ? "(saved; leave blank to keep)"
+                        : "(optional)"}
+                    </span>
+                    <input
+                      type="password"
+                      value={formatter.apiKey}
+                      autoComplete="off"
+                      placeholder={
+                        view?.speech.formatter.hasApiKey
+                          ? "••••••••"
+                          : "No key required"
+                      }
+                      onChange={(event) => {
+                        const apiKey = (
+                          event.currentTarget as HTMLInputElement
+                        ).value;
+                        setFormatter((current) => ({ ...current, apiKey }));
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+            </>
+          ) : null}
             </>
           ) : null}
         </div>
         {speech.enabled ? (
-          <>
-        <p className="form-note">
-          The reply model turns Markdown, code, and tables into listenable
-          prose without shortening the reply. When useful covers long or
-          code-heavy replies; Always adds one model call before every Listen.
-          If the model is unavailable, the stripped draft is read instead.
-        </p>
-        <p className="form-note">
-          Listen appears on completed assistant messages and opens the app-level
-          player, which keeps playing across sessions. The browser fetches audio
-          through the hub; nothing is stored and the engine key stays on the
-          hub. Device-local auto-speak and headphone detection sit in Read-aloud
-          playback below.
-        </p>
-          </>
+          <p className="form-note">
+            Spoken rewrite turns Markdown, code, tables, and JSON into
+            listenable prose. When rewriting is unavailable or fails, the
+            stripped reply is read instead. Audio and engine keys stay on the
+            hub.
+          </p>
         ) : null}
         <div className="form-actions">
           <SettingsStatus
@@ -1130,31 +1629,6 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             notice={feedback.speech?.notice}
             error={feedback.speech?.error}
           />
-          {speech.enabled ? (
-            <>
-              <button
-                className="btn small"
-                type="button"
-                aria-label="Load speech voices"
-                onClick={() => void loadVoices()}
-              >
-                Load voices
-              </button>
-              <button
-                className="btn small"
-                type="button"
-                aria-label="Preview the selected voice"
-                disabled={previewState === "preparing"}
-                onClick={() => void previewVoice()}
-              >
-                {previewState === "preparing"
-                  ? "Preparing…"
-                  : previewState === "playing"
-                    ? "Stop preview"
-                    : "Preview voice"}
-              </button>
-            </>
-          ) : null}
           <button
             className="btn primary small"
             type="button"
