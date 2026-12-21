@@ -445,7 +445,7 @@ The Sessions view and the chat sidebar share one row component. Above 1100px the
 - While recording, the composer shows a status row with a pulsing dot and an elapsed timer, changes the dictation action to `Stop`, and disables Send. Stopping shows `Transcribing…` until the text arrives. Errors appear inline with `Dismiss`.
 - Dictation needs HTTPS or localhost. The hub does not terminate TLS; an operator serving the web client over plain HTTP on a LAN cannot use microphone capture. The Settings panel states this and notes that the hub does not store audio and never sends the endpoint key to the browser.
 - Wearable clients can show short reply options from deterministic steering, a configured 4B model, or extracted agent choices.
-- Reply suggestions resolve per surface: the web composer uses the `reply` config, while `surface=g2` uses the optional `g2Reply` override and falls back to `reply` when unset. Each surface has its own enable switch, endpoint, model, thinking toggle, timeout, and key, so glasses suggestions can stay on while web suggestions are off. The Even G2 config applies only to the G2 webview surface; web suggestions stay on the web `reply` config, and speech formatting uses a dedicated formatter override or inherits that web reply config.
+- Reply suggestions resolve per surface: the web composer uses the `reply` config, while `surface=g2` uses the optional `g2Reply` override and falls back to `reply` when unset. Each surface has its own enable switch, endpoint, model, thinking toggle, timeout, and key, so glasses suggestions can stay on while web suggestions are off. The Even G2 config applies only to the G2 webview surface; web suggestions stay on the web `reply` config, and speech formatting always uses its own dedicated rewrite endpoint and model.
 - Drafts persist per session on the hub and follow the session across clients and reloads.
 - When the browser is offline, the composer shows `Offline · sends will be queued.` A send becomes a queued optimistic row (`Queued. Sends when the hub is reachable.` with Discard), persists across a reload, and replays in order when the hub returns. The topbar shows `N queued` until the queue drains. A terminal 4xx still shows `Not sent.` with Retry.
 - Drafts autosave shortly after typing and clear after a successful send.
@@ -748,15 +748,15 @@ The Artifacts panel is a read-only glance at what the agent read, wrote, or edit
   loaded-voice pills with `Female`/`Male` labels, and Kokoro adds `Chinese
   voice` and `Japanese voice` select menus with `Automatic — <voice>` defaults.
   The main Voice field is a select menu loaded from the engine (no editable
-  combo box), refreshed by `Load voices`. When the spoken version is not off, a `Spoken
-  rewrite model` select chooses `Reply assistance model` (inherits the Reply
-  assistance endpoint and model when it is enabled) or `Dedicated rewrite
-  model`. The dedicated option reveals rewrite thinking toggle, base URL,
-  model select menu with `Load models`, timeout, masked API key, so rewriting
-  can stay on while reply suggestions are off. The copy
+  combo box), refreshed by `Load voices`. When the spoken version is not off,
+  the panel always shows the dedicated rewrite fields: rewrite thinking
+  toggle, base URL, model select menu with `Load models`, timeout, and masked
+  API key. Spoken formatting never inherits Reply assistance or its Even G2
+  override, so rewriting can stay on while reply suggestions are off. The copy
   explains that block code and tables are skipped, inline code and URLs are
-  kept, the formatter supplies spoken versions when it is available, and the
-  hub never stores the audio or exposes the engine key to the browser. `Load
+  kept, the dedicated formatter supplies spoken versions when it is available
+  (otherwise the cleaned text is read), and the hub never stores the audio or
+  exposes the engine key to the browser. `Load
   voices` sits beside the Voice select menu and refreshes its options; Kokoro
   also shows `Chinese voice` and `Japanese voice` select menus with automatic
   or explicit native voices. A `Voice preview` group holds an editable, device-local `Preview
@@ -799,7 +799,7 @@ The Artifacts panel is a read-only glance at what the agent read, wrote, or edit
   markers and feedback 30, drafts **Never** — because a draft is unsent work
   while the cache is derived data. **Clear all local data** asks for a second
   click. The cache block shows `Unsaved changes` / `Transcript cache saved.` beside its Save action; retention and per-store Clear actions report in their own row. The note states that providers own the conversations and that turning the cache off also deletes the search index.
-- Assistant scope summary: web reply assistance, voice transcription, voice output, and read-aloud playback. The Even G2 override is configured in the Even G2 webview panel and states the web/G2 split and inheritance; the voice sections explain that web dictation needs HTTPS or localhost, that audio goes through the hub, that the hub stores no audio, and that the STT and TTS keys stay on the hub. Voice output also states that block code and tables are skipped, inline code and URLs are kept, spoken versions can be off, useful-only, or always on, and the spoken formatter can inherit Reply assistance or use a dedicated model and key.
+- Assistant scope summary: web reply assistance, voice transcription, voice output, and read-aloud playback. The Even G2 override is configured in the Even G2 webview panel and states the web/G2 split and inheritance; the voice sections explain that web dictation needs HTTPS or localhost, that audio goes through the hub, that the hub stores no audio, and that the STT and TTS keys stay on the hub. Voice output also states that block code and tables are skipped, inline code and URLs are kept, spoken versions can be off, useful-only, or always on, and the dedicated spoken rewrite endpoint and key are configured separately from Reply assistance.
 - About is in `General`: hub version, provider versions, build info. Diagnostics is in `Data`.
 
 ## 13. States

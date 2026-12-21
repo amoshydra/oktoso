@@ -37,10 +37,11 @@ describe("SpeechService", () => {
   it("falls back to stripped text when the summary model fails", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let speechInput = "";
@@ -168,11 +169,12 @@ describe("SpeechService", () => {
   it("summarizes every reply when alwaysSummarize is on", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let summaryCalls = 0;
@@ -230,11 +232,12 @@ describe("SpeechService", () => {
   it("tells the formatter 7,500 characters but still hard-caps at 8,000", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let prompt = "";
@@ -278,11 +281,12 @@ describe("SpeechService", () => {
   it("streams the first segment before the formatter finishes", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     const encoder = new TextEncoder();
@@ -358,11 +362,12 @@ describe("SpeechService", () => {
   it("keeps streamed later segments small enough to prefetch", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     const formatted = "The migration is approved and Maya owns the change. ".repeat(
@@ -399,11 +404,12 @@ describe("SpeechService", () => {
   it("falls back when the formatter stream fails before the first segment", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     const fetchImpl = (async (input: RequestInfo | URL) => {
@@ -439,11 +445,12 @@ describe("SpeechService", () => {
   it("retries the formatter when refresh is set", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let formatterCalls = 0;
@@ -656,11 +663,12 @@ describe("SpeechService", () => {
   it("reuses prepared text without a second summary call", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let summaryCalls = 0;
@@ -790,11 +798,12 @@ describe("SpeechService", () => {
   it("reuses the prepared id for identical text and settings", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let summaryCalls = 0;
@@ -925,11 +934,12 @@ describe("SpeechService", () => {
   it("previews the summary that always mode would speak", async () => {
     const settings = await enabledSettings();
     await settings.update({
-      speech: { alwaysSummarize: true },
-      reply: {
-        enabled: true,
-        baseUrl: "https://summary.example/v1",
-        model: "small-model",
+      speech: {
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
       },
     });
     let engineCalls = 0;

@@ -248,15 +248,14 @@ UI adapters. The hub still owns the formatter and TTS transport.
 The hub wires the hook to one shared formatter transport. Batch callers ask
 for a JSON completion; the streamed player asks for SSE deltas. Both use the
 same prompt, model parameters, output-token limit, timeout, and content
-extraction. The formatter uses the dedicated `speech.formatter` override when
-it is set, and otherwise inherits the web reply config (`reply`); the Even G2
-override does not apply to web speech. The dedicated override can enable
-formatting while Reply assistance stays off, and can point at a different
-model, endpoint, key, thinking mode, or timeout. If neither formatter is
-enabled or configured, or the endpoint returns an error, the spoken version is
-skipped and the stripped draft is read instead. Prepared-text cache keys
-include the resolved formatter endpoint/model/thinking mode, so changing the
-dedicated override invalidates prior formatted text.
+extraction. Spoken rewrite always uses the dedicated `speech.formatter`
+endpoint, model, key, thinking mode, and timeout; Reply assistance and its
+Even G2 override are never inherited for speech. The dedicated formatter can
+be configured while Reply assistance stays off. If no dedicated formatter is
+configured, or the endpoint returns an error, the spoken version is skipped
+and the stripped draft is read instead. Prepared-text cache keys include the
+resolved formatter endpoint/model/thinking mode, so changing the dedicated
+formatter invalidates prior formatted text.
 
 The spoken version is requested when the raw reply reaches the threshold, or
 when a short reply is mostly block code or table content. **Always** passes a

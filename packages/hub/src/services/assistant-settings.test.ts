@@ -107,41 +107,43 @@ describe("AssistantSettingsService agent settings", () => {
     expect(service.config().g2Reply).toBeUndefined();
   });
 
-  it("splits the speech formatter from Reply assistance with inheritance and a dedicated override", async () => {
+  it("uses a dedicated speech formatter without inheriting Reply assistance", async () => {
     const store = new MemoryStateStore();
     const service = new AssistantSettingsService(store, box());
     await service.update({
       reply: {
-        enabled: false,
+        enabled: true,
         baseUrl: "https://reply.example/v1",
         model: "reply-model",
         apiKey: "reply-secret",
       },
     });
     expect(service.view().speech.formatter).toMatchObject({
-      source: "reply",
       enabled: false,
-      baseUrl: "https://reply.example/v1",
-      model: "reply-model",
-      hasApiKey: true,
+      baseUrl: "",
+      model: "",
+      timeoutMs: 60_000,
+      hasApiKey: false,
     });
     expect(service.config().speech.formatter).toBeUndefined();
 
     await service.update({
       speech: {
-        formatter: { model: "formatter-model", timeoutMs: 20_000 },
+        formatter: {
+          baseUrl: "https://formatter.example/v1",
+          model: "formatter-model",
+          timeoutMs: 20_000,
+        },
       },
     });
     expect(service.view().speech.formatter).toMatchObject({
-      source: "custom",
       enabled: true,
-      baseUrl: "https://reply.example/v1",
+      baseUrl: "https://formatter.example/v1",
       model: "formatter-model",
       timeoutMs: 20_000,
-      hasApiKey: true,
+      hasApiKey: false,
     });
-    // The first custom formatter inherits the sealed reply key.
-    expect(service.config().speech.formatter?.apiKey).toBe("reply-secret");
+    expect(service.config().speech.formatter?.apiKey).toBeUndefined();
     expect(service.config().speech.formatter?.timeoutMs).toBe(20_000);
 
     await service.update({
@@ -154,7 +156,8 @@ describe("AssistantSettingsService agent settings", () => {
     expect(JSON.stringify(service.view())).not.toContain("formatter-secret");
 
     await service.update({ speech: { formatter: null } });
-    expect(service.view().speech.formatter.source).toBe("reply");
+    expect(service.view().speech.formatter.enabled).toBe(false);
+    expect(service.view().speech.formatter.model).toBe("");
     expect(service.config().speech.formatter).toBeUndefined();
   });
 
@@ -232,34 +235,29 @@ describe("AssistantSettingsService agent settings", () => {
     expect(service.config().speech.formatter?.apiKey).toBe("formatter-legacy");
   });
 
-  it("loads formatter models from the dedicated or inherited endpoint", async () => {
+  it("loads formatter models only from the dedicated endpoint", async () => {
     const service = new AssistantSettingsService(new MemoryStateStore(), box());
     await service.update({
       reply: {
-        enabled: false,
+        enabled: true,
         baseUrl: "https://reply-models.example/v1",
         model: "reply",
       },
     });
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
-      if (url.startsWith("https://formatter-models.example/v1")) {
-        return new Response(JSON.stringify({ data: [{ id: "formatter-model" }] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
-      expect(url).toBe("https://reply-models.example/v1/models");
-      return new Response(JSON.stringify({ data: [{ id: "reply-model" }] }), {
+      expect(url).toBe("https://formatter-models.example/v1/models");
+      return new Response(JSON.stringify({ data: [{ id: "formatter-model" }] }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    expect((await service.listModels("speech-formatter")).data).toEqual([
-      "reply-model",
-    ]);
+    await expect(service.listModels("speech-formatter")).rejects.toThrow(
+      "speech-formatter endpoint is not configured",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
     await service.update({
       speech: {
         formatter: {
@@ -271,6 +269,7 @@ describe("AssistantSettingsService agent settings", () => {
     expect((await service.listModels("speech-formatter")).data).toEqual([
       "formatter-model",
     ]);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("seals a plaintext Even G2 reply key left by an older build", async () => {

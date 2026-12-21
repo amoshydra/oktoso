@@ -992,7 +992,7 @@ describe("HubClient batched reads and retries", () => {
                 : url.endsWith("/api/v1/automation/approvals")
                   ? { data: [] }
                   : url.endsWith("/api/v1/settings/assistant")
-                    ? { data: { reply: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true }, transcription: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000 }, speech: { enabled: false, baseUrl: "", model: "", voice: "", format: "mp3", speed: 1, timeoutMs: 1000, summarize: false, alwaysSummarize: false, instruct: "", capabilities: { voiceInstruct: false, voiceGender: false, streaming: false }, formatter: { source: "reply", enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true } }, agent: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, maxContextMessages: 10, allowWrite: false } } }
+                    ? { data: { reply: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true }, transcription: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000 }, speech: { enabled: false, baseUrl: "", model: "", voice: "", format: "mp3", speed: 1, timeoutMs: 1000, summarize: false, alwaysSummarize: false, instruct: "", capabilities: { voiceInstruct: false, voiceGender: false, streaming: false }, formatter: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, disableThinking: true } }, agent: { enabled: false, baseUrl: "", model: "", timeoutMs: 1000, maxContextMessages: 10, allowWrite: false } } }
                     : { data: { enabled: false, model: "m", readOnly: true, canWrite: false, maxContextMessages: 10 } };
       return new Response(JSON.stringify(body), {
         status: 200,

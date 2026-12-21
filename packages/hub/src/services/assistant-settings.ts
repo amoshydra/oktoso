@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SPEECH_FORMATTER_TIMEOUT_MS,
   replyConfigForSurface,
   type AssistantAgentConfig,
   type AssistantAgentTest,
@@ -150,11 +151,10 @@ export class AssistantSettingsService {
           delete state.settings.speech.formatter;
         } else if (formatter !== undefined) {
           const base = current.speech.formatter ?? {
-            baseUrl: current.reply.baseUrl,
-            model: current.reply.model,
-            ...(current.reply.apiKey ? { apiKey: current.reply.apiKey } : {}),
-            disableThinking: current.reply.disableThinking,
-            timeoutMs: current.reply.timeoutMs,
+            baseUrl: "",
+            model: "",
+            disableThinking: true,
+            timeoutMs: DEFAULT_SPEECH_FORMATTER_TIMEOUT_MS,
           };
           state.settings.speech.formatter = mergeConfig(
             base,
@@ -235,11 +235,11 @@ export class AssistantSettingsService {
         : target === "reply"
           ? all.reply
           : target === "speech-formatter"
-            ? all.speech.formatter ?? all.reply
+            ? all.speech.formatter
             : target === "agent"
               ? all.agent
               : all.transcription;
-    if (!config.baseUrl) {
+    if (!config?.baseUrl) {
       throw new Error(`${target} endpoint is not configured`);
     }
     const response = await fetch(`${trimSlash(config.baseUrl)}/models`, {
@@ -276,8 +276,12 @@ function replyView(config: AssistantReplyConfig) {
 }
 
 function toView(config: AssistantConfig): AssistantView {
-  const formatter = config.speech.formatter ?? config.reply;
-  const formatterSource = config.speech.formatter ? "custom" : "reply";
+  const formatter = config.speech.formatter ?? {
+    baseUrl: "",
+    model: "",
+    disableThinking: true,
+    timeoutMs: DEFAULT_SPEECH_FORMATTER_TIMEOUT_MS,
+  };
   return {
     agent: {
       enabled: config.agent.enabled,
@@ -312,10 +316,11 @@ function toView(config: AssistantConfig): AssistantView {
       capabilities: speechEngineCapabilities(config.speech),
       hasApiKey: Boolean(config.speech.apiKey),
       formatter: {
-        source: formatterSource,
-        enabled: config.speech.formatter
-          ? Boolean(formatter.baseUrl.trim() && formatter.model.trim())
-          : config.reply.enabled,
+        enabled: Boolean(
+          config.speech.formatter &&
+            formatter.baseUrl.trim() &&
+            formatter.model.trim(),
+        ),
         baseUrl: formatter.baseUrl,
         model: formatter.model,
         timeoutMs: formatter.timeoutMs,

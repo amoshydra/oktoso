@@ -7,6 +7,7 @@ export const DEFAULT_TRANSCRIPTION_TIMEOUT_MS = 20_000;
 export const DEFAULT_SPEECH_MODEL = "kokoro";
 export const DEFAULT_SPEECH_VOICE = "af_heart";
 export const DEFAULT_SPEECH_TIMEOUT_MS = 90_000;
+export const DEFAULT_SPEECH_FORMATTER_TIMEOUT_MS = 60_000;
 export const MAX_SPEECH_TEXT = 20_000;
 
 export const zAssistantReplyConfig = z.object({
@@ -36,8 +37,8 @@ export const zSpeechFormat = z.enum([
 ]);
 
 /**
- * Optional dedicated endpoint/model for spoken-version formatting. When unset
- * the formatter inherits the web reply-suggestion (`reply`) config.
+ * Dedicated endpoint/model for spoken-version formatting. Spoken rewrite
+ * always uses this dedicated config; when unconfigured, cleaned text is read.
  */
 export const zAssistantSpeechFormatterConfig = z.object({
   baseUrl: z.string(),
@@ -68,7 +69,7 @@ export const zAssistantSpeechConfig = z.object({
   instruct: z.string().max(2_000).default(""),
   /** Per-language Kokoro voice overrides; blank auto-matches the main voice. */
   languageVoices: zSpeechLanguageVoices.default({ zh: "", ja: "" }),
-  /** Dedicated spoken-formatter override; unset inherits the web reply config. */
+  /** Dedicated spoken-formatter config; unconfigured means read cleaned text. */
   formatter: zAssistantSpeechFormatterConfig.optional(),
   apiKey: z.string().optional(),
 });
@@ -168,9 +169,7 @@ export const zAssistantView = z.object({
     capabilities: zSpeechCapabilities,
     hasApiKey: z.boolean(),
     formatter: z.object({
-      /** `reply` inherits Reply assistance; `custom` uses the override. */
-      source: z.enum(["reply", "custom"]),
-      /** Effective availability (custom configured, or inherited reply enabled). */
+      /** Dedicated formatter endpoint and model are configured. */
       enabled: z.boolean(),
       baseUrl: z.string(),
       model: z.string(),
@@ -233,7 +232,7 @@ export const zAssistantSpeechInput = z.object({
       ja: z.string().max(80).optional(),
     })
     .optional(),
-  /** Set to null to clear the dedicated formatter and inherit Reply assistance. */
+  /** Set to null to clear the dedicated formatter. */
   formatter: zAssistantSpeechFormatterInput.nullable().optional(),
   apiKey: z.string().nullable().optional(),
 });

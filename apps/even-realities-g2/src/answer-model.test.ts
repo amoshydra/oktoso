@@ -440,7 +440,6 @@ describe("G2 answer model", () => {
           },
           hasApiKey: false,
           formatter: {
-            source: "reply",
             enabled: true,
             baseUrl: "http://model.test/v1",
             model: "small",

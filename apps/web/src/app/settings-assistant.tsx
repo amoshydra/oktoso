@@ -141,7 +141,6 @@ function sameReply(value: ReplyForm, view: NonNullable<AssistantView["reply"]>):
 }
 
 type SpeechFormatterForm = {
-  source: "reply" | "custom";
   baseUrl: string;
   model: string;
   timeoutMs: number;
@@ -153,7 +152,6 @@ function speechFormatterFormFrom(
   formatter: AssistantView["speech"]["formatter"],
 ): SpeechFormatterForm {
   return {
-    source: formatter.source,
     baseUrl: formatter.baseUrl,
     model: formatter.model,
     timeoutMs: formatter.timeoutMs,
@@ -164,7 +162,6 @@ function speechFormatterFormFrom(
 
 function emptySpeechFormatterForm(): SpeechFormatterForm {
   return {
-    source: "reply",
     baseUrl: "",
     model: "",
     timeoutMs: 60_000,
@@ -427,7 +424,6 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       if (
         next.speech.enabled &&
         next.speech.summarize &&
-        next.speech.formatter.source === "custom" &&
         next.speech.formatter.baseUrl.trim()
       ) {
         void loadModels("speech-formatter", { silent: true });
@@ -550,18 +546,15 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             zh: speech.languageVoices.zh,
             ja: speech.languageVoices.ja,
           },
-          formatter:
-            formatter.source === "custom"
-              ? {
-                  baseUrl: formatter.baseUrl.trim(),
-                  model: formatter.model.trim(),
-                  timeoutMs: formatter.timeoutMs,
-                  disableThinking: formatter.disableThinking,
-                  ...(formatter.apiKey.trim()
-                    ? { apiKey: formatter.apiKey.trim() }
-                    : {}),
-                }
-              : null,
+          formatter: {
+            baseUrl: formatter.baseUrl.trim(),
+            model: formatter.model.trim(),
+            timeoutMs: formatter.timeoutMs,
+            disableThinking: formatter.disableThinking,
+            ...(formatter.apiKey.trim()
+              ? { apiKey: formatter.apiKey.trim() }
+              : {}),
+          },
           ...(speech.apiKey.trim() ? { apiKey: speech.apiKey.trim() } : {}),
         },
       };
@@ -598,7 +591,6 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         if (
           next.speech.enabled &&
           next.speech.summarize &&
-          next.speech.formatter.source === "custom" &&
           next.speech.formatter.baseUrl.trim()
         ) {
           void loadModels("speech-formatter", { silent: true });
@@ -813,14 +805,11 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     speech.languageVoices.zh !== view!.speech.languageVoices.zh ||
     speech.languageVoices.ja !== view!.speech.languageVoices.ja ||
     speech.apiKey.trim().length > 0 ||
-    formatter.source !== view!.speech.formatter.source ||
-    (formatter.source === "custom" && (
-      formatter.baseUrl.trim() !== view!.speech.formatter.baseUrl ||
-      formatter.model.trim() !== view!.speech.formatter.model ||
-      formatter.timeoutMs !== view!.speech.formatter.timeoutMs ||
-      formatter.disableThinking !== view!.speech.formatter.disableThinking ||
-      formatter.apiKey.trim().length > 0
-    ))
+    formatter.baseUrl.trim() !== view!.speech.formatter.baseUrl ||
+    formatter.model.trim() !== view!.speech.formatter.model ||
+    formatter.timeoutMs !== view!.speech.formatter.timeoutMs ||
+    formatter.disableThinking !== view!.speech.formatter.disableThinking ||
+    formatter.apiKey.trim().length > 0
   );
 
   return (
@@ -1532,123 +1521,101 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           </label>
           {speech.summaryMode !== "off" ? (
             <>
-              <label className="form-field span-2">
-                <span>Spoken rewrite model</span>
-                <select
-                  value={formatter.source}
+              <p className="form-note span-2">
+                Uses a dedicated rewrite endpoint and model. Without one, the
+                cleaned text is read instead.
+              </p>
+              <label className="check-field span-2">
+                <input
+                  type="checkbox"
+                  checked={formatter.disableThinking}
                   onChange={(event) => {
-                    const source = (event.currentTarget as HTMLSelectElement)
-                      .value as SpeechFormatterForm["source"];
-                    setFormatter((current) => ({ ...current, source }));
+                    const disableThinking = (
+                      event.currentTarget as HTMLInputElement
+                    ).checked;
+                    setFormatter((current) => ({
+                      ...current,
+                      disableThinking,
+                    }));
                   }}
-                >
-                  <option value="reply">Reply assistance model</option>
-                  <option value="custom">Dedicated rewrite model</option>
-                </select>
+                />
+                <span>Disable rewrite thinking</span>
               </label>
-              {formatter.source === "reply" ? (
-                <p className="form-note span-2">
-                  Inherits Reply assistance.{" "}
-                  {view?.speech.formatter.source === "reply" &&
-                  !view.speech.formatter.enabled
-                    ? "Reply assistance is currently off, so the stripped draft is read instead."
-                    : "Choose a dedicated model to enable rewriting while reply suggestions stay off."}
-                </p>
-              ) : (
-                <>
-                  <label className="check-field span-2">
-                    <input
-                      type="checkbox"
-                      checked={formatter.disableThinking}
-                      onChange={(event) => {
-                        const disableThinking = (
-                          event.currentTarget as HTMLInputElement
-                        ).checked;
-                        setFormatter((current) => ({
-                          ...current,
-                          disableThinking,
-                        }));
-                      }}
-                    />
-                    <span>Disable rewrite thinking</span>
+              <label className="form-field span-2">
+                <span>Rewrite base URL</span>
+                <input
+                  value={formatter.baseUrl}
+                  placeholder="https://host/v1"
+                  onChange={(event) => {
+                    const baseUrl = (
+                      event.currentTarget as HTMLInputElement
+                    ).value;
+                    setFormatter((current) => ({ ...current, baseUrl }));
+                  }}
+                />
+              </label>
+              <div className="form-field">
+                <div className="voice-field-head">
+                  <label htmlFor="speech-formatter-model">
+                    Rewrite model
                   </label>
-                  <label className="form-field span-2">
-                    <span>Rewrite base URL</span>
-                    <input
-                      value={formatter.baseUrl}
-                      placeholder="https://host/v1"
-                      onChange={(event) => {
-                        const baseUrl = (
-                          event.currentTarget as HTMLInputElement
-                        ).value;
-                        setFormatter((current) => ({ ...current, baseUrl }));
-                      }}
-                    />
-                  </label>
-                  <div className="form-field">
-                    <div className="voice-field-head">
-                      <label htmlFor="speech-formatter-model">
-                        Rewrite model
-                      </label>
-                      <button
-                        className="voice-reset"
-                        type="button"
-                        aria-label="Load rewrite models"
-                        onClick={() => void loadModels("speech-formatter")}
-                      >
-                        Load models
-                      </button>
-                    </div>
-                    <ModelSelect
-                      id="speech-formatter-model"
-                      value={formatter.model}
-                      models={formatterModels}
-                      onChange={(model) =>
-                        setFormatter((current) => ({ ...current, model }))
-                      }
-                    />
-                  </div>
-                  <label className="form-field">
-                    <span>Rewrite timeout (ms)</span>
-                    <input
-                      type="number"
-                      min={1000}
-                      max={60000}
-                      value={formatter.timeoutMs}
-                      onChange={(event) => {
-                        const timeoutMs = Number(
-                          (event.currentTarget as HTMLInputElement).value,
-                        );
-                        setFormatter((current) => ({ ...current, timeoutMs }));
-                      }}
-                    />
-                  </label>
-                  <label className="form-field span-2">
-                    <span>
-                      Rewrite API key{" "}
-                      {view?.speech.formatter.hasApiKey
-                        ? "(saved; leave blank to keep)"
-                        : "(optional)"}
-                    </span>
-                    <input
-                      type="password"
-                      value={formatter.apiKey}
-                      autoComplete="off"
-                      placeholder={
-                        view?.speech.formatter.hasApiKey
-                          ? "••••••••"
-                          : "No key required"
-                      }
-                      onChange={(event) => {
-                        const apiKey = (
-                          event.currentTarget as HTMLInputElement
-                        ).value;
-                        setFormatter((current) => ({ ...current, apiKey }));
-                      }}
-                    />
-                  </label>
-                </>
-              )}
+                  <button
+                    className="voice-reset"
+                    type="button"
+                    aria-label="Load rewrite models"
+                    onClick={() => void loadModels("speech-formatter")}
+                  >
+                    Load models
+                  </button>
+                </div>
+                <ModelSelect
+                  id="speech-formatter-model"
+                  value={formatter.model}
+                  models={formatterModels}
+                  onChange={(model) =>
+                    setFormatter((current) => ({ ...current, model }))
+                  }
+                />
+              </div>
+              <label className="form-field">
+                <span>Rewrite timeout (ms)</span>
+                <input
+                  type="number"
+                  min={1000}
+                  max={60000}
+                  value={formatter.timeoutMs}
+                  onChange={(event) => {
+                    const timeoutMs = Number(
+                      (event.currentTarget as HTMLInputElement).value,
+                    );
+                    setFormatter((current) => ({ ...current, timeoutMs }));
+                  }}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>
+                  Rewrite API key{" "}
+                  {view?.speech.formatter.hasApiKey
+                    ? "(saved; leave blank to keep)"
+                    : "(optional)"}
+                </span>
+                <input
+                  type="password"
+                  value={formatter.apiKey}
+                  autoComplete="off"
+                  placeholder={
+                    view?.speech.formatter.hasApiKey
+                      ? "••••••••"
+                      : "No key required"
+                  }
+                  onChange={(event) => {
+                    const apiKey = (
+                      event.currentTarget as HTMLInputElement
+                    ).value;
+                    setFormatter((current) => ({ ...current, apiKey }));
+                  }}
+                />
+              </label>
             </>
           ) : null}
             </>

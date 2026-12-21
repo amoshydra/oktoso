@@ -4880,12 +4880,6 @@ describe("voice output", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: {
-            enabled: true,
-            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
-            model: "formatter",
-            timeoutMs: 5_000,
-          },
           speech: {
             enabled: true,
             baseUrl: speech.url,
@@ -4894,6 +4888,11 @@ describe("voice output", () => {
             format: "wav",
             summarize: true,
             alwaysSummarize: true,
+            formatter: {
+              baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+              model: "formatter",
+              timeoutMs: 5_000,
+            },
           },
         }),
       });
@@ -4924,8 +4923,7 @@ describe("voice output", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: { enabled: false },
-          speech: { enabled: false },
+          speech: { enabled: false, formatter: null },
         }),
       }).catch(() => undefined);
     }
@@ -4976,12 +4974,6 @@ describe("voice output caching", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: {
-            enabled: true,
-            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
-            model: "formatter",
-            timeoutMs: 5_000,
-          },
           speech: {
             enabled: true,
             baseUrl: speech.url,
@@ -4990,6 +4982,11 @@ describe("voice output caching", () => {
             format: "wav",
             summarize: true,
             alwaysSummarize: true,
+            formatter: {
+              baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+              model: "formatter",
+              timeoutMs: 5_000,
+            },
           },
         }),
       });
@@ -5026,8 +5023,7 @@ describe("voice output caching", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: { enabled: false },
-          speech: { enabled: false },
+          speech: { enabled: false, formatter: null },
         }),
       }).catch(() => undefined);
     }
@@ -5084,12 +5080,6 @@ describe("voice output caching", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: {
-            enabled: true,
-            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
-            model: "formatter",
-            timeoutMs: 5_000,
-          },
           speech: {
             enabled: true,
             baseUrl: speech.url,
@@ -5098,6 +5088,11 @@ describe("voice output caching", () => {
             format: "wav",
             summarize: true,
             alwaysSummarize: true,
+            formatter: {
+              baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+              model: "formatter",
+              timeoutMs: 5_000,
+            },
           },
         }),
       });
@@ -5209,8 +5204,7 @@ describe("voice output caching", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: { enabled: false },
-          speech: { enabled: false },
+          speech: { enabled: false, formatter: null },
         }),
       }).catch(() => undefined);
     }

@@ -4871,6 +4871,24 @@ sealed key migration, clearing to inherit, model listing, and formatting with
 Reply assistance disabled; OpenAPI is regenerated. The existing voice-output
 e2e and unit suites cover the panel and streaming formatter paths.
 
+## Dedicated-only spoken formatter (2026-12-21)
+
+**What changed.** Spoken-version formatting now always uses the dedicated
+`speech.formatter` endpoint, model, key, thinking mode, and timeout. Reply
+assistance and its Even G2 override are no longer inherited. The Voice output
+panel removes the `Reply assistance model` / `Dedicated rewrite model` source
+selector and always shows the dedicated rewrite fields when Spoken version is
+not Off. The API view drops the formatter `source` field and reports `enabled`
+only when a dedicated formatter endpoint and model are configured. The
+`speech-formatter` model-list target uses only the dedicated formatter base URL.
+`formatter: null` clears the dedicated config; with no dedicated formatter, the
+cleaned text is read instead. This matches `g2-octigram`'s Spoken version
+settings.
+
+**Verification.** Unit and app tests cover the dedicated-only formatter,
+clearing it, sealed key migration, model listing, and streaming formatting;
+OpenAPI is regenerated.
+
 ## Voice instructions and voice metadata (2026-12-20)
 
 **What changed.** The Voice output panel is capability-gated per engine. The

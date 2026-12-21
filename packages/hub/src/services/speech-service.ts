@@ -1070,31 +1070,14 @@ export class SpeechService {
   }
 
   /**
-   * Resolve the dedicated spoken-formatter config, or inherit the web reply
-   * model when no override is set. Returns undefined when no usable formatter
-   * endpoint is enabled, so callers fall back to the stripped draft.
+   * Resolve the dedicated spoken-formatter config. Returns undefined when it
+   * is not configured, so callers fall back to the stripped draft.
    */
   private formatterConfig(): AssistantSpeechFormatterConfig | undefined {
-    const settings = this.settings.config();
-    const custom = settings.speech.formatter;
-    if (custom) {
-      if (!custom.baseUrl.trim() || !custom.model.trim()) return undefined;
-      return custom;
-    }
-    if (
-      !settings.reply.enabled ||
-      !settings.reply.baseUrl.trim() ||
-      !settings.reply.model.trim()
-    ) {
-      return undefined;
-    }
-    return {
-      baseUrl: settings.reply.baseUrl,
-      model: settings.reply.model,
-      ...(settings.reply.apiKey ? { apiKey: settings.reply.apiKey } : {}),
-      disableThinking: settings.reply.disableThinking,
-      timeoutMs: settings.reply.timeoutMs,
-    };
+    const formatter = this.settings.config().speech.formatter;
+    if (!formatter) return undefined;
+    if (!formatter.baseUrl.trim() || !formatter.model.trim()) return undefined;
+    return formatter;
   }
 
   /**

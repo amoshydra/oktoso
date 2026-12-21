@@ -2384,7 +2384,7 @@ describe("hub app", () => {
     });
   });
 
-  it("stores a dedicated speech formatter override and clears it back to Reply assistance", async () => {
+  it("stores a dedicated speech formatter without using Reply assistance", async () => {
     const { app } = await createTestApp();
     const headers = {
       Authorization: `Bearer ${token}`,
@@ -2395,10 +2395,12 @@ describe("hub app", () => {
       data: {
         speech: {
           formatter: {
-            source: "reply",
-            enabled: true,
-            model: "gemma-3-4b-it",
+            enabled: false,
+            baseUrl: "",
+            model: "",
             hasApiKey: false,
+            disableThinking: true,
+            timeoutMs: 60_000,
           },
         },
       },
@@ -2425,7 +2427,6 @@ describe("hub app", () => {
       data: { speech: { formatter: Record<string, unknown> } };
     };
     expect(savedBody.data.speech.formatter).toMatchObject({
-      source: "custom",
       enabled: true,
       baseUrl: "https://formatter.example/v1",
       model: "formatter-model",
@@ -2433,6 +2434,7 @@ describe("hub app", () => {
       disableThinking: true,
       timeoutMs: 20_000,
     });
+    expect(savedBody.data.speech.formatter).not.toHaveProperty("source");
     expect(JSON.stringify(savedBody)).not.toContain("formatter-key");
 
     const cleared = await app.request("/api/v1/settings/assistant", {
@@ -2445,9 +2447,9 @@ describe("hub app", () => {
       data: {
         speech: {
           formatter: {
-            source: "reply",
             enabled: false,
-            model: "reply-model",
+            baseUrl: "",
+            model: "",
             hasApiKey: false,
           },
         },
@@ -2653,17 +2655,16 @@ describe("hub app", () => {
       method: "PUT",
       headers,
       body: JSON.stringify({
-        reply: {
-          enabled: true,
-          baseUrl: "https://summary.example/v1",
-          model: "small-model",
-        },
         speech: {
           enabled: true,
           baseUrl: "https://tts.example/v1",
           model: "kokoro",
           voice: "af_heart",
           summarize: true,
+          formatter: {
+            baseUrl: "https://summary.example/v1",
+            model: "small-model",
+          },
         },
       }),
     });
