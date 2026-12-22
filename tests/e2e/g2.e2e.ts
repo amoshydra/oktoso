@@ -807,18 +807,6 @@ describe("G2 hosted app", () => {
     });
     const formatterPort = (formatter.address() as AddressInfo).port;
     const speechPort = (speechServer.address() as AddressInfo).port;
-    const baseline = await (
-      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
-        headers: { Authorization: `Bearer ${TOKEN}` },
-      })
-    ).json();
-    const replyBaseline = baseline.data.reply as {
-      enabled: boolean;
-      baseUrl: string;
-      model: string;
-      timeoutMs: number;
-      disableThinking: boolean;
-    };
     const settings = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
       method: "PUT",
       headers: {
@@ -826,12 +814,6 @@ describe("G2 hosted app", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        reply: {
-          enabled: true,
-          baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
-          model: "formatter",
-          timeoutMs: 5_000,
-        },
         speech: {
           enabled: true,
           baseUrl: `http://127.0.0.1:${speechPort}/v1`,
@@ -841,6 +823,11 @@ describe("G2 hosted app", () => {
           summarize: true,
           alwaysSummarize: true,
           timeoutMs: 5_000,
+          formatter: {
+            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+            model: "formatter",
+            timeoutMs: 5_000,
+          },
         },
       }),
     });
@@ -877,14 +864,7 @@ describe("G2 hosted app", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: {
-            enabled: replyBaseline.enabled,
-            baseUrl: replyBaseline.baseUrl,
-            model: replyBaseline.model,
-            timeoutMs: replyBaseline.timeoutMs,
-            disableThinking: replyBaseline.disableThinking,
-          },
-          speech: { enabled: false },
+          speech: { enabled: false, formatter: null },
         }),
       }).catch(() => undefined);
     }
@@ -944,18 +924,6 @@ describe("G2 hosted app", () => {
       speechServer.listen(0, "127.0.0.1", resolve);
     });
     const speechPort = (speechServer.address() as AddressInfo).port;
-    const baseline = await (
-      await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
-        headers: { Authorization: `Bearer ${TOKEN}` },
-      })
-    ).json();
-    const replyBaseline = baseline.data.reply as {
-      enabled: boolean;
-      baseUrl: string;
-      model: string;
-      timeoutMs: number;
-      disableThinking: boolean;
-    };
     const settings = await fetch(`${BASE_URL}/api/v1/settings/assistant`, {
       method: "PUT",
       headers: {
@@ -963,12 +931,6 @@ describe("G2 hosted app", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        reply: {
-          enabled: true,
-          baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
-          model: "formatter",
-          timeoutMs: 5_000,
-        },
         speech: {
           enabled: true,
           baseUrl: `http://127.0.0.1:${speechPort}/v1`,
@@ -978,6 +940,11 @@ describe("G2 hosted app", () => {
           summarize: true,
           alwaysSummarize: true,
           timeoutMs: 5_000,
+          formatter: {
+            baseUrl: `http://127.0.0.1:${formatterPort}/v1`,
+            model: "formatter",
+            timeoutMs: 5_000,
+          },
         },
       }),
     });
@@ -1024,14 +991,7 @@ describe("G2 hosted app", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          reply: {
-            enabled: replyBaseline.enabled,
-            baseUrl: replyBaseline.baseUrl,
-            model: replyBaseline.model,
-            timeoutMs: replyBaseline.timeoutMs,
-            disableThinking: replyBaseline.disableThinking,
-          },
-          speech: { enabled: false },
+          speech: { enabled: false, formatter: null },
         }),
       }).catch(() => undefined);
     }
