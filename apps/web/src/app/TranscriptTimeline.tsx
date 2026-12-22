@@ -31,6 +31,7 @@ import {
   HandoffMessage,
   ShellRow,
   TranscriptMessage,
+  type HandoffAutoStatus,
   type TranscriptItem,
 } from "./TranscriptViews";
 import {
@@ -65,6 +66,7 @@ export type TranscriptActions = {
   openSession(ref: string): void;
   stepOpenChange(ownerID: string, open: boolean): void;
   handoffAuto(handoff: Handoff, value: boolean): void;
+  openHandoffSettings(): void;
 };
 
 export interface TranscriptTimelineProps {
@@ -93,6 +95,7 @@ export interface TranscriptTimelineProps {
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   speechEnabled: boolean;
   handoffBusy?: string;
+  handoffAutoStatus: HandoffAutoStatus;
   /** Expand and highlight a step when the artifacts panel jumps to it. */
   artifactFocus?: { messageId: string; partId: string; token: number };
   /** The scrolling transcript panel. Kept by SessionDetail for its own scroll state. */
@@ -218,7 +221,9 @@ function renderTranscriptItem(
         <HandoffMessage
           handoff={item.handoff}
           autoBusy={props.handoffBusy === item.handoff.id}
+          autoStatus={props.handoffAutoStatus}
           onAutoChange={(value) => actions.handoffAuto(item.handoff, value)}
+          onOpenAutoSettings={actions.openHandoffSettings}
         />
       );
     case "activity":

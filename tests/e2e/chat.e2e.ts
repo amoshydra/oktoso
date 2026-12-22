@@ -6593,6 +6593,172 @@ describe("handoff", () => {
     expect(cancelled.ok()).toBe(true);
   });
 
+  it("explains an inert thread opt-in while automatic replies are off", async () => {
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const off = await page!.request.put(`${BASE_URL}/api/v1/settings/handoffs`, {
+      headers,
+      data: { enabled: false },
+    });
+    expect(off.ok()).toBe(true);
+    const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
+      headers,
+      data: {
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: "Automatic reply gate check.",
+        autoApproveReplies: true,
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const parent = (await created.json()) as { data: { id: string } };
+    const approved = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs/${parent.data.id}/approve`,
+      { headers, data: {} },
+    );
+    expect(approved.ok()).toBe(true);
+    const replied = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,
+      {
+        headers,
+        data: {
+          sourceRef: "desktop-opencode:ses_index",
+          message: "Blocked automatic reply check.",
+        },
+      },
+    );
+    expect(replied.ok()).toBe(true);
+    const reply = (await replied.json()) as {
+      data: { id: string; status: string; autoApprovalReason?: string };
+    };
+    expect(reply.data.status).toBe("pending");
+    expect(reply.data.autoApprovalReason).toBe("Automatic replies are off.");
+    try {
+      await openSession("Fix auth race in gateway");
+      const row = page!
+        .locator('.chat-panel .chat-message.handoff[data-status="sent"]', {
+          hasText: "Automatic reply gate check.",
+        })
+        .last();
+      await row.waitFor({ state: "visible", timeout: 15_000 });
+      await expect
+        .poll(() => row.innerText(), { timeout: 10_000 })
+        .toContain("Reply waiting in Refactor session index");
+      await expect
+        .poll(() => row.innerText(), { timeout: 10_000 })
+        .toContain("Automatic replies are off.");
+      const checkbox = row.getByRole("checkbox", {
+        name: /Auto-send replies in this thread/,
+      });
+      await checkbox.waitFor({ state: "visible", timeout: 10_000 });
+      expect(await checkbox.isChecked()).toBe(true);
+      expect(await checkbox.isDisabled()).toBe(true);
+      await expect(row.innerText()).resolves.toContain(
+        "This thread is opted in, but automatic replies are off.",
+      );
+      await row
+        .getByRole("button", { name: "Open automatic reply settings" })
+        .click();
+      await expect
+        .poll(() => page!.url(), { timeout: 10_000 })
+        .toContain("/settings?section=automation");
+      await page!
+        .getByRole("heading", { name: "Handoffs" })
+        .waitFor({ state: "visible", timeout: 10_000 });
+    } finally {
+      await page!.request.post(
+        `${BASE_URL}/api/v1/handoffs/${reply.data.id}/cancel`,
+        { headers, data: {} },
+      );
+    }
+  });
+
+  it("sends a reply automatically after enabling automatic replies and ticking the thread", async () => {
+    const headers = { Authorization: `Bearer ${TOKEN}` };
+    const enabled = await page!.request.put(
+      `${BASE_URL}/api/v1/settings/handoffs`,
+      {
+        headers,
+        data: {
+          enabled: true,
+          scope: "all",
+          preset: "conservative",
+          delivery: "turn",
+        },
+      },
+    );
+    expect(enabled.ok()).toBe(true);
+    try {
+      const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
+        headers,
+        data: {
+          sourceRef: "desktop-opencode:ses_auth",
+          targetRef: "desktop-opencode:ses_index",
+          message: "Automatic reply toggle check.",
+        },
+      });
+      expect(created.ok()).toBe(true);
+      const parent = (await created.json()) as { data: { id: string } };
+      const approved = await page!.request.post(
+        `${BASE_URL}/api/v1/handoffs/${parent.data.id}/approve`,
+        { headers, data: {} },
+      );
+      expect(approved.ok()).toBe(true);
+      await openSession("Fix auth race in gateway");
+      const row = page!
+        .locator('.chat-panel .chat-message.handoff[data-status="sent"]', {
+          hasText: "Automatic reply toggle check.",
+        })
+        .last();
+      await row.waitFor({ state: "visible", timeout: 15_000 });
+      const checkbox = row.getByRole("checkbox", {
+        name: /Auto-send replies in this thread/,
+      });
+      await checkbox.waitFor({ state: "visible", timeout: 10_000 });
+      await expect
+        .poll(() => checkbox.isDisabled(), { timeout: 10_000 })
+        .toBe(false);
+      expect(await checkbox.isChecked()).toBe(false);
+      await expect(row.innerText()).resolves.toContain(
+        "The global limits still apply.",
+      );
+      const patched = page!.waitForResponse(
+        (response) =>
+          response.url() ===
+            `${BASE_URL}/api/v1/handoffs/${parent.data.id}` &&
+          response.request().method() === "PATCH",
+      );
+      await checkbox.click();
+      expect((await patched).ok()).toBe(true);
+      await expect
+        .poll(() => checkbox.isChecked(), { timeout: 10_000 })
+        .toBe(true);
+      const replied = await page!.request.post(
+        `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,
+        {
+          headers,
+          data: {
+            sourceRef: "desktop-opencode:ses_index",
+            message: "Automatic reply toggle result.",
+          },
+        },
+      );
+      expect(replied.ok()).toBe(true);
+      const reply = (await replied.json()) as {
+        data: { status: string; autoApprovedAt?: number };
+      };
+      expect(reply.data.status).toBe("sent");
+      expect(reply.data.autoApprovedAt).toEqual(expect.any(Number));
+      await expect
+        .poll(() => row.innerText(), { timeout: 10_000 })
+        .toContain("Replied automatically");
+    } finally {
+      await page!.request.put(`${BASE_URL}/api/v1/settings/handoffs`, {
+        headers,
+        data: { enabled: false },
+      });
+    }
+  });
+
   it("auto-approves an opted-in thread and exposes the policy in settings", async () => {
     const headers = { Authorization: `Bearer ${TOKEN}` };
     const enabled = await page!.request.put(

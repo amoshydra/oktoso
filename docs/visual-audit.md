@@ -4943,3 +4943,53 @@ Kokoro, Qwen gender preservation, instruction forwarding to synthesis and
 streaming, and cache-key separation; OpenAPI is regenerated. The voice-output
 e2e suite covers custom preview text, edited-instruction preview, both Resets,
 loading pulse, and capability gating.
+
+## Handoff auto-approval feedback (2026-12-22)
+
+**What changed.** The thread opt-in now reports its effective state instead of
+persisting an inert checkmark:
+
+- The per-thread control lives only on the sent root row, labelled `Auto-send
+  replies in this thread`; the pending proposal card no longer carries it. The
+  checkbox is disabled unless the global automatic-reply policy is `On`. Its
+  note reads `The global limits still apply.` when on, explains `Automatic
+  replies are off` or `paused`, and an already-opted thread says it is opted in
+  while automatic replies are off or paused. An unavailable settings read shows
+  `Automatic reply settings are unavailable.`; loading shows `Checking automatic
+  reply settings…`.
+- When the global policy is Off or Paused, the control pairs with one quiet
+  `Open automatic reply settings` text action that opens Settings → Automation
+  where the Handoffs panel lives. The action is a 44px target on mobile; the
+  disabled checkbox keeps the native control at 18px with reduced opacity.
+- The sent root row now shows the latest reply's automatic state in its 11px
+  reply indicator: `Replied automatically` when the reply was auto-sent, and a
+  second 11px muted reason line under `Reply waiting in <target>` when an auto
+  attempt was blocked (`Automatic replies are off.`, paused, thread not opted
+  in, cooldown, limits, budget, expiry, or unsupported synthetic delivery). The
+  fields ride on the read model (`replyAutoApprovalReason`, `replyAutoApprovedAt`)
+  so they update from the same `handoff.updated` event as the rest of the row.
+- The Settings → Automation → Handoffs note now states that each thread must
+  also be opted in from its handoff row. The static handoff prototype uses the
+  new `Auto-send replies` wording and the same settings note.
+
+No type, spacing, radius, or colour token was added. The new lines reuse the
+existing 11px muted metadata role, `text-button`, surface border, and focus
+grammar.
+
+**Measured.** `pnpm ui:review` against a fixture hub at 1440, 1024, 390, and
+320px in dark and light covered three matrices (chat with global replies off,
+Settings → Automation, chat after an automatic reply): 24 captures clean with
+no horizontal overflow or page errors. Probes confirmed at every width: the
+opted-in running-off checkbox is checked and disabled, the row reads `Reply
+waiting in …` plus `Automatic replies are off.`, the action label is `Open
+automatic reply settings`, the enabled state is editable and checked, and the
+sent row reads `Replied automatically`. The Settings capture's probe read the
+new per-thread opt-in note. The fixture logged one unrelated reply-model probe
+400 on the Settings page because its config has no reply endpoint; the chat
+captures had clean consoles.
+
+**Verification.** Hub service tests cover the propagated pending reason and its
+clearing after manual approval, and the propagated auto-sent timestamp. Chat
+e2e covers the inert opt-in explanation with the settings action and a reply
+auto-sent after the checkbox is enabled and ticked; the existing handoff,
+thread, and settings flows remain covered. OpenAPI reports the contract current.

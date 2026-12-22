@@ -290,7 +290,17 @@ export class HandoffService {
           : latest.status === "failed"
             ? "failed"
             : undefined;
-    return replyState ? { ...handoff, replyState } : handoff;
+    if (!replyState) return handoff;
+    return {
+      ...handoff,
+      replyState,
+      ...(replyState === "pending" && latest.autoApprovalReason
+        ? { replyAutoApprovalReason: latest.autoApprovalReason }
+        : {}),
+      ...(replyState === "sent" && latest.autoApprovedAt
+        ? { replyAutoApprovedAt: latest.autoApprovedAt }
+        : {}),
+    };
   }
 
   /** Exact ID, or a unique 12-character relay code. */

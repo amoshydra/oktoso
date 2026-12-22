@@ -3046,3 +3046,35 @@ check verified all four recent roots visible with the old quiet root behind
 roots visible, recent-child parent visibility, `+N`/`Less` toggling, and chat
 sidebar parity. The full unit suite passes, and typecheck and the prototype
 smoke check pass.
+
+## Handoff auto-approval feedback (2026-12-22)
+
+The handoff auto-approval policy is kept as two keys, but the thread control no
+longer looks active when it cannot act. A thread's `Auto-send replies in this
+thread` checkbox stays on the sent root row only and is disabled while the
+global policy is Off or Paused; the note and a quiet `Open automatic reply
+settings` action explain where to enable it, and an opted-in thread says it is
+opted in while automatic replies are off or paused. When global replies are On
+the note states the global limits still apply.
+
+The source session now carries the same block reason the replying session's
+card has. A pending reply on the sent root shows `Reply waiting in <target>`
+followed by the one-sentence `replyAutoApprovalReason`; an auto-sent reply shows
+`Replied automatically`, and a manual one stays `Replied`. The fields are
+computed in the handoff read model alongside `replyState` and clear when a
+manual approval sends the reply. The Settings → Automation → Handoffs panel
+note states that every thread must also be opted in from its handoff row.
+
+The pending proposal card drops the checkbox and the wording moves from
+`Auto-approve replies` to `Auto-send replies`, since the control governs future
+inbound replies rather than the card it sits under. No new token, route, or
+navigation model was added; the new line reuses the 11px muted metadata role and
+the quiet text action with a 44px mobile target.
+
+The unit service suite and two chat e2e cases cover the off-state explanation,
+the settings action, the enabled toggle, the auto-sent indicator, and reason
+clearing. The `ui:review` fixture matrix reviewed chat off/on and Settings →
+Automation at 1440, 1024, 390, and 320px in dark and light with no horizontal
+overflow or page errors; the 24 captures were clean in the chat views. The
+prototype reflects the new label and settings note, and the OpenAPI contract
+stays current.

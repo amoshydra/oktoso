@@ -95,15 +95,20 @@ export type TranscriptItem =
   | { kind: "handoff"; handoff: Handoff; key: string }
   | { kind: "date"; at: number; key: string };
 
+export type HandoffAutoStatus =
+  | "loading"
+  | "unavailable"
+  | "off"
+  | "paused"
+  | "on";
+
 export function HandoffCard(props: {
   handoff: Handoff;
   draft: string;
   busy: boolean;
-  autoBusy?: boolean;
   onChange: (value: string) => void;
   onSend: () => void;
   onCancel: () => void;
-  onAutoChange?: (value: boolean) => void;
 }) {
   const { handoff } = props;
   const [expanded, setExpanded] = useState(false);
@@ -170,29 +175,6 @@ export function HandoffCard(props: {
       {handoff.evidence ? (
         <p className="handoff-evidence">Evidence: {handoff.evidence}</p>
       ) : null}
-      {!handoff.replyTo && props.onAutoChange ? (
-        <div className="handoff-thread-control">
-          <label className="check-field handoff-auto-check">
-            <input
-              type="checkbox"
-              checked={handoff.autoApproveReplies === true}
-              disabled={props.autoBusy}
-              onChange={(event) =>
-                props.onAutoChange?.(
-                  (event.currentTarget as HTMLInputElement).checked,
-                )
-              }
-            />
-            <span>
-              Auto-approve replies in this thread
-              <span className="form-note">
-                Applies when automatic replies are on. The global limits still
-                apply.
-              </span>
-            </span>
-          </label>
-        </div>
-      ) : null}
       {failed && handoff.error ? (
         <p className="handoff-error" role="alert">
           {handoff.error}
@@ -248,15 +230,35 @@ export function HandoffCard(props: {
 export function HandoffMessage({
   handoff,
   autoBusy,
+  autoStatus = "loading",
   onAutoChange,
+  onOpenAutoSettings,
 }: {
   handoff: Handoff;
   autoBusy?: boolean;
+  autoStatus?: HandoffAutoStatus;
   onAutoChange?: (value: boolean) => void;
+  onOpenAutoSettings?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const longMessage = handoff.message.length > 800;
   const at = handoff.sentAt ?? handoff.updatedAt ?? handoff.createdAt;
+  const autoActive = autoStatus === "on";
+  const autoGloballyOff = autoStatus === "off" || autoStatus === "paused";
+  const autoNote =
+    autoStatus === "on"
+      ? "The global limits still apply."
+      : autoStatus === "off"
+        ? handoff.autoApproveReplies === true
+          ? "This thread is opted in, but automatic replies are off."
+          : "Automatic replies are off. Enable them to opt this thread in."
+        : autoStatus === "paused"
+          ? handoff.autoApproveReplies === true
+            ? "This thread is opted in, but automatic replies are paused."
+            : "Automatic replies are paused."
+          : autoStatus === "unavailable"
+            ? "Automatic reply settings are unavailable."
+            : "Checking automatic reply settings…";
   return (
     <article
       className="chat-message handoff"
@@ -308,13 +310,23 @@ export function HandoffMessage({
             : ""}
         </p>
         {handoff.replyState ? (
-          <p className="handoff-reply-state">
-            {handoff.replyState === "pending"
-              ? `Reply waiting in ${handoff.targetTitle}`
-              : handoff.replyState === "sent"
-                ? "Replied"
-                : "Reply failed"}
-          </p>
+          <>
+            <p className="handoff-reply-state">
+              {handoff.replyState === "pending"
+                ? `Reply waiting in ${handoff.targetTitle}`
+                : handoff.replyState === "sent"
+                  ? handoff.replyAutoApprovedAt
+                    ? "Replied automatically"
+                    : "Replied"
+                  : "Reply failed"}
+            </p>
+            {handoff.replyState === "pending" &&
+            handoff.replyAutoApprovalReason ? (
+              <p className="handoff-reply-reason">
+                {handoff.replyAutoApprovalReason}
+              </p>
+            ) : null}
+          </>
         ) : null}
         {!handoff.replyTo && onAutoChange ? (
           <div className="handoff-thread-control">
@@ -322,19 +334,27 @@ export function HandoffMessage({
               <input
                 type="checkbox"
                 checked={handoff.autoApproveReplies === true}
-                disabled={autoBusy}
+                disabled={autoBusy || !autoActive}
                 onChange={(event) =>
-                  onAutoChange((event.currentTarget as HTMLInputElement).checked)
+                  onAutoChange(
+                    (event.currentTarget as HTMLInputElement).checked,
+                  )
                 }
               />
               <span>
-                Auto-approve replies in this thread
-                <span className="form-note">
-                  Applies when automatic replies are on. The global limits still
-                  apply.
-                </span>
+                Auto-send replies in this thread
+                <span className="form-note">{autoNote}</span>
               </span>
             </label>
+            {autoGloballyOff && onOpenAutoSettings ? (
+              <button
+                className="text-button handoff-reply-action"
+                type="button"
+                onClick={onOpenAutoSettings}
+              >
+                Open automatic reply settings
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

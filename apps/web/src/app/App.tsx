@@ -303,6 +303,7 @@ import {
   mergeHandoffs,
   SessionDetails,
   TranscriptSkeleton,
+  type HandoffAutoStatus,
 } from "./TranscriptViews";
 import {
   TranscriptTimeline,
@@ -1624,6 +1625,9 @@ export function App() {
                     onArtifactCountChange={setArtifactCount}
                     onSessionChange={setActiveSession}
                     onOpenSession={openSession}
+                    onOpenHandoffSettings={() =>
+                      navigate({ name: "settings", section: "automation" })
+                    }
                     attentionID={route.name === "chat" ? route.attention : undefined}
                     messageID={route.name === "chat" ? route.message : undefined}
                     onBack={handleChatBack}
@@ -2226,6 +2230,7 @@ function SessionDetail(props: {
   onArtifactCountChange: (count: number) => void;
   onSessionChange: (session: Session | undefined) => void;
   onOpenSession: (ref: string) => void;
+  onOpenHandoffSettings?: () => void;
   attentionID?: string;
   messageID?: string;
   onBack: () => void;
@@ -2315,6 +2320,8 @@ function SessionDetail(props: {
   const [handoffNotice, setHandoffNotice] = useState("");
   const [handoffAbortNotice, setHandoffAbortNotice] = useState("");
   const [handoffError, setHandoffError] = useState<string>();
+  const [handoffAutoStatus, setHandoffAutoStatus] =
+    useState<HandoffAutoStatus>("loading");
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [queuedOpen, setQueuedOpen] = useState(false);
   const [inboxBusy, setInboxBusy] = useState<string>();
@@ -2590,10 +2597,34 @@ function SessionDetail(props: {
     });
   }, [props.client, props.sessionRef]);
 
+  const loadHandoffAutoStatus = useCallback(async () => {
+    try {
+      const view = await props.client.handoffPolicy();
+      setHandoffAutoStatus(
+        view.policy.enabled ? (view.policy.paused ? "paused" : "on") : "off",
+      );
+    } catch {
+      setHandoffAutoStatus("unavailable");
+    }
+  }, [props.client]);
+
   useEffect(() => {
     if (loading) return;
     void loadHandoffs().catch(() => undefined);
-  }, [loading, loadHandoffs]);
+    void loadHandoffAutoStatus();
+  }, [loading, loadHandoffs, loadHandoffAutoStatus]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadHandoffAutoStatus();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadHandoffAutoStatus]);
 
   const latestHandoffEvent = useMemo(() => {
     let latest: HubEvent | undefined;
@@ -2613,6 +2644,7 @@ function SessionDetail(props: {
   useEffect(() => {
     if (!handoffLiveSeq) return;
     void loadHandoffs().catch(() => undefined);
+    void loadHandoffAutoStatus();
     if (latestHandoffEvent?.type !== "handoff.updated") return;
     const handoff = (latestHandoffEvent.data as { handoff?: Handoff } | undefined)
       ?.handoff;
@@ -2622,7 +2654,7 @@ function SessionDetail(props: {
         ? "Pending handoff cancelled because the session moved on."
         : "Handoff cancelled.",
     );
-  }, [handoffLiveSeq, latestHandoffEvent, loadHandoffs]);
+  }, [handoffLiveSeq, latestHandoffEvent, loadHandoffs, loadHandoffAutoStatus]);
 
   useEffect(() => {
     if (!handoffNotice) return;
@@ -5562,6 +5594,7 @@ function SessionDetail(props: {
       }
     },
     handoffAuto: (handoff, value) => void setHandoffAuto(handoff, value),
+    openHandoffSettings: () => props.onOpenHandoffSettings?.(),
   });
 
   // Stable callbacks for the memoized details panel, same reason.
@@ -5967,6 +6000,7 @@ function SessionDetail(props: {
                   subagentStatus={childStatus}
                   speechEnabled={speechEnabled}
                   handoffBusy={handoffBusy}
+                  handoffAutoStatus={handoffAutoStatus}
                   {...(artifactFocus ? { artifactFocus } : {})}
                   scrollerRef={transcriptRef}
                   followBottom={atBottom && !stepPanelOpen}
@@ -6056,10 +6090,6 @@ function SessionDetail(props: {
                       handoff={handoff}
                       draft={handoffDrafts[handoff.id] ?? handoff.message}
                       busy={handoffBusy === handoff.id}
-                      autoBusy={handoffBusy === handoff.id}
-                      onAutoChange={(value) =>
-                        void setHandoffAuto(handoff, value)
-                      }
                       onChange={(value) =>
                         setHandoffDrafts((current) => ({
                           ...current,

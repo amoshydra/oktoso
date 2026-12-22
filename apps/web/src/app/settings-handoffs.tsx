@@ -198,8 +198,9 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
               <span>
                 Auto-approve replies
                 <span className="form-note">
-                  Text replies in question threads only. Manual approvals and
-                  task handoffs always wait for you.
+                  Text replies in question threads only. Each thread must also
+                  be opted in from its handoff row. Manual approvals and task
+                  handoffs always wait for you.
                 </span>
               </span>
             </label>

@@ -10978,6 +10978,21 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   margin-top: 2px;
 }
 
+.handoff-auto-check input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.handoff-reply-action {
+  padding: 0;
+}
+
+@media (max-width: 760px) {
+  .handoff-reply-action {
+    min-height: 44px;
+  }
+}
+
 .handoff-auto-badge {
   display: inline-flex;
   align-items: center;
@@ -11198,6 +11213,14 @@ html[data-theme="light"] .agent-activity [data-kind="tool"] { --kind: #8a6a2f; }
   margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-xs);
+}
+
+.handoff-reply-reason {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .handoff-capture-warning {

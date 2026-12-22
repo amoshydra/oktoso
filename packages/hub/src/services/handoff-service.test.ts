@@ -615,6 +615,11 @@ describe("HandoffService automatic replies", () => {
       autoApprovalReason: "Automatic replies are off.",
     });
     expect(reply.autoApprovedAt).toBeUndefined();
+    expect(service.get(parent.id)).toMatchObject({
+      replyState: "pending",
+      replyAutoApprovalReason: "Automatic replies are off.",
+    });
+    expect(service.get(parent.id)?.replyAutoApprovedAt).toBeUndefined();
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -640,6 +645,11 @@ describe("HandoffService automatic replies", () => {
     expect(reply.status).toBe("sent");
     expect(reply.autoApprovedAt).toBe(1_000);
     expect(reply.autoApprovalReason).toBeUndefined();
+    expect(service.get(parent.id)).toMatchObject({
+      replyState: "sent",
+      replyAutoApprovedAt: 1_000,
+    });
+    expect(service.get(parent.id)?.replyAutoApprovalReason).toBeUndefined();
     expect(send).toHaveBeenLastCalledWith(
       source.ref,
       {
@@ -843,10 +853,16 @@ describe("HandoffService automatic replies", () => {
     });
     const second = await service.reply(parent.id, { message: "Second." });
     expect(second.autoApprovalReason).toContain("Cooldown");
+    expect(service.get(parent.id)?.replyAutoApprovalReason).toContain(
+      "Cooldown",
+    );
     const manual = await service.approve(second.id);
     expect(manual.status).toBe("sent");
     expect(manual.autoApprovedAt).toBeUndefined();
     expect(manual.autoApprovalReason).toBeUndefined();
+    expect(service.get(parent.id)).toMatchObject({ replyState: "sent" });
+    expect(service.get(parent.id)?.replyAutoApprovedAt).toBeUndefined();
+    expect(service.get(parent.id)?.replyAutoApprovalReason).toBeUndefined();
 
     await service.updatePolicy({
       ...autoPolicy,

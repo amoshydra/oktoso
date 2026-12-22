@@ -60,6 +60,10 @@ export const zHandoff = z.object({
   expectsReply: z.boolean().optional(),
   /** Computed for a sent turn: whether its latest reply is pending/sent. */
   replyState: z.enum(["pending", "sent", "failed"]).optional(),
+  /** Computed for a sent root: the latest reply's automatic-approval blocker. */
+  replyAutoApprovalReason: z.string().max(500).optional(),
+  /** Computed for a sent root: the latest reply was sent automatically. */
+  replyAutoApprovedAt: z.number().int().nonnegative().optional(),
   /** Set only when the hub sent this row without owner approval. */
   autoApprovedAt: z.number().int().nonnegative().optional(),
   /** Why an automatic attempt waited for the owner. */
