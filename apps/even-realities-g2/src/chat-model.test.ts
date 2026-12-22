@@ -126,6 +126,29 @@ describe("G2 chat model", () => {
     ).toEqual({ offset: 0, newBelow: false });
   });
 
+  it("adds image lines that map to renderable image refs", () => {
+    const build = buildChat([
+      {
+        ...message("a1", "assistant", ""),
+        parts: [
+          {
+            type: "file",
+            name: "screenshot.png",
+            mimeType: "image/png",
+            url: "/api/v1/media/shot.png",
+          },
+        ],
+      },
+    ]);
+    expect(build.lines).toEqual(["ASSISTANT", "IMAGE · screenshot.png", ""]);
+    const imageID = build.lineImages[1];
+    expect(imageID).toBe("a1:image:0");
+    expect(imageID ? build.images[imageID]?.url : undefined).toBe(
+      "/api/v1/media/shot.png",
+    );
+    expect(build.lineImages[0]).toBeUndefined();
+  });
+
   it("summarizes agent activity", () => {
     expect(
       activityForMessages([

@@ -4,6 +4,8 @@ import {
   AudioInputSource,
   CreateStartUpPageContainer,
   EvenAppBridge,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
   MenuContainerProperty,
   MenuItemProperty,
   RebuildPageContainer,
@@ -56,6 +58,8 @@ import {
   nextViewport,
   type ChatBuild,
 } from "./chat-model";
+import { photoOverlay } from "./g2-image";
+import { imageForViewport, messageImageRefs, type ChatImage } from "./image-model";
 import {
   batchStepAfter,
   buildAnswerMetadata,
@@ -101,7 +105,15 @@ import {
   turnErrorText,
   type FailureInfo,
 } from "./failure";
-import { listPage, markerPage, minimalPage, textPage } from "./layout";
+import {
+  CHAT_IMAGE_BOTTOM_ID,
+  CHAT_IMAGE_TOP_ID,
+  chatImageOverlayPage,
+  listPage,
+  markerPage,
+  minimalPage,
+  textPage,
+} from "./layout";
 import {
   forgetPendingSend,
   loadPendingSends,
@@ -192,9 +204,12 @@ interface AppState {
   sessionProject?: string;
   sessionParentRef?: string;
   sessionStatus?: Session["status"];
+  sessionDirectory?: string;
   chatMessages: Message[];
   chatLines: string[];
   chatLineMessages: number[];
+  chatLineImages: Array<string | undefined>;
+  chatImages: Record<string, ChatImage>;
   chatMessageCount: number;
   chatOffset: number;
   chatNewBelow: boolean;
@@ -272,6 +287,8 @@ const state: AppState = {
   chatMessages: [],
   chatLines: [],
   chatLineMessages: [],
+  chatLineImages: [],
+  chatImages: {},
   chatMessageCount: 0,
   chatOffset: 0,
   chatNewBelow: false,
@@ -437,6 +454,13 @@ let questionRefreshRef: string | undefined;
 let questionRefreshForce = false;
 let chatUpdateInFlight = false;
 let chatUpdateQueued = false;
+const chatImageCache = new Map<string, Uint8Array[]>();
+let chatImageCurrent: ChatImage | undefined;
+let chatImagePhase: "none" | "loading" | "ready" | "error" = "none";
+let chatImageTiles: Uint8Array[] | undefined;
+let chatImageSequence = 0;
+let previewImageTiles: Uint8Array[] | undefined;
+let previewImageURLs: string[] = [];
 let eventController: AbortController | undefined;
 let eventStreamOpen = false;
 let connectionPaused = false;
@@ -517,6 +541,10 @@ const glassesPreviewHeader = byId<HTMLPreElement>("glass-preview-header");
 const glassesPreviewBody = byId<HTMLPreElement>("glass-preview-body");
 const glassesPreviewList = byId<HTMLDivElement>("glass-preview-list");
 const glassesPreviewFooter = byId<HTMLPreElement>("glass-preview-footer");
+const glassesPreviewImage = byId<HTMLDivElement>("glass-preview-image");
+const glassesPreviewImageLabel = byId<HTMLSpanElement>("glass-preview-image-label");
+const glassesPreviewImageTop = byId<HTMLImageElement>("glass-preview-image-top");
+const glassesPreviewImageBottom = byId<HTMLImageElement>("glass-preview-image-bottom");
 const glassesControlStatus = byId<HTMLParagraphElement>("glasses-control-status");
 const glassesControlPanel = byId<HTMLElement>("glasses-control");
 const glassesExpand = byId<HTMLButtonElement>("glasses-expand");
@@ -1673,9 +1701,13 @@ function clearCurrentSession(): void {
   state.sessionProject = undefined;
   state.sessionParentRef = undefined;
   state.sessionStatus = undefined;
+  state.sessionDirectory = undefined;
+  endChatImageOverlay();
   state.chatMessages = [];
   state.chatLines = [];
   state.chatLineMessages = [];
+  state.chatLineImages = [];
+  state.chatImages = {};
   state.chatMessageCount = 0;
   state.chatOffset = 0;
   state.chatActivity = "";
@@ -2733,6 +2765,8 @@ async function openChat(
   state.sessionProject = undefined;
   state.sessionParentRef = undefined;
   state.sessionStatus = undefined;
+  state.sessionDirectory = undefined;
+  endChatImageOverlay();
   if (!phoneComposePinned) {
     phoneComposeRef = ref;
     phoneComposeTitle = title;
@@ -2748,6 +2782,8 @@ async function openChat(
   state.chatMessages = [];
   state.chatLines = [];
   state.chatLineMessages = [];
+  state.chatLineImages = [];
+  state.chatImages = {};
   state.chatMessageCount = 0;
   state.chatOffset = 0;
   state.chatNewBelow = false;
@@ -2802,6 +2838,7 @@ async function openChat(
       state.sessionProject = session.project;
       state.sessionParentRef = session.parentRef;
       state.sessionStatus = session.status;
+      state.sessionDirectory = session.directory;
       persistCurrent();
       if (state.screen === "chat") render();
     })
@@ -3750,6 +3787,8 @@ async function loadChat(quiet: boolean): Promise<void> {
     const built = buildChat(state.chatMessages);
     state.chatLines = built.lines;
     state.chatLineMessages = built.lineMessages;
+    state.chatLineImages = built.lineImages;
+    state.chatImages = built.images;
     state.chatMessageCount = built.messageCount;
     state.chatActivity = activityForMessages(state.chatMessages);
     noteActivityChange(previousActivity);
@@ -3851,6 +3890,8 @@ function applyLiveMessages(messages: Message[]): void {
   const built = buildChat(state.chatMessages);
   state.chatLines = built.lines;
   state.chatLineMessages = built.lineMessages;
+  state.chatLineImages = built.lineImages;
+  state.chatImages = built.images;
   state.chatMessageCount = built.messageCount;
   state.chatActivity = activityForMessages(state.chatMessages);
   noteActivityChange(previousActivity);
@@ -3914,12 +3955,20 @@ async function loadMessagesAfter(
 }
 
 function hasReadableText(messages: Message[]): boolean {
-  return messages.some((message) =>
-    message.parts.some((part) => part.type === "text" && part.text.trim()),
+  return messages.some(
+    (message) =>
+      message.parts.some(
+        (part) => part.type === "text" && part.text.trim(),
+      ) || messageImageRefs(message).length > 0,
   );
 }
 
-function chatView(): { header: string; body: string; footer: string } {
+function chatView(): {
+  header: string;
+  body: string;
+  footer: string;
+  image?: ChatImage;
+} {
   const total = state.chatLines.length;
   const maxOffset = Math.max(0, total - CHAT_VISIBLE_LINES);
   const offset = Math.min(Math.max(0, state.chatOffset), maxOffset);
@@ -3985,6 +4034,12 @@ function chatView(): { header: string; body: string; footer: string } {
   const withHint =
     base.length + 3 + hint.length <= 60 ? `${base} · ${hint}` : base;
   const footer = clampLine(withHint, 60);
+  const image = imageForViewport(
+    state.chatLineImages,
+    state.chatImages,
+    offset,
+    CHAT_VISIBLE_LINES,
+  );
   return {
     header: sessionHeader({
       parentRef: state.sessionParentRef,
@@ -3993,7 +4048,208 @@ function chatView(): { header: string; body: string; footer: string } {
     }),
     body: visible.join("\n"),
     footer,
+    ...(image ? { image } : {}),
   };
+}
+
+async function fetchChatImage(image: ChatImage): Promise<Blob> {
+  if (image.url.startsWith("data:image/")) {
+    const response = await fetch(image.url);
+    if (!response.ok) throw new Error("Image data could not be read.");
+    return response.blob();
+  }
+  if (!client) throw new Error("Not connected.");
+  if (image.url.startsWith("/api/v1/media/")) {
+    return client.media(image.url);
+  }
+  if (/^https?:\/\//i.test(image.url)) {
+    const providerID = sessionProviderID();
+    if (providerID) return client.attachment(providerID, image.url);
+    const response = await fetch(image.url);
+    if (!response.ok) throw new Error(`Image returned HTTP ${response.status}.`);
+    return response.blob();
+  }
+  if (state.sessionRef && state.sessionDirectory) {
+    return client.sessionFile(state.sessionRef, image.url);
+  }
+  throw new Error("Image source unavailable.");
+}
+
+function cacheChatImageTiles(image: ChatImage, tiles: Uint8Array[]): void {
+  if (chatImageCache.size >= 8) {
+    const oldest = chatImageCache.keys().next().value;
+    if (oldest) chatImageCache.delete(oldest);
+  }
+  chatImageCache.set(image.url, tiles);
+}
+
+function releasePreviewImage(): void {
+  for (const url of previewImageURLs) URL.revokeObjectURL(url);
+  previewImageURLs = [];
+  previewImageTiles = undefined;
+}
+
+function syncPreviewImage(): void {
+  const active =
+    state.screen === "chat" &&
+    chatImageCurrent !== undefined &&
+    chatImagePhase !== "none";
+  if (!active) {
+    glassesPreviewImage.hidden = true;
+    releasePreviewImage();
+    return;
+  }
+  glassesPreviewImage.hidden = false;
+  if (chatImagePhase === "ready" && chatImageTiles) {
+    if (previewImageTiles !== chatImageTiles) {
+      releasePreviewImage();
+      previewImageURLs = chatImageTiles.map((tile) =>
+        URL.createObjectURL(
+          new Blob([tile as unknown as BlobPart], { type: "image/png" }),
+        ),
+      );
+      previewImageTiles = chatImageTiles;
+    }
+    glassesPreviewImageLabel.hidden = true;
+    glassesPreviewImageTop.src = previewImageURLs[0] ?? "";
+    glassesPreviewImageBottom.src = previewImageURLs[1] ?? "";
+    glassesPreviewImageTop.hidden = false;
+    glassesPreviewImageBottom.hidden = false;
+    return;
+  }
+  glassesPreviewImageTop.hidden = true;
+  glassesPreviewImageBottom.hidden = true;
+  glassesPreviewImageLabel.hidden = false;
+  glassesPreviewImageLabel.textContent =
+    chatImagePhase === "error" ? "Image unavailable" : "Loading image…";
+}
+
+function endChatImageOverlay(): void {
+  chatImageSequence += 1;
+  chatImageCurrent = undefined;
+  chatImagePhase = "none";
+  chatImageTiles = undefined;
+}
+
+async function pushChatImageTiles(
+  tiles: Uint8Array[],
+  sequence: number,
+): Promise<void> {
+  if (!bridge) return;
+  const containers = [
+    { id: CHAT_IMAGE_TOP_ID, name: "image-top" },
+    { id: CHAT_IMAGE_BOTTOM_ID, name: "image-bottom" },
+  ];
+  for (let index = 0; index < tiles.length; index += 1) {
+    if (
+      sequence !== chatImageSequence ||
+      state.screen !== "chat" ||
+      !chatImageCurrent
+    ) {
+      return;
+    }
+    const container = containers[index];
+    if (!container) return;
+    const result = await bridge.updateImageRawData(
+      new ImageRawDataUpdate({
+        containerID: container.id,
+        containerName: container.name,
+        imageData: tiles[index]!,
+      }),
+    );
+    if (result !== ImageRawDataUpdateResult.success) {
+      log(`Chat image tile ${index}: ${result}`);
+    }
+  }
+  syncPreviewImage();
+}
+
+function paintChatImagePage(
+  view: ReturnType<typeof chatView>,
+  image: ChatImage,
+  sequence: number,
+  status?: string,
+): void {
+  const page = chatImageOverlayPage({
+    header: view.header,
+    body: view.body,
+    footer: view.footer,
+    ...(status !== undefined ? { status } : {}),
+  });
+  setPreview(view.header, view.body, view.footer);
+  syncPreviewImage();
+  void showPage(page)
+    .then(() => {
+      if (
+        status !== undefined ||
+        sequence !== chatImageSequence ||
+        state.screen !== "chat" ||
+        chatImageCurrent?.id !== image.id ||
+        !chatImageTiles
+      ) {
+        return;
+      }
+      return pushChatImageTiles(chatImageTiles, sequence);
+    })
+    .catch((error) => log(`Chat image paint failed: ${errorMessage(error)}`));
+}
+
+async function loadChatImage(
+  image: ChatImage,
+  sequence: number,
+): Promise<void> {
+  try {
+    const blob = await fetchChatImage(image);
+    const tiles = await photoOverlay(blob);
+    if (
+      sequence !== chatImageSequence ||
+      state.screen !== "chat" ||
+      chatImageCurrent?.id !== image.id
+    ) {
+      return;
+    }
+    cacheChatImageTiles(image, tiles);
+    chatImageTiles = tiles;
+    chatImagePhase = "ready";
+    const view = chatView();
+    if (view.image?.id === image.id) {
+      paintChatImagePage(view, image, sequence);
+    } else {
+      render();
+    }
+  } catch (error) {
+    if (
+      sequence !== chatImageSequence ||
+      state.screen !== "chat" ||
+      chatImageCurrent?.id !== image.id
+    ) {
+      return;
+    }
+    chatImagePhase = "error";
+    chatImageTiles = undefined;
+    const view = chatView();
+    paintChatImagePage(view, image, sequence, "Image unavailable");
+    log(`Chat image failed: ${errorMessage(error)}`);
+  }
+}
+
+function startChatImage(
+  view: ReturnType<typeof chatView>,
+  image: ChatImage,
+): void {
+  const sequence = ++chatImageSequence;
+  chatImageCurrent = image;
+  const cached = chatImageCache.get(image.url);
+  if (cached) {
+    chatImageTiles = cached;
+    chatImagePhase = "ready";
+    paintChatImagePage(view, image, sequence);
+    return;
+  }
+  chatImageTiles = undefined;
+  chatImagePhase = "loading";
+  paintChatImagePage(view, image, sequence, "Loading image…");
+  void loadChatImage(image, sequence);
 }
 
 async function updateChatView(): Promise<void> {
@@ -4011,10 +4267,18 @@ async function updateChatView(): Promise<void> {
     chatUpdateQueued = true;
     return;
   }
+  const nextImage = chatView().image;
+  if ((nextImage?.id ?? undefined) !== chatImageCurrent?.id) {
+    // The visible window crossed an image line: rebuilding swaps the layout.
+    render();
+    return;
+  }
   chatUpdateInFlight = true;
   try {
     const view = chatView();
-    if (!setPreview(view.header, view.body, view.footer)) return;
+    const previewChanged = setPreview(view.header, view.body, view.footer);
+    syncPreviewImage();
+    if (!previewChanged) return;
     // Streaming changes the body far more often than the footer. Writing only
     // the container that changed halves the BLE traffic of a live turn.
     if (view.body !== lastChatBody) {
@@ -5392,6 +5656,7 @@ function render(): void {
   if (paintedScreen !== state.screen) lastGlassSignature = "";
   if (menuSignature(menuEntries()) !== paintedMenu) lastGlassSignature = "";
   paintedScreen = state.screen;
+  if (state.screen !== "chat") endChatImageOverlay();
   updatePhoneQuestion();
   updatePhoneState();
   if (!client) {
@@ -5742,9 +6007,33 @@ function render(): void {
       return;
     }
     const view = chatView();
+    if (view.image) {
+      if (chatImageCurrent?.id !== view.image.id || chatImagePhase === "none") {
+        startChatImage(view, view.image);
+      } else {
+        const status =
+          chatImagePhase === "ready"
+            ? undefined
+            : chatImagePhase === "error"
+              ? "Image unavailable"
+              : "Loading image…";
+        paintChatImagePage(view, view.image, chatImageSequence, status);
+      }
+      return;
+    }
+    const hadOverlay =
+      chatImageCurrent !== undefined || chatImagePhase !== "none";
+    endChatImageOverlay();
+    if (hadOverlay) {
+      setPreview(view.header, view.body, view.footer);
+      syncPreviewImage();
+      void showPage(textPage(view.body, view.footer, view.header));
+      return;
+    }
     if (setPreview(view.header, view.body, view.footer)) {
       void showPage(textPage(view.body, view.footer, view.header));
     }
+    syncPreviewImage();
     return;
   }
   if (state.screen === "interrupt-confirm") {
@@ -5868,6 +6157,7 @@ function setPreview(
     glassesPreviewList.hidden = true;
     previewSelection.textContent = "No list selection";
   }
+  syncPreviewImage();
   return true;
 }
 

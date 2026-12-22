@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  chatImageOverlayPage,
   FOOTER_Y,
   GLASS_HEIGHT,
   GLASS_WIDTH,
@@ -23,6 +24,7 @@ function assertInsideGlass(page: ReturnType<typeof textPage>): void {
   for (const container of [
     ...(page.textObject ?? []),
     ...(page.listObject ?? []),
+    ...(page.imageObject ?? []),
   ]) {
     expect(container.xPosition ?? 0).toBeGreaterThanOrEqual(0);
     expect(container.yPosition ?? 0).toBeGreaterThanOrEqual(0);
@@ -120,5 +122,36 @@ describe("G2 frame layout", () => {
     expect(page.textObject?.[0]?.isEventCapture).toBe(1);
     expect(page.textObject?.[0]?.yPosition).toBe(38);
     assertInsideGlass(page);
+  });
+
+  it("lays out the two-tile chat image overlay on the right half", () => {
+    const ready = chatImageOverlayPage({
+      header: "SESSION",
+      body: "ASSISTANT\nIMAGE",
+      footer: "Tap reply",
+    });
+    expect(ready.imageObject).toHaveLength(2);
+    expect(ready.imageObject?.map((image) => image.width)).toEqual([288, 288]);
+    expect(ready.imageObject?.map((image) => image.height)).toEqual([144, 144]);
+    expect(ready.imageObject?.map((image) => image.xPosition)).toEqual([288, 288]);
+    expect(ready.imageObject?.map((image) => image.yPosition)).toEqual([0, 144]);
+    expect(captures(ready)).toBe(1);
+    assertInsideGlass(ready);
+    const zOrders = [
+      ...(ready.textObject ?? []),
+      ...(ready.imageObject ?? []),
+    ].map((container) => container.zOrderIndex);
+    expect(new Set(zOrders).size).toBe(zOrders.length);
+
+    const loading = chatImageOverlayPage({
+      header: "SESSION",
+      body: "ASSISTANT\nIMAGE",
+      footer: "Tap reply",
+      status: "Loading image…",
+    });
+    expect(loading.imageObject ?? []).toHaveLength(0);
+    expect(loading.textObject?.[0]?.zOrderIndex).toBe(0);
+    expect(captures(loading)).toBe(1);
+    assertInsideGlass(loading);
   });
 });

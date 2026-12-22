@@ -85,6 +85,12 @@ does not expose.
 - Several rapid swipes accelerate within a 500 ms window: `1, 1, 2, 2, 4` lines.
 - Newlines and paragraph breaks are preserved. Multiple spaces within a line are
   collapsed.
+- Image parts, Markdown images, and images inside tool outputs become `IMAGE`
+  transcript lines; when an image line is inside the visible six-line window,
+  the newest visible image renders in the right-half 288×288 overlay (two
+  stacked 288×144 tiles). The transcript text stays full width underneath; the
+  phone preview mirrors the image or its loading/unavailable status. Scrolling
+  the image line out removes the overlay.
 - The footer is one line. The 42 px footer container fits one line at G2 type
   size, so it prioritizes `? Answer` or `Tap reply`, then the line range,
   readable-message range, compact agent activity, non-live connection state,

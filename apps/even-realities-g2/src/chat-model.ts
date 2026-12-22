@@ -1,5 +1,6 @@
 import type { Message } from "@amoshydra/oktoso-contracts";
-import { plainTextForGlass, wrapText } from "@amoshydra/oktoso-wearable-core";
+import { clampLine, plainTextForGlass, wrapText } from "@amoshydra/oktoso-wearable-core";
+import { chatImagesForMessage, type ChatImage } from "./image-model";
 
 export interface ChatBuild {
   lines: string[];
@@ -7,6 +8,9 @@ export interface ChatBuild {
   messageStarts: Record<string, number>;
   messageCount: number;
   latestMessageStart: number;
+  /** Image id per line (undefined for text and blank lines). */
+  lineImages: Array<string | undefined>;
+  images: Record<string, ChatImage>;
 }
 
 export interface ChatViewport {
@@ -22,11 +26,15 @@ export function buildChat(messages: Message[]): ChatBuild {
       messageStarts: {},
       messageCount: 0,
       latestMessageStart: 0,
+      lineImages: [undefined],
+      images: {},
     };
   }
 
   const lines: string[] = [];
   const lineMessages: number[] = [];
+  const lineImages: Array<string | undefined> = [];
+  const images: Record<string, ChatImage> = {};
   const messageStarts: Record<string, number> = {};
   let messageCount = 0;
   let latestMessageStart = 0;
@@ -38,18 +46,28 @@ export function buildChat(messages: Message[]): ChatBuild {
         .map((part) => part.text)
         .join("\n"),
     ).trim();
-    if (!text) continue;
+    const messageImages = chatImagesForMessage(message);
+    if (!text && messageImages.length === 0) continue;
     const messageIndex = messageCount;
     messageCount += 1;
     const messageStart = lines.length;
     messageStarts[message.id] = messageStart;
     latestMessageStart = messageStart;
-    const push = (line: string) => {
+    const push = (line: string, imageID?: string) => {
       lines.push(line);
       lineMessages.push(messageIndex);
+      lineImages.push(imageID);
     };
     push(message.role.toUpperCase());
     for (const line of wrapText(text, 52, Number.MAX_SAFE_INTEGER)) push(line);
+    for (const image of messageImages) {
+      images[image.id] = image;
+      const generic = /^image(?:\s+\d+)?$/i.test(image.name.trim());
+      push(
+        generic ? "IMAGE" : clampLine(`IMAGE · ${image.name}`, 52),
+        image.id,
+      );
+    }
     push("");
   }
 
@@ -60,6 +78,8 @@ export function buildChat(messages: Message[]): ChatBuild {
       messageStarts: {},
       messageCount: 0,
       latestMessageStart: 0,
+      lineImages: [undefined],
+      images: {},
     };
   }
 
@@ -69,6 +89,8 @@ export function buildChat(messages: Message[]): ChatBuild {
     messageStarts,
     messageCount,
     latestMessageStart,
+    lineImages,
+    images,
   };
 }
 

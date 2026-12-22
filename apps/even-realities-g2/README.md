@@ -56,7 +56,8 @@ longer replies, and phone-side question forms.
   to open it; swipe up or down; double-tap to go back. Up / Down / Select / Back
   remain for precision. Every list is an app-owned marker list: the SDK's native
   list selection is host-owned, so the glasses render text rows with a `›`
-  marker. The body holds six lines and stays fixed while the marker moves; it
+  marker. Image overlays from the chat mirror as locked images in the right
+  half; loading and unavailable states show their label. The body holds six lines and stays fixed while the marker moves; it
   shifts one row only when the marker crosses the top or bottom edge. Marker
   moves update the body in place. The visible body does not capture input: a
   one-line capture container owns the gestures, so the firmware never scrolls
@@ -119,7 +120,13 @@ longer replies, and phone-side question forms.
   `Back` returns. Every single answer therefore takes two taps, like a batch.
 - **Chat** — six-line viewport, compact prioritized footer with line/message
   position, agent activity, stream state, and `? Answer` / `Tap reply`; SSE
-  updates, read markers, and incremental message streaming. The pending
+  updates, read markers, and incremental message streaming. Image references in
+  file parts, Markdown, and tool outputs become `IMAGE` transcript lines and a
+  right-half image overlay (two stacked 288×144 tiles): static images download
+  in full, hub `/api/v1/media/…` references come through the authenticated
+  client, and animated/video stickers use a still thumbnail when available.
+  Scrolling the image line out of the six-line window clears the overlay; the
+  phone preview mirrors loading, ready, and unavailable states. The pending
   question is re-read when a `question` tool call appears or the turn stops, so
   the footer cannot keep saying `Tap reply` after the agent asked something.
 - **Replies** — canned and model-assisted reply options, numbered choices, voice,

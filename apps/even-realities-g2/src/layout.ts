@@ -1,4 +1,5 @@
 import {
+  ImageContainerProperty,
   ListContainerProperty,
   ListItemContainerProperty,
   RebuildPageContainer,
@@ -87,6 +88,123 @@ export function textPage(
     }),
   ];
   return new RebuildPageContainer({ containerTotalNum: 3, textObject: texts });
+}
+
+export const CHAT_IMAGE_X = 288;
+export const CHAT_IMAGE_WIDTH = 288;
+export const CHAT_IMAGE_TILE_HEIGHT = 144;
+export const CHAT_IMAGE_TOP_ID = 4;
+export const CHAT_IMAGE_BOTTOM_ID = 5;
+export const CHAT_IMAGE_STATUS_ID = 6;
+
+/**
+ * The chat transcript with a right-half image overlay.
+ *
+ * The six-line body keeps its full width and container IDs so incremental
+ * text updates work unchanged; two stacked 288x144 image tiles sit above the
+ * text's right half via z-order. While an image loads (or fails) a small text
+ * container in the same right half carries the status instead.
+ */
+export function chatImageOverlayPage(options: {
+  header: string;
+  body: string;
+  footer: string;
+  status?: string;
+}): RebuildPageContainer {
+  const { header, body, footer, status } = options;
+  const texts = [
+    new TextContainerProperty({
+      xPosition: 0,
+      yPosition: 0,
+      width: GLASS_WIDTH,
+      height: 36,
+      borderWidth: 0,
+      borderColor: 5,
+      borderRadius: 0,
+      paddingLength: 4,
+      containerID: 1,
+      containerName: "header",
+      isEventCapture: 0,
+      zOrderIndex: 0,
+      content: header,
+    }),
+    new TextContainerProperty({
+      xPosition: 0,
+      yPosition: 38,
+      width: GLASS_WIDTH,
+      height: 204,
+      borderWidth: 0,
+      borderColor: 5,
+      borderRadius: 4,
+      paddingLength: 4,
+      containerID: 2,
+      containerName: "body",
+      isEventCapture: 1,
+      zOrderIndex: 1,
+      content: body,
+    }),
+    new TextContainerProperty({
+      xPosition: 0,
+      yPosition: FOOTER_Y,
+      width: GLASS_WIDTH,
+      height: FOOTER_HEIGHT,
+      borderWidth: 0,
+      borderColor: 5,
+      borderRadius: 0,
+      paddingLength: 4,
+      containerID: 3,
+      containerName: "footer",
+      isEventCapture: 0,
+      zOrderIndex: 2,
+      content: footer,
+    }),
+  ];
+  const images: ImageContainerProperty[] = [];
+  if (status !== undefined) {
+    texts.push(
+      new TextContainerProperty({
+        xPosition: CHAT_IMAGE_X,
+        yPosition: 114,
+        width: CHAT_IMAGE_WIDTH,
+        height: 60,
+        borderWidth: 0,
+        borderColor: 5,
+        borderRadius: 4,
+        paddingLength: 8,
+        containerID: CHAT_IMAGE_STATUS_ID,
+        containerName: "image-status",
+        isEventCapture: 0,
+        zOrderIndex: 3,
+        content: status,
+      }),
+    );
+  } else {
+    images.push(
+      new ImageContainerProperty({
+        xPosition: CHAT_IMAGE_X,
+        yPosition: 0,
+        width: CHAT_IMAGE_WIDTH,
+        height: CHAT_IMAGE_TILE_HEIGHT,
+        containerID: CHAT_IMAGE_TOP_ID,
+        containerName: "image-top",
+        zOrderIndex: 4,
+      }),
+      new ImageContainerProperty({
+        xPosition: CHAT_IMAGE_X,
+        yPosition: CHAT_IMAGE_TILE_HEIGHT,
+        width: CHAT_IMAGE_WIDTH,
+        height: CHAT_IMAGE_TILE_HEIGHT,
+        containerID: CHAT_IMAGE_BOTTOM_ID,
+        containerName: "image-bottom",
+        zOrderIndex: 5,
+      }),
+    );
+  }
+  return new RebuildPageContainer({
+    containerTotalNum: texts.length + images.length,
+    textObject: texts,
+    ...(images.length > 0 ? { imageObject: images } : {}),
+  });
 }
 
 /**

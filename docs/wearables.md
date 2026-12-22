@@ -165,7 +165,7 @@ Settings are hub-owned. API keys are write-only from the browser and are not ret
 
 The current Even Hub SDK exposes click, double-click, scroll, foreground/background, and IMU events. It does not expose a hold/long-press event, so contextual menus use normal actions or the phone surface.
 
-The display is 576×288 monochrome and container-based. The app uses text/list containers with partial text upgrades where possible; it does not draw arbitrary pixels.
+The display is 576×288 monochrome and container-based. The app uses text/list containers with partial text upgrades where possible and image containers (288×144 tiles, up to four per page) for transcript image overlays.
 
 ## Future devices
 
