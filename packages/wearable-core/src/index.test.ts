@@ -55,8 +55,8 @@ describe("wearable core", () => {
   });
 
   it("only accelerates after several rapid swipes", () => {
-    expect([0, 1, 2, 3, 4, 10].map(chatScrollStep)).toEqual([
-      1, 1, 2, 2, 4, 4,
+    expect([0, 1, 2, 3, 4, 5, 10].map(chatScrollStep)).toEqual([
+      1, 1, 2, 2, 4, 8, 8,
     ]);
   });
 

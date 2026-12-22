@@ -120,7 +120,7 @@ Event stream
   `type`/`sent`/`voice`/loading screens. The footer is never a button.
 - Chat is six lines. A tap on the body opens Answer, Reply, or the `SESSION`
   action list depending on the gate; scroll moves lines.
-- Chat scroll acceleration is `1, 1, 2, 2, 4` within a 500 ms window.
+- Chat scroll acceleration is `1, 1, 2, 2, 4, 8` within a 500 ms window.
 - The transcript stays put while streaming unless the reader is at the bottom;
   then it follows. `New below` marks unseen messages.
 - Read markers are hub-backed; opening a chat marks it read.

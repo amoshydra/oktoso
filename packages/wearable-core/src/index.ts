@@ -105,6 +105,7 @@ export function frameSignature(
 }
 
 export function chatScrollStep(burst: number): number {
+  if (burst >= 5) return 8;
   if (burst >= 4) return 4;
   if (burst >= 2) return 2;
   return 1;

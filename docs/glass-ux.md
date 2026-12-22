@@ -92,7 +92,7 @@ does not expose.
   Otherwise the position is preserved and the footer shows `New below`.
 - Scrolling to the bottom clears the unseen-message marker.
 - Slow swipes move one line.
-- Several rapid swipes accelerate within a 500 ms window: `1, 1, 2, 2, 4` lines.
+- Several rapid swipes accelerate within a 500 ms window: `1, 1, 2, 2, 4, 8` lines.
 - Newlines and paragraph breaks are preserved. Multiple spaces within a line are
   collapsed.
 - Image parts, Markdown images, and images inside tool outputs become `IMAGE`

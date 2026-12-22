@@ -4375,11 +4375,11 @@ function scrollChat(direction: -1 | 1): void {
   const now = Date.now();
   chatScrollBurst =
     now - lastChatScrollAt <= CHAT_SCROLL_BURST_MS
-      ? Math.min(chatScrollBurst + 1, 4)
+      ? Math.min(chatScrollBurst + 1, 5)
       : 0;
   lastChatScrollAt = now;
   // Require several rapid swipes before accelerating. Deliberate reading
-  // stays line-by-line; the fastest step is four lines, not a full page.
+  // stays line-by-line; the fastest step is eight lines, not a full page.
   moveChatLine(direction * chatScrollStep(chatScrollBurst));
 }
 

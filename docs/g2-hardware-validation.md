@@ -103,7 +103,7 @@ input handling time and the last page rebuild time.
 | I5 | Double tap on an error screen. | Back still works. |
 | I6 | Long-press the temple or ring. | No hidden action; the app does not depend on long-press. |
 | I7 | Swipe slowly through a chat. | One line per swipe. |
-| I8 | Swipe four times quickly. | Acceleration caps at four lines: `1, 1, 2, 2, 4`. |
+| I8 | Swipe repeatedly quickly. | Acceleration caps at eight lines: `1, 1, 2, 2, 4, 8`. |
 | I9 | Tap a footer hint. | Nothing happens; the footer is not a capture target. |
 
 Targets on hardware:
