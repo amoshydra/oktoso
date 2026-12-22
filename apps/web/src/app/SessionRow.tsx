@@ -80,12 +80,17 @@ function timeAndAttention(props: SessionRowProps) {
 }
 
 function folderTitle(props: SessionRowProps) {
+  const archived =
+    props.session.archived || props.session.workspace?.state === "archived";
   return (
     <span className="session-row-exp-titleline">
       <span className="session-row-exp-titlewrap">
         <strong className="session-row-exp-title">
           {rowTitle(props.session)}
         </strong>
+        {archived ? (
+          <span className="session-archived-tag">Archived</span>
+        ) : null}
       </span>
     </span>
   );
