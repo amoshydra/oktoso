@@ -2585,6 +2585,11 @@ describe("composer layout", () => {
       expect(overflow.sheet, `${width}px sheet`).toBeLessThanOrEqual(0);
     }
     await page!.setViewportSize({ width: 1280, height: 900 });
+    // Crossing from the phone sheet to the desktop layout dismisses it by
+    // design; reopen before changing the selection.
+    await sheet.waitFor({ state: "hidden", timeout: 3_000 });
+    await chip.click();
+    await sheet.waitFor({ timeout: 3_000 });
 
     const selectionResponse = page!
       .waitForResponse(
