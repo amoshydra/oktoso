@@ -255,6 +255,76 @@ async function transcriptText(ref: string): Promise<string> {
     .join("\n");
 }
 
+/** Wait until the hub publishes a user message event for a session. */
+async function waitForHubMessageEvent(
+  sessionRef: string,
+  text: string,
+  afterSeq: number,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(
+      `${BASE_URL}/api/v1/events?after=${afterSeq}&heartbeat=30000`,
+      {
+        headers: {
+          Accept: "text/event-stream",
+          Authorization: `Bearer ${TOKEN}`,
+        },
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok || !response.body) {
+      throw new Error(`Hub event stream failed with HTTP ${response.status}`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        boundary = buffer.indexOf("\n\n");
+        const payload = block
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim())
+          .join("\n");
+        if (!payload) continue;
+        const event = JSON.parse(payload) as {
+          type?: string;
+          sessionRef?: string;
+          data?: {
+            message?: {
+              role?: string;
+              sessionRef?: string;
+              parts?: Array<{ type?: string; text?: string }>;
+            };
+          };
+        };
+        if (event.type !== "message.created") continue;
+        const message = event.data?.message;
+        if (!message || message.role !== "user") continue;
+        if ((event.sessionRef ?? message.sessionRef) !== sessionRef) continue;
+        const content = (message.parts ?? [])
+          .filter((part) => part.type === "text")
+          .map((part) => part.text ?? "")
+          .join("\n");
+        if (content.includes(text)) return;
+      }
+    }
+    throw new Error("Hub event stream closed before the message arrived");
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 async function clearSessionHistory(): Promise<void> {
   await page!.request.delete(
     `${BASE_URL}/api/v1/sessions/${encodeURIComponent("desktop-opencode:ses_auth")}/draft`,
@@ -6664,11 +6734,23 @@ describe("handoff", () => {
     });
     expect(created.ok()).toBe(true);
     const parent = (await created.json()) as { data: { id: string } };
+    const health = (await (
+      await page!.request.get(`${BASE_URL}/api/v1/health`)
+    ).json()) as { eventSeq: number };
+    const delivered = waitForHubMessageEvent(
+      "desktop-opencode:ses_index",
+      "Automatic reply gate check.",
+      health.eventSeq,
+    );
     const approved = await page!.request.post(
       `${BASE_URL}/api/v1/handoffs/${parent.data.id}/approve`,
       { headers, data: {} },
     );
     expect(approved.ok()).toBe(true);
+    // Let the hub process the outgoing handoff as a new user turn in the
+    // target before the reply is proposed there; otherwise the stale-turn
+    // check can cancel the fresh reply depending on provider event timing.
+    await delivered;
     const replied = await page!.request.post(
       `${BASE_URL}/api/v1/handoffs/${parent.data.id}/reply`,
       {
