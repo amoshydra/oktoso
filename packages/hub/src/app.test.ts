@@ -2893,7 +2893,14 @@ describe("hub app", () => {
   });
 
   it("lists and resolves provider attention", async () => {
-    const { app, eventBus } = await createTestApp();
+    const { app, eventBus, sessions } = await createTestApp();
+    // Keep the unread fixture independent of earlier tests: the seeded
+    // OpenCode sessions already have blocking permission/question attention.
+    await sessions.create({
+      providerID: "desktop-opencode",
+      title: "Unread fixture session",
+      directory: "/home/me/oktoso",
+    });
     const headers = { Authorization: `Bearer ${token}` };
 
     const listResponse = await app.request("/api/v1/attention", { headers });

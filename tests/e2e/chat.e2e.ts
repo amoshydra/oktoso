@@ -14,6 +14,7 @@ import {
 } from "playwright";
 import {
   createFakeProviderServer,
+  resetFakeProviderState,
   type FakeProviderServer,
 } from "@amoshydra/oktoso-testing";
 
@@ -23,6 +24,8 @@ const BASE_URL = `http://127.0.0.1:${HUB_PORT}`;
 
 let providers: FakeProviderServer[] = [];
 let root: string | undefined;
+let configPath: string | undefined;
+let configBody: string | undefined;
 let hub: ChildProcess | undefined;
 let browser: Browser | undefined;
 let context: BrowserContext | undefined;
@@ -39,6 +42,56 @@ async function waitForHealth(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error("The E2E hub did not become healthy");
+}
+
+async function startHub(): Promise<void> {
+  if (!configPath || !configBody) {
+    throw new Error("The E2E hub config is not ready");
+  }
+  await writeFile(configPath, configBody, { mode: 0o600 });
+  hub = spawn(process.execPath, ["dist/hub.js", "--config", configPath], {
+    env: {
+      ...process.env,
+      HUB_TUI: "0",
+      HUB_PAIRING_PROMPT: "0",
+      LOG_LEVEL: "error",
+    },
+    stdio: "ignore",
+  });
+  await waitForHealth();
+}
+
+async function stopHub(): Promise<void> {
+  const current = hub;
+  hub = undefined;
+  if (!current || current.exitCode !== null || current.signalCode !== null) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      current.kill("SIGKILL");
+      finish();
+    }, 5_000);
+    current.once("exit", finish);
+    current.kill("SIGTERM");
+    if (current.exitCode !== null || current.signalCode !== null) finish();
+  });
+}
+
+/** Tests share the real hub binary; reset its disk state per test so handoffs
+ * and settings from one scenario cannot alter another scenario's transcript. */
+async function resetHubState(): Promise<void> {
+  await stopHub();
+  if (!root) throw new Error("The E2E root is not ready");
+  await rm(join(root, "data"), { recursive: true, force: true });
+  await startHub();
 }
 
 function escapeRegExp(value: string): string {
@@ -221,63 +274,49 @@ beforeAll(async () => {
     createFakeProviderServer({ kind: "hermes", port: 0 }),
   ]);
   root = await mkdtemp(join(tmpdir(), "oktoso-e2e-"));
-  const configPath = join(root, "hub.config.json");
-  await writeFile(
-    configPath,
-    JSON.stringify(
-      {
-        host: "127.0.0.1",
-        port: HUB_PORT,
-        token: TOKEN,
-        dataDir: join(root, "data"),
-        automation: { enabled: true },
-        providers: [
-          {
-            id: "desktop-opencode",
-            type: "opencode",
-            name: "Desktop OpenCode",
-            baseUrl: providers[0]!.url,
-            auth: {
-              kind: "basic",
-              username: "opencode",
-              password: "e2e-password",
-            },
-            enabled: true,
+  configPath = join(root, "hub.config.json");
+  configBody = `${JSON.stringify(
+    {
+      host: "127.0.0.1",
+      port: HUB_PORT,
+      token: TOKEN,
+      dataDir: join(root, "data"),
+      automation: { enabled: true },
+      providers: [
+        {
+          id: "desktop-opencode",
+          type: "opencode",
+          name: "Desktop OpenCode",
+          baseUrl: providers[0]!.url,
+          auth: {
+            kind: "basic",
+            username: "opencode",
+            password: "e2e-password",
           },
-          {
-            id: "openwebui",
-            type: "openwebui",
-            name: "Open WebUI",
-            baseUrl: providers[1]!.url,
-            auth: { kind: "bearer", token: "e2e-token" },
-            enabled: true,
-          },
-          {
-            id: "rpi-hermes",
-            type: "hermes",
-            name: "Hermes",
-            baseUrl: providers[2]!.url,
-            auth: { kind: "bearer", token: "e2e-token" },
-            enabled: true,
-          },
-        ],
-      },
-      null,
-      2,
-    ),
-    { mode: 0o600 },
-  );
-
-  hub = spawn(process.execPath, ["dist/hub.js", "--config", configPath], {
-    env: {
-      ...process.env,
-      HUB_TUI: "0",
-      HUB_PAIRING_PROMPT: "0",
-      LOG_LEVEL: "error",
+          enabled: true,
+        },
+        {
+          id: "openwebui",
+          type: "openwebui",
+          name: "Open WebUI",
+          baseUrl: providers[1]!.url,
+          auth: { kind: "bearer", token: "e2e-token" },
+          enabled: true,
+        },
+        {
+          id: "rpi-hermes",
+          type: "hermes",
+          name: "Hermes",
+          baseUrl: providers[2]!.url,
+          auth: { kind: "bearer", token: "e2e-token" },
+          enabled: true,
+        },
+      ],
     },
-    stdio: "ignore",
-  });
-  await waitForHealth();
+    null,
+    2,
+  )}\n`;
+  await startHub();
   browser = await chromium.launch({
     headless: true,
     args: ["--host-resolver-rules=MAP oktoso.insecure 127.0.0.1"],
@@ -286,13 +325,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  hub?.kill("SIGTERM");
+  await stopHub();
   await Promise.all(providers.map((provider) => provider.close()));
   if (root) await rm(root, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
   if (!browser) throw new Error("The E2E browser is not ready");
+  await resetHubState();
+  resetFakeProviderState();
   // The production shell registers a service worker. A worker can serve a
   // request without passing through page.route, which makes route-driven
   // fixtures flaky on slower runners. Keep every test on the network.
@@ -1156,12 +1197,17 @@ describe("chat sending", () => {
   it("shows Open WebUI folders and sends an attachment", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     await page.getByRole("button", { name: "Sessions" }).click();
-    const row = page
+    const folder = page
+      .locator(".session-folder-group")
+      .filter({ hasText: "Fake Open WebUI chat" })
+      .first();
+    await folder.waitFor({ timeout: 15_000 });
+    expect(await folder.locator(".session-folder-path").first().textContent())
+      .toContain("Research");
+    const row = folder
       .locator(".session-list-item")
       .filter({ hasText: "Fake Open WebUI chat" })
       .first();
-    await row.waitFor({ timeout: 15_000 });
-    expect(await row.textContent()).toContain("Research");
     await row.click();
     await page.locator(".chat-composer textarea").waitFor();
 
@@ -5613,7 +5659,9 @@ describe("session lineage", () => {
       })
       .first();
     await forkRow.waitFor({ timeout: 15_000 });
-    expect(await forkRow.locator(".session-fork-tag").count()).toBe(1);
+    // Folder rows keep the shared title grammar and do not repeat lineage tags;
+    // Details owns the fork badge.
+    expect(await forkRow.locator(".session-fork-tag").count()).toBe(0);
   });
 
   it("orders subagents first and uses type icons without depth text", async () => {
@@ -5949,12 +5997,12 @@ describe("automation settings", () => {
 describe("transcript loading", () => {
   async function backToSessions(): Promise<void> {
     await page!.getByRole("button", { name: "Sessions" }).first().click();
-    await page!.locator(".session-list").waitFor({ timeout: 10_000 });
+    await page!.locator(".sessions-panel").waitFor({ timeout: 10_000 });
   }
 
   async function newSession(title: string, prompt: string): Promise<void> {
     await page!.getByRole("button", { name: "Sessions" }).first().click();
-    await page!.locator(".session-list").waitFor({ timeout: 10_000 });
+    await page!.locator(".sessions-panel").waitFor({ timeout: 10_000 });
     await page!.getByRole("button", { name: "New session" }).click();
     await page!.getByRole("heading", { name: "New session" }).waitFor();
     await page!.getByLabel("Title").fill(title);
@@ -7308,19 +7356,21 @@ describe("sessions unread", () => {
     await current.getByRole("button", { name: "Sessions", exact: true }).click();
     const panel = current.locator(".sessions-panel");
     await panel.waitFor({ timeout: 10_000 });
-    const group = panel.locator(".session-unread-group");
-    await group.waitFor({ timeout: 15_000 });
-
+    const groups = panel.locator(".session-folder-group");
+    await groups.first().waitFor({ timeout: 15_000 });
+    await expect(panel.locator(".panel-head p").innerText()).resolves.toContain(
+      "by folder",
+    );
     expect(
-      await group.locator(".session-unread-count").innerText(),
-    ).toBe("2");
+      await groups.locator(".session-folder-path").allInnerTexts(),
+    ).toEqual(["oktoso", "oktoso-api", "Product"]);
     expect(
-      await group
-        .locator(".session-list-item:visible .session-list-main strong")
-        .allInnerTexts(),
-    ).toEqual(["Refactor session index", "Q4 planning"]);
+      await panel
+        .locator(".session-folder-group .session-list-item.unread")
+        .count(),
+    ).toBe(2);
     expect(
-      await group.locator(".session-unread-dot:visible").count(),
+      await panel.locator(".session-list-item .session-unread-dot:visible").count(),
     ).toBe(2);
 
     const readRow = panel.locator(".session-list-item", {
@@ -7329,17 +7379,12 @@ describe("sessions unread", () => {
     await readRow.waitFor({ timeout: 15_000 });
     expect(await readRow.locator(".session-unread-dot").count()).toBe(0);
 
-    const titles = await panel
-      .locator(".session-list-item:visible .session-list-main strong")
-      .allInnerTexts();
-    expect(titles.indexOf("Refactor session index")).toBeLessThan(
-      titles.indexOf("Fix auth race in gateway"),
-    );
-    await expect(panel.locator(".panel-head p").innerText()).resolves.toContain(
-      "unread first, then newest",
-    );
-
-    const unreadColor = await group
+    const unreadRow = panel.locator(".session-list-item", {
+      hasText: "Refactor session index",
+    });
+    await unreadRow.waitFor({ timeout: 15_000 });
+    expect(await unreadRow.locator(".session-unread-dot").count()).toBe(1);
+    const unreadColor = await unreadRow
       .locator(".session-list-time .mono")
       .first()
       .evaluate((node) => getComputedStyle(node).color);
@@ -7351,7 +7396,7 @@ describe("sessions unread", () => {
     const scope = panel.getByRole("group", { name: "Session scope" });
     await scope.getByRole("button", { name: "Root", exact: true }).click();
     await expect(
-      group
+      panel
         .locator(".session-list-item", { hasText: "Refactor session index" })
         .innerText(),
     ).resolves.toContain("Unread");
@@ -7812,7 +7857,7 @@ describe("windowed transcript", () => {
 
   it("locates an artifact step in an offscreen virtualized row", async () => {
     const fixture = await installWindowTranscriptFixture(260, {
-      artifactAt: 101,
+      artifactAt: 221,
     });
     try {
       await page!.setViewportSize({ width: 1440, height: 900 });
@@ -7826,7 +7871,7 @@ describe("windowed transcript", () => {
           ),
         )
         .toBeLessThan(80);
-      const targetKey = "activity:msg_window_101_a";
+      const targetKey = "activity:msg_window_221_a";
       await expect(
         page!.locator(`.chat-row[data-transcript-key="${targetKey}"]`).count(),
       ).resolves.toBe(0);

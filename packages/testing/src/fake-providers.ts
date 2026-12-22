@@ -39,6 +39,14 @@ interface FakeOpenCodeSession {
   location: { directory: string };
 }
 
+/**
+ * Session metadata is anchored to process start so the 24h folder preview
+ * never hides the fixtures in tests. Message and tool timestamps stay fixed
+ * where tests assert their exact values.
+ */
+const FIXTURE_NOW = Date.now();
+const FIXTURE_SESSION_CREATED = FIXTURE_NOW - 180_000;
+
 const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
   {
     id: "ses_auth",
@@ -48,7 +56,12 @@ const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
     cost: 0.42,
     tokens: { input: 12500, output: 1200, reasoning: 800, cache: { read: 0, write: 0 } },
     outcome: "succeeded",
-    time: { created: 1_792_970_000_000, updated: 1_792_970_180_000, idle: 1_792_970_170_000, viewed: 1_792_970_175_000 },
+    time: {
+      created: FIXTURE_SESSION_CREATED,
+      updated: FIXTURE_SESSION_CREATED + 180_000,
+      idle: FIXTURE_SESSION_CREATED + 170_000,
+      viewed: FIXTURE_SESSION_CREATED + 175_000,
+    },
     title: "Fix auth race in gateway",
     location: { directory: "/home/me/oktoso" },
   },
@@ -60,7 +73,11 @@ const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
     cost: 0.18,
     tokens: { input: 8200, output: 700, reasoning: 250, cache: { read: 0, write: 0 } },
     outcome: "succeeded",
-    time: { created: 1_792_968_000_000, updated: 1_792_968_900_000, idle: 1_792_968_890_000 },
+    time: {
+      created: FIXTURE_SESSION_CREATED - 1_280_000,
+      updated: FIXTURE_SESSION_CREATED - 380_000,
+      idle: FIXTURE_SESSION_CREATED - 390_000,
+    },
     title: "Refactor session index",
     location: { directory: "/home/me/oktoso-api" },
   },
@@ -72,11 +89,17 @@ const OPENCODE_SESSIONS: FakeOpenCodeSession[] = [
     cost: 0.07,
     tokens: { input: 3900, output: 300, reasoning: 100, cache: { read: 0, write: 0 } },
     outcome: "failed",
-    time: { created: 1_792_960_000_000, updated: 1_792_960_300_000, idle: 1_792_960_290_000, viewed: 1_792_960_295_000 },
+    time: {
+      created: FIXTURE_SESSION_CREATED - 9_880_000,
+      updated: FIXTURE_SESSION_CREATED - 9_580_000,
+      idle: FIXTURE_SESSION_CREATED - 9_590_000,
+      viewed: FIXTURE_SESSION_CREATED - 9_585_000,
+    },
     title: "Port hub to Rust",
     location: { directory: "/home/me/oktoso" },
   },
 ];
+const INITIAL_OPENCODE_SESSIONS = structuredClone(OPENCODE_SESSIONS);
 
 let fakeForkSequence = 0;
 
@@ -144,7 +167,10 @@ const OPENCODE_ARCHIVED_SESSIONS: FakeOpenCodeSession[] = [
     id: "ses_workspace_missing",
     projectID: "project-oktoso",
     title: "Recover a removed checkout",
-    time: { created: 1_792_950_000_000, updated: 1_792_950_100_000 },
+    time: {
+      created: FIXTURE_SESSION_CREATED - 20_100_000,
+      updated: FIXTURE_SESSION_CREATED - 20_000_000,
+    },
     location: { directory: FAKE_MISSING_DIRECTORY },
   },
 ];
@@ -935,6 +961,15 @@ function streamHermesRun(
 
 export function resetFakeProviderState(): void {
   seedHermes();
+  OPENCODE_SESSIONS.splice(
+    0,
+    OPENCODE_SESSIONS.length,
+    ...structuredClone(INITIAL_OPENCODE_SESSIONS),
+  );
+  for (const key of Object.keys(OWUI_CHATS)) OWUI_CHATS.delete(key);
+  for (const [key, chat] of INITIAL_OWUI_CHATS) {
+    OWUI_CHATS.set(key, structuredClone(chat));
+  }
   for (const key of Object.keys(OPENCODE_MESSAGES)) {
     delete OPENCODE_MESSAGES[key];
   }
@@ -1164,6 +1199,9 @@ const OWUI_CHATS = new Map<string, FakeOwuiChat>([
     }),
   ],
 ]);
+const INITIAL_OWUI_CHATS = [...OWUI_CHATS.entries()].map(
+  ([key, chat]) => [key, structuredClone(chat)] as const,
+);
 
 function owuiSummary(chat: FakeOwuiChat): Record<string, unknown> {
   return {
