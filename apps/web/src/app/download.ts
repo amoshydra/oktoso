@@ -2,11 +2,16 @@ import type { HubClient } from "@amoshydra/oktoso-client";
 
 export async function downloadAttachment(
   client: HubClient,
-  providerID: string,
+  providerID: string | undefined,
   url: string,
   name: string,
 ): Promise<void> {
-  const blob = await client.attachment(providerID, url);
+  if (!url.startsWith("/api/v1/media/") && !providerID) {
+    throw new Error("This provider cannot open the attachment");
+  }
+  const blob = url.startsWith("/api/v1/media/")
+    ? await client.media(url)
+    : await client.attachment(providerID!, url);
   saveBlob(blob, name);
 }
 

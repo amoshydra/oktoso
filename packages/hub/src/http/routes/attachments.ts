@@ -48,6 +48,16 @@ export function registerAttachmentRoutes(
     return c.body(null, 204);
   });
 
+  app.get("/api/v1/media/:id", async (c) => {
+    const { data, mimeType } = await store.readMedia(c.req.param("id"));
+    return c.body(data as Uint8Array<ArrayBuffer>, 200, {
+      "Content-Type": mimeType,
+      "Content-Length": String(data.byteLength),
+      "Cache-Control": "private, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
   app.get("/api/v1/attachments", async (c) => {
     const providerID = c.req.query("provider");
     const url = c.req.query("url");

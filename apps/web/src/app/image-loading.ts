@@ -155,11 +155,14 @@ export function useLazyImageSource(
       resolved.sessionPath && resource.sessionRef
         ? resolved.sessionPath
         : undefined;
-    const cacheKey = sessionPath
-      ? `session:${resource.sessionRef}:${sessionPath}`
-      : resource.providerID
-        ? `attachment:${resource.providerID}:${resolved.url ?? url}`
-        : undefined;
+    const mediaURL = resolved.media ? resolved.url : undefined;
+    const cacheKey = mediaURL
+      ? `media:${mediaURL}`
+      : sessionPath
+        ? `session:${resource.sessionRef}:${sessionPath}`
+        : resource.providerID
+          ? `attachment:${resource.providerID}:${resolved.url ?? url}`
+          : undefined;
     if (cacheKey) {
       const cached = cachedSource(cacheKey);
       if (cached) {
@@ -173,7 +176,9 @@ export function useLazyImageSource(
       if (cancelled) return;
       try {
         let blob: Blob;
-        if (sessionPath && resource.sessionRef) {
+        if (mediaURL) {
+          blob = await client.media(mediaURL);
+        } else if (sessionPath && resource.sessionRef) {
           blob = await client.sessionFile(resource.sessionRef, sessionPath);
         } else if (resource.providerID) {
           blob = await client.attachment(
@@ -199,6 +204,7 @@ export function useLazyImageSource(
     direct,
     enabled,
     resolved.attachment,
+    resolved.media,
     resolved.sessionPath,
     resolved.url,
     resource.providerID,

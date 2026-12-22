@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -23,6 +23,27 @@ const ALLOWED_TYPES = new Set([
 ]);
 
 const SAFE_ID = /^att_[a-f0-9-]{36}$/;
+
+const MEDIA_EXTENSION_BY_MIME: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/svg+xml": "svg",
+};
+
+const MEDIA_MIME_BY_EXTENSION: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+};
+
+const SAFE_MEDIA_ID = /^[a-f0-9]{64}\.(png|jpg|gif|webp|avif|svg)$/;
 
 export interface AttachmentInput {
   name: string;
@@ -127,6 +148,48 @@ export class AttachmentStore {
     ]);
   }
 
+  /**
+   * Store an image read from a transcript tool output once, keyed by content.
+   * Large base64 screenshots stay out of message JSON and load lazily.
+   */
+  async stageMedia(
+    data: Uint8Array,
+    mimeType: string,
+  ): Promise<string | undefined> {
+    const normalized = normalizeMime(mimeType);
+    const extension = MEDIA_EXTENSION_BY_MIME[normalized];
+    if (!extension || data.byteLength === 0) return undefined;
+    const hash = createHash("sha256").update(data).digest("hex");
+    const id = `${hash}.${extension}`;
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    try {
+      await writeFile(this.mediaPath(id), data, {
+        mode: 0o600,
+        flag: "wx",
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    return id;
+  }
+
+  async readMedia(
+    id: string,
+  ): Promise<{ data: Uint8Array; mimeType: string }> {
+    if (!SAFE_MEDIA_ID.test(id)) throw notFound("Media not found");
+    const extension = id.split(".").at(-1) ?? "";
+    const mimeType = MEDIA_MIME_BY_EXTENSION[extension];
+    if (!mimeType) throw notFound("Media not found");
+    try {
+      return {
+        data: new Uint8Array(await readFile(this.mediaPath(id))),
+        mimeType,
+      };
+    } catch {
+      throw notFound("Media not found");
+    }
+  }
+
   async sweep(force = false): Promise<void> {
     const now = this.now();
     if (!force && now - this.lastSweep < 5 * 60 * 1_000) return;
@@ -164,6 +227,10 @@ export class AttachmentStore {
 
   private metaPath(id: string): string {
     return join(this.root, `${id}.json`);
+  }
+
+  private mediaPath(id: string): string {
+    return join(this.root, `media-${id}`);
   }
 }
 

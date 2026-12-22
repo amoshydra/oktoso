@@ -37,6 +37,7 @@ import type { EventBus } from "./event-bus";
 import type { Logger } from "../lib/logger";
 import type { StateStore, WorkspaceArchive } from "@amoshydra/oktoso-storage";
 import type { AttachmentStore } from "./attachment-store";
+import { compactMessagePage } from "./message-media";
 import type { TranscriptCacheService } from "./transcript-cache";
 import type { ProviderRegistry } from "./provider-registry";
 import {
@@ -883,7 +884,9 @@ export class SessionService {
         });
       });
     }
-    return page;
+    return this.attachments
+      ? compactMessagePage(page, this.attachments)
+      : page;
   }
 
   /**

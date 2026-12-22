@@ -73,6 +73,8 @@ export interface ResolvedResource {
   url?: string;
   sessionPath?: string;
   attachment: boolean;
+  /** A hub-hosted transcript image fetched through the authenticated client. */
+  media?: boolean;
 }
 
 /**
@@ -157,6 +159,10 @@ export function resolveSessionResource(
 ): ResolvedResource {
   const raw = value?.trim();
   if (!raw) return { attachment: false };
+
+  if (raw.startsWith("/api/v1/media/")) {
+    return { url: raw, attachment: true, media: true };
+  }
 
   if (
     context.providerType === "opencode" &&

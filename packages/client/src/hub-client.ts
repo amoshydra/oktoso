@@ -444,6 +444,14 @@ export class HubClient {
     return this.blob(`/api/v1/attachments?${params.toString()}`);
   }
 
+  /** Fetch a content-addressed transcript image from the hub's media store. */
+  async media(url: string): Promise<Blob> {
+    const path = url.startsWith("/api/v1/media/")
+      ? url
+      : `/api/v1/media/${encodeURIComponent(url)}`;
+    return this.blob(path);
+  }
+
   /**
    * Read a file from a session's working directory.
    *

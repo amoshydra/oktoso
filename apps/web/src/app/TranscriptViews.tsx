@@ -3080,7 +3080,7 @@ function MediaPlayer(props: {
       setFailed(false);
       return;
     }
-    if (!props.providerID) {
+    if (!props.providerID && !props.url.startsWith("/api/v1/media/")) {
       setFailed(true);
       return;
     }
@@ -3089,8 +3089,10 @@ function MediaPlayer(props: {
     let objectURL: string | undefined;
     setSrc(undefined);
     setFailed(false);
-    void props.client
-      .attachment(props.providerID, props.url)
+    const request = props.url.startsWith("/api/v1/media/")
+      ? props.client.media(props.url)
+      : props.client.attachment(props.providerID!, props.url);
+    void request
       .then((blob) => {
         if (cancelled) return;
         objectURL = URL.createObjectURL(blob);
@@ -3172,7 +3174,7 @@ export function AttachmentImage(props: {
       setFailed(false);
       return;
     }
-    if (!props.providerID) {
+    if (!props.providerID && !props.url.startsWith("/api/v1/media/")) {
       setFailed(true);
       return;
     }
@@ -3182,8 +3184,10 @@ export function AttachmentImage(props: {
     setSource(undefined);
     setFailed(false);
 
-    void props.client
-      .attachment(props.providerID, props.url)
+    const request = props.url.startsWith("/api/v1/media/")
+      ? props.client.media(props.url)
+      : props.client.attachment(props.providerID!, props.url);
+    void request
       .then((blob) => {
         if (cancelled) return;
         objectURL = URL.createObjectURL(blob);
@@ -3286,7 +3290,7 @@ function AttachmentButton(props: {
       window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    if (!providerID) {
+    if (!providerID && !url.startsWith("/api/v1/media/")) {
       setError("This provider cannot open the attachment");
       return;
     }
