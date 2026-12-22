@@ -163,7 +163,9 @@ Settings are hub-owned. API keys are write-only from the browser and are not ret
 | Swipe | move/scroll/page |
 | R1 double tap | back/deny where applicable |
 
-The current Even Hub SDK exposes click, double-click, scroll, foreground/background, and IMU events. It does not expose a hold/long-press event, so contextual menus use normal actions or the phone surface.
+The current Even Hub SDK exposes click, double-click, scroll, foreground/background, and IMU events. It does not expose a hold/long-press event, so contextual menus use normal actions or the phone surface. The app handles foreground exit/enter by invalidating its paint cache and repainting on return.
+
+When loaded through the Even G2 Plugin Loader, the app detects the loader's `?even_loader=1` parameter or proxy/session flag. It paints the first page with `rebuildPageContainer` because the host plugin session already holds the loader's containers, returns to the loader on Home Back (also exposed as a phone **Back to loader** button), and keeps the standard `shutDownPageContainer(1)` exit dialog for direct Even Hub launches.
 
 The display is 576×288 monochrome and container-based. The app uses text/list containers with partial text upgrades where possible and image containers (288×144 tiles, up to four per page) for transcript image overlays.
 

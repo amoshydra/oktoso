@@ -136,6 +136,12 @@ import {
 } from "./device";
 import { landingScreen, type LaunchSourceName } from "./launch";
 import {
+  LOADER_PROXY_FLAG,
+  LOADER_SESSION_FLAG,
+  loaderContext,
+  rootBackAction,
+} from "./plugin-loader";
+import {
   pcmBytes,
   pcmChunksToWav,
   orderReplyOptions,
@@ -435,6 +441,16 @@ let suppressPreviewClickUntil = 0;
 let previewGesture: { x: number; y: number; pointerId: number } | undefined;
 let glassesExpanded = false;
 let lastGlassSignature = "";
+/**
+ * Whether this webview has already established a page in the host session.
+ * A Plugin Loader launch and a foreground return both start with a page that
+ * the host already holds, so the first write must replace it instead of
+ * calling createStartUpPageContainer a second time.
+ */
+let pageReady = false;
+let pageMayAlreadyExist = false;
+let leavingToLoader = false;
+let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 // Page rebuilds run one at a time. Two renders started close together can
 // otherwise finish out of order, leaving the older page on the glass while the
 // app state already moved on.
@@ -483,6 +499,36 @@ const liveMessages = new LiveBatcher<Message>(
   600,
 );
 const RELOADED = new URL(window.location.href).searchParams.has("reload");
+const PLUGIN_LOADER = (() => {
+  let storedFlag: string | null = null;
+  try {
+    storedFlag = sessionStorage.getItem(LOADER_SESSION_FLAG);
+  } catch {
+    // Storage may be unavailable in a locked-down webview.
+  }
+  const proxyFlag = Boolean(
+    (window as unknown as Record<string, unknown>)[LOADER_PROXY_FLAG],
+  );
+  const context = loaderContext({
+    href: window.location.href,
+    storedFlag,
+    proxyFlag,
+  });
+  try {
+    if (context.viaLoader) sessionStorage.setItem(LOADER_SESSION_FLAG, "1");
+  } catch {
+    // The URL flag still covers this load.
+  }
+  if (context.cleanedHref) {
+    try {
+      history.replaceState(history.state, "", context.cleanedHref);
+    } catch {
+      // Leaving the parameter in the URL is harmless.
+    }
+  }
+  return context;
+})();
+pageMayAlreadyExist = PLUGIN_LOADER.viaLoader;
 let launchSource: LaunchSourceName | undefined;
 let device: GlassesSnapshot = {};
 let deviceKnown = false;
@@ -524,6 +570,7 @@ const phoneQuestionStatus = byId<HTMLDivElement>("phone-question-status");
 const connection = byId<HTMLSpanElement>("connection");
 const lede = byId<HTMLParagraphElement>("bridge-lede");
 const connectionStatus = byId<HTMLDivElement>("connection-status");
+const backToLoaderButton = byId<HTMLButtonElement>("back-to-loader");
 const pairingCodeInput = byId<HTMLInputElement>("pairing-code");
 const pairButton = byId<HTMLButtonElement>("pair");
 const pairScan = byId<HTMLButtonElement>("pair-scan");
@@ -5335,7 +5382,76 @@ function back(): void {
   if (state.screen === "pending") {
     state.screen = "home";
     render();
+    return;
   }
+  if (state.screen === "home" || state.screen === "pairing") {
+    leaveRoot();
+  }
+}
+
+/**
+ * Root Back: return to the Plugin Loader when it opened this page, otherwise
+ * open the Even system exit confirmation required for a normal launch.
+ */
+function returnsToLoader(): boolean {
+  return (
+    rootBackAction({
+      loaderActive: PLUGIN_LOADER.active,
+      historyLength: window.history.length,
+    }) === "loader"
+  );
+}
+
+function leaveRoot(): void {
+  const action = rootBackAction({
+    loaderActive: PLUGIN_LOADER.active,
+    historyLength: window.history.length,
+  });
+  if (action === "loader") {
+    if (leavingToLoader) return;
+    leavingToLoader = true;
+    log("Back from root: returning to plugin loader");
+    window.history.back();
+    leaveTimer = setTimeout(() => {
+      leaveTimer = undefined;
+      if (document.visibilityState === "hidden") return;
+      leavingToLoader = false;
+      void bridge?.shutDownPageContainer(1);
+    }, 800);
+    return;
+  }
+  void bridge?.shutDownPageContainer(1);
+}
+
+function setupLoaderReturn(): void {
+  if (!PLUGIN_LOADER.viaLoader || window.history.length <= 1) return;
+  backToLoaderButton.hidden = false;
+  backToLoaderButton.addEventListener("click", () => leaveRoot());
+}
+
+function resetPaintCaches(): void {
+  lastGlassSignature = "";
+  paintedScreen = undefined;
+  paintedMenu = "";
+  lastChatBody = "";
+  lastChatFooter = "";
+  lastMirrorBody = "";
+  mirrorEpoch += 1;
+}
+
+function handleForegroundExit(): void {
+  // The host may tear down the glasses page while another app is in front.
+  // Treat the next paint as a fresh page, trying rebuild first and create if
+  // the page is actually gone. A recording cannot continue in the background.
+  pageReady = false;
+  pageMayAlreadyExist = true;
+  resetPaintCaches();
+  if (voiceActive) void cancelVoice();
+}
+
+function handleForegroundEnter(): void {
+  resetPaintCaches();
+  render();
 }
 
 function handleInlineFailure(): void {
@@ -5601,6 +5717,14 @@ async function processEvents(): Promise<void> {
   const event = eventQueue.shift();
   try {
     const input = glassInput(event);
+    if (input?.type === "foreground-exit") {
+      handleForegroundExit();
+      return;
+    }
+    if (input?.type === "foreground-enter") {
+      handleForegroundEnter();
+      return;
+    }
     if (state.screen === "voice") {
       voiceInputHandler(input);
       return;
@@ -5665,8 +5789,11 @@ function render(): void {
     const body =
       "Pair in phone\n\nScan the hub QR\nor paste its code.\nThen connect.";
     const header = brandHeader();
-    if (setPreview(header, body, "Phone setup")) {
-      void showPage(textPage(body, "Phone setup", header));
+    const footer = returnsToLoader()
+      ? "Phone setup · Back ×2 · Loader"
+      : "Phone setup · Back ×2";
+    if (setPreview(header, body, footer)) {
+      void showPage(textPage(body, footer, header));
     }
     return;
   }
@@ -5726,7 +5853,12 @@ function render(): void {
   if (state.screen === "home") {
     const items = homeRows().map((row) => row.label);
     const header = brandHeader();
-    const footer = `Tap open   Swipe move   ${streamLabel()}`;
+    const footer = [
+      "Tap open",
+      "Swipe",
+      returnsToLoader() ? "Back ×2 · Loader" : "Back ×2",
+      streamLabel(),
+    ].join("  ");
     if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items, footer));
     }
@@ -6517,6 +6649,52 @@ function showPage(page: RebuildPageContainer): Promise<void> {
   return paint;
 }
 
+function createPageFromRebuild(
+  page: RebuildPageContainer,
+): CreateStartUpPageContainer {
+  return new CreateStartUpPageContainer({
+    containerTotalNum: page.containerTotalNum,
+    listObject: page.listObject,
+    textObject: page.textObject,
+    imageObject: page.imageObject,
+    menuObject: page.menuObject,
+  });
+}
+
+/**
+ * Write a full page, choosing create vs rebuild from host session state.
+ *
+ * `createStartUpPageContainer` is only valid once per host plugin session. A
+ * loader launch or a foreground return reuses that session, so try a full
+ * replace first when the host may already have a page, and fall back to create
+ * when the assumption was stale.
+ */
+async function sendPage(page: RebuildPageContainer): Promise<void> {
+  if (!bridge) return;
+  if (pageReady) {
+    await bridge.rebuildPageContainer(page);
+    return;
+  }
+  if (pageMayAlreadyExist) {
+    pageMayAlreadyExist = false;
+    try {
+      if (await bridge.rebuildPageContainer(page)) {
+        pageReady = true;
+        return;
+      }
+    } catch (error) {
+      log(`Initial rebuild failed, trying create: ${errorMessage(error)}`);
+    }
+  }
+  const result = await bridge.createStartUpPageContainer(
+    createPageFromRebuild(page),
+  );
+  if (result !== 0) {
+    log(`Display create failed: ${result}`);
+  }
+  pageReady = true;
+}
+
 async function rebuildPage(
   page: RebuildPageContainer,
   generation: number,
@@ -6525,7 +6703,7 @@ async function rebuildPage(
   if (!bridge) return;
   const started = performance.now();
   try {
-    await bridge.rebuildPageContainer(page);
+    await sendPage(page);
     // A rebuild redeclares the containers; the next incremental update must
     // write both.
     lastChatBody = "";
@@ -6894,6 +7072,7 @@ async function refreshSettings(): Promise<void> {
 
 async function init(): Promise<void> {
   setupPhone();
+  setupLoaderReturn();
   try {
     const result = await Promise.race([
       waitForEvenAppBridge(),
@@ -6913,8 +7092,8 @@ async function init(): Promise<void> {
     bridgeStatus.textContent = "Connected to Even Hub bridge.";
     glassesControlStatus.textContent = "Glasses bridge connected.";
     log("Bridge ready");
-    await bridge.createStartUpPageContainer(
-      new CreateStartUpPageContainer({
+    await sendPage(
+      new RebuildPageContainer({
         containerTotalNum: 1,
         textObject: [
           new TextContainerProperty({
@@ -6958,11 +7137,26 @@ document.addEventListener("visibilitychange", () => {
   syncConnectionActivity();
 });
 
+window.addEventListener("pagehide", () => {
+  if (leaveTimer) {
+    clearTimeout(leaveTimer);
+    leaveTimer = undefined;
+  }
+  if (leavingToLoader) {
+    try {
+      sessionStorage.removeItem(LOADER_SESSION_FLAG);
+    } catch {
+      // Nothing else to clean up.
+    }
+  }
+});
+
 window.addEventListener("beforeunload", () => {
   stopPolling();
   flushEventSeq();
   eventController?.abort();
   if (voiceTimer) clearTimeout(voiceTimer);
+  if (leaveTimer) clearTimeout(leaveTimer);
   if (voiceActive) void bridge?.audioControl(false);
   readAloud.stop();
 });

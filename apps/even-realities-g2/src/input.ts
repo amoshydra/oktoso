@@ -2,6 +2,8 @@ import { OsEventTypeList } from "@evenrealities/even_hub_sdk";
 
 export type GlassInput =
   | { type: "back" }
+  | { type: "foreground-enter" }
+  | { type: "foreground-exit" }
   | { type: "scroll"; direction: -1 | 1 }
   | { type: "list-scroll"; direction: -1 | 1; index?: number }
   | { type: "list-click"; index: number }
@@ -22,6 +24,12 @@ export function glassInput(event: any): GlassInput | undefined {
 
   if (eventType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
     return { type: "back" };
+  }
+  if (eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+    return { type: "foreground-enter" };
+  }
+  if (eventType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    return { type: "foreground-exit" };
   }
 
   if (event?.listEvent) {

@@ -29,7 +29,8 @@ framebuffer. The bridge paints the G2 containers; this page handles setup,
 longer replies, and phone-side question forms.
 
 - One header status (`Connected`, `Not connected`, or an error) and one product
-  title. The app version is a quiet pill beside it.
+  title. The app version is a quiet pill beside it. When launched from the
+  Plugin Loader, a quiet **Back to loader** button sits in the header.
 - Unpaired: a single **Connect this phone** card. The pairing link or code is
   the primary path; a hub token is a disclosure underneath.
 - Connected: the pairing form collapses to a compact `Connected · <host>` row
@@ -103,6 +104,14 @@ longer replies, and phone-side question forms.
   message with `Retry` / `Back`.
 - **Launch routing** — opening from the glasses menu lands on Inbox; opening
   from the phone app resumes the current chat; a reload stays on Home.
+- **Plugin Loader** — when opened from the Even G2 Plugin Loader (or its
+  shim-injecting proxy), the first paint replaces the loader page with
+  `rebuildPageContainer` instead of calling `createStartUpPageContainer` a
+  second time in the same host session. Double-tap Back on Home returns to the
+  loader, and the phone header shows **Back to loader**. In a normal Even Hub
+  launch, Home Back opens the system exit confirmation. Returning to the
+  foreground repaints the current screen and recreates the page if the host
+  dropped it.
 - **Device state** — the host reports wearing, charging, and battery. When the
   glasses are in the case or off the face, polling pauses (the event stream
   keeps data fresh); painting never does, so a reload or a wake is never
@@ -251,8 +260,10 @@ Failure
 ```
 
 Back always follows where you came from; on Recent it first steps one page
-back. A failed background refresh stays inline as a `Retry · <state>` row
-instead of taking over the screen.
+back. On Home it leaves: back to the Plugin Loader when the app was opened
+through it, otherwise the Even Hub exit confirmation. A failed background
+refresh stays inline as a `Retry · <state>` row instead of taking over the
+screen.
 
 ## UX rules
 
@@ -362,7 +373,7 @@ package.
 | Input | Action |
 |---|---|
 | Ring tap / R1 tap | Open, select, reply, or run a session action |
-| Double tap | Back |
+| Double tap | Back; at Home returns to the Plugin Loader or opens the exit dialog |
 | Scroll / swipe | Move selection or chat line |
 | Tap then long press | `Stop agent` (with confirmation) and `Scroll to the bottom` |
 

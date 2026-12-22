@@ -61,13 +61,23 @@ Back always follows where you came from:
 - reload confirmation → settings
 - unsent → home
 - failure → the screen that started the action
+- home → the Plugin Loader when the app was opened from it, otherwise the Even
+  Hub system exit confirmation (`shutDownPageContainer(1)`)
+
+The Even G2 Plugin Loader opens the app in the same host plugin session with a
+top-level navigation and `?even_loader=1`. In that mode the first page paint
+uses `rebuildPageContainer` to replace the loader's containers, the phone
+header shows **Back to loader**, and double-tap Back on Home calls
+`history.back()` to return to the loader list. A normal Even Hub launch keeps
+the standard exit dialog. Foreground re-entry clears the paint cache and
+repaints (recreating the page if the host discarded it).
 
 ## Interaction grammar
 
 | Input | Action |
 |---|---|
 | Tap / R1 tap | open, select, reply, or run a session action |
-| Double tap | back |
+| Double tap | back; at Home returns to the Plugin Loader or opens the system exit dialog |
 | Scroll / swipe | move selection or chat line |
 
 There is no long-press event. Do not hide required actions behind gestures the SDK

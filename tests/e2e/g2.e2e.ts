@@ -194,11 +194,16 @@ beforeEach(async () => {
   });
   await page.goto(`${BASE_URL}/apps/even-g2/`, { waitUntil: "domcontentloaded" });
   await previewMatches(/Inbox/);
-  await page.evaluate(() => {
+  await installHostStub(page);
+});
+
+async function installHostStub(target: Page): Promise<void> {
+  await target.evaluate(() => {
     const bridge = (window as any).EvenAppBridge;
     const test = ((window as any).__g2 = {
       pages: [] as any[],
       upgrades: [] as any[],
+      shutdown: [] as number[],
       audioOpen: false as boolean | undefined,
     });
     const rebuild = bridge.rebuildPageContainer.bind(bridge);
@@ -229,6 +234,10 @@ beforeEach(async () => {
       }
       return true;
     };
+    bridge.shutDownPageContainer = async (exitMode?: number) => {
+      test.shutdown.push(exitMode ?? 0);
+      return true;
+    };
     bridge.audioControl = async (open: boolean) => {
       test.audioOpen = open;
       return true;
@@ -236,7 +245,7 @@ beforeEach(async () => {
     (window as any).__g2.send = (detail: unknown) =>
       window.dispatchEvent(new CustomEvent("evenHubEvent", { detail }));
   });
-});
+}
 
 afterEach(async () => {
   await context?.close();
@@ -299,6 +308,14 @@ async function listTap(index: number): Promise<void> {
 
 async function textTap(): Promise<void> {
   await send({ sysEvent: { eventSource: 0 } });
+}
+
+async function doubleTapOn(target: Page): Promise<void> {
+  await target.evaluate(
+    (detail) => (window as any).__g2.send(detail),
+    { sysEvent: { eventType: 3, eventSource: 0 } },
+  );
+  await target.waitForTimeout(150);
 }
 
 async function doubleTap(): Promise<void> {
@@ -566,6 +583,88 @@ describe("G2 hosted app", () => {
 
     await doubleTap();
     await previewMatches(/Recent sessions/);
+  });
+
+  it("asks the host to show the exit dialog on Back from Home", async () => {
+    await previewMatches(/Inbox/);
+    await doubleTap();
+    await expect
+      .poll(() => requirePage().evaluate(() => (window as any).__g2.shutdown))
+      .toEqual([1]);
+  });
+
+  it("repaints the current screen after a foreground round trip", async () => {
+    const before = await requirePage().evaluate(
+      () => (window as any).__g2.pages.length,
+    );
+    await send({ sysEvent: { eventType: 5, eventSource: 0 } });
+    await send({ sysEvent: { eventType: 4, eventSource: 0 } });
+    await expect
+      .poll(() =>
+        requirePage().evaluate(() => (window as any).__g2.pages.length),
+      )
+      .toBeGreaterThan(before);
+    await previewMatches(/Inbox/);
+  });
+
+  it("returns to the plugin loader from Home after a loader launch", async () => {
+    const current = await context!.newPage();
+    await current.addInitScript((token) => {
+      localStorage.setItem("oktoso-even-g2-token", token);
+    }, TOKEN);
+    await current.addInitScript(() => {
+      const calls = { create: 0, rebuild: 0 };
+      (window as any).__g2Boot = calls;
+      let value: any;
+      Object.defineProperty(window, "EvenAppBridge", {
+        configurable: true,
+        get: () => value,
+        set: (next: any) => {
+          value = next;
+          next.createStartUpPageContainer = async () => {
+            calls.create += 1;
+            return 0;
+          };
+          next.rebuildPageContainer = async () => {
+            calls.rebuild += 1;
+            return true;
+          };
+          next.textContainerUpgrade = async () => true;
+          next.audioControl = async () => true;
+        },
+      });
+    });
+    await current.goto(`${BASE_URL}/api/v1/health`);
+    await current.goto(`${BASE_URL}/apps/even-g2/?even_loader=1`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect
+      .poll(
+        () =>
+          current.evaluate(
+            () => document.querySelector("#glasses-preview")?.textContent ?? "",
+          ),
+        { timeout: 15_000 },
+      )
+      .toContain("Inbox");
+    const launched = await current.evaluate(() => ({
+      href: location.href,
+      flag: sessionStorage.getItem("even_loader_opened_from_loader"),
+      boot: (window as any).__g2Boot as { create: number; rebuild: number },
+      backButtonVisible: !(
+        document.getElementById("back-to-loader") as HTMLButtonElement
+      ).hidden,
+    }));
+    expect(new URL(launched.href).searchParams.has("even_loader")).toBe(false);
+    expect(launched.flag).toBe("1");
+    expect(launched.boot.create).toBe(0);
+    expect(launched.boot.rebuild).toBeGreaterThan(0);
+    expect(launched.backButtonVisible).toBe(true);
+
+    await installHostStub(current);
+    await doubleTapOn(current);
+    await current.waitForURL(`${BASE_URL}/api/v1/health`);
+    await current.close();
   });
 
   it("lists provider sessions on Recent", async () => {

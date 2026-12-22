@@ -31,7 +31,7 @@ describe("glass input", () => {
     ).toEqual({ type: "back" });
   });
 
-  it("maps scroll directions and ignores foreground transitions", () => {
+  it("maps scroll directions and surfaces foreground transitions", () => {
     expect(
       glassInput({
         sysEvent: { eventType: OsEventTypeList.SCROLL_TOP_EVENT },
@@ -46,7 +46,12 @@ describe("glass input", () => {
       glassInput({
         sysEvent: { eventType: OsEventTypeList.FOREGROUND_ENTER_EVENT },
       }),
-    ).toBeUndefined();
+    ).toEqual({ type: "foreground-enter" });
+    expect(
+      glassInput({
+        sysEvent: { eventType: OsEventTypeList.FOREGROUND_EXIT_EVENT },
+      }),
+    ).toEqual({ type: "foreground-exit" });
   });
 
   it("maps list scroll events without treating them as clicks", () => {

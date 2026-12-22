@@ -199,6 +199,9 @@ Seed or open a session with at least 300 readable lines.
 | S6 | Tap `Reload app` after deploying a new build. | `RELOAD APP` asks for confirmation; `Reload` loads the new build from the hub without touching the phone; `Cancel` returns to Settings. |
 | S7 | Open a session, return Home, then reload the app. | The Home `Current` row restores the last session with its title and project; tapping it reopens the chat. |
 | S8 | Add enough attention items to exceed the Inbox cap. | Header reads `ATTENTION <shown>/<total>` and a `More · n` row expands the full list. |
+| S9 | Double-tap Back on Home after a normal Even Hub launch. | The system exit-confirmation dialog appears. |
+| S10 | Open the app through the Even G2 Plugin Loader, then double-tap Back on Home. | The glasses return to the loader list; the phone shows **Back to loader**. |
+| S11 | Switch away to another app and return to the foreground. | The current screen repaints without duplicating containers. |
 
 ## Attention and forms
 

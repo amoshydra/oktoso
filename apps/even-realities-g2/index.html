@@ -66,6 +66,7 @@
       .bridge-title-row { display: flex; align-items: center; gap: var(--space-2); }
       .bridge-subtitle { margin: var(--space-1) 0 0; color: var(--muted); font-size: 12px; }
       .version { flex: none; }
+      #back-to-loader { flex: none; }
       .connection {
         display: inline-flex;
         align-items: center;
@@ -450,6 +451,7 @@
         </div>
         <p class="bridge-subtitle">Even G2 bridge</p>
       </div>
+      <button id="back-to-loader" class="quiet" type="button" hidden>Back to loader</button>
       <span id="connection" class="connection" data-state="offline">Not connected</span>
     </header>
 
