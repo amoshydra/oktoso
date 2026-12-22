@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.4.0](https://github.com/amoshydra/oktoso/compare/v0.3.5...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **chat:** add a session artifacts panel ([45e622a](https://github.com/amoshydra/oktoso/commit/45e622a00c4223c2c01f0e72d9d1ac35334f23e8))
+* **chat:** merge Details and Artifacts into one Inspector ([e35cf01](https://github.com/amoshydra/oktoso/commit/e35cf015e26978c1a8b7f32f7c6eafa69abb5046))
+* **chat:** replace the read-only composer with a compact note ([2f9445f](https://github.com/amoshydra/oktoso/commit/2f9445f03e6dd73f647216493d11003183ebd127))
+* **chat:** show how full the context window is ([d545609](https://github.com/amoshydra/oktoso/commit/d5456095e85cb4f560ec7e91f11736862ebbcc09))
+* **chat:** show image thumbnails in agent activity ([9bca082](https://github.com/amoshydra/oktoso/commit/9bca082848e9c0c7a370fe2724557f56dec025c7))
+* **g2:** integrate Plugin Loader and foreground lifecycle ([b62006c](https://github.com/amoshydra/oktoso/commit/b62006c03e794a1b0bb168de96ac551a59b59693))
+* **g2:** raise rapid scroll acceleration cap to eight lines ([a8e76de](https://github.com/amoshydra/oktoso/commit/a8e76dec03109f697e03ca505bd68d88fa7f3d2e))
+* **g2:** render transcript images in chat overlay ([8bb6456](https://github.com/amoshydra/oktoso/commit/8bb6456fb78a175076cd6f066cac98e0c3b00674))
+* **handoffs:** surface automatic reply state and settings ([1d23654](https://github.com/amoshydra/oktoso/commit/1d236540a5df9dbef447741f3f8d26923580710e))
+* **media:** serve large transcript images from the hub media store ([e404006](https://github.com/amoshydra/oktoso/commit/e404006bbd0a45ff36e3315f48a1820a332ff85f))
+* **prototypes:** add revamp design concept prototypes ([7bf5eaa](https://github.com/amoshydra/oktoso/commit/7bf5eaa51b768fc3be8379d38a5c618023f729e4))
+* **sessions:** hold lists and show relevant folder previews ([134369b](https://github.com/amoshydra/oktoso/commit/134369bd19b6ea329fb0c5c95b9d5541341be7b8))
+* **sessions:** mark parents running through subagents ([4cfe7b9](https://github.com/amoshydra/oktoso/commit/4cfe7b9b824bf9b6e35bc288104eaef1c36e0e1f))
+* **sessions:** question-mark blocking prompts and ship the folder sidebar ([b2449ef](https://github.com/amoshydra/oktoso/commit/b2449ef87c6545794902f9a3db4b1e1e7f712ea6))
+* **settings:** reorganize sections and split reply surfaces ([2fa533d](https://github.com/amoshydra/oktoso/commit/2fa533ddd1e5ac2837324a668be12cdb676c3b6a))
+* **speech:** require dedicated spoken rewrite model ([a6a361c](https://github.com/amoshydra/oktoso/commit/a6a361c4ae2092ee436cf35ec45f1d7a35894cfd))
+* **speech:** stream read-aloud and add voice controls ([5a1f67f](https://github.com/amoshydra/oktoso/commit/5a1f67f265c8324a64d9ffe4b44e5bccf57b1dae))
+* **ui:** add Flight Deck, Broadside, and Prism design themes ([23e3496](https://github.com/amoshydra/oktoso/commit/23e34960956984bc9966e0555590f1f71f0045b8))
+* **ui:** lead the overview with live work and give providers row state ([488bcaf](https://github.com/amoshydra/oktoso/commit/488bcaffd289499e1cbbad55409135c83794ece6))
+* **ui:** move connection status to sidebar and overview ([886127d](https://github.com/amoshydra/oktoso/commit/886127d0a41e1175f2d0701c7d70ae9fbd9c651a))
+* **ui:** use select menus for model and voice pickers ([cb2ee96](https://github.com/amoshydra/oktoso/commit/cb2ee96cb73bcaad5a38ca9117003dd54faeecb0))
+* **web,providers:** keep model selection available during runs ([e0a2b1f](https://github.com/amoshydra/oktoso/commit/e0a2b1f37ebb4ea8a9da593ea88b8c8a66f0f994))
+* **web:** hold the chat sidebar while the pointer is inside ([7649c49](https://github.com/amoshydra/oktoso/commit/7649c49a8c488d52c12a43bc5e40131493f92fbc))
+
+
+### Bug Fixes
+
+* **chat:** harden single-door Inspector state and history ([6254db5](https://github.com/amoshydra/oktoso/commit/6254db52203bb31781ec12a94845fb604e46f7d8))
+* **chat:** keep paired relay wrappers in one block ([b1f58b3](https://github.com/amoshydra/oktoso/commit/b1f58b31d25bcf3958b4fccc785527fb3b193921))
+* **chat:** lazy-load artifact thumbnails and bottom-page batches ([31545a8](https://github.com/amoshydra/oktoso/commit/31545a8d8a4a82b49e8192055f4e88d974dd1f38))
+* **chat:** only treat block-level wrappers as envelopes ([c470120](https://github.com/amoshydra/oktoso/commit/c4701206176364a4f169ca0d2ebde0c5dd4739a2))
+* **chat:** preview linked session files instead of downloading ([7f93e84](https://github.com/amoshydra/oktoso/commit/7f93e84b3a40e8d2c196472bfc443ac8a4f0d900))
+* **chat:** render markdown while a message is still open ([0a7e0b6](https://github.com/amoshydra/oktoso/commit/0a7e0b67ea00d4bdd61ef12defdba81827b244ea))
+* **chat:** restore keyed scroll anchors and cap loaded history ([6e2c0e7](https://github.com/amoshydra/oktoso/commit/6e2c0e7c47a1ce22bdec18cb6154cd235585eedb))
+* **chat:** switch artifact gallery images with arrow keys ([41296c2](https://github.com/amoshydra/oktoso/commit/41296c26a2a0d8e9ecf819882f42caf96a674fd9))
+* **files:** let HTML previews load their own same-origin assets ([77e65fc](https://github.com/amoshydra/oktoso/commit/77e65fc360aecda2f1ac066fca694a5da0dcad0f))
+* **transcript:** rebase cached transcripts on fresh provider page ([d802de4](https://github.com/amoshydra/oktoso/commit/d802de471bebc8c2a69c01271d0702cf7024b2e8))
+* **web:** align the blocking prompt question mark on coarse pointers ([ad55f5e](https://github.com/amoshydra/oktoso/commit/ad55f5e403b174b4ab60620f96d25a79fb80a13b))
+
+
+### Performance Improvements
+
+* **chat:** derive transcript steps and artifacts on demand ([543b506](https://github.com/amoshydra/oktoso/commit/543b50671ffe1befb08b1fc02c461d4f1f9565ac))
+* **chat:** stabilize artifacts and use native modal dialogs ([2573801](https://github.com/amoshydra/oktoso/commit/2573801a81bdf5c7cf2a5f231153be27133c205e))
+* **chat:** window transcript rows and isolate keystrokes ([306739d](https://github.com/amoshydra/oktoso/commit/306739d02018adf7d5e39bf562f3b1402d4bf51a))
+* **client:** pause idle streams and batch cursor writes ([790ffd0](https://github.com/amoshydra/oktoso/commit/790ffd06fc9581811a4d640ef3458372f1ba5279))
+* **network:** cut satellite bandwidth and add pair TUI ([3c76141](https://github.com/amoshydra/oktoso/commit/3c76141d46ec408e05da74b9947009121ed7463a))
+* **web:** drive live views from event tips, not the event array ([89c8ab6](https://github.com/amoshydra/oktoso/commit/89c8ab689f9c111a142ad99291a4bc5d59bc483a))
+* **web:** keep composer keystrokes off the transcript ([b9c00c5](https://github.com/amoshydra/oktoso/commit/b9c00c586fb037eb0d6d0b01bdc943f1933d67f3))
+* **web:** scale transcript updates with what changed ([cd2a726](https://github.com/amoshydra/oktoso/commit/cd2a726ad84cd5f61dd04185d7bc661014505a03))
+
+
+### Miscellaneous Chores
+
+* release 0.4.0 ([5897657](https://github.com/amoshydra/oktoso/commit/58976579873d9bef7cfc7377db7afa0bdd9f12f4))
+
 ## [0.3.5](https://github.com/amoshydra/oktoso/compare/v0.3.4...v0.3.5) (2026-12-12)
 
 
