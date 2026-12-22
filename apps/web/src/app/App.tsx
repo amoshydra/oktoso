@@ -37,6 +37,7 @@ import type {
   ModelOption,
   Provider,
   ProviderAuthKind,
+  ProviderHealth,
   ProviderInput,
   ProviderOptions,
   ProviderUpdateInput,
@@ -432,6 +433,8 @@ export function App() {
   const [health, setHealth] = useState<Health>();
   const [diagnostics, setDiagnostics] = useState<Diagnostics>();
   const [providers, setProviders] = useState<Provider[]>([]);
+  const providersRef = useRef<Provider[]>([]);
+  providersRef.current = providers;
   const [attentionCount, setAttentionCount] = useState(0);
   const [approvalCount, setApprovalCount] = useState(0);
   const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
@@ -1038,33 +1041,54 @@ export function App() {
   );
 
   const checkProviders = useCallback(
-    async (hub: HubClient, list: Provider[] = providers) => {
-      if (list.length === 0) return;
-      if (!list.some((provider) => provider.enabled)) return;
+    async (hub: HubClient, list?: Provider[]) => {
+      // Always read the latest providers: an initial snapshot check or a
+      // delayed timer must not probe or overwrite a provider the user just
+      // disabled from its row.
+      const current = providersRef.current;
+      const requested = list
+        ? new Set(list.map((provider) => provider.id))
+        : undefined;
+      const targets = current.filter(
+        (provider) =>
+          provider.enabled &&
+          (!requested || requested.has(provider.id)),
+      );
+      if (targets.length === 0) return;
       setCheckingProviders(true);
       try {
-        const results = await Promise.all(
-          list.map(async (provider) => {
-            if (!provider.enabled) return provider;
+        const checked = await Promise.all(
+          targets.map(async (provider) => {
             try {
               const result = await hub.checkProvider(provider.id);
-              return {
-                ...provider,
-                status: result.status,
-                ...(result.version ? { version: result.version } : {}),
-                lastCheckedAt: Date.now(),
-              };
+              return [provider.id, result] as const;
             } catch {
-              return provider;
+              return undefined;
             }
           }),
         );
-        setProviders(results);
+        const results = new Map<string, ProviderHealth>();
+        for (const entry of checked) {
+          if (entry) results.set(entry[0], entry[1]);
+        }
+        setProviders((latest) =>
+          latest.map((provider) => {
+            if (!provider.enabled) return provider;
+            const result = results.get(provider.id);
+            if (!result) return provider;
+            return {
+              ...provider,
+              status: result.status,
+              ...(result.version ? { version: result.version } : {}),
+              lastCheckedAt: Date.now(),
+            };
+          }),
+        );
       } finally {
         setCheckingProviders(false);
       }
     },
-    [providers],
+    [],
   );
 
   useEffect(() => {
