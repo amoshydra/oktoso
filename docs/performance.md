@@ -75,9 +75,12 @@ bytes. Keep these rules:
   `provider options`, `handoffs`, `inbox`, `shells`) until the transcript has
   painted. Do not let them compete with the first message page.
 - **Cache across reloads.** The web client keeps the transcript in IndexedDB,
-  the SSE cursor in `localStorage`, and the shell in the service worker. A
-  resync with a cached transcript recovers from its anchor instead of fetching
-  a cold page.
+  the SSE cursor in `localStorage`, and the shell in the service worker. Cached
+  rows paint first, then the fresh latest page rebases the transcript so cached
+  rows edited, removed, or reverted elsewhere disappear; older cached history
+  stays ahead of that page. The client keeps the full hub replay window of 500
+  events so a reconnect after a hidden tab does not truncate updates, and a
+  hub resync rebases the open transcript instead of applying a stale anchor.
 - **Bound polling and retries.** Idempotent GETs retry quick transport
   failures; timeouts are reserved for reads that already waited out the full
   window. Hidden tabs skip polls and close the live stream, resuming from the

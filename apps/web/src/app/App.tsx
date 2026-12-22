@@ -92,6 +92,7 @@ import { groupModelOptions } from "./model-options";
 import { contextLimits, contextUsage } from "./context-usage";
 import {
   applyMessageDeltas,
+  mergeHydratedPage,
   mergeLatestPage,
   mergeMessageUpdates,
 } from "./message-order";
@@ -1182,7 +1183,9 @@ export function App() {
             setHealth((current) =>
               current ? { ...current, eventSeq: Math.max(current.eventSeq, event.seq) } : current,
             );
-            setEvents((current) => [event, ...current].slice(0, 100));
+            // Keep the full hub replay window so a background return cannot
+            // truncate events an open transcript still needs to apply.
+            setEvents((current) => [event, ...current].slice(0, 500));
             if (event.type === "resync") {
               void loadSnapshot(client).catch(() => undefined);
             }
@@ -3243,13 +3246,18 @@ function SessionDetail(props: {
   }, [props.client, props.sessionRef, sessionProvider?.capabilities.undo]);
 
   const refreshLatest = useCallback(
-    async (forceBottom = false, replace = false, full = false) => {
-      // With a loaded transcript, ask only for messages after the newest one
-      // we already hold. A full page is reserved for a cold load, a resync, or
-      // a branch/revert replacement.
+    async (
+      forceBottom = false,
+      replace = false,
+      full = false,
+      rebase = false,
+    ) => {
+      // With a live transcript, ask only for messages after the newest one we
+      // already hold. Rebase fetches the fresh latest page and drops cached
+      // rows inside that window that the provider no longer has.
       let anchor: string | undefined;
       let includeLast = false;
-      if (!replace && !full) {
+      if (!replace && !full && !rebase) {
         const list = messagesRef.current;
         for (let index = list.length - 1; index >= 0; index -= 1) {
           const message = list[index]!;
@@ -3290,6 +3298,9 @@ function SessionDetail(props: {
       setError(undefined);
       setMessages((current) => {
         if (replace) return boundTranscript(latest);
+        if (rebase) {
+          return boundTranscript(mergeHydratedPage(current, latest));
+        }
         if (anchor) {
           return latest.length === 0
             ? current
@@ -3298,7 +3309,7 @@ function SessionDetail(props: {
         return boundTranscript(mergeLatestPage(current, latest));
       });
       setOlderCursor((current) =>
-        replace
+        replace || rebase
           ? page.cursor.next
           : anchor
             ? current
@@ -4975,7 +4986,9 @@ function SessionDetail(props: {
         }
       }
       try {
-        const next = await refreshLatest(true);
+        // Cached rows are a paint aid, not proof the provider still has the
+        // same content. Rebase on the fresh page before trusting them.
+        const next = await refreshLatest(true, false, false, true);
         if (!cancelled) {
           markedReadAt.current = next.updatedAt;
           void props.client.markRead(props.sessionRef).catch(() => undefined);
@@ -5054,13 +5067,15 @@ function SessionDetail(props: {
     let needsHistory = false;
     let replaceTranscript = false;
     let fullRefresh = false;
+    let rebaseTranscript = false;
     for (const event of fresh) {
       if (event.type === "resync") {
         needsRefresh = true;
         needsHistory = true;
-        // A cached transcript can recover incrementally from its anchor; a
-        // cold view still needs the full latest page.
-        fullRefresh = messagesRef.current.length === 0;
+        // The hub lost the cursor continuity; cached/loaded rows may have
+        // changed or disappeared, so reboot from the fresh latest page.
+        fullRefresh = true;
+        rebaseTranscript = true;
         continue;
       }
       if (event.sessionRef !== props.sessionRef) continue;
@@ -5105,6 +5120,7 @@ function SessionDetail(props: {
       if (missing) {
         needsRefresh = true;
         fullRefresh = true;
+        rebaseTranscript = true;
       } else {
         setMessages((current) =>
           boundTranscript(applyMessageDeltas(current, deltas)),
@@ -5115,7 +5131,12 @@ function SessionDetail(props: {
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = undefined;
-        void refreshLatest(false, replaceTranscript, fullRefresh)
+        void refreshLatest(
+          false,
+          replaceTranscript,
+          fullRefresh,
+          rebaseTranscript,
+        )
           .then((next) => {
             if (
               next.status !== "running" &&

@@ -1,6 +1,6 @@
 import type { Message, MessageDeltaData } from "@amoshydra/oktoso-contracts";
 import { applyMessageDelta } from "@amoshydra/oktoso-client";
-import { reconcileOptimistic } from "./optimistic";
+import { isOptimisticMessage, reconcileOptimistic } from "./optimistic";
 
 /**
  * Merge the latest hub page into a loaded transcript.
@@ -33,6 +33,32 @@ export function mergeLatestPage(
   }
 
   return [...older, ...latest, ...newer];
+}
+
+/**
+ * Rebase a cached transcript onto a fresh latest page.
+ *
+ * Cached rows older than the fresh window stay before it; overlapping rows
+ * take the provider copy; cached rows inside the fresh range that disappeared
+ * (edits, reverts, deleted turns) are dropped. Optimistic local sends survive
+ * until the provider echoes them.
+ */
+export function mergeHydratedPage(
+  current: readonly Message[],
+  latest: readonly Message[],
+): Message[] {
+  const reconciled = reconcileOptimistic(current, latest);
+  const optimistic = reconciled.filter(isOptimisticMessage);
+  if (latest.length === 0) return optimistic;
+  const latestIds = new Set(latest.map((message) => message.id));
+  const oldestLatest = Math.min(...latest.map((message) => message.createdAt));
+  const older = reconciled.filter(
+    (message) =>
+      !isOptimisticMessage(message) &&
+      !latestIds.has(message.id) &&
+      message.createdAt < oldestLatest,
+  );
+  return [...older, ...latest, ...optimistic];
 }
 
 /**

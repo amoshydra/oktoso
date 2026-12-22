@@ -2280,7 +2280,9 @@ function startEventStream(): void {
           void refreshProviders();
           void refreshQuestionSummaries();
           if (state.screen === "chat" && state.sessionRef) {
-            void loadChat(true);
+            // Cursor continuity was lost; reload the visible transcript page
+            // instead of applying an incremental anchor that may have moved.
+            void loadChat(false);
           }
           return;
         }

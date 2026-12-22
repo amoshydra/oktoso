@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "@amoshydra/oktoso-contracts";
 import {
   applyMessageDeltas,
+  mergeHydratedPage,
   mergeLatestPage,
   mergeMessageUpdates,
 } from "./message-order";
@@ -90,6 +91,76 @@ describe("mergeLatestPage", () => {
   it("returns the page when the transcript is empty", () => {
     const latest = [message("a", "user", NOW)];
     expect(mergeLatestPage([], latest)).toEqual(latest);
+  });
+});
+
+describe("mergeHydratedPage", () => {
+  it("keeps older cached history, refreshes overlaps, and drops stale rows", () => {
+    const older = message("older", "user", NOW - 20_000, "Older");
+    const refreshed = message("prompt", "user", NOW - 10_000, "Prompt");
+    const stale = message("prompt", "user", NOW - 10_000, "Stale prompt");
+    const removed = message("removed", "assistant", NOW - 5_000, "Removed");
+    const latest = [
+      refreshed,
+      message("reply", "assistant", NOW, "Reply"),
+    ];
+
+    expect(ids(mergeHydratedPage([older, stale, removed], latest))).toEqual([
+      "older",
+      "prompt",
+      "reply",
+    ]);
+    expect(
+      mergeHydratedPage([older, stale, removed], latest)[1]?.parts,
+    ).toEqual([{ type: "text", text: "Prompt" }]);
+  });
+
+  it("keeps unmatched optimistic sends and reconciles echoed ones", () => {
+    const optimistic = {
+      ...message("local:1", "user", NOW, "Queued"),
+      metadata: {
+        optimistic: {
+          status: "sending",
+          text: "Queued",
+          attachmentIDs: [],
+          idempotencyKey: "k",
+        },
+      },
+    };
+    const echoed = message("real", "user", NOW, "Echoed");
+    const echoedOptimistic = {
+      ...message("local:2", "user", NOW, "Echoed"),
+      metadata: {
+        optimistic: {
+          status: "sending",
+          text: "Echoed",
+          attachmentIDs: [],
+          idempotencyKey: "k2",
+        },
+      },
+    };
+    const merged = mergeHydratedPage(
+      [optimistic, echoedOptimistic],
+      [echoed],
+    );
+    expect(ids(merged)).toEqual(["real", "local:1"]);
+  });
+
+  it("clears stale cached rows when the provider returns an empty page", () => {
+    const optimistic = {
+      ...message("local:1", "user", NOW, "Queued"),
+      metadata: {
+        optimistic: {
+          status: "sending",
+          text: "Queued",
+          attachmentIDs: [],
+          idempotencyKey: "k",
+        },
+      },
+    };
+    expect(ids(mergeHydratedPage([message("a", "user", NOW), optimistic], []))).toEqual([
+      "local:1",
+    ]);
   });
 });
 
