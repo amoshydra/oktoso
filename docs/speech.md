@@ -147,8 +147,11 @@ reply's language instead of translating it.
   kept as a blob for replay. No hub token is placed in an `<audio src>` or
   media URL, and browsers without MediaSource support fall back to buffering
   the same stream before playback.
-- In Settings, the Voice field is a select menu populated automatically from
-  the engine (`Load voices` refreshes it). Kokoro adds capability-gated
+- In Settings, the Voice output Model field is a native select menu populated
+  from the configured engine's `/models` endpoint (`Load models` refreshes it).
+  A saved model stays selected when discovery is empty or stale. The Voice
+  field is a select menu populated automatically from the engine (`Load voices`
+  refreshes it). Kokoro adds capability-gated
   `Chinese voice` and `Japanese voice` select menus with `Automatic — <voice>`
   options; choosing explicit voices stores them in `speech.languageVoices`.
   The `Voice preview` group exposes an editable `Preview text`

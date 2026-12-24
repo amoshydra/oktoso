@@ -907,7 +907,8 @@ export class HubClient {
       | "reply"
       | "reply-g2"
       | "transcription"
-      | "speech-formatter",
+      | "speech-formatter"
+      | "speech",
   ): Promise<{ data: string[]; baseUrl: string }> {
     const response = await this.request<{
       data: { data: string[]; baseUrl: string };

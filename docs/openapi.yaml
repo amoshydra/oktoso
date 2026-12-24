@@ -10778,6 +10778,7 @@ paths:
               - reply-g2
               - transcription
               - speech-formatter
+              - speech
           required: true
           name: target
           in: path

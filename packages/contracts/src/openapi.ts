@@ -492,6 +492,7 @@ const assistantTargetParams = z.object({
     "reply-g2",
     "transcription",
     "speech-formatter",
+    "speech",
   ]),
 });
 const attentionParams = z.object({

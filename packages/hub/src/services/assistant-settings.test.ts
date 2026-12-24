@@ -272,6 +272,37 @@ describe("AssistantSettingsService agent settings", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it("loads read-aloud models from the speech endpoint", async () => {
+    const service = new AssistantSettingsService(new MemoryStateStore(), box());
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("https://tts-models.example/v1/models");
+      expect((init?.headers as Record<string, string>).Authorization).toBe(
+        "Bearer speech-key",
+      );
+      return new Response(
+        JSON.stringify({ data: [{ id: "kokoro" }, { id: "qwen3-tts" }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(service.listModels("speech")).rejects.toThrow(
+      "speech endpoint is not configured",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    await service.update({
+      speech: {
+        baseUrl: "https://tts-models.example/v1",
+        model: "kokoro",
+        apiKey: "speech-key",
+      },
+    });
+    const result = await service.listModels("speech");
+    expect(result.data).toEqual(["kokoro", "qwen3-tts"]);
+    expect(result.baseUrl).toBe("https://tts-models.example/v1");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("seals a plaintext Even G2 reply key left by an older build", async () => {
     const store = new MemoryStateStore();
     await store.update((state) => {

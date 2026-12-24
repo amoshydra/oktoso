@@ -35,6 +35,34 @@ describe("HubClient.replyOptions", () => {
   });
 });
 
+describe("HubClient.assistantModels", () => {
+  it("requests read-aloud model discovery from the speech target", async () => {
+    let captured = "";
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      captured = String(input);
+      return new Response(
+        JSON.stringify({
+          data: { data: ["kokoro", "qwen3-tts"], baseUrl: "https://tts.example/v1" },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    await expect(hub.assistantModels("speech")).resolves.toEqual({
+      data: ["kokoro", "qwen3-tts"],
+      baseUrl: "https://tts.example/v1",
+    });
+    expect(captured).toBe(
+      "http://hub/api/v1/settings/assistant/speech/models",
+    );
+  });
+});
+
 describe("HubClient.speak", () => {
   it("fetches audio as a blob and reads the preparation notes", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;

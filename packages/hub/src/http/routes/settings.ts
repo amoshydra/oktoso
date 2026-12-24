@@ -69,13 +69,15 @@ function parseTarget(
   | "reply"
   | "reply-g2"
   | "transcription"
-  | "speech-formatter" {
+  | "speech-formatter"
+  | "speech" {
   if (
     value === "agent" ||
     value === "reply" ||
     value === "reply-g2" ||
     value === "transcription" ||
-    value === "speech-formatter"
+    value === "speech-formatter" ||
+    value === "speech"
   ) {
     return value;
   }

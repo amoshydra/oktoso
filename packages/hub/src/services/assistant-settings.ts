@@ -226,7 +226,8 @@ export class AssistantSettingsService {
       | "reply"
       | "reply-g2"
       | "transcription"
-      | "speech-formatter",
+      | "speech-formatter"
+      | "speech",
   ): Promise<{ data: string[]; baseUrl: string }> {
     const all = this.config();
     const config =
@@ -236,7 +237,9 @@ export class AssistantSettingsService {
           ? all.reply
           : target === "speech-formatter"
             ? all.speech.formatter
-            : target === "agent"
+            : target === "speech"
+              ? all.speech
+              : target === "agent"
               ? all.agent
               : all.transcription;
     if (!config?.baseUrl) {

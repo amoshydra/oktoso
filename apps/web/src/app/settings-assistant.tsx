@@ -352,6 +352,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     emptySpeechFormatterForm,
   );
   const [formatterModels, setFormatterModels] = useState<string[]>([]);
+  const [speechModels, setSpeechModels] = useState<string[]>([]);
   const [voiceOptions, setVoiceOptions] = useState<SpeechVoice[]>([]);
   const [previewText, setPreviewText] = useState(readVoicePreviewText);
   const [previewState, setPreviewState] = useState<
@@ -427,6 +428,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         next.speech.formatter.baseUrl.trim()
       ) {
         void loadModels("speech-formatter", { silent: true });
+      }
+      if (next.speech.enabled && next.speech.baseUrl.trim()) {
+        void loadModels("speech", { silent: true });
       }
       if (next.speech.enabled) void loadVoices({ silent: true });
     } catch (reason) {
@@ -595,6 +599,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         ) {
           void loadModels("speech-formatter", { silent: true });
         }
+        if (next.speech.enabled && next.speech.baseUrl.trim()) {
+          void loadModels("speech", { silent: true });
+        }
         if (next.speech.enabled) void loadVoices({ silent: true });
       }
       return next;
@@ -616,7 +623,8 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       | "agent"
       | "reply"
       | "transcription"
-      | "speech-formatter",
+      | "speech-formatter"
+      | "speech",
     options: { silent?: boolean } = {},
   ) => {
     if (!options.silent) {
@@ -634,6 +642,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       } else if (target === "speech-formatter") {
         setFormatterModels(result.data);
         notice = `Loaded ${result.data.length} formatter model${result.data.length === 1 ? "" : "s"}.`;
+      } else if (target === "speech") {
+        setSpeechModels(result.data);
+        notice = `Loaded ${result.data.length} read-aloud model${result.data.length === 1 ? "" : "s"}.`;
       } else {
         setTranscriptionModels(result.data);
         notice = `Loaded ${result.data.length} transcription model${result.data.length === 1 ? "" : "s"}.`;
@@ -1220,17 +1231,27 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               }}
             />
           </label>
-          <label className="form-field">
-            <span>Model</span>
-            <input
+          <div className="form-field">
+            <div className="voice-field-head">
+              <label htmlFor="speech-model">Model</label>
+              <button
+                className="voice-reset"
+                type="button"
+                aria-label="Load speech models"
+                onClick={() => void loadModels("speech")}
+              >
+                Load models
+              </button>
+            </div>
+            <ModelSelect
+              id="speech-model"
               value={speech.model}
-              placeholder="kokoro"
-              onChange={(event) => {
-                const model = (event.currentTarget as HTMLInputElement).value;
-                setSpeech((current) => ({ ...current, model }));
-              }}
+              models={speechModels}
+              onChange={(model) =>
+                setSpeech((current) => ({ ...current, model }))
+              }
             />
-          </label>
+          </div>
           <div className="form-field">
             <div className="voice-field-head">
               <label htmlFor="speech-voice">Voice</label>
