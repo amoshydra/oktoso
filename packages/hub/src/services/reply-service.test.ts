@@ -39,6 +39,7 @@ const baseConfig: AssistantConfig = {
     enabled: false,
     baseUrl: "",
     model: "",
+    language: "",
     timeoutMs: 1_000,
   },
   speech: {
@@ -46,6 +47,7 @@ const baseConfig: AssistantConfig = {
     baseUrl: "",
     model: "kokoro",
     voice: "af_heart",
+    provider: "kokoro-stream",
     format: "mp3",
     speed: 1,
     timeoutMs: 90_000,

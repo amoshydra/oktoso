@@ -2251,6 +2251,7 @@ describe("hub app", () => {
           enabled: true,
           baseUrl: "https://stt.example/v1/",
           model: "whisper-1",
+          language: "en",
           apiKey: "stt-secret",
         },
       }),
@@ -2288,6 +2289,7 @@ describe("hub app", () => {
     const upstreamForm = captured?.init?.body as FormData;
     expect(upstreamForm.get("model")).toBe("whisper-1");
     expect(upstreamForm.get("response_format")).toBe("json");
+    expect(upstreamForm.get("language")).toBe("en");
     const file = upstreamForm.get("file") as File;
     expect(file.name).toBe("audio.webm");
     expect(file.type).toBe("audio/webm");

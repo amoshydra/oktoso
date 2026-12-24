@@ -4512,6 +4512,7 @@ describe("voice output", () => {
         exact: true,
       });
       await instruction.waitFor({ state: "visible", timeout: 10_000 });
+      expect(await panel.locator("#speech-provider").count()).toBe(0);
       expect(await panel.locator("#speech-zh-voice").count()).toBe(0);
       expect(await panel.locator("#speech-ja-voice").count()).toBe(0);
       const previewText = panel.getByLabel("Preview text", { exact: true });
@@ -4524,20 +4525,14 @@ describe("voice output", () => {
       await page!
         .getByText("Loaded 2 voices.")
         .waitFor({ state: "visible" });
-      const options = panel.locator(".voice-option");
-      expect(await options.count()).toBe(2);
-      expect((await options.nth(0).innerText()).toLowerCase()).toContain(
-        "female",
-      );
-      expect((await options.nth(1).innerText()).toLowerCase()).toContain(
-        "male",
-      );
-      await options.nth(1).click();
-      await expect
-        .poll(() =>
-          panel.locator("#speech-voice").inputValue(),
-        )
-        .toBe("Aiden");
+      expect(await panel.locator(".voice-option").count()).toBe(0);
+      const voiceSelect = panel.locator("#speech-voice");
+      const labels = await voiceSelect.locator("option").allTextContents();
+      expect(labels).toHaveLength(2);
+      expect(labels[0]!.toLowerCase()).toContain("female");
+      expect(labels[1]!.toLowerCase()).toContain("male");
+      await voiceSelect.selectOption("Aiden");
+      await expect.poll(() => voiceSelect.inputValue()).toBe("Aiden");
       await instruction.fill(
         "Speak like a calm airport terminal announcer.",
       );
@@ -4668,6 +4663,9 @@ describe("voice output", () => {
       const panel = page!.locator("article.panel", {
         has: page!.getByRole("heading", { name: "Voice output" }),
       });
+      const providerSelect = panel.locator("#speech-provider");
+      expect(await providerSelect.inputValue()).toBe("kokoro-stream");
+      await providerSelect.selectOption("kokoro-chunked");
       const voiceSelect = panel.locator("#speech-voice");
       expect(await voiceSelect.evaluate((element) => element.tagName)).toBe(
         "SELECT",
@@ -4693,11 +4691,13 @@ describe("voice output", () => {
       const body = (await response.json()) as {
         data: {
           speech: {
+            provider: string;
             languageVoices: { zh: string; ja: string };
             capabilities: { languageVoices: boolean };
           };
         };
       };
+      expect(body.data.speech.provider).toBe("kokoro-chunked");
       expect(body.data.speech.languageVoices).toEqual({
         zh: "zf_xiaoyi",
         ja: "jf_nezumi",

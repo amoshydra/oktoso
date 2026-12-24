@@ -190,11 +190,19 @@ describe("AssistantSettingsService agent settings", () => {
       voiceInstruct: false,
       voiceGender: false,
       languageVoices: true,
-      streaming: false,
+      streaming: true,
     });
     expect(service.config().speech.instruct).toBe(
       "Speak like a calm airport announcer.",
     );
+
+    await service.update({
+      speech: { provider: "kokoro-chunked" },
+    });
+    expect(service.view().speech).toMatchObject({
+      provider: "kokoro-chunked",
+      capabilities: { streaming: false },
+    });
 
     await service.update({
       speech: {

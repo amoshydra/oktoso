@@ -3,6 +3,7 @@ import type {
   AssistantInput,
   AssistantView,
   SpeechFormat,
+  SpeechProvider,
   SpeechVoice,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
@@ -332,6 +333,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     enabled: false,
     baseUrl: "",
     model: "",
+    language: "",
     timeoutMs: 20000,
     apiKey: "",
   });
@@ -340,6 +342,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     baseUrl: "",
     model: "kokoro",
     voice: "af_heart",
+    provider: "kokoro-stream" as SpeechProvider,
     format: "mp3" as SpeechFormat,
     speed: 1,
     timeoutMs: 90000,
@@ -393,6 +396,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         enabled: next.transcription.enabled,
         baseUrl: next.transcription.baseUrl,
         model: next.transcription.model,
+        language: next.transcription.language ?? "",
         timeoutMs: next.transcription.timeoutMs,
         apiKey: "",
       });
@@ -401,6 +405,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
         baseUrl: next.speech.baseUrl,
         model: next.speech.model,
         voice: next.speech.voice,
+        provider: next.speech.provider ?? "kokoro-stream",
         format: next.speech.format,
         speed: next.speech.speed,
         timeoutMs: next.speech.timeoutMs,
@@ -527,6 +532,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           enabled: transcription.enabled,
           baseUrl: transcription.baseUrl.trim(),
           model: transcription.model.trim(),
+          language: transcription.language.trim(),
           timeoutMs: transcription.timeoutMs,
           ...(transcription.apiKey.trim()
             ? { apiKey: transcription.apiKey.trim() }
@@ -541,6 +547,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
           model: speech.model.trim(),
           timeoutMs: speech.timeoutMs,
           voice: speech.voice.trim(),
+          provider: speech.provider,
           format: speech.format,
           speed: speech.speed,
           summarize: speech.summaryMode !== "off",
@@ -800,6 +807,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     transcription.enabled !== view!.transcription.enabled ||
     transcription.baseUrl.trim() !== view!.transcription.baseUrl ||
     transcription.model.trim() !== view!.transcription.model ||
+    transcription.language.trim() !== (view!.transcription.language ?? "") ||
     transcription.timeoutMs !== view!.transcription.timeoutMs ||
     transcription.apiKey.trim().length > 0
   );
@@ -809,6 +817,7 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
     speech.model.trim() !== view!.speech.model ||
     speech.timeoutMs !== view!.speech.timeoutMs ||
     speech.voice.trim() !== view!.speech.voice ||
+    speech.provider !== (view!.speech.provider ?? "kokoro-stream") ||
     speech.format !== view!.speech.format ||
     speech.speed !== view!.speech.speed ||
     speech.summaryMode !== summaryModeFor(view!.speech) ||
@@ -1119,6 +1128,20 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
             />
           </label>
           <label className="form-field">
+            <span>Language (optional)</span>
+            <input
+              value={transcription.language}
+              maxLength={16}
+              placeholder="en"
+              onChange={(event) => {
+                const language = (
+                  event.currentTarget as HTMLInputElement
+                ).value;
+                setTranscription((current) => ({ ...current, language }));
+              }}
+            />
+          </label>
+          <label className="form-field">
             <span>Timeout (ms)</span>
             <input
               type="number"
@@ -1231,6 +1254,33 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
               }}
             />
           </label>
+          {view?.speech.capabilities.languageVoices ? (
+            <label className="form-field span-2">
+              <span>Kokoro provider</span>
+              <select
+                id="speech-provider"
+                value={speech.provider}
+                onChange={(event) => {
+                  const provider = (
+                    event.currentTarget as HTMLSelectElement
+                  ).value as SpeechProvider;
+                  setSpeech((current) => ({ ...current, provider }));
+                }}
+              >
+                <option value="kokoro-stream">
+                  Kokoro — native streaming
+                </option>
+                <option value="kokoro-chunked">
+                  Kokoro — chunked fallback
+                </option>
+              </select>
+              <span className="form-note">
+                Native streaming lets Kokoro split and stream one MP3
+                response. Chunked fallback uses the previous
+                sentence-by-sentence requests.
+              </span>
+            </label>
+          ) : null}
           <div className="form-field">
             <div className="voice-field-head">
               <label htmlFor="speech-model">Model</label>
@@ -1341,36 +1391,6 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
                 </select>
               </label>
             </>
-          ) : null}
-          {view?.speech.capabilities.voiceGender &&
-          voiceOptions.length > 0 ? (
-            <div
-              className="voice-options span-2"
-              role="group"
-              aria-label="Available voices"
-            >
-              {voiceOptions.map((voice) => (
-                <button
-                  className={`voice-option${speech.voice === voice.id ? " active" : ""}`}
-                  key={voice.id}
-                  type="button"
-                  aria-pressed={speech.voice === voice.id}
-                  onClick={() => {
-                    setSpeech((current) => ({
-                      ...current,
-                      voice: voice.id,
-                    }));
-                  }}
-                >
-                  <span>{voice.name ?? voice.id}</span>
-                  {voice.gender ? (
-                    <span className="voice-option-gender">
-                      {voiceGenderLabel(voice.gender)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
           ) : null}
           <div className="voice-group-head span-2">Voice preview</div>
           {view?.speech.capabilities.voiceInstruct ? (

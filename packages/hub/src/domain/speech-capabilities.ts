@@ -1,6 +1,7 @@
 import type {
   AssistantSpeechConfig,
   SpeechCapabilities,
+  SpeechProvider,
 } from "@amoshydra/oktoso-contracts";
 
 /**
@@ -18,13 +19,18 @@ export function isKokoroSpeechConfig(
 }
 
 export function speechEngineCapabilities(
-  config: Pick<AssistantSpeechConfig, "model" | "voice" | "format">,
+  config: Pick<AssistantSpeechConfig, "model" | "voice" | "format"> & {
+    provider?: SpeechProvider;
+  },
 ): SpeechCapabilities {
   const qwen = config.model.toLowerCase().includes("qwen");
+  const kokoro = isKokoroSpeechConfig(config);
+  const nativeKokoro =
+    kokoro && (config.provider ?? "kokoro-stream") === "kokoro-stream";
   return {
     voiceInstruct: qwen,
     voiceGender: qwen,
-    languageVoices: isKokoroSpeechConfig(config),
-    streaming: qwen && config.format === "mp3",
+    languageVoices: kokoro,
+    streaming: config.format === "mp3" && (qwen || nativeKokoro),
   };
 }

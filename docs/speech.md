@@ -41,13 +41,15 @@ the next chunk is ready before the current one ends. Batch chunks target 900.
 Each segment is one audio request, the player asks for chunk 0 first and
 prefetches the next, and the prepared id is kept for the whole sequence.
 
-Streaming engines (Qwen MP3) do not use that audio chunk loop. The formatter
-still streams sentence events into the preview, but the player waits for its
-`done` preview and sends the whole formatted reply to `/api/v1/speech/stream`
-with `preparedId` and no `chunk`. One continuous token stream covers the reply,
-so the model keeps one sampling context, speaker, pace, and tone instead of
-restarting per sentence. The audio response reports one chunk and the player
-shows no `Part n/N` label.
+Streaming engines (Qwen MP3, and Kokoro MP3 with its default native streaming
+provider) do not use that audio chunk loop. The formatter still streams
+sentence events into the preview, but the player waits for its `done` preview
+and sends the whole formatted reply to `/api/v1/speech/stream` with
+`preparedId` and no `chunk`. One continuous response covers the reply, so the
+engine keeps one speaker, pace, and tone instead of restarting per sentence.
+The audio response reports one chunk and the player shows no `Part n/N` label.
+Kokoro's **Kokoro — chunked fallback** provider restores the sentence-by-
+sentence request path for engines or gateways that cannot stream.
 
 ### Multilingual text
 
@@ -126,7 +128,8 @@ reply's language instead of translating it.
   `X-Oktoso-Speech-Chunk` and `X-Oktoso-Speech-Chunks`.
 - `POST /api/v1/speech/stream` accepts the same body and opens a progressive
   audio response for streaming engines (Qwen3-TTS with `model` containing
-  `qwen` and `format: "mp3"`). It returns `audio/mpeg` chunks as the engine
+  `qwen` and `format: "mp3"`, or Kokoro MP3 with `provider: "kokoro-stream"` —
+  the default). It returns `audio/mpeg` chunks as the engine
   emits them plus the same `X-Oktoso-Speech-*` headers. Prepared previews and
   formatter `segment` events carry `streaming: true` so clients know to use
   this route; without a `chunk` index the hub sends the whole prepared reply
@@ -151,7 +154,10 @@ reply's language instead of translating it.
   from the configured engine's `/models` endpoint (`Load models` refreshes it).
   A saved model stays selected when discovery is empty or stale. The Voice
   field is a select menu populated automatically from the engine (`Load voices`
-  refreshes it). Kokoro adds capability-gated
+  refreshes it); every voice choice, including Qwen's gender-labelled options,
+  uses that native select with no separate pill buttons. Kokoro adds a
+  capability-gated **Kokoro provider** select (`Kokoro — native streaming` or
+  `Kokoro — chunked fallback`) and
   `Chinese voice` and `Japanese voice` select menus with `Automatic — <voice>`
   options; choosing explicit voices stores them in `speech.languageVoices`.
   The `Voice preview` group exposes an editable `Preview text`
@@ -169,8 +175,8 @@ reply's language instead of translating it.
   sample is stopped before a new one starts. Capability-gated
   fields appear only for engines that support them: Qwen shows a `Voice
   instruction` textarea (saved as `speech.instruct`, passed as the request
-  `instruct` when non-empty) and, after loading voices, selectable voice pills
-  with the engine-provided `Female`/`Male` label. Kokoro and other basic
+  `instruct` when non-empty) and gender-labelled options in the native Voice
+  select with the engine-provided `Female`/`Male` label. Kokoro and other basic
   engines show neither the instruction field nor gender labels. The Voice
   field is a select menu populated from the engine; any saved voice remains an
   option while the list is empty or stale.
@@ -179,7 +185,7 @@ reply's language instead of translating it.
   "name": "...", "gender": "female" | "male" }] }`. `gender` is optional and
   only included when the configured engine advertises voice-gender metadata;
   the hub strips it for Kokoro. Settings uses the list for the Voice select
-  menu (and capability-gated voice pills for Qwen), and Kokoro adds the
+  menu (with gender-labelled options for Qwen), and Kokoro adds the
   Chinese/Japanese language voice select menus described above.
 - The prepare, stream, audio, and voice routes require the `speech` scope. Phone and G2
   tokens have it; G2 plays through the phone because the glasses SDK exposes

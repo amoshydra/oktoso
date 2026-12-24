@@ -540,7 +540,19 @@ describe("SpeechService", () => {
         throw new Error("no engine call");
       }) as typeof fetch,
     ).prepare({ text: "你好，世界。", summarize: false });
-    expect(kokoro.streaming).toBeUndefined();
+    expect(kokoro.streaming).toBe(true);
+
+    await settings.update({
+      speech: { provider: "kokoro-chunked" },
+    });
+    const chunked = await new SpeechService(
+      settings,
+      logger,
+      (async () => {
+        throw new Error("no engine call");
+      }) as typeof fetch,
+    ).prepare({ text: "你好，世界。", summarize: false });
+    expect(chunked.streaming).toBeUndefined();
   });
 
   it("opens a streamed synthesis request with stream enabled and caches the stream", async () => {

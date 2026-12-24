@@ -1443,6 +1443,7 @@ function speechAudioKey(config: AssistantSpeechConfig): string {
         config.baseUrl,
         config.model,
         config.voice,
+        config.provider,
         config.format,
         String(config.speed),
         config.instruct.trim(),

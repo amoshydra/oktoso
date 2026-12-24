@@ -43,7 +43,8 @@ export class TranscriptionService {
     form.set("file", input.audio, input.filename);
     form.set("model", config.model);
     form.set("response_format", "json");
-    if (input.language) form.set("language", input.language);
+    const language = input.language?.trim() || config.language.trim();
+    if (language) form.set("language", language);
     if (input.prompt) form.set("prompt", input.prompt);
 
     const startedAt = Date.now();

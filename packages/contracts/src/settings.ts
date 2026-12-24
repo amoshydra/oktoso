@@ -23,6 +23,8 @@ export const zAssistantTranscriptionConfig = z.object({
   enabled: z.boolean(),
   baseUrl: z.string(),
   model: z.string(),
+  /** Optional language hint passed to /audio/transcriptions. */
+  language: z.string().max(16).default(""),
   apiKey: z.string().optional(),
   timeoutMs: z.number().int().min(1_000).max(120_000),
 });
@@ -53,11 +55,15 @@ export const zSpeechLanguageVoices = z.object({
   ja: z.string().default(""),
 });
 
+export const zSpeechProvider = z.enum(["kokoro-stream", "kokoro-chunked"]);
+
 export const zAssistantSpeechConfig = z.object({
   enabled: z.boolean(),
   baseUrl: z.string(),
   model: z.string(),
   voice: z.string(),
+  /** Kokoro transport: native HTTP audio stream or client-side chunks. */
+  provider: zSpeechProvider.default("kokoro-stream"),
   format: zSpeechFormat,
   speed: z.number().min(0.25).max(4),
   timeoutMs: z.number().int().min(1_000).max(180_000),
@@ -103,6 +109,7 @@ export const zAssistantConfig = z.object({
     baseUrl: "",
     model: DEFAULT_SPEECH_MODEL,
     voice: DEFAULT_SPEECH_VOICE,
+    provider: "kokoro-stream",
     format: "mp3",
     speed: 1,
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
@@ -151,6 +158,7 @@ export const zAssistantView = z.object({
     enabled: z.boolean(),
     baseUrl: z.string(),
     model: z.string(),
+    language: z.string(),
     timeoutMs: z.number().int(),
     hasApiKey: z.boolean(),
   }),
@@ -159,6 +167,7 @@ export const zAssistantView = z.object({
     baseUrl: z.string(),
     model: z.string(),
     voice: z.string(),
+    provider: zSpeechProvider,
     format: zSpeechFormat,
     speed: z.number(),
     timeoutMs: z.number().int(),
@@ -193,6 +202,7 @@ export const zAssistantTranscriptionInput = z.object({
   enabled: z.boolean().optional(),
   baseUrl: z.string().optional(),
   model: z.string().optional(),
+  language: z.string().max(16).optional(),
   apiKey: z.string().nullable().optional(),
   timeoutMs: z.number().int().min(1_000).max(120_000).optional(),
 });
@@ -220,6 +230,7 @@ export const zAssistantSpeechInput = z.object({
   baseUrl: z.string().optional(),
   model: z.string().optional(),
   voice: z.string().optional(),
+  provider: zSpeechProvider.optional(),
   format: zSpeechFormat.optional(),
   speed: z.number().min(0.25).max(4).optional(),
   timeoutMs: z.number().int().min(1_000).max(180_000).optional(),
@@ -461,6 +472,7 @@ export const DEFAULT_ASSISTANT_CONFIG = {
     enabled: false,
     baseUrl: "",
     model: "",
+    language: "",
     timeoutMs: DEFAULT_TRANSCRIPTION_TIMEOUT_MS,
   },
   speech: {
@@ -468,6 +480,7 @@ export const DEFAULT_ASSISTANT_CONFIG = {
     baseUrl: "",
     model: DEFAULT_SPEECH_MODEL,
     voice: DEFAULT_SPEECH_VOICE,
+    provider: "kokoro-stream",
     format: "mp3",
     speed: 1,
     timeoutMs: DEFAULT_SPEECH_TIMEOUT_MS,
@@ -496,6 +509,7 @@ export type AssistantSpeechFormatterInput = z.infer<
   typeof zAssistantSpeechFormatterInput
 >;
 export type SpeechFormat = z.infer<typeof zSpeechFormat>;
+export type SpeechProvider = z.infer<typeof zSpeechProvider>;
 export type SpeechInput = z.infer<typeof zSpeechInput>;
 export type SpeechAudioInput = z.infer<typeof zSpeechAudioInput>;
 export type SpeechPreview = z.infer<typeof zSpeechPreview>;
