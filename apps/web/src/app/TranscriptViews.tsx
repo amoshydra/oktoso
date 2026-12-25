@@ -26,6 +26,7 @@ import { removeTranscriptCache } from "./transcript-cache";
 import { removePersistedTranscript } from "./persisted-transcript";
 import { selectShellOutput } from "./shell-output";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
+import { useThrottledStreamText } from "./use-throttled-stream-text";
 import { itemsFromChatSteps } from "./activity-model";
 import {
   pauseSpeech,
@@ -879,6 +880,7 @@ function TranscriptMessageImpl(props: {
                       onOpenSession={props.onOpenSession}
                       onStepOpenChange={props.onStepOpenChange}
                       subagentStatus={props.subagentStatus}
+                      streaming={message.streaming === true}
                       {...(props.focusPartId !== undefined
                         ? { focusPartId: props.focusPartId }
                         : {})}
@@ -1094,6 +1096,7 @@ function ActivityTilesImpl(props: {
   onStepOpenChange?: (ownerID: string, open: boolean) => void;
   subagentStatus?: Record<string, Session["status"] | "unknown">;
   header?: { label: string; at?: number; endAt?: number };
+  streaming?: boolean;
   focusPartId?: string;
   focusToken?: number;
 }) {
@@ -1144,6 +1147,7 @@ function ActivityTilesImpl(props: {
           total={total}
           client={props.client}
           resource={props.resource}
+          streaming={props.streaming === true}
           {...(props.onPreviewFile
             ? { onPreviewFile: props.onPreviewFile }
             : {})}
@@ -1167,6 +1171,7 @@ function StepPanel(props: {
   total: number;
   client: HubClient;
   resource: ResourceContext;
+  streaming?: boolean;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
   onClose: () => void;
@@ -1220,6 +1225,7 @@ function StepPanel(props: {
           step={props.step}
           client={props.client}
           resource={props.resource}
+          streaming={props.streaming === true}
           onPreviewFile={props.onPreviewFile}
           onOpenSession={props.onOpenSession}
         />
@@ -1310,17 +1316,22 @@ function StepBody(props: {
   step: ActivityStep;
   client: HubClient;
   resource: ResourceContext;
+  streaming?: boolean;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
 }) {
   const { step } = props;
   const part = step.part;
+  const reasoningText = useThrottledStreamText(
+    part.type === "reasoning" ? part.text : "",
+    part.type === "reasoning" && props.streaming === true,
+  );
 
   if (part.type === "reasoning") {
     return (
       <div className="activity-step-markdown">
         <Markdown
-          text={part.text}
+          text={reasoningText}
           client={props.client}
           resource={props.resource}
           headingOffset={1}
@@ -2870,39 +2881,6 @@ export const SessionDetails = memo(function SessionDetails(props: {
     </>
   );
 });
-
-const STREAMING_PARSE_MS = 300;
-
-/**
- * Parse Markdown from a value that lags a fast stream by at most one interval.
- * Plain text is not used because a turn can stay open after its text is
- * complete (a pending question or a running tool), which left the whole answer
- * unrendered.
- */
-function useThrottledStreamText(value: string, active: boolean): string {
-  const [display, setDisplay] = useState(value);
-  const lastParse = useRef(0);
-
-  useEffect(() => {
-    if (!active) {
-      setDisplay(value);
-      return;
-    }
-    const elapsed = Date.now() - lastParse.current;
-    if (elapsed >= STREAMING_PARSE_MS) {
-      lastParse.current = Date.now();
-      setDisplay(value);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      lastParse.current = Date.now();
-      setDisplay(value);
-    }, STREAMING_PARSE_MS - elapsed);
-    return () => window.clearTimeout(timer);
-  }, [active, value]);
-
-  return active ? display : value;
-}
 
 function MessagePartViewImpl(props: {
   part: MessagePart;

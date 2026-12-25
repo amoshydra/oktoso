@@ -8,7 +8,7 @@ import type { HubClient } from "@amoshydra/oktoso-client";
 import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
 import { highlightCodeBlocks } from "./highlight";
-import { renderMarkdown } from "./markdown";
+import { renderMarkdown, splitMarkdownBlocks } from "./markdown";
 import { formatBytes, lineCount } from "./payload";
 import { openPayload } from "./payload-store";
 import {
@@ -20,6 +20,7 @@ import { previewableFilePath, type ResourceContext } from "./urls";
 import { openViewer } from "./viewer-store";
 
 const codeCopyTimers = new WeakMap<HTMLButtonElement, number>();
+const RENDER_CACHE_LIMIT = 400;
 
 const PAYLOAD_EXTENSIONS: Record<string, string> = {
   ts: "ts",
@@ -132,26 +133,55 @@ export function Markdown(props: {
   headingOffset?: number;
   onPreviewFile?: (path: string) => void;
 }) {
-  const html = useMemo(
-    () =>
-      renderMarkdown(props.text, props.resource, {
-        headingOffset: props.headingOffset,
-      }),
-    [
-      props.text,
-      props.headingOffset,
-      props.resource.baseUrl,
-      props.resource.providerID,
-      props.resource.providerType,
-      props.resource.directory,
-      props.resource.sessionRef,
-      props.resource.fileRead,
-      // File links only become previewable once the roots and artifacts
-      // arrive, so a late list must re-render the markup.
-      props.resource.previewRoots,
-      props.resource.artifactPaths,
-    ],
+  const blocks = useMemo(
+    () => splitMarkdownBlocks(props.text) ?? [props.text],
+    [props.text],
   );
+  const renderCache = useRef<Map<string, string>>(new Map());
+  const resource = props.resource;
+  const rendered = useMemo(() => {
+    const cacheKeyPrefix = [
+      props.headingOffset ?? 0,
+      resource.baseUrl ?? "",
+      resource.providerID ?? "",
+      resource.providerType ?? "",
+      resource.directory ?? "",
+      resource.sessionRef ?? "",
+      resource.fileRead === true ? "1" : "0",
+      (resource.previewRoots ?? []).join("\u0001"),
+      (resource.artifactPaths ?? []).join("\u0001"),
+    ].join("\u0000");
+    const cache = renderCache.current;
+    return blocks.map((block) => {
+      const key = `${cacheKeyPrefix}\u0000${block}`;
+      let html = cache.get(key);
+      if (html === undefined) {
+        html = renderMarkdown(block, resource, {
+          headingOffset: props.headingOffset,
+        });
+        cache.set(key, html);
+        while (cache.size > RENDER_CACHE_LIMIT) {
+          const oldest = cache.keys().next().value;
+          if (oldest === undefined) break;
+          cache.delete(oldest);
+        }
+      }
+      return html;
+    });
+  }, [
+    blocks,
+    props.headingOffset,
+    resource.baseUrl,
+    resource.providerID,
+    resource.providerType,
+    resource.directory,
+    resource.sessionRef,
+    resource.fileRead,
+    // File links only become previewable once the roots and artifacts
+    // arrive, so a late list must re-render the markup.
+    resource.previewRoots,
+    resource.artifactPaths,
+  ]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const providerID = props.resource.providerID;
   const theme = useSyncExternalStore(
@@ -185,7 +215,7 @@ export function Markdown(props: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [html, theme]);
+  }, [rendered, theme]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -199,7 +229,7 @@ export function Markdown(props: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [html]);
+  }, [rendered]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -228,7 +258,7 @@ export function Markdown(props: {
     const observer = new ResizeObserver(update);
     for (const scroller of scrollers) observer.observe(scroller);
     return () => observer.disconnect();
-  }, [html]);
+  }, [rendered]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -264,7 +294,7 @@ export function Markdown(props: {
     return () => {
       cancelled = true;
     };
-  }, [html, props.client, props.resource.sessionRef]);
+  }, [rendered, props.client, props.resource.sessionRef]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -300,7 +330,7 @@ export function Markdown(props: {
       cancelled = true;
       for (const url of created) URL.revokeObjectURL(url);
     };
-  }, [html, props.client, props.resource.sessionRef]);
+  }, [rendered, props.client, props.resource.sessionRef]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -347,7 +377,7 @@ export function Markdown(props: {
       cancelled = true;
       for (const url of created) URL.revokeObjectURL(url);
     };
-  }, [html, props.client, providerID]);
+  }, [rendered, props.client, providerID]);
 
   return (
     <div
@@ -592,7 +622,14 @@ export function Markdown(props: {
         event.preventDefault();
         openImage(image);
       }}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    >
+      {rendered.map((block, index) => (
+        <div
+          key={index}
+          className="markdown-block"
+          dangerouslySetInnerHTML={{ __html: block }}
+        />
+      ))}
+    </div>
   );
 }

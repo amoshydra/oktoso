@@ -41,6 +41,7 @@ import {
   draftSlotStatusText,
   useDraftSlot,
 } from "./use-draft-slot";
+import { useThrottledStreamText } from "./use-throttled-stream-text";
 import { artifactPathsFromMessages } from "@amoshydra/oktoso-contracts";
 import type { ResourceContext } from "./urls";
 
@@ -121,6 +122,10 @@ export function AssistantDock({
   const logRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const modelWrap = useRef<HTMLDivElement>(null);
+  const streamDisplay = useThrottledStreamText(
+    streamText,
+    Boolean(runId) && streamText.length > 0,
+  );
 
   const composerDraftKey =
     scope.kind === "global"
@@ -558,7 +563,7 @@ export function AssistantDock({
             >
               {streamText ? (
                 <Markdown
-                  text={streamText}
+                  text={streamDisplay}
                   client={client}
                   resource={resource}
                   headingOffset={1}

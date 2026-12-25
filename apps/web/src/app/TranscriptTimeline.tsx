@@ -245,6 +245,7 @@ function renderTranscriptItem(
             onOpenSession={actions.openSession}
             onStepOpenChange={onStepOpenChange}
             subagentStatus={props.subagentStatus}
+            streaming={item.messages.at(-1)?.streaming === true}
             {...(props.artifactFocus &&
             item.messages.some(
               (message) => message.id === props.artifactFocus!.messageId,

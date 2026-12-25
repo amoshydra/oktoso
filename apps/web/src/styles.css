@@ -6147,11 +6147,15 @@ html[data-design="prism"] .sessions-panel > .panel-head {
   margin: var(--space-2) 0;
 }
 
-.message-markdown > :first-child {
+.markdown-block {
+  display: contents;
+}
+
+.message-markdown > .markdown-block > :first-child {
   margin-top: 0;
 }
 
-.message-markdown > :last-child {
+.message-markdown > .markdown-block:last-child > :last-child {
   margin-bottom: 0;
 }
 
@@ -10055,7 +10059,7 @@ button.lineage-group-header:active {
 }
 
 /* The streaming caret sits at the end of the last rendered block. */
-.assistant-turn-text.is-streaming .message-markdown > :last-child::after {
+.assistant-turn-text.is-streaming .message-markdown > .markdown-block:last-child > :last-child::after {
   content: "";
   display: inline-block;
   width: 6px;

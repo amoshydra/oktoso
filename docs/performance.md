@@ -21,13 +21,17 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
 3. **Decoration may lag; content may not.** `useDeferredValue` is for token
    underlays, syntax highlighting, and previews. Never defer the textarea value,
    the caret, or the send button.
-4. **Do not parse a message on every stream event.** Throttle the parse; do not
+4. **Do not parse a message on every stream event.** Throttle every streamed
+   Markdown surface (assistant text, reasoning detail, assistant dock); do not
    fall back to plain text for the whole turn. Markdown parsing plus sanitising
    is linear in the answer, so the transcript renders from a text value that
    lags the stream by at most one interval (300ms) and uses the final value
-   immediately when `streaming` clears. Plain text is wrong here because a turn
-   can stay open after its text is complete (a pending question or a running
-   tool), which leaves the finished answer unrendered.
+   immediately when `streaming` clears. Render split top-level blocks with
+   cached sanitized HTML so completed blocks are not re-parsed as the tail
+   grows, and fall back to a full render for payload stubs, wrappers, JSON,
+   markup, reference definitions, or HTML blocks. Plain text is wrong here
+   because a turn can stay open after its text is complete (a pending question
+   or a running tool), which leaves the finished answer unrendered.
 5. **Measure layout only when geometry changed.** Reading `scrollHeight` after
    every update forces a reflow of the whole transcript, even for a reader
    scrolled far away.
@@ -56,7 +60,7 @@ Latency on a poor or satellite link is dominated by round trips, not only
 bytes. Keep these rules:
 
 - **One boot read.** `GET /api/v1/snapshot` returns auth, health, providers,
-  diagnostics, attention, approvals, assistant settings, and assistant status
+  diagnostics, attention, approvals, pending relays, assistant settings, and assistant status
   in one compressed response. The client starts the event stream at the
   snapshot's `health.eventSeq` instead of replaying stale events.
 - **Compress text responses.** The hub negotiates Brotli/Gzip for JSON, HTML,
@@ -81,6 +85,13 @@ bytes. Keep these rules:
   stays ahead of that page. The client keeps the full hub replay window of 500
   events so a reconnect after a hidden tab does not truncate updates, and a
   hub resync rebases the open transcript instead of applying a stale anchor.
+- **Exact session sync.** `SessionService.refresh` diffs changed provider rows
+  (updated time, status, title, read-only) and emits one debounced
+  `session.updated` with `eventType: "session.sync"`. This is the only change
+  signal for eventless foreign-origin providers; `HandoffService` debounces a
+  single transcript scan per session and manual `POST /api/v1/handoffs/scan`
+  reuses it. Capture fingerprints are bounded in hub state rather than kept in
+  memory, so rescans do not mint duplicate cards.
 - **Bound polling and retries.** Idempotent GETs retry quick transport
   failures; timeouts are reserved for reads that already waited out the full
   window. Hidden tabs skip polls and close the live stream, resuming from the

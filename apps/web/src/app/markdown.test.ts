@@ -4,6 +4,7 @@ import {
   isJsonDocument,
   isMarkupDominant,
   markupLanguage,
+  splitMarkdownBlocks,
 } from "./markdown";
 
 describe("markup detection", () => {
@@ -58,6 +59,33 @@ describe("json documents", () => {
 
   it("rejects an oversized document", () => {
     expect(isJsonDocument(`{"value":"${"x".repeat(512_001)}"}`)).toBe(false);
+  });
+});
+
+describe("incremental block splitting", () => {
+  it("splits top-level blocks without breaking fences or loose lists", () => {
+    const blocks = splitMarkdownBlocks(
+      "# Title\n\nFirst paragraph\nline two.\n\n- one\n\n- two\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |",
+    );
+    expect(blocks).toHaveLength(5);
+    expect(blocks?.[0]).toContain("# Title");
+    expect(blocks?.[2]).toContain("- one");
+    expect(blocks?.[2]).toContain("- two");
+    expect(blocks?.[3]).toContain("const b = 2;");
+    expect(blocks?.[4]).toContain("| 1 | 2 |");
+  });
+
+  it("falls back to the full renderer for special message shapes", () => {
+    expect(splitMarkdownBlocks('{"ok":true}')).toBeUndefined();
+    expect(
+      splitMarkdownBlocks(
+        "<oktoso-relay>\nhello\n</oktoso-relay>\n\nNext paragraph.",
+      ),
+    ).toBeUndefined();
+    expect(
+      splitMarkdownBlocks("First.\n\n[ref]: https://example.com\n\nSee [ref]."),
+    ).toBeUndefined();
+    expect(splitMarkdownBlocks("One short paragraph.")).toBeUndefined();
   });
 });
 

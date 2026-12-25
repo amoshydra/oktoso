@@ -448,6 +448,32 @@ function decorateOutputBlock(
   wrapper.append(pre);
 }
 
+/**
+ * Split a message into stable top-level Markdown blocks for incremental
+ * streaming renders. Returns undefined when the message needs whole-message
+ * handling (payload stubs, JSON/markup fences, wrappers, references, or HTML)
+ * so callers fall back to rendering the complete text in one pass.
+ */
+export function splitMarkdownBlocks(text: string): string[] | undefined {
+  if (!text) return undefined;
+  const plan = planPayload(text);
+  if (plan.whole || plan.runs.length > 0 || plan.json) return undefined;
+  if (extractWrapperBlocks(text).blocks.length > 0) return undefined;
+  if (isMarkupDominant(text)) return undefined;
+  if (/\[\^[^\]]+\]/.test(text)) return undefined;
+
+  const tokens = marked.lexer(text);
+  const blocks: string[] = [];
+  for (const token of tokens) {
+    if (token.type === "def" || token.type === "html") return undefined;
+    if (token.type === "space") continue;
+    const raw = token.raw;
+    if (!raw.trim()) continue;
+    blocks.push(raw);
+  }
+  return blocks.length > 1 ? blocks : undefined;
+}
+
 export function renderMarkdown(
   text: string,
   context?: ResourceContext,
