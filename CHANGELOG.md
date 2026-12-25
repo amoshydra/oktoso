@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.1](https://github.com/amoshydra/oktoso/compare/v0.4.0...v0.4.1) (2026-12-25)
+
+
+### Features
+
+* **relay:** approve relays across glass, web, and phone ([c3c7585](https://github.com/amoshydra/oktoso/commit/c3c7585f851c3cf70061559255bda9a600026243))
+* **settings:** mirror assistant speech controls across clients ([0d1f1b1](https://github.com/amoshydra/oktoso/commit/0d1f1b1583b26aac76c4bf3fee70caa1267be3d1))
+* **web:** load voice output models from a dropdown ([b04f932](https://github.com/amoshydra/oktoso/commit/b04f93234956a96c9c1f0e5a8944a20f35308e74))
+
+
+### Bug Fixes
+
+* **opencode:** stream v2 text, reasoning, and final snapshots ([e5cf543](https://github.com/amoshydra/oktoso/commit/e5cf543b2b7ee77e62db5e5af2e907a4d92d4258))
+* **providers:** keep disabled providers out of health checks ([40619a7](https://github.com/amoshydra/oktoso/commit/40619a74d1aabd515aee40bf57b08c431845b932))
+* **sessions:** show archived tags in folder rows ([0d07b72](https://github.com/amoshydra/oktoso/commit/0d07b724ab505d5e810e9873df8d79cf1c14fa81))
+
+
+### Performance Improvements
+
+* **web:** block-render streamed markdown ([526580f](https://github.com/amoshydra/oktoso/commit/526580fcc1af0511c8336fb5b1400eb1ced6ae90))
+
 ## [0.4.0](https://github.com/amoshydra/oktoso/compare/v0.3.5...v0.4.0) (2026-12-22)
 
 
