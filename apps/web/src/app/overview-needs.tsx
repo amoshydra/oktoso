@@ -1,6 +1,7 @@
 import type {
   Attention,
   AutomationApproval,
+  Handoff,
 } from "@amoshydra/oktoso-contracts";
 
 export interface NeedsSummary {
@@ -23,9 +24,11 @@ function countLabel(count: number, singular: string): string {
 export function summarizeNeeds(
   items: Attention[],
   approvals: AutomationApproval[],
+  handoffs: Handoff[] = [],
 ): NeedsSummary {
   const approvalsTotal =
     approvals.length +
+    handoffs.length +
     items.filter(
       (item) => item.type === "permission" || item.type === "approval",
     ).length;
@@ -56,9 +59,10 @@ export function summarizeNeeds(
 export function OverviewNeeds(props: {
   items: Attention[];
   approvals: AutomationApproval[];
+  handoffs: Handoff[];
   onOpenInbox: () => void;
 }) {
-  const summary = summarizeNeeds(props.items, props.approvals);
+  const summary = summarizeNeeds(props.items, props.approvals, props.handoffs);
   if (summary.total === 0) return null;
 
   return (

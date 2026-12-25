@@ -4,6 +4,7 @@ import {
   zHandoffDecision,
   zHandoffPolicy,
   zHandoffReply,
+  zHandoffScanInput,
   zHandoffStatus,
   zHandoffUpdate,
 } from "@amoshydra/oktoso-contracts";
@@ -59,6 +60,17 @@ export function registerHandoffRoutes(
       });
     }
     return c.json({ data: await handoffs.propose(parsed.data) }, 201);
+  });
+
+  app.post("/api/v1/handoffs/scan", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = zHandoffScanInput.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw badRequest("Invalid handoff scan input", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json({ data: await handoffs.scan(parsed.data.sourceRef) });
   });
 
   app.patch("/api/v1/handoffs/:id", async (c) => {

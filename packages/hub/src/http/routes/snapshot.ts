@@ -9,6 +9,7 @@ import type { ProviderRegistry } from "../../services/provider-registry";
 import type { AttentionService } from "../../services/attention-service";
 import type { AutomationService } from "../../services/automation-service";
 import type { AssistantService } from "../../services/assistant-service";
+import type { HandoffService } from "../../services/handoff-service";
 import type { AssistantSettingsService } from "../../services/assistant-settings";
 import type { AuthScope } from "../../auth/profiles";
 import type { StateStore } from "@amoshydra/oktoso-storage";
@@ -24,6 +25,7 @@ interface SnapshotDeps {
   settings: AssistantSettingsService;
   automation?: AutomationService;
   assistant?: AssistantService;
+  handoffs?: HandoffService;
 }
 
 /**
@@ -109,6 +111,9 @@ export function registerSnapshotRoute(
               data: deps.automation.approvals(),
             } satisfies AutomationApprovalPage,
           }
+        : {}),
+      ...(allowed("handoffs") && deps.handoffs
+        ? { handoffs: { data: deps.handoffs.list({ status: "pending" }) } }
         : {}),
     };
     return c.json(snapshot);

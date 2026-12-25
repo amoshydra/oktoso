@@ -185,6 +185,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
     settings: deps.settings,
     ...(deps.automation ? { automation: deps.automation } : {}),
     ...(deps.assistant ? { assistant: deps.assistant } : {}),
+    ...(deps.handoffs ? { handoffs: deps.handoffs } : {}),
   });
   registerProviderRoutes(app, deps.registry, deps.providerAdmin);
   registerAttachmentRoutes(app, deps.registry, deps.attachments);
@@ -192,7 +193,12 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
   const idempotency = new IdempotencyService(deps.store);
   const actions =
     deps.actions ??
-    new SessionActions(deps.sessions, deps.questions, idempotency);
+    new SessionActions(
+      deps.sessions,
+      deps.questions,
+      idempotency,
+      deps.attention,
+    );
   registerSessionRoutes(
     app,
     deps.sessions,

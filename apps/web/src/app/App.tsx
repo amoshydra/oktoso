@@ -142,6 +142,7 @@ import { transcriptPhase } from "./transcript-state";
 import { OverviewUsage } from "./overview-usage";
 import { OverviewShells } from "./overview-shells";
 import { OverviewNeeds } from "./overview-needs";
+import { relayAttention } from "./attention-preview";
 import { OverviewConnection } from "./overview-connection";
 import { OverviewHealth } from "./overview-health";
 import { ProvidersPanel } from "./providers-panel";
@@ -439,6 +440,7 @@ export function App() {
   const [approvalCount, setApprovalCount] = useState(0);
   const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
   const [approvalItems, setApprovalItems] = useState<AutomationApproval[]>([]);
+  const [relayItems, setRelayItems] = useState<Handoff[]>([]);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const queuedCount = useSendQueue(client, connection);
   const [events, setEvents] = useState<HubEvent[]>([]);
@@ -459,6 +461,8 @@ export function App() {
           event.type.startsWith("session.") ||
           event.type.startsWith("attention.") ||
           event.type === "automation.approval" ||
+          event.type === "handoff.created" ||
+          event.type === "handoff.updated" ||
           event.type === "resync",
       )?.seq ?? 0,
     [events],
@@ -469,6 +473,8 @@ export function App() {
         (max, event) =>
           event.type.startsWith("attention.") ||
           event.type.startsWith("automation.approval") ||
+          event.type === "handoff.created" ||
+          event.type === "handoff.updated" ||
           event.type === "resync"
             ? Math.max(max, event.seq)
             : max,
@@ -971,6 +977,7 @@ export function App() {
     setApprovalCount(0);
     setAttentionItems([]);
     setApprovalItems([]);
+    setRelayItems([]);
     seenAttention.current = new Set();
     soundSeeded.current = false;
     setEvents([]);
@@ -1013,10 +1020,18 @@ export function App() {
         setAssistantAvailable(snap.assistantStatus.enabled);
       }
       const approvals = snap.approvals?.data ?? [];
+      const pendingRelays = snap.handoffs?.data ?? [];
+      setRelayItems(pendingRelays);
       if (snap.attention) {
         setAttentionCount(snap.attention.data.length);
         setAttentionItems(snap.attention.data);
-        applyAttentionCues(snap.attention.data, approvals);
+        applyAttentionCues(
+          [
+            ...snap.attention.data,
+            ...pendingRelays.map(relayAttention),
+          ],
+          approvals,
+        );
       }
       if (snap.approvals) {
         setApprovalCount(approvals.length);
@@ -1216,20 +1231,30 @@ export function App() {
             }
             if (
               event.type.startsWith("attention.") ||
-              event.type === "automation.approval"
+              event.type === "automation.approval" ||
+              event.type === "handoff.created" ||
+              event.type === "handoff.updated"
             ) {
               if (attentionTimer.current) clearTimeout(attentionTimer.current);
               attentionTimer.current = setTimeout(() => {
                 void Promise.all([
                   client.attention(),
                   client.automationApprovals().catch(() => []),
+                  client.handoffs({ status: "pending" }).catch(() => []),
                 ])
-                  .then(([page, approvals]) => {
+                  .then(([page, approvals, pendingRelays]) => {
                     setAttentionCount(page.data.length);
                     setApprovalCount(approvals.length);
                     setAttentionItems(page.data);
                     setApprovalItems(approvals);
-                    applyAttentionCues(page.data, approvals);
+                    setRelayItems(pendingRelays);
+                    applyAttentionCues(
+                      [
+                        ...page.data,
+                        ...pendingRelays.map(relayAttention),
+                      ],
+                      approvals,
+                    );
                   })
                   .catch(() => undefined);
               }, 250);
@@ -1327,7 +1352,7 @@ export function App() {
       ? `${providerLabel(activeSession.providerID)} · ${statusLabel(activeSession.status)}`
       : "Loading session…"
     : current.sub;
-  const totalAttention = attentionCount + approvalCount;
+  const totalAttention = attentionCount + approvalCount + relayItems.length;
   const badge = totalAttention > 99 ? "99+" : String(totalAttention);
   const attentionAria =
     totalAttention === 1 ? "1 item needs attention" : `${totalAttention} items need attention`;
@@ -1563,6 +1588,7 @@ export function App() {
                 <OverviewNeeds
                   items={attentionItems}
                   approvals={approvalItems}
+                  handoffs={relayItems}
                   onOpenInbox={openInboxAll}
                 />
 
@@ -2344,6 +2370,8 @@ function SessionDetail(props: {
   const [handoffNotice, setHandoffNotice] = useState("");
   const [handoffAbortNotice, setHandoffAbortNotice] = useState("");
   const [handoffError, setHandoffError] = useState<string>();
+  const [handoffScanBusy, setHandoffScanBusy] = useState(false);
+  const readOnlyScanRef = useRef<string | undefined>(undefined);
   const [handoffAutoStatus, setHandoffAutoStatus] =
     useState<HandoffAutoStatus>("loading");
   const [inbox, setInbox] = useState<InboxItem[]>([]);
@@ -2468,6 +2496,12 @@ function SessionDetail(props: {
   messageCountRef.current = messages.length;
   const processedSeq = useRef(props.events[0]?.seq ?? 0);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingRefresh = useRef({
+    replace: false,
+    full: false,
+    rebase: false,
+    history: false,
+  });
   const refreshSeq = useRef(0);
   const sessionProvider = session
     ? props.providers.find((provider) => provider.id === session.providerID)
@@ -2621,6 +2655,23 @@ function SessionDetail(props: {
     });
   }, [props.client, props.sessionRef]);
 
+  const scanHandoffs = useCallback(async () => {
+    setHandoffScanBusy(true);
+    setHandoffError(undefined);
+    try {
+      await props.client.scanHandoffs(props.sessionRef);
+      await loadHandoffs();
+    } catch (reason) {
+      setHandoffError(
+        reason instanceof Error
+          ? reason.message
+          : "The relay scan could not be completed.",
+      );
+    } finally {
+      setHandoffScanBusy(false);
+    }
+  }, [props.client, props.sessionRef, loadHandoffs]);
+
   const loadHandoffAutoStatus = useCallback(async () => {
     try {
       const view = await props.client.handoffPolicy();
@@ -2637,6 +2688,20 @@ function SessionDetail(props: {
     void loadHandoffs().catch(() => undefined);
     void loadHandoffAutoStatus();
   }, [loading, loadHandoffs, loadHandoffAutoStatus]);
+
+  useEffect(() => {
+    // Opening a foreign-origin session is a user action; reconcile its latest
+    // turn once so a relay block written on another surface becomes a card.
+    // A provider error stays quiet here; the Scan for relay button retries
+    // and surfaces it.
+    if (!readOnly || !session || !props.sessionRef) return;
+    if (readOnlyScanRef.current === props.sessionRef) return;
+    readOnlyScanRef.current = props.sessionRef;
+    void props.client
+      .scanHandoffs(props.sessionRef)
+      .then(() => loadHandoffs())
+      .catch(() => undefined);
+  }, [readOnly, session, props.sessionRef, props.client, loadHandoffs]);
 
   useEffect(() => {
     const refresh = () => {
@@ -5184,32 +5249,47 @@ function SessionDetail(props: {
       }
     }
     if (needsRefresh) {
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
-      refreshTimer.current = setTimeout(() => {
-        refreshTimer.current = undefined;
-        void refreshLatest(
-          false,
-          replaceTranscript,
-          fullRefresh,
-          rebaseTranscript,
-        )
-          .then((next) => {
-            if (
-              next.status !== "running" &&
-              atBottomRef.current &&
-              !stepPanelOpen &&
-              document.visibilityState === "visible" &&
-              next.updatedAt > markedReadAt.current
-            ) {
-              markedReadAt.current = next.updatedAt;
-              void props.client
-                .markRead(props.sessionRef)
-                .catch(() => undefined);
-            }
-          })
-          .catch(() => undefined);
-        if (needsHistory) void refreshHistory();
-      }, 400);
+      const pending = pendingRefresh.current;
+      pending.replace ||= replaceTranscript;
+      pending.full ||= fullRefresh;
+      pending.rebase ||= rebaseTranscript;
+      pending.history ||= needsHistory;
+      // Keep the first timer armed. Resetting it on every event lets a steady
+      // stream postpone the refresh until it stops.
+      if (!refreshTimer.current) {
+        refreshTimer.current = setTimeout(() => {
+          refreshTimer.current = undefined;
+          const nextRefresh = pendingRefresh.current;
+          pendingRefresh.current = {
+            replace: false,
+            full: false,
+            rebase: false,
+            history: false,
+          };
+          void refreshLatest(
+            false,
+            nextRefresh.replace,
+            nextRefresh.full,
+            nextRefresh.rebase,
+          )
+            .then((next) => {
+              if (
+                next.status !== "running" &&
+                atBottomRef.current &&
+                !stepPanelOpen &&
+                document.visibilityState === "visible" &&
+                next.updatedAt > markedReadAt.current
+              ) {
+                markedReadAt.current = next.updatedAt;
+                void props.client
+                  .markRead(props.sessionRef)
+                  .catch(() => undefined);
+              }
+            })
+            .catch(() => undefined);
+          if (nextRefresh.history) void refreshHistory();
+        }, 400);
+      }
     }
   }, [
     props.events,
@@ -6570,7 +6650,15 @@ function SessionDetail(props: {
                   <p>
                     <strong>Read-only</strong> · owned by{" "}
                     {sessionOrigin ?? "another surface"}. Reply there to
-                    continue.
+                    continue.{" "}
+                    <button
+                      className="text-button"
+                      type="button"
+                      disabled={handoffScanBusy}
+                      onClick={() => void scanHandoffs()}
+                    >
+                      {handoffScanBusy ? "Scanning…" : "Scan for relay"}
+                    </button>
                   </p>
                 </div>
               ) : (

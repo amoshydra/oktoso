@@ -5,6 +5,7 @@ export const MENU_ID = {
   read: 3,
   retry: 4,
   dismiss: 5,
+  reload: 6,
 } as const;
 
 export interface MenuEntry {
@@ -24,15 +25,18 @@ export interface MenuOptions {
 }
 
 /**
- * The glasses contextual menu (tap then long press) is the shortcut surface for
- * the chat. Stop is always first: it is idempotent ("make it not running"), the
- * provider no-ops cleanly when nothing is running, and the confirmation screen
- * is the safety, not a state guess. Scroll-to-bottom sits below it.
+ * The glasses contextual menu (tap then long press). Every screen carries
+ * `Reload app` so a newly deployed build can be loaded without navigating to
+ * Settings; while reading, Stop and Retry stay ahead of it. On the chat, Stop
+ * is always first: it is idempotent ("make it not running"), the provider
+ * no-ops cleanly when nothing is running, and the confirmation screen is the
+ * safety, not a state guess. Scroll-to-bottom sits below it.
  */
 export function menuForScreen(
   screen: string,
   options: MenuOptions = {},
 ): MenuEntry[] {
+  const reload: MenuEntry = { id: MENU_ID.reload, label: "Reload app" };
   if (options.reading) {
     const entries: MenuEntry[] = [
       { id: MENU_ID.read, label: "Stop reading" },
@@ -40,9 +44,10 @@ export function menuForScreen(
     if (options.retry) {
       entries.push({ id: MENU_ID.retry, label: "Retry formatting" });
     }
+    entries.push(reload);
     return entries;
   }
-  if (screen !== "chat") return [];
+  if (screen !== "chat") return [reload];
   const entries: MenuEntry[] = [
     { id: MENU_ID.stop, label: "Stop agent" },
     { id: MENU_ID.bottom, label: "Scroll to the bottom" },
@@ -56,5 +61,6 @@ export function menuForScreen(
       entries.push({ id: MENU_ID.retry, label: "Retry formatting" });
     }
   }
+  entries.push(reload);
   return entries;
 }

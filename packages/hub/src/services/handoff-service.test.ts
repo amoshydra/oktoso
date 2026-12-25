@@ -1387,3 +1387,280 @@ describe("HandoffService automatic replies", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("HandoffService read-only sources and transcript scan", () => {
+  const readOnlySource: Session = {
+    ...source,
+    ref: "rpi-hermes:ses_telegram",
+    providerID: "rpi-hermes",
+    nativeID: "ses_telegram",
+    origin: "telegram",
+    readOnly: true,
+  };
+  const proposalText = `<oktoso-relay to="${target.ref}">\nAsk: Check the lease.\n</oktoso-relay>`;
+
+  it("scans a read-only transcript and sends the proposal one-way", async () => {
+    const { service, store, messages, send, queueSynthetic } = setup(
+      undefined,
+      undefined,
+      () => "hnd_scan",
+      () => 5_000,
+      [readOnlySource],
+    );
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_old",
+          sessionRef: readOnlySource.ref,
+          role: "user",
+          createdAt: 1_000,
+          parts: [{ type: "text", text: "Please relay this." }],
+        },
+        {
+          id: "msg_proposal",
+          sessionRef: readOnlySource.ref,
+          role: "assistant",
+          createdAt: 2_000,
+          completedAt: 2_100,
+          parts: [{ type: "text", text: proposalText }],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+
+    const captured = await service.scanSession(readOnlySource.ref);
+    expect(captured).toHaveLength(1);
+    const handoff = service.list({ sourceRef: readOnlySource.ref })[0];
+    expect(handoff).toMatchObject({
+      id: "hnd_scan",
+      sourceRef: readOnlySource.ref,
+      targetRef: target.ref,
+      expectsReply: false,
+      createdBy: "agent",
+    });
+
+    await service.approve("hnd_scan");
+    expect(send).toHaveBeenCalledWith(
+      target.ref,
+      { text: expect.stringContaining("Check the lease.") },
+      "handoff:hnd_scan",
+    );
+    expect(queueSynthetic).not.toHaveBeenCalled();
+    expect(service.get("hnd_scan")?.status).toBe("sent");
+    expect(store.getState().handoffScans).toHaveLength(1);
+  });
+
+  it("does not resurface a cancelled proposal after a restart-style rescan", async () => {
+    const { service, messages, store } = setup(
+      undefined,
+      undefined,
+      () => "hnd_once",
+      () => 5_000,
+      [readOnlySource],
+    );
+    const page = (id: string) => ({
+      data: [
+        {
+          id,
+          sessionRef: readOnlySource.ref,
+          role: "assistant" as const,
+          createdAt: 2_000,
+          completedAt: 2_100,
+          parts: [{ type: "text" as const, text: proposalText }],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+    messages.mockResolvedValue(page("msg_first"));
+    const [first] = await service.scanSession(readOnlySource.ref);
+    expect(first?.id).toBe("hnd_once");
+    await service.cancel(first!.id);
+    expect(store.getState().handoffScans).toHaveLength(1);
+
+    // Different message id, same text: persisted fingerprint still dedupes.
+    messages.mockResolvedValue(page("msg_second_id"));
+    expect(await service.scanSession(readOnlySource.ref)).toEqual([]);
+    expect(
+      service.list({ sourceRef: readOnlySource.ref, status: "pending" }),
+    ).toHaveLength(0);
+  });
+
+  it("ignores incomplete rows and cancels a pending card older than a new user turn", async () => {
+    let clock = 1_000;
+    const { service, messages } = setup(
+      undefined,
+      undefined,
+      () => "hnd_stale",
+      () => clock,
+      [readOnlySource],
+    );
+    const pending = await service.propose({
+      sourceRef: readOnlySource.ref,
+      targetRef: target.ref,
+      message: "Old question.",
+    });
+    expect(pending.status).toBe("pending");
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_user_new",
+          sessionRef: readOnlySource.ref,
+          role: "user",
+          createdAt: 2_000,
+          parts: [{ type: "text", text: "Moving on." }],
+        },
+        {
+          id: "msg_partial",
+          sessionRef: readOnlySource.ref,
+          role: "assistant",
+          createdAt: 3_000,
+          parts: [{ type: "text", text: proposalText }],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+
+    expect(await service.scanSession(readOnlySource.ref)).toEqual([]);
+    expect(service.get(pending.id)?.status).toBe("cancelled");
+    expect(
+      service.list({ sourceRef: readOnlySource.ref, status: "pending" }),
+    ).toHaveLength(0);
+  });
+
+  it("rejects a read-only target and a reply back into a read-only source", async () => {
+    const { service, emitMessage, publish } = setup(
+      undefined,
+      undefined,
+      () => "hnd_readonly",
+      () => 5_000,
+      [readOnlySource],
+    );
+    await expect(
+      service.propose({
+        sourceRef: source.ref,
+        targetRef: readOnlySource.ref,
+        message: "Go there.",
+      }),
+    ).rejects.toThrow(/read-only/);
+
+    const parent = await service.propose({
+      sourceRef: readOnlySource.ref,
+      targetRef: target.ref,
+      message: "One-way handover.",
+    });
+    expect(parent.expectsReply).toBe(false);
+    await service.approve(parent.id);
+    await expect(
+      service.reply(parent.id, {
+        sourceRef: target.ref,
+        message: "Answered.",
+      }),
+    ).rejects.toThrow(/read-only/);
+
+    emitMessage(
+      {
+        id: "msg_readonly_reply",
+        sessionRef: target.ref,
+        role: "assistant",
+        createdAt: 6_000,
+        completedAt: 6_100,
+        parts: [
+          {
+            type: "text",
+            text: `<oktoso-relay-reply id="${parent.id}">\nAnswer.</oktoso-relay-reply>`,
+          },
+        ],
+      },
+      "updated",
+    );
+    await waitFor(() =>
+      publish.mock.calls.some(
+        ([type, data]) =>
+          type === "handoff.capture_failed" &&
+          (data as { reason?: string }).reason?.includes("read-only") === true,
+      ),
+    );
+    expect(service.list({ threadId: parent.id })).toHaveLength(1);
+  });
+
+  it("reports a captured proposal whose target is read-only", async () => {
+    const { service, emitMessage, publish } = setup(
+      undefined,
+      undefined,
+      () => "hnd_readonly_target",
+      () => 5_000,
+      [readOnlySource],
+    );
+    emitMessage({
+      id: "msg_to_readonly",
+      sessionRef: source.ref,
+      role: "assistant",
+      createdAt: 2_000,
+      completedAt: 2_100,
+      parts: [
+        {
+          type: "text",
+          text: `<oktoso-relay to="${readOnlySource.ref}">\nAsk: Try it.\n</oktoso-relay>`,
+        },
+      ],
+    });
+    await waitFor(() =>
+      publish.mock.calls.some(
+        ([type, data]) =>
+          type === "handoff.capture_failed" &&
+          (data as { reason?: string }).reason?.includes("read-only") === true,
+      ),
+    );
+    expect(service.list({ sourceRef: source.ref })).toHaveLength(0);
+  });
+
+  it("does not recapture a cancelled reply from the old transcript", async () => {
+    let counter = 0;
+    const { service, messages, store } = setup(
+      undefined,
+      undefined,
+      () => `hnd_${(counter += 1)}`,
+      () => 5_000,
+    );
+    const parent = await service.propose({
+      sourceRef: source.ref,
+      targetRef: target.ref,
+      message: "Did the lease release?",
+    });
+    await service.approve(parent.id);
+    // Simulate a legacy pending reply (captured before fingerprint storage).
+    const legacy = await service.reply(parent.id, {
+      sourceRef: target.ref,
+      message: "Yes.",
+    });
+    await service.cancel(legacy.id);
+    expect(store.getState().handoffScans).toHaveLength(0);
+
+    messages.mockResolvedValue({
+      data: [
+        {
+          id: "msg_cancelled_reply",
+          sessionRef: target.ref,
+          role: "assistant",
+          createdAt: 6_000,
+          completedAt: 6_100,
+          parts: [
+            {
+              type: "text",
+              text: `<oktoso-relay-reply id="${parent.id}">\nYes.\n</oktoso-relay-reply>`,
+            },
+          ],
+        },
+      ],
+      cursor: { next: null, previous: null },
+    });
+
+    expect(await service.scanSession(target.ref)).toEqual([]);
+    const rows = service.list({ threadId: parent.id });
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.replyTo === parent.id)?.status).toBe(
+      "cancelled",
+    );
+    expect(store.getState().handoffScans).toHaveLength(1);
+  });
+});

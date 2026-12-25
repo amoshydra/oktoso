@@ -3078,3 +3078,73 @@ Automation at 1440, 1024, 390, and 320px in dark and light with no horizontal
 overflow or page errors; the 24 captures were clean in the chat views. The
 prototype reflects the new label and settings note, and the OpenAPI contract
 stays current.
+
+## Relay approvals on the glass (2026-12-23)
+
+The earlier `design-v1.93` note that G2 has no `handoffs` scope is superseded:
+the G2 profile now includes it, and the boot snapshot can carry pending relay
+proposals beside attention and automation approvals. The glass lists each
+pending relay as a blocking `▲ Relay to <target>` Inbox row with the message
+summary on the existing attention detail screen.
+
+The action list is `Send relay`, `Read relay…` when the summary overflows or
+Why/Evidence exists, `Cancel`, and `Open chat`. `Send relay` approves through
+the handoff approve route and requires a sent result; `Cancel` uses the cancel
+route; a failed send keeps the standard failure screen with Retry and Back.
+`Read relay…` uses the existing seven-line reader with `RELAY · <target>` and
+From/To, the full plain-text message, Why, and Evidence. Back returns to the
+relay detail. Glass is read-only for the relay text; editing stays on the web
+owner surface. The phone bridge mirror drives the same flow, and handoff events
+refresh Inbox/Home. No new type role, spacing step, radius, glyph, control,
+route, or navigation model was added.
+
+Five relay-model unit tests, hub app tests for the G2 snapshot/scope/approve
+path, and one G2 e2e real-hub flow (read, approve, then cancel a second relay)
+cover the change. The snapshot contract is regenerated in OpenAPI; the full
+unit suite and G2 e2e file pass.
+
+## Read-only relay capture and write boundary (2026-12-23)
+
+The relay protocol now supports a read-only foreign-origin source for one-way
+handover while enforcing read-only at the provider write boundary. Provider
+session refresh diffs changed rows and publishes one debounced `session.sync`
+`session.updated` event; `HandoffService` reconciles a session's recent
+transcript from that sync, provider completion events, and the manual
+`POST /api/v1/handoffs/scan` route (also called once when a read-only web chat
+opens and by G2 `Refresh data`). Only finalized assistant rows after the newest
+user turn are considered, pending proposals older than a new user turn are
+cancelled, and SHA-256 proposal fingerprints persist in bounded hub state
+(`handoffScans`) so cancellations and restarts do not recreate cards.
+
+All provider writes guarded through `SessionService` (`send`, queue, retry,
+edit, interrupt, compact, options, branches, fork, undo/redo/restore, move,
+rename, delete, synthetic notices, provider attention actions, and the
+`SessionActions` form path) reject a read-only session with a 409 conflict;
+hub-owned read markers, archives, drafts, and local data stay writable. A
+read-only source can approve a root relay because approval writes only to the
+writable target and the root defaults to `expectsReply: false`; read-only
+targets are rejected at proposal/capture, return replies toward a read-only
+source surface as `handoff.capture_failed` reasons, synthetic receipts and
+auto-replies are skipped, and the read-only web bar offers `Scan for relay`.
+No new type role, spacing step, radius, glyph, or timer was introduced.
+
+## Relay inbox parity and cancellation persistence (2026-12-23)
+
+Pending relays now share visibility and actions across the owner surfaces
+instead of living only on the glass. The main web Inbox merges pending
+handoffs as blocking `Relay` cards (`Relay to <target>`, message summary,
+From/Why/Evidence detail) with `Send relay` and `Cancel`; Overview needs counts
+them with approvals, the Sessions rail previews them, and handoff events or
+SSE refresh them. The Even G2 phone companion lists forms and pending relays
+together in **Needs you**; a relay row opens a review panel with From/To, the
+full message, optional Why/Evidence, `Send relay`, `Cancel relay`, and `Close`.
+Cancel relay and Send relay call the handoff routes, while Close only returns
+to the list and leaves the proposal pending.
+
+Cancelled in-band replies stay cancelled across transcript rescans and hub
+restarts. Reply capture persists a bounded fingerprint keyed by parent relay
+and reply text, skips an existing cancelled reply with the same text instead
+of re-proposing it, and backfills that fingerprint for legacy cancelled replies
+on the next scan. The phone relay panel wraps long unbroken messages at 320px.
+No new type role, spacing step, radius, glyph, route, or navigation model was
+added.

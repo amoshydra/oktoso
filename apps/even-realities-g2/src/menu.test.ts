@@ -6,10 +6,11 @@ describe("G2 contextual menu", () => {
     expect(menuForScreen("chat")).toEqual([
       { id: MENU_ID.stop, label: "Stop agent" },
       { id: MENU_ID.bottom, label: "Scroll to the bottom" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 
-  it("leaves every other screen to the system items", () => {
+  it("offers Reload app on every screen", () => {
     for (const screen of [
       "home",
       "inbox",
@@ -22,7 +23,9 @@ describe("G2 contextual menu", () => {
       "interrupt-confirm",
       "pairing",
     ]) {
-      expect(menuForScreen(screen)).toEqual([]);
+      expect(menuForScreen(screen)).toEqual([
+        { id: MENU_ID.reload, label: "Reload app" },
+      ]);
     }
   });
 
@@ -31,12 +34,14 @@ describe("G2 contextual menu", () => {
       { id: MENU_ID.stop, label: "Stop agent" },
       { id: MENU_ID.bottom, label: "Scroll to the bottom" },
       { id: MENU_ID.read, label: "Read from here" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 
   it("keeps stop reading reachable from any screen while playing", () => {
     expect(menuForScreen("sessions", { reading: true })).toEqual([
       { id: MENU_ID.read, label: "Stop reading" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 
@@ -44,6 +49,7 @@ describe("G2 contextual menu", () => {
     expect(menuForScreen("chat", { speech: true, reading: true, retry: true })).toEqual([
       { id: MENU_ID.read, label: "Stop reading" },
       { id: MENU_ID.retry, label: "Retry formatting" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 
@@ -53,11 +59,16 @@ describe("G2 contextual menu", () => {
       { id: MENU_ID.bottom, label: "Scroll to the bottom" },
       { id: MENU_ID.read, label: "Read from here" },
       { id: MENU_ID.retry, label: "Retry formatting" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 
   it("keeps ids unique and labels within the 32-byte limit", () => {
-    const items = menuForScreen("chat", { speech: true });
+    const items = menuForScreen("chat", {
+      speech: true,
+      retry: true,
+      dismissError: true,
+    });
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     for (const item of items) {
       expect(item.id).toBeGreaterThan(0);
@@ -72,6 +83,7 @@ describe("G2 contextual menu dismiss", () => {
       { id: MENU_ID.stop, label: "Stop agent" },
       { id: MENU_ID.bottom, label: "Scroll to the bottom" },
       { id: MENU_ID.dismiss, label: "Dismiss failure" },
+      { id: MENU_ID.reload, label: "Reload app" },
     ]);
   });
 });

@@ -8,7 +8,7 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import type { ProviderAdapter } from "@amoshydra/oktoso-providers";
-import { AppError, notFound, notImplemented } from "../domain/errors";
+import { AppError, conflict, notFound, notImplemented } from "../domain/errors";
 import type { Logger } from "../lib/logger";
 import type { EventBus } from "./event-bus";
 import type { ProviderRegistry } from "./provider-registry";
@@ -400,6 +400,14 @@ export class AttentionService {
         const adapter = this.registry.adapter(providerID);
         if (!adapter?.actOnAttention) {
           throw notImplemented("This provider does not support attention actions");
+        }
+        const session =
+          this.sessions.cachedSession(item.sessionRef) ??
+          (await this.sessions.get(item.sessionRef).catch(() => undefined));
+        if (session?.readOnly) {
+          throw conflict(
+            `This session is read-only${session.origin ? ` (${session.origin} owns it)` : ""}; answer it on its owning surface.`,
+          );
         }
         await adapter.actOnAttention(
           item.id,

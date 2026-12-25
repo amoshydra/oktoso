@@ -10,6 +10,7 @@ import {
 import type {
   Attention,
   AutomationApproval,
+  Handoff,
   Provider,
   ProviderAuthKind,
   ProviderInput,
@@ -890,17 +891,20 @@ export const SessionsView = memo(function SessionsView(props: {
   }, [checking, cursor, error, includeArchived, key, loading, loadingMore, sessions]);
   const [attentionItems, setAttentionItems] = useState<Attention[]>([]);
   const [approvalItems, setApprovalItems] = useState<AutomationApproval[]>([]);
+  const [relayItems, setRelayItems] = useState<Handoff[]>([]);
   const [attentionLoading, setAttentionLoading] = useState(true);
   const [attentionError, setAttentionError] = useState(false);
 
   const loadAttention = useCallback(async () => {
     try {
-      const [page, approvals] = await Promise.all([
+      const [page, approvals, pendingRelays] = await Promise.all([
         props.client.attention(),
         props.client.automationApprovals().catch(() => []),
+        props.client.handoffs({ status: "pending" }).catch(() => []),
       ]);
       setAttentionItems(page.data);
       setApprovalItems(approvals);
+      setRelayItems(pendingRelays);
       setAttentionError(false);
     } catch {
       // The rail is a summary; a failure must not break the sessions list.
@@ -932,10 +936,10 @@ export const SessionsView = memo(function SessionsView(props: {
       ),
     [sessions],
   );
-  const previewTotal = attentionTotal(attentionItems, approvalItems);
+  const previewTotal = attentionTotal(attentionItems, approvalItems, relayItems);
   const previewItems = useMemo(
-    () => attentionPreview(attentionItems, approvalItems, 3),
-    [attentionItems, approvalItems],
+    () => attentionPreview(attentionItems, approvalItems, 3, relayItems),
+    [attentionItems, approvalItems, relayItems],
   );
   const runningSessions = useMemo(
     () =>

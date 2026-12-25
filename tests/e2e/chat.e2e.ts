@@ -7109,6 +7109,99 @@ describe("handoff", () => {
       .last()
       .waitFor({ timeout: 10_000 });
   });
+
+  it("shows pending relays in the Inbox and cancels or sends them there", async () => {
+    const created = await page!.request.post(`${BASE_URL}/api/v1/handoffs`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      data: {
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: "Cancel this relay from the Inbox.",
+        reason: "The Inbox should list pending relays.",
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const first = (await created.json()) as { data: { id: string } };
+
+    await page!
+      .locator(".rail-nav")
+      .getByRole("button", { name: "Inbox" })
+      .click();
+    const card = page!
+      .locator(".attention-card")
+      .filter({ hasText: "Relay to Refactor session index" });
+    await card.waitFor({ state: "visible", timeout: 15_000 });
+    expect(
+      (await card.locator(".type-badge").first().textContent())?.trim(),
+    ).toBe("Relay");
+    await expect(card.innerText()).resolves.toContain(
+      "Cancel this relay from the Inbox.",
+    );
+    await expect(card.innerText()).resolves.toContain(
+      "The Inbox should list pending relays.",
+    );
+
+    await card.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect
+      .poll(
+        async () => {
+          const response = await page!.request.get(
+            `${BASE_URL}/api/v1/handoffs`,
+            { headers: { Authorization: `Bearer ${TOKEN}` } },
+          );
+          if (!response.ok()) return undefined;
+          const list = (await response.json()) as {
+            data?: Array<{ id: string; status: string }>;
+          };
+          return list.data?.find((handoff) => handoff.id === first.data.id)
+            ?.status;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("cancelled");
+    await expect.poll(() => card.count(), { timeout: 10_000 }).toBe(0);
+
+    const createdSecond = await page!.request.post(
+      `${BASE_URL}/api/v1/handoffs`,
+      {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        data: {
+          sourceRef: "desktop-opencode:ses_auth",
+          targetRef: "desktop-opencode:ses_index",
+          message: "Send this relay from the Inbox.",
+          evidence: "inbox relay evidence",
+        },
+      },
+    );
+    expect(createdSecond.ok()).toBe(true);
+    const second = (await createdSecond.json()) as { data: { id: string } };
+    const secondCard = page!
+      .locator(".attention-card")
+      .filter({ hasText: "Send this relay from the Inbox." });
+    await secondCard.waitFor({ state: "visible", timeout: 15_000 });
+    await expect(secondCard.innerText()).resolves.toContain(
+      "Evidence: inbox relay evidence",
+    );
+    const approved = page!.waitForResponse(
+      (response) =>
+        response
+          .url()
+          .endsWith(`/api/v1/handoffs/${second.data.id}/approve`) &&
+        response.request().method() === "POST",
+    );
+    await secondCard
+      .getByRole("button", { name: "Send relay", exact: true })
+      .click();
+    const approvedResponse = await approved;
+    expect(approvedResponse.ok()).toBe(true);
+    const approvedBody = (await approvedResponse.json()) as {
+      data: { status: string };
+    };
+    expect(approvedBody.data.status).toBe("sent");
+    await expect
+      .poll(() => secondCard.count(), { timeout: 10_000 })
+      .toBe(0);
+  });
 });
 
 describe("route revalidation", () => {

@@ -211,6 +211,8 @@
       .needs-list button strong { font-size: 13px; font-weight: 600; }
       .needs-list button span { color: var(--muted); font-size: 11px; }
       .needs-list button[aria-pressed="true"] { border-color: var(--accent); background: #25314a; }
+      .phone-relay-message { margin-top: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; }
+      .phone-relay-meta { margin-top: var(--space-2); }
       .scan-video { width: 100%; margin-top: var(--space-3); border-radius: var(--radius-sm); background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
       .symbol-row { display: grid; grid-template-columns: 2.5em 1fr; gap: var(--space-2); align-items: baseline; padding: var(--space-1) 0; font-size: 12px; }
       .symbol-row .glyph { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 16px; text-align: center; }
@@ -430,8 +432,9 @@
       @media (max-width: 360px) {
         .bridge-head { align-items: flex-start; }
         .connection { margin-left: 0; }
-        .panel-head { flex-direction: column; }
+        .panel-head, .composer-head { flex-direction: column; }
         .panel-meta { align-self: flex-start; }
+        .composer-target { align-items: flex-start; max-width: 100%; }
       }
     </style>
   </head>
@@ -510,7 +513,7 @@
       <div class="composer-head">
         <div>
           <h2>Needs you</h2>
-          <p class="hint">Forms waiting for an answer.</p>
+          <p class="hint">Forms and relays waiting for you.</p>
         </div>
         <strong id="phone-needs-count" class="panel-meta"></strong>
       </div>
@@ -526,6 +529,25 @@
         <button id="phone-form-cancel" type="button">Cancel</button>
       </div>
       <div id="phone-form-status" class="status"></div>
+    </section>
+
+    <section id="phone-relay-panel" class="panel" hidden>
+      <div class="composer-head">
+        <div>
+          <h2 id="phone-relay-title">Relay</h2>
+          <p id="phone-relay-route" class="hint"></p>
+        </div>
+        <strong class="panel-meta">Needs approval</strong>
+      </div>
+      <p id="phone-relay-message" class="phone-relay-message"></p>
+      <p id="phone-relay-reason" class="hint phone-relay-meta" hidden></p>
+      <p id="phone-relay-evidence" class="hint phone-relay-meta" hidden></p>
+      <div class="actions">
+        <button id="phone-relay-send" class="primary" type="button">Send relay</button>
+        <button id="phone-relay-cancel" type="button">Cancel relay</button>
+        <button id="phone-relay-close" type="button">Close</button>
+      </div>
+      <div id="phone-relay-status" class="status"></div>
     </section>
 
     <section class="panel composer" id="phone-composer">

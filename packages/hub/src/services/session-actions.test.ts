@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type {
+  Attention,
+  QuestionPrompt,
   SendInput,
   SendResult,
   Session,
 } from "@amoshydra/oktoso-contracts";
 import { MemoryStateStore } from "@amoshydra/oktoso-storage";
+import type { AttentionService } from "./attention-service";
 import { IdempotencyService } from "./idempotency";
 import { SessionActions } from "./session-actions";
 import type { QuestionService } from "./question-service";
@@ -143,6 +146,195 @@ describe("SessionActions idempotency", () => {
   });
 });
 
+
+describe("SessionActions provider form answers", () => {
+  const ref = "desktop-opencode:ses_form";
+
+  function prompt(): QuestionPrompt {
+    return {
+      sessionRef: ref,
+      messageId: "msg_q",
+      revision: "msg_q:rev",
+      askedAt: 1,
+      generatedAt: 2,
+      questions: [
+        {
+          id: "msg_q:q0",
+          text: "Which model should the next turn use?",
+          kind: "choice",
+          choices: [
+            {
+              id: "msg_q:q0:0",
+              label: "Claude Sonnet",
+              text: "Claude Sonnet",
+              kind: "choice",
+              source: "explicit",
+            },
+          ],
+          allowsFreeText: true,
+          allowsVoice: false,
+          multiSelect: false,
+          risk: "normal",
+          confidence: "high",
+          source: "explicit",
+        },
+      ],
+    };
+  }
+
+  function formItem(options: { custom?: boolean } = {}): Attention {
+    return {
+      id: "desktop-opencode:form:ses_form:frm_1",
+      sessionRef: ref,
+      type: "question",
+      priority: "blocking",
+      title: "Choose the next model",
+      summary: "Which model should the next turn use?",
+      createdAt: 1,
+      actions: [{ id: "answer", label: "Submit answer", style: "primary" }],
+      fields: [
+        {
+          id: "model",
+          label: "Model",
+          type: "select",
+          required: true,
+          options: [
+            { value: "claude-sonnet", label: "Claude Sonnet" },
+            { value: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash" },
+          ],
+          ...(options.custom ? { custom: true } : {}),
+        },
+      ],
+    };
+  }
+
+  function setup(options: { items?: Attention[]; stale?: Attention } = {}) {
+    const sent: SendInput[] = [];
+    const actions: Array<{ id: string; action: string; input: unknown }> = [];
+    let items = options.items ?? [];
+    let refreshCalls = 0;
+    const sessions = {
+      sendMessage: async (_ref: string, input: SendInput) => {
+        sent.push(input);
+        return { accepted: true, messageID: `msg_${sent.length}` } satisfies SendResult;
+      },
+    } as unknown as SessionService;
+    const questions = {
+      get: async () => prompt(),
+      invalidate: () => undefined,
+    } as unknown as QuestionService;
+    const attention = {
+      list: async () => ({ data: items }),
+      invalidate: () => undefined,
+      refresh: async () => {
+        refreshCalls += 1;
+        if (options.stale) {
+          items = [...items, options.stale];
+          options.stale = undefined;
+        }
+      },
+      act: async (id: string, action: string, input?: unknown) => {
+        actions.push({ id, action, input });
+        items = items.filter((item) => item.id !== id);
+      },
+    } as unknown as AttentionService;
+    const service = new SessionActions(
+      sessions,
+      questions,
+      new IdempotencyService(new MemoryStateStore()),
+      attention,
+    );
+    return {
+      service,
+      sent,
+      actions,
+      refreshCalls: () => refreshCalls,
+    };
+  }
+
+  it("submits a metadata answer through the provider form action", async () => {
+    const { service, sent, actions } = setup({ items: [formItem()] });
+    const result = await service.send(ref, {
+      text: "Claude Sonnet",
+      answer: {
+        questionId: "msg_q:q0",
+        messageId: "msg_q",
+        revision: "msg_q:rev",
+        source: "choice",
+      },
+    });
+
+    expect(result).toMatchObject({ accepted: true });
+    expect(sent).toEqual([]);
+    expect(actions).toEqual([
+      {
+        id: "desktop-opencode:form:ses_form:frm_1",
+        action: "answer",
+        input: { fields: { model: "claude-sonnet" } },
+      },
+    ]);
+  });
+
+  it("maps a plain voice transcript onto a custom field", async () => {
+    const { service, sent, actions } = setup({
+      items: [formItem({ custom: true })],
+    });
+    await service.send(ref, {
+      text: "I meant to say, add approver flow for the glass app also.",
+    });
+
+    expect(sent).toEqual([]);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]?.input).toEqual({
+      fields: {
+        model: "I meant to say, add approver flow for the glass app also.",
+      },
+    });
+  });
+
+  it("accepts an unmatched message as a free-form answer", async () => {
+    const { service, sent, actions } = setup({ items: [formItem()] });
+
+    const result = await service.send(ref, { text: "Something unrelated." });
+
+    expect(result).toMatchObject({ accepted: true });
+    expect(sent).toEqual([]);
+    expect(actions).toEqual([
+      {
+        id: "desktop-opencode:form:ses_form:frm_1",
+        action: "answer",
+        input: { fields: { model: "Something unrelated." } },
+      },
+    ]);
+  });
+
+  it("refreshes stale attention before answering with metadata", async () => {
+    const { service, sent, actions, refreshCalls } = setup({
+      stale: formItem(),
+    });
+    await service.send(ref, {
+      text: "Claude Sonnet",
+      answer: {
+        questionId: "msg_q:q0",
+        messageId: "msg_q",
+        revision: "msg_q:rev",
+        source: "choice",
+      },
+    });
+
+    expect(refreshCalls()).toBe(1);
+    expect(sent).toEqual([]);
+    expect(actions).toHaveLength(1);
+  });
+
+  it("keeps ordinary messages on the provider prompt path", async () => {
+    const { service, sent, actions } = setup();
+    await service.send(ref, { text: "hello" });
+
+    expect(actions).toEqual([]);
+    expect(sent).toEqual([{ text: "hello" }]);
+  });
+});
 
 describe("SessionActions relay command", () => {
   function relayActions() {

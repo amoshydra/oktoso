@@ -90,10 +90,10 @@ describe("G2 answer model", () => {
     }
   });
 
-  it("routes provider-native questions to the inbox form", () => {
+  it("keeps the normal glass answer rows for a provider-native form", () => {
     expect(
       labels(buildAnswerRows(question(), prompt({ attentionID: "attention-1" }))),
-    ).toEqual(["› Answer in Inbox"]);
+    ).toEqual(["1 Yes", "2 No"]);
   });
 
   it("offers the glass batch path", () => {

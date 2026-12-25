@@ -4993,3 +4993,187 @@ clearing after manual approval, and the propagated auto-sent timestamp. Chat
 e2e covers the inert opt-in explanation with the settings action and a reply
 auto-sent after the checkbox is enabled and ticked; the existing handoff,
 thread, and settings flows remain covered. OpenAPI reports the contract current.
+
+## Relay approvals on the glass (2026-12-23)
+
+**Files.** `apps/even-realities-g2/src/relay-model.ts`,
+`apps/even-realities-g2/src/relay-model.test.ts`,
+`apps/even-realities-g2/src/main.ts`, `packages/contracts/src/snapshot.ts`,
+`packages/hub/src/http/routes/snapshot.ts`, `packages/hub/src/app.ts`,
+`packages/hub/src/auth/profiles.ts`, `packages/hub/src/app.test.ts`,
+`tests/e2e/g2.e2e.ts`, `docs/glass-ux.md`, `apps/even-realities-g2/README.md`.
+
+**What changed.** Pending cross-session relay proposals now reach the Even G2
+glass app and can be approved or cancelled there. The G2 profile gains the
+`handoffs` scope and the boot snapshot includes an optional pending `handoffs`
+page beside attention and automation approvals, so the flow adds no extra boot
+request. `snapshotAttention` merges attention, approvals, and pending relays;
+`handoff.created` and `handoff.updated` refresh the Inbox while it or Home is
+open.
+
+A pending handoff maps to a blocking `approval` attention item with id
+`relay:<handoff-id>`, title `Relay to <target>`, the plain-text message as its
+summary, and a payload marker that keeps API dispatch separate from automation
+approvals. It reuses the existing `▲` approval glyph and detail screen. The
+action list is `Send relay` (primary), `Read relay…` only when the two-line
+summary overflows or Why/Evidence exists, `Cancel` (danger), and the standard
+`Open chat`. `Read relay…` opens the shared seven-line reader with the header
+`RELAY · <target>` and From/To, the full message, Why, and Evidence in the body;
+Back returns to the relay detail. `Send relay` calls
+`POST /api/v1/handoffs/:id/approve` and requires a `sent` row, `Cancel` calls the
+cancel route, and a non-sent or failed send lands on the standard failure screen
+with Retry and Back. `Open chat` opens the source session and never routes a
+relay row to the question answer screen. The phone preview mirrors the flow; the
+glass never edits relay text.
+
+No new type role, spacing step, radius, control, glyph, route, or navigation
+model was added. The relay row reuses the approval glyph, the attention action
+list, the existing reader, and the danger/default/primary action styles.
+
+**Measured.** The shared phone bridge page was reviewed at 1440, 1024, 390, and
+320px in dark and light with the new flow: 8 captures clean with no horizontal
+overflow or page errors, and preview list/body/reader frames stay inside
+576×288. At 360px and below the composer head stacks and the target select
+caps at the column width, removing the old 19px overflow in
+`#phone-session-select`. Existing glass layout tests still pin the 576×288
+bounds and fixed footer.
+
+**Verification.** Five relay-model unit tests cover mapping, reader-row gating,
+dispatch distinction from automation approvals, action mapping, and reader
+text. Hub app tests cover the G2-scoped snapshot handoff page, the handoffs
+list route, and approving a relay with a G2 session token. The G2 e2e suite
+adds a real-hub flow: create a pending relay, open it from Inbox, scroll the
+full reader to the evidence/end marker, return, `Send relay` posts approve and
+removes the row, then a second relay is cancelled. The full unit suite passes
+at 1,637 tests and the G2 e2e file at 33 tests; OpenAPI regenerated with the
+snapshot field.
+
+## Read-only relay capture and write boundary (2026-12-23)
+
+**Files.** `packages/hub/src/services/session-service.ts`,
+`packages/hub/src/services/handoff-service.ts`,
+`packages/hub/src/services/session-actions.ts`,
+`packages/hub/src/services/attention-service.ts`,
+`packages/hub/src/http/routes/handoffs.ts`,
+`packages/contracts/src/handoffs.ts`, `packages/contracts/src/snapshot.ts`,
+`packages/storage/src/state.ts`, `packages/client/src/hub-client.ts`,
+`apps/web/src/app/App.tsx`, `apps/even-realities-g2/src/main.ts`, and their
+unit/e2e tests.
+
+**What changed.** A read-only foreign-origin source, such as a Hermes session
+owned by Telegram, can now originate a one-way relay without the hub writing
+back into it, and read-only is enforced at the provider-write boundary rather
+than only in the web composer.
+
+- `SessionService.refresh()` diffs provider rows before replacing its cache and
+  publishes a debounced `session.updated` with `eventType: "session.sync"` for
+  changed rows (the first sync is silent, and unchanged rows emit nothing).
+  This is the change signal for providers whose turns have no hub stream and
+  also keeps open web/G2 transcripts fresh.
+- `HandoffService` reconciles a session's recent transcript on `session.sync`,
+  on provider completion updates, and through `POST /api/v1/handoffs/scan`
+  (optional `sourceRef`, under the existing `handoffs` scope). The scan reads
+  the newest ten messages, sorts them chronologically, ignores streaming or
+  incomplete assistant rows (`completedAt` required), skips assistant turns
+  before the newest user turn, and cancels pending proposals older than that
+  user turn. No scan runs inside GET snapshot or handoff listing. Web calls the
+  scan once when a read-only session opens (quiet on failure) and offers
+  `Scan for relay` in the read-only bar to retry; G2 `Refresh data` calls the
+  scan before refreshing Inbox. A per-session in-flight map collapses
+  concurrent scans.
+- Captured proposal fingerprints (SHA-256 of normalized assistant text)
+  persist in bounded `HubState.handoffScans` (2,000 entries), so a cancelled
+  card or a restart does not recreate the same proposal even when Hermes
+  changes between live and stored message IDs.
+- Provider writes to a read-only session are rejected with a 409 read-only
+  conflict through `SessionService.ensureWritable()` across send, queue, retry,
+  edit, interrupt, compact, options, branches, fork, undo/redo/restore, move,
+  rename, delete, inbox updates, synthetic notices, and provider attention
+  actions; `SessionActions` checks before its form-answer bypass, `/relay`
+  rejects a read-only target, and hub-owned read markers, archives, drafts, and
+  local data stay writable.
+- A read-only source is allowed for a root relay: approval writes only to the
+  writable target and `propose()` defaults `expectsReply: false` for a
+  read-only source (`reply()` now carries `ReplyHandoffInput.expectsReply`). A
+  read-only target is rejected at proposal and capture with a visible
+  `handoff.capture_failed` reason; a reply block toward a read-only source
+  produces the same visible failure instead of a dead sendable card. Synthetic
+  receipts are skipped for a read-only source and the receipt endpoint rejects
+  them; `tryAutoApprove` blocks with `The source session is read-only; replies
+  cannot be delivered there.`
+
+**Design rationale.** There is no new polling timer: the existing session sync
+diff is the event source, and the manual route is POST-only so provider reads
+never enter snapshot or handoff GET latency. The fingerprint table is bounded
+and keyed by content, so message-ID churn across Hermes live/stored projections
+and cancelled-card resurfacing cannot duplicate proposals, while first sync and
+older sessions do not backfill historical turns. The write boundary preserves
+the contract that another surface owns a foreign-origin session without making
+hub-owned bookkeeping read-only.
+
+**Measured.** Existing `ui:review` matrices and G2 e2e remain clean. The web
+read-only bar gains one inline quiet text action; no new token, radius,
+spacing step, type role, or glass glyph was added.
+
+**Verification.** Unit tests cover transcript scanning from a read-only source,
+one-way send with no synthetic receipt, fingerprint dedupe across changed
+message IDs and cancellation, incomplete-row and stale-pending handling,
+read-only target rejection, reply capture into a read-only source, provider sync
+events, and the read-only write guard. Hub app tests cover the scan route under
+the G2 scope; the G2 e2e still passes all 33 tests, and the full unit suite
+passes at 1,644 tests. OpenAPI regenerated for the scan input and snapshot
+fields.
+
+## Relay inbox parity and cancellation persistence (2026-12-23)
+
+**Files.** `apps/web/src/app/InboxView.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/app/SessionsView.tsx`, `apps/web/src/app/attention-preview.ts`,
+`apps/web/src/app/overview-needs.tsx`,
+`apps/even-realities-g2/src/main.ts`, `apps/even-realities-g2/index.html`,
+`packages/hub/src/services/handoff-service.ts`, and their unit/e2e tests and
+docs.
+
+**What changed.** Pending relay proposals now use the existing blocking
+approval grammar on the main web Inbox and the Even G2 phone companion, so the
+same proposal is visible and actionable wherever the owner looks. Web maps a
+pending `Handoff` through `relayAttention` to a `Relay` card with `Send relay`
+and `Cancel`, detail text for From/Why/Evidence, event-driven refresh, and
+counts in Overview needs and the Sessions rail previews. The phone companion's
+**Needs you** list now includes pending relays beside answerable forms; tapping
+a relay opens a panel matching the form panel with From/To, the full plain-text
+message, Why, Evidence, `Send relay`, `Cancel relay`, and `Close`. Send and
+Cancel route through the adjacent hub endpoints and refresh the snapshot;
+Close is phone-local and keeps the relay pending. A single active panel hides
+the list exactly like a single active form, while the count covers both kinds.
+
+Reply capture now writes the persisted reply fingerprint on capture, treats a
+cancelled reply with the same text as an owner decision instead of re-capturing
+the old transcript block, and stores that fingerprint when reconciling a legacy
+cancelled reply. This closes the loop where cancelling an old in-band reply
+could recreate the same card on a later scan or after a restart.
+
+**Design rationale.** The Inbox remains one list with one blocking priority;
+relays do not create a second inbox or a second action vocabulary. On the
+phone, the relay review panel reuses the existing form panel surface, spacing,
+44px targets, and primary/secondary controls. The distinction between Close
+(local panel dismissal) and Cancel relay (owner decision on the proposal) is
+explicit so a glance at the panel cannot cancel work accidentally. Long relay
+messages use `overflow-wrap: anywhere` and the panel inherits the phone
+surface's wrap rules, avoiding a new token or layout mode.
+
+**Measured.** With a pending relay fixture on the live hub, `ui:review`
+captured Overview, Inbox, Sessions with the new-session panel, Search,
+Providers, Settings, and Settings Automation at 1440, 1024, 390, and 320px in
+dark and light: 56 captures clean with no horizontal overflow or page errors.
+The probe found the Relay card present in Inbox at every width and counted it
+in Overview needs. The phone bridge relay flow was exercised at 320px width
+with zero document overflow while the panel was open.
+
+**Verification.** Unit tests add the reply-recapture regression, web relay card
+mapping/preview/count coverage, and overview needs grouping. The web chat e2e
+adds a real-hub flow that lists a pending relay in Inbox, cancels one proposal,
+then sends another; the G2 e2e adds a phone **Needs you** flow that reviews,
+closes, cancels, and sends pending relays at 320px. The full unit suite passes
+at 1,648 tests, the full e2e matrix passes at 199 tests, and the G2 e2e file
+passes all 34 tests. Typecheck, OpenAPI, design, brand, and privacy checks are
+clean.

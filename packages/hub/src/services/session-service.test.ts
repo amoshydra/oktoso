@@ -2266,3 +2266,85 @@ describe("SessionService family status", () => {
     expect(compactSession).not.toHaveBeenCalled();
   });
 });
+
+describe("SessionService sync and read-only writes", () => {
+  it("publishes a session.sync event for rows changed by provider refresh", async () => {
+    const row = makeSession({
+      ref: "test:ses_telegram",
+      title: "Telegram session",
+      origin: "telegram",
+      readOnly: true,
+    });
+    const publish = vi.fn(async () => undefined);
+    const adapter = {
+      id: "test",
+      capabilities: {},
+      listSessions: vi.fn(async () => ({
+        data: [{ ...row }],
+        cursor: { next: null, previous: null },
+      })),
+      getSession: vi.fn(async () => ({ ...row })),
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger, {
+      events: { publish } as unknown as SessionServiceOptions["events"],
+    });
+
+    await service.refresh();
+    expect(publish).not.toHaveBeenCalled();
+
+    row.updatedAt = 200;
+    await service.refresh();
+    expect(publish).toHaveBeenCalledWith(
+      "session.updated",
+      expect.objectContaining({
+        eventType: "session.sync",
+        session: expect.objectContaining({ ref: row.ref, updatedAt: 200 }),
+      }),
+      { sessionRef: row.ref },
+    );
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects provider writes to a read-only session while reads stay available", async () => {
+    const row = makeSession({
+      ref: "test:ses_telegram",
+      title: "Telegram session",
+      origin: "telegram",
+      readOnly: true,
+    });
+    const sendMessage = vi.fn(async () => ({ accepted: true }));
+    const renameSession = vi.fn(async () => ({ ...row }));
+    const adapter = {
+      id: "test",
+      capabilities: { send: true, rename: true, markRead: true },
+      listSessions: vi.fn(async () => ({
+        data: [{ ...row }],
+        cursor: { next: null, previous: null },
+      })),
+      getSession: vi.fn(async () => ({ ...row })),
+      getMessages: vi.fn(async () => ({
+        data: [],
+        cursor: { next: null, previous: null },
+      })),
+      sendMessage,
+      renameSession,
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger);
+    await service.refresh();
+
+    await expect(service.sendMessage(row.ref, { text: "hello" })).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("read-only"),
+    });
+    await expect(service.rename(row.ref, "New name")).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("read-only"),
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(renameSession).not.toHaveBeenCalled();
+    await expect(service.messages(row.ref, { limit: 10 })).resolves.toEqual({
+      data: [],
+      cursor: { next: null, previous: null },
+    });
+  });
+});

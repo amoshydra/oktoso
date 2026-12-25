@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import type {
   Attention,
   AutomationApproval,
+  Handoff,
 } from "@amoshydra/oktoso-contracts";
 import {
   approvalAttention,
   attentionPreview,
   attentionTotal,
+  isRelayAttention,
+  relayAttention,
+  relayDetailText,
+  relayHandoffID,
 } from "./attention-preview";
 
 function attention(overrides: Partial<Attention> = {}): Attention {
@@ -58,6 +63,61 @@ describe("approvalAttention", () => {
     expect(item.actions.map((action) => action.id)).toEqual([
       "approve_once",
       "deny",
+    ]);
+  });
+});
+
+describe("relayAttention", () => {
+  it("maps a pending relay to an actionable blocking card", () => {
+    const handoff: Handoff = {
+      id: "hnd_one",
+      sourceRef: "provider.test:ses_one",
+      sourceTitle: "Source session",
+      targetRef: "provider.test:ses_two",
+      targetTitle: "Target session",
+      targetProviderID: "provider.test",
+      message: "Check the lease.",
+      reason: "Needs a check.",
+      status: "pending",
+      createdAt: 25,
+      updatedAt: 25,
+    };
+    const item = relayAttention(handoff);
+    expect(item).toMatchObject({
+      id: "relay:hnd_one",
+      sessionRef: "provider.test:ses_one",
+      type: "approval",
+      priority: "blocking",
+      title: "Relay to Target session",
+      summary: "Check the lease.",
+    });
+    expect(item.actions.map((action) => action.id)).toEqual([
+      "send_relay",
+      "cancel_relay",
+    ]);
+    expect(isRelayAttention(item)).toBe(true);
+    expect(relayHandoffID(item)).toBe("hnd_one");
+    expect(relayDetailText(item)).toContain("From Source session");
+    expect(relayDetailText(item)).toContain("Why: Needs a check.");
+    expect(isRelayAttention(approvalAttention(approval()))).toBe(false);
+  });
+
+  it("includes relays in the preview and total", () => {
+    const handoff: Handoff = {
+      id: "hnd_one",
+      sourceRef: "provider.test:ses_one",
+      sourceTitle: "Source session",
+      targetRef: "provider.test:ses_two",
+      targetTitle: "Target session",
+      targetProviderID: "provider.test",
+      message: "Check the lease.",
+      status: "pending",
+      createdAt: 25,
+      updatedAt: 25,
+    };
+    expect(attentionTotal([], [], [handoff])).toBe(1);
+    expect(attentionPreview([], [], 3, [handoff]).map((item) => item.id)).toEqual([
+      "relay:hnd_one",
     ]);
   });
 });

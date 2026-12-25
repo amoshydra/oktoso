@@ -36,6 +36,7 @@ const PHONE_SCOPES: readonly AuthScope[] = AUTH_SCOPES.filter(
 const G2_SCOPES: readonly AuthScope[] = [
   "sessions.read",
   "sessions.write",
+  "handoffs",
   "attention.read",
   "attention.act",
   "search.read",

@@ -3,6 +3,7 @@ import { zProvider } from "./common";
 import { zDiagnostics, zHealth, zAuthCheck } from "./health";
 import { zAttentionPage } from "./attention";
 import { zAutomationApprovalPage } from "./automation";
+import { zHandoffPage } from "./handoffs";
 import { zAssistantView } from "./settings";
 import { zAssistantStatus } from "./assistant";
 import { zSession } from "./sessions";
@@ -17,6 +18,8 @@ export const zSnapshot = z.object({
   diagnostics: zDiagnostics.optional(),
   attention: zAttentionPage.optional(),
   approvals: zAutomationApprovalPage.optional(),
+  /** Pending relay proposals waiting for the owner's decision. */
+  handoffs: zHandoffPage.optional(),
   assistantSettings: zAssistantView.optional(),
   assistantStatus: zAssistantStatus.optional(),
 });

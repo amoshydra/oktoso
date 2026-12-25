@@ -105,6 +105,7 @@ input handling time and the last page rebuild time.
 | I7 | Swipe slowly through a chat. | One line per swipe. |
 | I8 | Swipe repeatedly quickly. | Acceleration caps at eight lines: `1, 1, 2, 2, 4, 8`. |
 | I9 | Tap a footer hint. | Nothing happens; the footer is not a capture target. |
+| I10 | Open the contextual menu on any screen. | `Reload app` is present; on the chat `Stop agent` and `Scroll to the bottom` are also listed, and selecting `Reload app` reloads the webview with a cache-busting query. |
 
 Targets on hardware:
 
@@ -150,7 +151,7 @@ Seed or open a session with at least 300 readable lines.
 | Q5 | Answer on the phone card instead of the glasses. | The same question is resolved; the glasses stay on their current screen unless they were already in the answer flow. |
 | Q6 | Answer on the web, then tap the stale choice on the glasses. | `ANSWER · changed`; Review reloads or Read chat exits. |
 | Q7 | Retry a failed send. | The same idempotency key is reused; no duplicate message appears. |
-| Q8 | Answer a question with a provider-native form. | The glasses route to `Answer in Inbox`; the form is authoritative. |
+| Q8 | Answer a question with a provider-native form. | Opening the Inbox question row lands on `ANSWER`; a choice sends in one tap through the provider form reply, and the phone form remains available for complex fields. |
 | Q9 | Trigger a provider-native `question` tool call (not a form). | Footer shows `? Answer`; tap opens `ANSWER` with the tool choices and free-text fallback. |
 | Q10 | Tap Chat while the agent is running with no pending question. | `REPLY` opens with grounded model suggestions and `Stop`; typing stays on the phone card. |
 | Q11 | Tap Chat after a finished turn with no question or decision. | `REPLY` opens with grounded next/verify/extend/ask suggestions; typing stays on the phone card. |
@@ -178,11 +179,11 @@ Seed or open a session with at least 300 readable lines.
 | D3 | Open Inbox with an unread session whose latest message asks a question. | The row reads `QUESTION` instead of `UNREAD`. |
 | D3b | Open Inbox with an unread session that has no question. | One tap opens the chat directly; no Mark read / Open chooser, and the row is read on return. |
 | D3c | Open Inbox with a failed session. | One tap opens the chat; the menu offers `Dismiss failure`, and the Inbox row clears after it. |
-| D4 | Open that attention item. | The summary shows the question text; the action reads `Answer in chat`. |
+| D4 | Open an Inbox question row. | It opens `ANSWER` directly, with one tap to send a choice; a summary-only unread row still shows the question detail. |
 | D5 | Answer the question and return to Home/Inbox. | The marker clears without reopening the session. |
 | D6 | Put the hub behind a slow or failing provider. | Discovery omissions do not clear existing markers; the app stays usable. |
 | D7 | Let a subagent finish without asking anything. | No `●` unread row appears for the child; Recent still shows only root sessions. |
-| D8 | Trigger a child permission or provider-native question. | The inbox shows a `›■` or `›?` row, and the detail still resolves the child prompt. |
+| D8 | Trigger a child permission or provider-native question. | The inbox shows a `›■` or `›?` row; a question row opens `ANSWER` directly, and the phone form still resolves the child question prompt. |
 | D9 | Check the status glyphs. | `● ? ■ ▲ ! ▶ ▼ ◇ ◆ ›` render without tofu; `⚿`, `✓`, `↳`, `✕`, `✖`, `✔` are not used. |
 | D10 | Open Home → **Symbols**. | The full legend scrolls, every row is readable, and Back returns Home. |
 | D11 | Open the phone **Symbol guide**. | It expands and matches the glass legend. |
@@ -196,7 +197,7 @@ Seed or open a session with at least 300 readable lines.
 | S3 | Tap `Refresh data` with the hub online. | Attention and question markers update; notice reads `Refreshed just now.`; `Last refresh · HH:MM` appears in the body. |
 | S4 | Stop the hub, then tap `Refresh data`. | Notice reads `Refresh failed · <state>`; Back still returns Home. |
 | S5 | Double-tap Back from Settings. | Home returns; the version header remains. |
-| S6 | Tap `Reload app` after deploying a new build. | `RELOAD APP` asks for confirmation; `Reload` loads the new build from the hub without touching the phone; `Cancel` returns to Settings. |
+| S6 | Tap `Reload app` after deploying a new build. | The new build loads immediately from the hub without touching the phone; the current screen and position are lost. |
 | S7 | Open a session, return Home, then reload the app. | The Home `Current` row restores the last session with its title and project; tapping it reopens the chat. |
 | S8 | Add enough attention items to exceed the Inbox cap. | Header reads `ATTENTION <shown>/<total>` and a `More · n` row expands the full list. |
 | S9 | Double-tap Back on Home after a normal Even Hub launch. | The system exit-confirmation dialog appears. |

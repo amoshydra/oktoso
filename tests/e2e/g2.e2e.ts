@@ -679,6 +679,16 @@ describe("G2 hosted app", () => {
     const labels = await menuLabels();
     expect(labels[0]).toBe("Stop agent");
     expect(labels).toContain("Scroll to the bottom");
+    expect(labels).toContain("Reload app");
+  });
+
+  it("declares Reload app in the menu on every screen", async () => {
+    await listTap(1);
+    await previewMatches(/RECENT/);
+    expect(await menuLabels()).toEqual(["Reload app"]);
+    await doubleTap();
+    await previewMatches(/OKTOSO/);
+    expect(await menuLabels()).toEqual(["Reload app"]);
   });
 
   it("offers read-aloud when the hub has a speech endpoint", async () => {
@@ -715,7 +725,12 @@ describe("G2 hosted app", () => {
       await expect.poll(() => phoneMenu.isVisible()).toBe(true);
       expect(
         await page!.locator("#preview-menu-items .preview-menu-item").allInnerTexts(),
-      ).toEqual(["Stop agent", "Scroll to the bottom", "Read from here"]);
+      ).toEqual([
+        "Stop agent",
+        "Scroll to the bottom",
+        "Read from here",
+        "Reload app",
+      ]);
       await phoneMenu.getByRole("button", { name: "Read from here" }).click();
       await expect.poll(() => phoneMenu.isVisible()).toBe(false);
       await expect
@@ -1108,6 +1123,122 @@ describe("G2 hosted app", () => {
     await requirePage().waitForTimeout(1_000);
     await doubleTap();
     await previewMatches(/REPLY/);
+  });
+
+  it("opens a question from Inbox directly on ANSWER and sends in one tap", async () => {
+    const target = requirePage();
+    const ref = "desktop-opencode:ses_index";
+    await target.route("**/api/v1/snapshot", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          health: { ok: true, version: "test", pid: 1, uptimeMs: 1, startedAt: 1, eventSeq: 1 },
+          attention: {
+            data: [
+              {
+                id: "desktop-opencode:form:ses_index:frm_1",
+                sessionRef: ref,
+                type: "question",
+                priority: "blocking",
+                title: "Refactor session index",
+                summary: "Ship the release?",
+                createdAt: 1,
+                actions: [
+                  { id: "answer", label: "Submit answer", style: "primary" },
+                  { id: "dismiss", label: "Cancel request", style: "danger" },
+                ],
+                fields: [
+                  {
+                    id: "q0",
+                    label: "Release",
+                    type: "select",
+                    required: true,
+                    options: [{ value: "yes", label: "Ship it" }],
+                  },
+                ],
+              },
+            ],
+          },
+          approvals: { data: [] },
+        }),
+      });
+    });
+    await target.route("**/api/v1/sessions/*/question", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            sessionRef: ref,
+            messageId: "msg_form",
+            revision: "msg_form:1",
+            askedAt: 1,
+            generatedAt: 1,
+            attentionID: "desktop-opencode:form:ses_index:frm_1",
+            questions: [
+              {
+                id: "msg_form:q0",
+                text: "Ship the release?",
+                kind: "choice",
+                choices: [
+                  {
+                    id: "yes",
+                    label: "Ship it",
+                    text: "Ship it",
+                    kind: "choice",
+                    source: "explicit",
+                  },
+                  {
+                    id: "no",
+                    label: "Wait",
+                    text: "Wait",
+                    kind: "choice",
+                    source: "explicit",
+                  },
+                ],
+                allowsFreeText: true,
+                allowsVoice: false,
+                multiSelect: false,
+                risk: "normal",
+                confidence: "high",
+                source: "explicit",
+              },
+            ],
+          },
+        }),
+      });
+    });
+    let sent: { text?: string; answer?: { questionId?: string } } = {};
+    await target.route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      sent = route.request().postDataJSON() ?? {};
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    await listTap(0);
+    await expect
+      .poll(async () => (await listLabels()).join("|"))
+      .toBe("? Refactor session index");
+    await listTap(0);
+    await previewMatches(/ANSWER/);
+    expect((await listLabels()).slice(0, 2)).toEqual(["1 Ship it", "2 Wait"]);
+
+    await tapRowMatching(/^1 Ship it$/);
+    await previewMatches(/SENT/);
+    expect(sent.text).toBe("Ship it");
+    expect(sent.answer?.questionId).toBe("msg_form:q0");
   });
 
   it("keeps a cancelled form in the phone needs list", async () => {
@@ -1596,9 +1727,6 @@ describe("G2 hosted app", () => {
     expect(await listLabels()).toEqual(["Ship it.", "Not yet."]);
 
     await listTap(0);
-    await previewMatches(/REVIEW/);
-    expect(await listLabels()).toEqual(["› Send", "› Back"]);
-    await tapRowMatching(/Send/);
     await previewMatches(/Refactor session index/);
     expect(sentText).toBe("Ship it.");
   });
@@ -1938,7 +2066,7 @@ describe("G2 hosted app", () => {
     });
   });
 
-  it("reads an overflowing question and a long choice description before sending", async () => {
+  it("reads an overflowing question and sends a choice in one tap", async () => {
     const longQuestion =
       "Which migration strategy should we use for the session index, given that the table is large and the deploy cannot take a write lock for more than a few seconds? The previous attempt stalled because the backfill held a lock for eleven minutes, and the rollback path was never tested.";
     const longDescription = [
@@ -2043,26 +2171,261 @@ describe("G2 hosted app", () => {
     await doubleTap();
     await previewMatches(/ANSWER/);
     await tapRowMatching(/^1 MetaHuman spike$/);
-
-    const review = await previewMatches(/REVIEW · MetaHuman spike/);
-    expect(review).toContain("Best visual quality");
-    expect(await listLabels()).toEqual([
-      "› Send",
-      "› Read full text…",
-      "› Back",
-    ]);
-
-    await tapRowMatching(/^› Read full text…$/);
-    const choiceReader = await previewMatches(/READ · MetaHuman spike/);
-    expect(choiceReader).toContain("Swipe read · Back ×2 · 1-7/");
-    await send({ textEvent: { eventType: 2, eventSource: 0 } });
-    await previewMatches(/Swipe read · Back ×2 · 2-8\//);
-
-    await doubleTap();
-    await previewMatches(/REVIEW · MetaHuman spike/);
-    await tapRowMatching(/^› Send$/);
     await previewMatches(/SENT/);
     expect(sentText).toBe("MetaHuman spike");
+  });
+
+  it("reviews and sends a pending relay from the Inbox", async () => {
+    const longMessage = [
+      "Check the lease and reply with the release line.",
+      "Context: the orchestrator rotated the grant after the last restart.",
+      `${"detail ".repeat(80)}END-OF-RELAY`,
+    ].join("\n");
+    const created = await fetch(`${BASE_URL}/api/v1/handoffs`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: longMessage,
+        reason: "The source agent needs the lease line.",
+        evidence: "lease ae0e52fd",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const handoff = (await created.json()) as {
+      data: { id: string };
+    };
+    const cleanupIDs = [handoff.data.id];
+    try {
+      await listTap(0);
+      await previewMatches(/ATTENTION/);
+      await tapRowMatching(/Relay to Refactor session index/);
+      await previewMatches(/Relay to Refactor session index/);
+      expect(await listLabels()).toEqual([
+        "Send relay",
+        "Read relay…",
+        "Cancel",
+        "Open chat",
+      ]);
+
+      await tapRowMatching(/^Read relay…$/);
+      const reader = await previewMatches(/RELAY · Refactor session index/);
+      expect(reader).toContain("Swipe read · Back ×2 · 1-");
+      for (let step = 0; step < 16; step += 1) {
+        await send({ textEvent: { eventType: 2, eventSource: 0 } });
+      }
+      const readerEnd = await preview();
+      expect(readerEnd).toContain("END-OF-RELAY");
+      expect(readerEnd).toContain("Evidence: lease ae0e52fd");
+      await doubleTap();
+      await previewMatches(/Send relay/);
+
+      const approved = requirePage().waitForResponse(
+        (response) =>
+          response
+            .url()
+            .endsWith(`/api/v1/handoffs/${handoff.data.id}/approve`) &&
+          response.request().method() === "POST",
+      );
+      await tapRowMatching(/^Send relay$/);
+      const approvedResponse = await approved;
+      expect(approvedResponse.ok()).toBe(true);
+      const approvedBody = (await approvedResponse.json()) as {
+        data: { status: string };
+      };
+      expect(approvedBody.data.status).toBe("sent");
+      await expect
+        .poll(() => preview())
+        .not.toContain("Relay to Refactor session index");
+
+      // A second pending relay is declined from the same flow.
+      const second = await fetch(`${BASE_URL}/api/v1/handoffs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sourceRef: "desktop-opencode:ses_auth",
+          targetRef: "desktop-opencode:ses_index",
+          message: "Cancel this relay.",
+        }),
+      });
+      expect(second.status).toBe(201);
+      const secondHandoff = (await second.json()) as {
+        data: { id: string };
+      };
+      cleanupIDs.push(secondHandoff.data.id);
+      await previewMatches(/Relay to Refactor session index/);
+      await tapRowMatching(/Relay to Refactor session index/);
+      await previewMatches(/Cancel this relay/);
+      expect(await listLabels()).toEqual(["Send relay", "Cancel", "Open chat"]);
+      const cancelled = requirePage().waitForResponse(
+        (response) =>
+          response
+            .url()
+            .endsWith(`/api/v1/handoffs/${secondHandoff.data.id}/cancel`) &&
+          response.request().method() === "POST",
+      );
+      await tapRowMatching(/^Cancel$/);
+      expect((await cancelled).ok()).toBe(true);
+      await expect
+        .poll(() => preview())
+        .not.toContain("Relay to Refactor session index");
+    } finally {
+      for (const id of cleanupIDs) {
+        await fetch(
+          `${BASE_URL}/api/v1/handoffs/${encodeURIComponent(id)}/cancel`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${TOKEN}` },
+          },
+        ).catch(() => undefined);
+      }
+    }
+  });
+
+  it("lists and acts on pending relays from the phone needs panel", async () => {
+    const page = requirePage();
+    await page.setViewportSize({ width: 320, height: 844 });
+    const created = await fetch(`${BASE_URL}/api/v1/handoffs`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: "Cancel this relay from the phone.",
+        reason: "The phone should own the same pending list.",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const first = (await created.json()) as { data: { id: string } };
+    const cleanupIDs = [first.data.id];
+    let second: { data: { id: string } } | undefined;
+
+    try {
+      const needs = page.locator("#phone-needs-panel");
+      await expect.poll(() => needs.isVisible()).toBe(true);
+      const firstRow = page
+        .locator("#phone-needs-list button")
+        .filter({ hasText: "Relay to Refactor session index" })
+        .first();
+      await expect.poll(() => firstRow.isVisible()).toBe(true);
+      expect(
+        await page.locator("#phone-needs-count").innerText(),
+      ).toMatch(/^\d+ open$/);
+      await firstRow.click();
+
+      const relay = page.locator("#phone-relay-panel");
+      await expect.poll(() => relay.isVisible()).toBe(true);
+      await expect
+        .poll(() => page.locator("#phone-relay-title").innerText())
+        .toBe("Relay to Refactor session index");
+      await expect
+        .poll(() => page.locator("#phone-relay-route").innerText())
+        .toBe("From Fix auth race in gateway to Refactor session index");
+      await expect
+        .poll(() => page.locator("#phone-relay-reason").innerText())
+        .toContain("The phone should own the same pending list.");
+      await expect
+        .poll(() => page.locator("#phone-relay-message").innerText())
+        .toContain("Cancel this relay from the phone.");
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+
+      await page.locator("#phone-relay-close").click();
+      await expect.poll(() => relay.isVisible()).toBe(false);
+      await expect.poll(() => needs.isVisible()).toBe(true);
+
+      await firstRow.click();
+      const cancelled = page.waitForResponse(
+        (response) =>
+          response
+            .url()
+            .endsWith(`/api/v1/handoffs/${first.data.id}/cancel`) &&
+          response.request().method() === "POST",
+      );
+      await page.locator("#phone-relay-cancel").click();
+      expect((await cancelled).ok()).toBe(true);
+      await expect.poll(() => relay.isVisible()).toBe(false);
+      await expect
+        .poll(() => page.locator("#phone-needs-list button").filter({
+          hasText: "Relay to Refactor session index",
+        }).count())
+        .toBe(0);
+
+      const createdSecond = await fetch(`${BASE_URL}/api/v1/handoffs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sourceRef: "desktop-opencode:ses_auth",
+          targetRef: "desktop-opencode:ses_index",
+          message: "Send this relay from the phone.",
+          evidence: "phone relay evidence",
+        }),
+      });
+      expect(createdSecond.status).toBe(201);
+      second = (await createdSecond.json()) as { data: { id: string } };
+      cleanupIDs.push(second.data.id);
+
+      const secondRow = page
+        .locator("#phone-needs-list button")
+        .filter({ hasText: "Relay to Refactor session index" })
+        .first();
+      await expect.poll(() => secondRow.isVisible()).toBe(true);
+      await secondRow.click();
+      await expect
+        .poll(() => page.locator("#phone-relay-message").innerText())
+        .toContain("Send this relay from the phone.");
+      await expect
+        .poll(() => page.locator("#phone-relay-evidence").innerText())
+        .toContain("Evidence: phone relay evidence");
+      const approved = page.waitForResponse(
+        (response) =>
+          response
+            .url()
+            .endsWith(`/api/v1/handoffs/${second!.data.id}/approve`) &&
+          response.request().method() === "POST",
+      );
+      await page.locator("#phone-relay-send").click();
+      const approvedResponse = await approved;
+      expect(approvedResponse.ok()).toBe(true);
+      const approvedBody = (await approvedResponse.json()) as {
+        data: { status: string };
+      };
+      expect(approvedBody.data.status).toBe("sent");
+      await expect.poll(() => relay.isVisible()).toBe(false);
+      await expect
+        .poll(() => page.locator("#phone-needs-list button").filter({
+          hasText: "Relay to Refactor session index",
+        }).count())
+        .toBe(0);
+    } finally {
+      for (const id of cleanupIDs) {
+        await fetch(
+          `${BASE_URL}/api/v1/handoffs/${encodeURIComponent(id)}/cancel`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${TOKEN}` },
+          },
+        ).catch(() => undefined);
+      }
+    }
   });
 
   it("configures Even G2 reply suggestions in the phone panel", async () => {

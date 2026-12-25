@@ -786,7 +786,12 @@ async function main(): Promise<void> {
     const speech = new SpeechService(assistantSettings, logger);
     const questions = new QuestionService(sessions);
     const idempotency = new IdempotencyService(store);
-    const actions = new SessionActions(sessions, questions, idempotency);
+    const actions = new SessionActions(
+      sessions,
+      questions,
+      idempotency,
+      attention,
+    );
     const handoffs = new HandoffService({
       store,
       sessions,

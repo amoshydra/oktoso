@@ -230,6 +230,8 @@ export class SessionService {
     if (this.refreshing) return this.refreshing;
 
     const run = (async () => {
+      const wasSynced = this.synced;
+      const changed = new Map<string, Session>();
       const adapters = this.registry
         .adapters()
         .filter(
@@ -255,10 +257,24 @@ export class SessionService {
                   ?.retitle(session.ref, session.title, session.updatedAt)
                   .catch(() => undefined);
               }
-              this.sessions.set(
-                session.ref,
-                this.applyReadMarker(this.carryWorkspace(session)),
+              const next = this.applyReadMarker(
+                this.carryWorkspace(session),
               );
+              // Foreign-origin providers (for example Hermes/Telegram) have
+              // no live stream for turns the hub did not start. A sync diff
+              // is their only change notification; emit one debounced
+              // session.updated so transcripts and handoff capture catch up.
+              if (
+                wasSynced &&
+                (!cached ||
+                  cached.updatedAt !== next.updatedAt ||
+                  cached.status !== next.status ||
+                  cached.title !== next.title ||
+                  cached.readOnly !== next.readOnly)
+              ) {
+                changed.set(next.ref, next);
+              }
+              this.sessions.set(session.ref, next);
             }
             // The provider is authoritative for its own sessions. Drop cached
             // rows it no longer reports, but never drop rows for a provider
@@ -299,6 +315,16 @@ export class SessionService {
       }
       this.lastSyncAt = this.now();
       this.synced = true;
+      if (wasSynced) {
+        for (const session of changed.values()) {
+          this.publishSessionEvent(
+            "session.updated",
+            session.ref,
+            session,
+            "session.sync",
+          );
+        }
+      }
     })();
 
     this.refreshing = run;
@@ -749,13 +775,14 @@ export class SessionService {
     type: "session.updated" | "session.deleted",
     ref: string,
     session?: Session,
+    eventType: string = type,
   ): void {
     if (!this.events) return;
     void this.events
       .publish(
         type,
         {
-          eventType: type,
+          eventType,
           ...(session ? { session } : {}),
         },
         { sessionRef: ref },
@@ -769,6 +796,7 @@ export class SessionService {
     if (!adapter.capabilities.delete || !adapter.deleteSession) {
       throw notImplemented("This provider does not support deleting sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     try {
       await adapter.deleteSession(
@@ -814,6 +842,7 @@ export class SessionService {
     if (!adapter.capabilities.rename || !adapter.renameSession) {
       throw notImplemented("This provider does not support renaming sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const session = await adapter.renameSession(
       ref,
@@ -838,6 +867,7 @@ export class SessionService {
     if (!adapter.capabilities.move || !adapter.moveSession) {
       throw notImplemented("This provider does not support moving sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const session = await adapter.moveSession(
       ref,
@@ -1213,6 +1243,7 @@ export class SessionService {
     if (!adapter?.capabilities.send) {
       throw notImplemented("This provider does not support sending messages");
     }
+    const writable = await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const attachmentIDs = input.attachments ?? [];
     if (input.text.trim().length === 0 && attachmentIDs.length === 0) {
@@ -1237,7 +1268,7 @@ export class SessionService {
       }
     }
 
-    const cached = this.sessions.get(ref);
+    const cached = this.sessions.get(ref) ?? writable;
     const operation = operationSignal(
       this.registry,
       adapter.id,
@@ -1277,6 +1308,7 @@ export class SessionService {
   ): Promise<boolean> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) throw notFound("Session not found");
+    await this.ensureWritable(ref);
     if (!adapter.queueSynthetic) return false;
     this.assertProviderAvailable(adapter.id);
     const operation = operationSignal(
@@ -1329,6 +1361,7 @@ export class SessionService {
     if (!adapter.updateInbox) {
       throw notImplemented("This provider cannot change queued delivery");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     await adapter.updateInbox(
       ref,
@@ -1344,6 +1377,7 @@ export class SessionService {
     if (!adapter.deleteInbox) {
       throw notImplemented("This provider cannot cancel queued messages");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     await adapter.deleteInbox(
       ref,
@@ -1362,6 +1396,7 @@ export class SessionService {
     if (!adapter.capabilities.retry || !adapter.retryMessage) {
       throw notImplemented("This provider does not support retrying messages");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const operation = operationSignal(
       this.registry,
@@ -1395,6 +1430,7 @@ export class SessionService {
     if (!adapter.capabilities.branchEdit || !adapter.editMessage) {
       throw notImplemented("This provider does not support editing messages");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const operation = operationSignal(
       this.registry,
@@ -1419,6 +1455,7 @@ export class SessionService {
     if (!adapter.capabilities.branches || !adapter.switchBranch) {
       throw notImplemented("This provider does not support switching branches");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     await adapter.switchBranch(
       ref,
@@ -1454,6 +1491,7 @@ export class SessionService {
     ) {
       throw notImplemented("This provider does not support undo");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     return adapter.undoLastTurn(
       ref,
@@ -1471,6 +1509,7 @@ export class SessionService {
     ) {
       throw notImplemented("This provider does not support redo");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     return adapter.redoLastTurn(
       ref,
@@ -1491,6 +1530,7 @@ export class SessionService {
     ) {
       throw notImplemented("This provider cannot restore files for an undo");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     return adapter.restoreHistoryFiles(
       ref,
@@ -1640,6 +1680,7 @@ export class SessionService {
     if (!adapter.capabilities.fork || !adapter.forkSession) {
       throw notImplemented("This provider does not support forking sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const session = await adapter.forkSession(
       ref,
@@ -1659,6 +1700,7 @@ export class SessionService {
     if (!adapter.setSessionOptions) {
       throw notImplemented("This provider does not support changing the model or agent");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
 
     await adapter.setSessionOptions(
@@ -1761,6 +1803,7 @@ export class SessionService {
     if (!adapter?.compactSession) {
       throw notImplemented("This provider does not support compacting sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     const session = this.sessions.get(ref);
     if (session && this.withFamilyStatus(session).status === "running") {
@@ -1777,6 +1820,7 @@ export class SessionService {
     if (!adapter?.interrupt) {
       throw notImplemented("This provider does not support interrupting sessions");
     }
+    await this.ensureWritable(ref);
     this.assertProviderAvailable(adapter.id);
     await adapter.interrupt(
       ref,
@@ -1881,6 +1925,27 @@ export class SessionService {
   private assertProviderAvailable(providerID: string): void {
     const reason = providerUnavailableReason(this.registry, providerID);
     if (reason) throw providerOfflineError(providerID, reason);
+  }
+
+  /**
+   * Reject a provider write to a foreign-origin session. Read-only is a hub
+   * write boundary, not a read limit: transcripts, receipts, and hub-owned
+   * state (read markers, archives, drafts) stay available.
+   */
+  async ensureWritable(ref: string): Promise<Session | undefined> {
+    let session = this.sessions.get(ref);
+    if (!session) {
+      const adapter = this.adapterForRef(ref);
+      if (adapter && typeof adapter.getSession === "function") {
+        session = await this.get(ref).catch(() => undefined);
+      }
+    }
+    if (session?.readOnly) {
+      throw conflict(
+        `This session is read-only${session.origin ? ` (${session.origin} owns it)` : ""}; the hub cannot write to it.`,
+      );
+    }
+    return session;
   }
 
   private adapterForRef(ref: string): ProviderAdapter | undefined {

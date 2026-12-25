@@ -71,4 +71,23 @@ describe("summarizeNeeds", () => {
   it("uses the singular for one approval", () => {
     expect(summarizeNeeds([attention()], []).parts).toEqual(["1 approval"]);
   });
+
+  it("groups pending relays with approvals", () => {
+    const handoff = {
+      id: "hnd_one",
+      sourceRef: "provider.test:ses_one",
+      sourceTitle: "Source",
+      targetRef: "provider.test:ses_two",
+      targetTitle: "Target",
+      targetProviderID: "provider.test",
+      message: "Check the lease.",
+      status: "pending" as const,
+      createdAt: 25,
+      updatedAt: 25,
+    };
+    expect(summarizeNeeds([], [], [handoff])).toEqual({
+      total: 1,
+      parts: ["1 approval"],
+    });
+  });
 });

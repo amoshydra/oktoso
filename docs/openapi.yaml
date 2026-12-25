@@ -1509,6 +1509,120 @@ components:
                   - allowShape
           required:
             - data
+        handoffs:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    minLength: 1
+                  sourceRef:
+                    type: string
+                    minLength: 1
+                  sourceTitle:
+                    type: string
+                    minLength: 1
+                  targetRef:
+                    type: string
+                    minLength: 1
+                  targetTitle:
+                    type: string
+                    minLength: 1
+                  targetProviderID:
+                    type: string
+                    minLength: 1
+                  targetProject:
+                    type: string
+                  message:
+                    type: string
+                    minLength: 1
+                    maxLength: 8000
+                  reason:
+                    type: string
+                    maxLength: 500
+                  status:
+                    type: string
+                    enum:
+                      - pending
+                      - sending
+                      - sent
+                      - failed
+                      - cancelled
+                  createdAt:
+                    type: integer
+                    minimum: 0
+                  updatedAt:
+                    type: integer
+                    minimum: 0
+                  sentAt:
+                    type: integer
+                    minimum: 0
+                  receiptQueuedAt:
+                    type: integer
+                    minimum: 0
+                  threadId:
+                    type: string
+                    minLength: 1
+                  replyTo:
+                    type: string
+                    minLength: 1
+                  sourceProject:
+                    type: string
+                  autoApproveReplies:
+                    type: boolean
+                  expectsReply:
+                    type: boolean
+                  replyState:
+                    type: string
+                    enum:
+                      - pending
+                      - sent
+                      - failed
+                  replyAutoApprovalReason:
+                    type: string
+                    maxLength: 500
+                  replyAutoApprovedAt:
+                    type: integer
+                    minimum: 0
+                  autoApprovedAt:
+                    type: integer
+                    minimum: 0
+                  autoApprovalReason:
+                    type: string
+                    maxLength: 500
+                  evidence:
+                    type: string
+                    maxLength: 500
+                  cancelReason:
+                    type: string
+                    enum:
+                      - manual
+                      - session-advanced
+                  error:
+                    type: string
+                  createdBy:
+                    type: string
+                  createdByRef:
+                    type: string
+                  sentMessageID:
+                    type: string
+                required:
+                  - id
+                  - sourceRef
+                  - sourceTitle
+                  - targetRef
+                  - targetTitle
+                  - targetProviderID
+                  - message
+                  - status
+                  - createdAt
+                  - updatedAt
+          required:
+            - data
         assistantSettings:
           type: object
           properties:

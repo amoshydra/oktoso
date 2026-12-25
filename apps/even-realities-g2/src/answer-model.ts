@@ -197,13 +197,6 @@ export function buildAnswerRows(
   prompt: QuestionPrompt,
   options: AnswerRowOptions = {},
 ): AnswerRow[] {
-  if (prompt.attentionID) {
-    return [
-      actionRow("attention", "Answer in Inbox"),
-      ...failureRows(options),
-    ];
-  }
-
   if (prompt.questions.length > 1) {
     // The phone batch card is always on the phone surface, so the glass only
     // offers the one-question-at-a-time path.

@@ -39,3 +39,33 @@ export function visibleAttention(
 export function opensChatDirectly(item: Attention): boolean {
   return item.type === "unread" || item.type === "error";
 }
+
+export interface AttentionActionRow {
+  id: string;
+  label: string;
+}
+
+/**
+ * Rows for the attention detail. A provider-native question leads with
+ * `Answer in chat`, where the normal answer/voice flow sends the answer and
+ * the hub maps it onto the provider form. The raw provider answer action is
+ * hidden on the glass because it carries no field values; the phone form
+ * remains available for complex forms. Unread question summaries keep the chat
+ * action because their detail is the only triage entry.
+ */
+export function attentionActionsFor(
+  item: Attention,
+  hasQuestionSummary: boolean,
+): AttentionActionRow[] {
+  const actions = item.actions
+    .filter((action) => action.id !== "answer")
+    .map((action) => ({ id: action.id, label: action.label }));
+  const openChat: AttentionActionRow = {
+    id: "open_chat",
+    label: hasQuestionSummary ? "Answer in chat" : "Open chat",
+  };
+  if (item.type === "question") {
+    return [openChat, ...actions];
+  }
+  return [...actions, openChat];
+}

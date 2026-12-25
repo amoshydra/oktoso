@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Attention } from "@amoshydra/oktoso-contracts";
 import {
+  attentionActionsFor,
   opensChatDirectly,
   sortAttention,
   visibleAttention,
@@ -68,6 +69,66 @@ describe("G2 attention model", () => {
       "blocking-2",
       "normal-1",
       "normal-2",
+    ]);
+  });
+});
+
+describe("attentionActionsFor", () => {
+  it("keeps the chat action on an unread question summary", () => {
+    expect(
+      attentionActionsFor(
+        {
+          ...item("unread", "normal"),
+          actions: [{ id: "mark_read", label: "Mark read" }],
+        },
+        true,
+      ),
+    ).toEqual([
+      { id: "mark_read", label: "Mark read" },
+      { id: "open_chat", label: "Answer in chat" },
+    ]);
+  });
+
+  it("leads a provider-native question form with Answer in chat", () => {
+    const actions = attentionActionsFor(
+      {
+        ...item("form", "blocking"),
+        type: "question",
+        actions: [
+          { id: "answer", label: "Submit answer", style: "primary" },
+          { id: "dismiss", label: "Cancel request", style: "danger" },
+        ],
+        fields: [
+          {
+            id: "q0",
+            label: "Question",
+            type: "text",
+            required: true,
+          },
+        ],
+      },
+      true,
+    );
+
+    expect(actions).toEqual([
+      { id: "open_chat", label: "Answer in chat" },
+      { id: "dismiss", label: "Cancel request" },
+    ]);
+  });
+
+  it("keeps the open chat row for a non-question form item", () => {
+    expect(
+      attentionActionsFor(
+        {
+          ...item("approval", "blocking"),
+          type: "approval",
+          actions: [{ id: "approve", label: "Approve" }],
+        },
+        false,
+      ),
+    ).toEqual([
+      { id: "approve", label: "Approve" },
+      { id: "open_chat", label: "Open chat" },
     ]);
   });
 });

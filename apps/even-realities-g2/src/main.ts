@@ -71,7 +71,6 @@ import {
   buildReaderView,
   buildReviewRows,
   buildReviewSummary,
-  choiceReviewText,
   composeBatchAnswer,
   firstMissingBatchAnswer,
   isFreeAnswerSentinel,
@@ -85,7 +84,12 @@ import {
   type SuggestionTarget,
 } from "./answer-model";
 import { glassInput, type GlassInput } from "./input";
-import { opensChatDirectly } from "./attention-model";
+import {
+  attentionActionsFor,
+  opensChatDirectly,
+  sortAttention,
+  visibleAttention,
+} from "./attention-model";
 import { phoneListBody, stripActionPrefix } from "./phone-list";
 import { LiveBatcher } from "./live-batch";
 import {
@@ -93,12 +97,20 @@ import {
   holdsQuestionDraft,
   shouldRefreshQuestion,
 } from "./question-live";
-import { sortAttention, visibleAttention } from "./attention-model";
 import {
   approvalAction,
   approvalAttention,
   isAutomationApproval,
 } from "./approval-model";
+import {
+  isRelayAttention,
+  relayAction,
+  relayAttention,
+  relayHandoffID,
+  relayPayload,
+  relayReaderHeader,
+  relayReaderText,
+} from "./relay-model";
 import {
   classifyFailure,
   providerIssueLabel,
@@ -537,6 +549,8 @@ let providerStates: Record<string, string> = {};
 let dismissedTurnID: string | undefined;
 let phoneFormItem: Attention | undefined;
 let phoneFormValues: Record<string, unknown> = {};
+let phoneRelayItem: Attention | undefined;
+let phoneRelayBusy = false;
 /** Drafts and dismissals are keyed by attention ID, so they survive refreshes. */
 const phoneFormDrafts = new Map<string, Record<string, unknown>>();
 /** Cancelled forms stay in the needs list so they can be reopened. */
@@ -560,6 +574,16 @@ const phoneFormFields = byId<HTMLDivElement>("phone-form-fields");
 const phoneFormSubmit = byId<HTMLButtonElement>("phone-form-submit");
 const phoneFormCancel = byId<HTMLButtonElement>("phone-form-cancel");
 const phoneFormStatus = byId<HTMLDivElement>("phone-form-status");
+const phoneRelayPanel = byId<HTMLElement>("phone-relay-panel");
+const phoneRelayTitle = byId<HTMLElement>("phone-relay-title");
+const phoneRelayRoute = byId<HTMLElement>("phone-relay-route");
+const phoneRelayMessage = byId<HTMLElement>("phone-relay-message");
+const phoneRelayReason = byId<HTMLElement>("phone-relay-reason");
+const phoneRelayEvidence = byId<HTMLElement>("phone-relay-evidence");
+const phoneRelaySend = byId<HTMLButtonElement>("phone-relay-send");
+const phoneRelayCancel = byId<HTMLButtonElement>("phone-relay-cancel");
+const phoneRelayClose = byId<HTMLButtonElement>("phone-relay-close");
+const phoneRelayStatus = byId<HTMLDivElement>("phone-relay-status");
 const phoneQuestionPanel = byId<HTMLElement>("phone-question-panel");
 const phoneQuestionSession = byId<HTMLElement>("phone-question-session");
 const phoneQuestionText = byId<HTMLElement>("phone-question-text");
@@ -864,6 +888,11 @@ function setPhoneFormStatus(message: string, error = false): void {
   phoneFormStatus.className = error ? "status error" : "status";
 }
 
+function setPhoneRelayStatus(message: string, error = false): void {
+  phoneRelayStatus.textContent = message;
+  phoneRelayStatus.className = error ? "status error" : "status";
+}
+
 function isAnswerableForm(item: Attention): boolean {
   return (
     (item.fields?.length ?? 0) > 0 &&
@@ -892,6 +921,7 @@ function resetPhoneForms(): void {
   phoneFormCancelled.clear();
   phoneFormSubmitted.clear();
   clearPhoneForm();
+  clearPhoneRelay();
 }
 
 /** The item was submitted on the phone; its draft is done. */
@@ -917,6 +947,79 @@ function cancelPhoneForm(): void {
     phoneFormCancelled.add(phoneFormItem.id);
   }
   clearPhoneForm();
+}
+
+function syncPhoneRelayButtons(): void {
+  phoneRelaySend.disabled = phoneRelayBusy;
+  phoneRelayCancel.disabled = phoneRelayBusy;
+  phoneRelayClose.disabled = phoneRelayBusy;
+}
+
+function renderPhoneRelayContent(item: Attention): void {
+  const payload = relayPayload(item);
+  phoneRelayTitle.textContent = item.title;
+  phoneRelayRoute.textContent = payload
+    ? `From ${payload.sourceTitle} to ${payload.targetTitle}`
+    : "";
+  phoneRelayMessage.textContent = item.summary;
+  const reason = payload?.reason?.trim();
+  phoneRelayReason.textContent = reason ? `Why: ${reason}` : "";
+  phoneRelayReason.hidden = !reason;
+  const evidence = payload?.evidence?.trim();
+  phoneRelayEvidence.textContent = evidence ? `Evidence: ${evidence}` : "";
+  phoneRelayEvidence.hidden = !evidence;
+}
+
+function clearPhoneRelay(): void {
+  phoneRelayItem = undefined;
+  phoneRelayBusy = false;
+  phoneRelayPanel.hidden = true;
+  phoneRelayTitle.textContent = "Relay";
+  phoneRelayRoute.textContent = "";
+  phoneRelayMessage.textContent = "";
+  phoneRelayReason.textContent = "";
+  phoneRelayReason.hidden = true;
+  phoneRelayEvidence.textContent = "";
+  phoneRelayEvidence.hidden = true;
+  syncPhoneRelayButtons();
+  setPhoneRelayStatus("");
+  renderPhoneNeeds();
+}
+
+/** The relay is gone from attention; close its phone panel. */
+function resolvePhoneRelay(id: string): void {
+  if (phoneRelayItem?.id !== id) return;
+  clearPhoneRelay();
+}
+
+function showPhoneRelay(
+  item: Attention,
+  options: { reveal?: boolean } = {},
+): void {
+  if (phoneRelayItem?.id === item.id && !phoneRelayPanel.hidden) {
+    phoneRelayItem = item;
+    renderPhoneRelayContent(item);
+    renderPhoneNeeds();
+    if (options.reveal) {
+      phoneRelayPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    return;
+  }
+  phoneRelayItem = item;
+  phoneRelayBusy = false;
+  renderPhoneRelayContent(item);
+  syncPhoneRelayButtons();
+  setPhoneRelayStatus("");
+  phoneRelayPanel.hidden = false;
+  renderPhoneNeeds();
+  if (options.reveal) {
+    phoneRelayPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+function closePhoneRelay(): void {
+  if (phoneRelayBusy) return;
+  clearPhoneRelay();
 }
 
 function showPhoneForm(item: Attention, options: { reveal?: boolean } = {}): void {
@@ -968,35 +1071,93 @@ function autoSurfacePhoneForm(): void {
 }
 
 /**
- * All unresolved forms, with the current one marked. A single active form does
- * not need a list; a cancelled form or several forms do.
+ * All unresolved forms and pending relays, with the current one marked. A
+ * single active panel does not need a list; a cancelled form, a second item, or
+ * a pending relay does.
  */
 function renderPhoneNeeds(): void {
   const pending = state.attention.filter(
-    (item) => isAnswerableForm(item) && !phoneFormSubmitted.has(item.id),
+    (item) =>
+      isRelayAttention(item) ||
+      (isAnswerableForm(item) && !phoneFormSubmitted.has(item.id)),
   );
-  const showList =
-    pending.length > 1 || (pending.length === 1 && !phoneFormItem);
+  const only = pending.length === 1 ? pending[0] : undefined;
+  const onlyIsActive = only
+    ? isRelayAttention(only)
+      ? phoneRelayItem?.id === only.id
+      : phoneFormItem?.id === only.id
+    : false;
+  const showList = pending.length > 1 || (pending.length === 1 && !onlyIsActive);
   phoneNeedsPanel.hidden = !showList;
   phoneNeedsCount.textContent = showList ? `${pending.length} open` : "";
   phoneNeedsList.replaceChildren();
   if (!showList) return;
   for (const item of pending) {
-    const selected = item.id === phoneFormItem?.id;
+    const relay = isRelayAttention(item);
+    const selected = relay
+      ? item.id === phoneRelayItem?.id
+      : item.id === phoneFormItem?.id;
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-pressed", String(selected));
     const title = document.createElement("strong");
-    title.textContent = phoneFormLabel(item);
     const detail = document.createElement("span");
-    detail.textContent = clampLine(item.title, 60);
+    if (relay) {
+      const payload = relayPayload(item);
+      title.textContent = item.title;
+      detail.textContent = payload?.sourceTitle
+        ? `From ${payload.sourceTitle} · ${clampLine(item.summary, 60)}`
+        : clampLine(item.summary, 60);
+      button.addEventListener("click", () => {
+        showPhoneRelay(item, { reveal: true });
+      });
+    } else {
+      title.textContent = phoneFormLabel(item);
+      detail.textContent = clampLine(item.title, 60);
+      button.addEventListener("click", () => {
+        phoneFormCancelled.delete(item.id);
+        showPhoneForm(item, { reveal: true });
+      });
+    }
     button.append(title, detail);
-    button.addEventListener("click", () => {
-      phoneFormCancelled.delete(item.id);
-      showPhoneForm(item, { reveal: true });
-    });
     phoneNeedsList.append(button);
   }
+}
+
+/** Reconcile the phone panels with the latest attention list. */
+function syncPhoneNeeds(): void {
+  const openFormID = phoneFormItem?.id;
+  if (
+    openFormID &&
+    !state.attention.some((item) => item.id === openFormID)
+  ) {
+    resolvePhoneForm(openFormID);
+  }
+  for (const id of phoneFormCancelled) {
+    if (!state.attention.some((item) => item.id === id)) {
+      phoneFormCancelled.delete(id);
+    }
+  }
+  for (const id of phoneFormSubmitted) {
+    if (!state.attention.some((item) => item.id === id)) {
+      phoneFormSubmitted.delete(id);
+    }
+  }
+  const openRelayID = phoneRelayItem?.id;
+  if (openRelayID) {
+    const nextRelay = state.attention.find(
+      (item) => item.id === openRelayID && isRelayAttention(item),
+    );
+    if (nextRelay) {
+      phoneRelayItem = nextRelay;
+      renderPhoneRelayContent(nextRelay);
+      syncPhoneRelayButtons();
+    } else {
+      resolvePhoneRelay(openRelayID);
+    }
+  }
+  autoSurfacePhoneForm();
+  renderPhoneNeeds();
 }
 
 function renderPhoneField(field: AttentionField, index: number): HTMLElement {
@@ -1163,6 +1324,63 @@ async function submitPhoneForm(): Promise<void> {
     setPhoneFormStatus(failureMessage(error), true);
   } finally {
     phoneFormSubmit.disabled = false;
+  }
+}
+
+async function sendPhoneRelay(): Promise<void> {
+  const item = phoneRelayItem;
+  if (!item || !client || phoneRelayBusy) return;
+  const handoffID = relayHandoffID(item);
+  if (!handoffID) {
+    setPhoneRelayStatus("Relay proposal not found", true);
+    return;
+  }
+  phoneRelayBusy = true;
+  syncPhoneRelayButtons();
+  setPhoneRelayStatus("Sending…");
+  try {
+    const result = await client.approveHandoff(handoffID);
+    if (result.status !== "sent") {
+      throw new Error(result.error ?? "The relay could not be sent.");
+    }
+    clearPhoneRelay();
+    await refreshInbox();
+    render();
+  } catch (error) {
+    phoneRelayBusy = false;
+    syncPhoneRelayButtons();
+    if (isAuthFailure(error)) {
+      showFailure(error, { returnScreen: "attention" });
+      return;
+    }
+    setPhoneRelayStatus(failureMessage(error), true);
+  }
+}
+
+async function cancelPhoneRelay(): Promise<void> {
+  const item = phoneRelayItem;
+  if (!item || !client || phoneRelayBusy) return;
+  const handoffID = relayHandoffID(item);
+  if (!handoffID) {
+    setPhoneRelayStatus("Relay proposal not found", true);
+    return;
+  }
+  phoneRelayBusy = true;
+  syncPhoneRelayButtons();
+  setPhoneRelayStatus("Cancelling…");
+  try {
+    await client.cancelHandoff(handoffID);
+    clearPhoneRelay();
+    await refreshInbox();
+    render();
+  } catch (error) {
+    phoneRelayBusy = false;
+    syncPhoneRelayButtons();
+    if (isAuthFailure(error)) {
+      showFailure(error, { returnScreen: "attention" });
+      return;
+    }
+    setPhoneRelayStatus(failureMessage(error), true);
   }
 }
 
@@ -1799,36 +2017,27 @@ function restoreCurrent(): void {
   renderPhoneSessionSelect();
 }
 
+function snapshotAttention(snap: Snapshot): Attention[] {
+  const items = snap.attention?.data ?? [];
+  const approvals = snap.approvals?.data ?? [];
+  const handoffs = snap.handoffs?.data ?? [];
+  return sortAttention([
+    ...items,
+    ...approvals.map(approvalAttention),
+    ...handoffs.map(relayAttention),
+  ]);
+}
+
 function applySnapshotState(snap: Snapshot): void {
   if (snap.providers) {
     providerStates = Object.fromEntries(
       snap.providers.map((provider) => [provider.id, provider.status]),
     );
   }
-  if (snap.attention || snap.approvals) {
-    const approvals = snap.approvals?.data ?? [];
-    const items = snap.attention?.data ?? [];
-    state.attention = sortAttention([
-      ...items,
-      ...approvals.map(approvalAttention),
-    ]);
+  if (snap.attention || snap.approvals || snap.handoffs) {
+    state.attention = snapshotAttention(snap);
     state.attentionTotal = state.attention.length;
-    const openFormID = phoneFormItem?.id;
-    if (openFormID && !state.attention.some((item) => item.id === openFormID)) {
-      resolvePhoneForm(openFormID);
-    }
-    for (const id of phoneFormCancelled) {
-      if (!state.attention.some((item) => item.id === id)) {
-        phoneFormCancelled.delete(id);
-      }
-    }
-    for (const id of phoneFormSubmitted) {
-      if (!state.attention.some((item) => item.id === id)) {
-        phoneFormSubmitted.delete(id);
-      }
-    }
-    autoSurfacePhoneForm();
-    renderPhoneNeeds();
+    syncPhoneNeeds();
     updatePhoneState();
   }
   if (snap.assistantSettings) {
@@ -2429,11 +2638,32 @@ function startEventStream(): void {
           }
         }
         if (
-          (event.type.startsWith("attention.") ||
-            event.type === "automation.approval") &&
-          (state.screen === "inbox" || state.screen === "home")
+          event.type.startsWith("attention.") ||
+          event.type === "automation.approval"
         ) {
-          scheduleEventRefresh("inbox", () => refreshInbox());
+          const sessionRef = event.sessionRef;
+          if (sessionRef) {
+            scheduleEventRefresh(`questions:${sessionRef}`, () =>
+              refreshQuestionSummaries([sessionRef]),
+            );
+            if (state.sessionRef === sessionRef) {
+              // A late provider form attaches attentionID without changing the
+              // question revision; reload it so the glass routes to the Inbox
+              // form instead of sending a chat answer that the provider queues.
+              scheduleQuestionRefresh(sessionRef, { force: true });
+            }
+          }
+          if (state.screen === "inbox" || state.screen === "home") {
+            scheduleEventRefresh("inbox", () => refreshInbox());
+          }
+        }
+        if (
+          event.type === "handoff.created" ||
+          event.type === "handoff.updated"
+        ) {
+          if (state.screen === "inbox" || state.screen === "home") {
+            scheduleEventRefresh("inbox", () => refreshInbox());
+          }
         }
       },
     })
@@ -2530,7 +2760,9 @@ function scheduleEventRefresh(
   action: () => void | Promise<void>,
 ): void {
   eventRefreshActions.set(key, action);
-  if (eventRefreshTimer) clearTimeout(eventRefreshTimer);
+  // Keep the first timer armed so a steady event stream cannot postpone the
+  // refresh until it stops.
+  if (eventRefreshTimer) return;
   eventRefreshTimer = setTimeout(() => {
     eventRefreshTimer = undefined;
     const actions = [...eventRefreshActions.values()];
@@ -2671,35 +2903,15 @@ async function refreshInbox(): Promise<void> {
     if (!snap.attention) {
       throw new Error("Snapshot is missing attention");
     }
-    const page = snap.attention;
-    const approvals = snap.approvals?.data ?? [];
     if (snap.providers) {
       providerStates = Object.fromEntries(
         snap.providers.map((provider) => [provider.id, provider.status]),
       );
     }
-    state.attention = sortAttention([
-      ...page.data,
-      ...approvals.map(approvalAttention),
-    ]);
+    state.attention = snapshotAttention(snap);
     state.attentionTotal = state.attention.length;
-    const openFormID = phoneFormItem?.id;
-    if (openFormID && !state.attention.some((item) => item.id === openFormID)) {
-      resolvePhoneForm(openFormID);
-    }
     // Dismissals are only meaningful while the item is still pending.
-    for (const id of phoneFormCancelled) {
-      if (!state.attention.some((item) => item.id === id)) {
-        phoneFormCancelled.delete(id);
-      }
-    }
-    for (const id of phoneFormSubmitted) {
-      if (!state.attention.some((item) => item.id === id)) {
-        phoneFormSubmitted.delete(id);
-      }
-    }
-    autoSurfacePhoneForm();
-    renderPhoneNeeds();
+    syncPhoneNeeds();
     if (state.screen !== "failure") clearFailure();
     markRequestSuccess();
     if (state.screen === "pairing") state.screen = "home";
@@ -2742,11 +2954,20 @@ function attentionListSignature(items: Attention[]): string {
 async function openAttention(index: number): Promise<void> {
   const item = visibleAttention(state.attention, state.attentionExpanded)[index];
   if (!item) return;
+  if (item.type === "question") {
+    // A provider question row is already an answer prompt: skip the chooser
+    // and land on the glass answer screen in one tap.
+    clearFailure();
+    await openChat(item.sessionRef, item.title, "inbox", { answer: true });
+    return;
+  }
   if (opensChatDirectly(item)) {
     // Opening marks the session read; a Mark read / Open chooser only adds a
     // tap to the one action that matters.
     clearFailure();
-    await openChat(item.sessionRef, item.title, "inbox");
+    await openChat(item.sessionRef, item.title, "inbox", {
+      answer: Boolean(questionSummaryFor(item.sessionRef)),
+    });
     return;
   }
   state.selectedAttention = item;
@@ -2756,15 +2977,10 @@ async function openAttention(index: number): Promise<void> {
 }
 
 function attentionActions(item: Attention): Array<{ id: string; label: string }> {
-  const hasFields = (item.fields?.length ?? 0) > 0;
-  const actions = item.actions
-    .filter((action) => action.id !== "answer" || !hasFields)
-    .map((action) => ({ id: action.id, label: action.label }));
-  actions.push({
-    id: "open_chat",
-    label: questionSummaryFor(item.sessionRef) ? "Answer in chat" : "Open chat",
-  });
-  return actions;
+  return attentionActionsFor(
+    item,
+    !isRelayAttention(item) && Boolean(questionSummaryFor(item.sessionRef)),
+  );
 }
 
 async function performAttention(index: number): Promise<void> {
@@ -2773,12 +2989,32 @@ async function performAttention(index: number): Promise<void> {
   const action = attentionActions(item)[index];
   if (!action) return;
   if (action.id === "open_chat") {
-    await openChat(item.sessionRef, item.title, "inbox");
+    await openChat(item.sessionRef, item.title, "inbox", {
+      answer:
+        !isRelayAttention(item) &&
+        (item.type === "question" ||
+          Boolean(questionSummaryFor(item.sessionRef))),
+    });
+    return;
+  }
+  if (isRelayAttention(item) && relayAction(action.id) === "read") {
+    openReader(relayReaderHeader(item), relayReaderText(item), "attention");
     return;
   }
   if (!client) return;
   try {
-    if (isAutomationApproval(item)) {
+    if (isRelayAttention(item)) {
+      const handoffID = relayHandoffID(item);
+      if (!handoffID) throw new Error("Relay proposal not found");
+      if (relayAction(action.id) === "cancel") {
+        await client.cancelHandoff(handoffID);
+      } else {
+        const result = await client.approveHandoff(handoffID);
+        if (result.status !== "sent") {
+          throw new Error(result.error ?? "The relay could not be sent.");
+        }
+      }
+    } else if (isAutomationApproval(item)) {
       await client.actOnApproval(item.id, approvalAction(action.id));
     } else {
       await client.actOnAttention(item.id, action.id, {});
@@ -2798,6 +3034,7 @@ async function openChat(
   ref: string,
   title: string,
   origin: Screen = "inbox",
+  options: { answer?: boolean } = {},
 ): Promise<void> {
   if (!client) return;
   const previousRef = state.sessionRef;
@@ -2892,9 +3129,17 @@ async function openChat(
       if (state.screen === "chat") render();
     })
     .catch(() => undefined);
-  void loadQuestion(ref);
+  const questionLoaded = loadQuestion(ref);
   void refreshAssistantAvailability();
-  await loadChat(false);
+  await Promise.all([loadChat(false), questionLoaded]);
+  if (
+    options.answer &&
+    state.sessionRef === ref &&
+    state.screen === "chat" &&
+    state.question
+  ) {
+    openAnswer();
+  }
   if (client) void client.markRead(ref).catch(() => undefined);
 }
 
@@ -3031,6 +3276,7 @@ function inAnswerFlow(screen: Screen): boolean {
   return (
     screen === "answer" ||
     screen === "answer-confirm" ||
+    screen === "answer-suggestions" ||
     screen === "answer-review" ||
     screen === "answer-review-text" ||
     screen === "answer-sent" ||
@@ -3153,9 +3399,18 @@ async function openAttentionByID(id: string | undefined): Promise<void> {
     item = state.attention.find((candidate) => candidate.id === id);
   }
   if (item) {
+    if (item.type === "question") {
+      clearFailure();
+      await openChat(item.sessionRef, item.title, "inbox", { answer: true });
+      return;
+    }
     if (opensChatDirectly(item)) {
       clearFailure();
-      await openChat(item.sessionRef, item.title, "inbox");
+      await openChat(item.sessionRef, item.title, "inbox", {
+        answer:
+          !isRelayAttention(item) &&
+          Boolean(questionSummaryFor(item.sessionRef)),
+      });
       return;
     }
     state.selectedAttention = item;
@@ -3165,23 +3420,6 @@ async function openAttentionByID(id: string | undefined): Promise<void> {
     state.screen = "inbox";
     render();
   }
-}
-
-function openAnswerReview(input: {
-  choice?: AnswerChoice;
-  text: string;
-  sendText?: string;
-  label: string;
-  from: "answer" | "suggestions";
-}): void {
-  state.reviewChoice = input.choice;
-  state.reviewText = input.text;
-  state.reviewSendText = input.sendText ?? input.text;
-  state.reviewLabel = input.label;
-  state.reviewFrom = input.from;
-  state.reviewReplyOption = undefined;
-  state.screen = "answer-review";
-  render();
 }
 
 /**
@@ -3327,13 +3565,9 @@ async function performAnswerRow(index: number): Promise<void> {
       state.screen = "answer-confirm";
       render();
     } else {
-      openAnswerReview({
-        choice: row.choice,
-        text: choiceReviewText(row.choice),
-        sendText: row.choice.text,
-        label: row.choice.label,
-        from: "answer",
-      });
+      // A normal choice sends in one tap; only destructive choices keep the
+      // CONFIRM gate.
+      await sendAnswer(row.choice.text, "glass", row.choice);
     }
     return;
   }
@@ -3468,15 +3702,12 @@ async function performSuggestion(index: number): Promise<void> {
     advanceBatch();
     return;
   }
-  // A candidate is a value, like a choice: review it before sending.
+  // A candidate is an answer value: send it directly like a choice.
   state.suggestionTarget = undefined;
   state.suggestions = [];
   state.suggestionError = undefined;
-  openAnswerReview({
-    text,
-    label: "Suggested answer",
-    from: "suggestions",
-  });
+  state.screen = "answer";
+  await sendAnswer(text, "glass");
 }
 
 /** Failures are an affordance on the answer screen, never the chat tap. */
@@ -4855,7 +5086,22 @@ async function executeReply(option: ReplyOption): Promise<void> {
       render();
       try {
         const idempotencyKey = messageKeyFor(text);
-        const payload: SendInput = { text };
+        // While a question is pending, carry its revision so the hub can
+        // validate the reply and map it onto a provider-native form instead of
+        // queueing an undelivered prompt. Ordinary replies stay plain text.
+        const pending =
+          state.sessionRef === ref && state.question
+            ? buildAnswerMetadata(state.question)
+            : undefined;
+        // A voice reply is a free-form answer when a question is pending.
+        const answer =
+          pending && option.id === "voice-send"
+            ? { ...pending, source: "voice" as const }
+            : pending;
+        const payload: SendInput = {
+          text,
+          ...(answer ? { answer } : {}),
+        };
         trackPendingSend(payload, idempotencyKey);
         await client.sendMessage(
           ref,
@@ -4979,6 +5225,8 @@ function handleMenuAction(itemID: number): void {
     else stopReading();
   } else if (itemID === MENU_ID.retry) {
     retryReading();
+  } else if (itemID === MENU_ID.reload) {
+    reloadApp();
   }
 }
 
@@ -5937,9 +6185,10 @@ function render(): void {
       return;
     }
     const actions = attentionActions(item);
-    const discovered = isAutomationApproval(item)
-      ? undefined
-      : questionSummaryFor(item.sessionRef);
+    const discovered =
+      isAutomationApproval(item) || isRelayAttention(item)
+        ? undefined
+        : questionSummaryFor(item.sessionRef);
     const summaryText = discovered?.text ?? item.summary;
     const summary = wrapText(summaryText, 54, 2).join("\n");
     if (
@@ -6071,7 +6320,7 @@ function render(): void {
       : state.answerError
         ? clampLine(`Couldn't send: ${state.answerError}`, 60)
         : hasChoices
-          ? "Swipe choose · Tap to review · Back ×2"
+          ? "Swipe choose · Tap to send · Back ×2"
           : "Tap choose · Back ×2";
     if (setPreview(header, body, footer, items)) {
       void showPage(
@@ -6793,6 +7042,9 @@ function setupPhone(): void {
   });
   phoneFormSubmit.addEventListener("click", () => void submitPhoneForm());
   phoneFormCancel.addEventListener("click", () => cancelPhoneForm());
+  phoneRelaySend.addEventListener("click", () => void sendPhoneRelay());
+  phoneRelayCancel.addEventListener("click", () => void cancelPhoneRelay());
+  phoneRelayClose.addEventListener("click", () => closePhoneRelay());
   phoneBatchSend.addEventListener("click", () => void sendBatchAnswers());
   phoneQuestionType.addEventListener("click", () => focusPhoneAnswerMode());
   byId<HTMLButtonElement>("sim-up").addEventListener("click", () => simulate("up"));
@@ -7055,6 +7307,7 @@ async function refreshSettings(): Promise<void> {
   state.settingsNotice = "Refreshing…";
   render();
   try {
+    await client.scanHandoffs().catch(() => undefined);
     await refreshInbox();
     if (state.failure) {
       state.settingsNotice = `Refresh failed · ${state.failure.short}`;

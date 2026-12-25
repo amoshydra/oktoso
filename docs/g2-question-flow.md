@@ -50,12 +50,12 @@ identify which container was hit. The spike confirmed that a four-container page
 (header, summary, list, footer hint) rebuilds when only the list captures, and a
 six-item list scrolls and selects beyond the visible four rows.
 
-A choice opens `REVIEW`; only its `Send` row sends. `REVIEW` shows the choice's
-description (or full text) in a two-line summary and offers `› Read full text…`
-when it wraps past two lines. When the question itself wraps past two lines,
-`ANSWER` leads with `› Read question…`. Both open a seven-line scrollable
-read-only surface (`Swipe read · Back ×2 · 1-7/N`) where taps never send.
-Destructive choices open a `CONFIRM` screen first;
+A choice sends on tap; only destructive choices stop at `CONFIRM`, and long
+`REPLY` suggestions still open `REVIEW` so their text can be read. When the
+question itself wraps past two lines, `ANSWER` leads with `› Read question…`,
+which opens a seven-line scrollable read-only surface
+(`Swipe read · Back ×2 · 1-7/N`) where taps never send.
+`requiresConfirmation` choices open a `CONFIRM` screen first;
 sensitive questions add a text warning but still send normally. Free text hands
 off to the phone card, which puts the existing composer into answer mode. A
 multi-question prompt opens the same screen with `› Answer N questions` (one
@@ -117,7 +117,8 @@ No long-press, no color on the glasses, no new gesture.
 **Terminology.** A **chat question** is derived from the latest assistant
 message text. An **attention question** is a provider-native form/clarify item
 with `attention.type = "question"` and structured fields. The chat answer flow
-never replaces the attention form flow.
+submits through the hub, which maps the answer onto a pending provider form; the
+phone form remains the full-field surface.
 
 An agent asks a question mid-conversation. The user is on the glasses, possibly
 walking or in a meeting, and has no keyboard. They need to understand what is
@@ -176,7 +177,7 @@ The hard parts are not rendering a list:
 | Question metadata on `reply-options` | Reading chat would trigger reply generation or require a generation endpoint just to know a question exists. | Hub-owned `QuestionService` + `GET /sessions/:ref/question`. |
 | `ANSWER` shows 3 choices + Type + More replies + Read chat | Six rows cannot all be visible in 156 px; the draft did not specify what happens below the fold. | Choices + action rows in one scrolling list; four rows visible; footer is a hint. No `More` detour: free text is a first-class row. |
 | Tapping chat opens `ANSWER` | Fine, but chat still opens at the start of the latest message, so the question may be off-screen. | Chat opens at the question line when pending. |
-| Tap a choice sends | A walking tap or ring tap can send the wrong answer. | A choice opens `REVIEW`; only `Send` sends. |
+| Tap a choice sends | A walking tap or ring tap can send the wrong answer. | Normal choices send on tap; destructive choices open `CONFIRM`. |
 | Extract numbered/bulleted choices | Agent plans and task lists become buttons. | Adjacency, plan, task, code, and quote filters; confidence floor. |
 | Phone card above keyboard | Duplicates the existing composer and two send paths. | One composer in answer mode; the card only adds question/choices. |
 | No stale handling | A send can answer a question that was replaced. | `revision` + `409 question_changed` + `Review`. |
@@ -255,7 +256,7 @@ was.
    then `Speak answer`,
    `Suggested answers`, and `Read chat`. Four rows are visible; the rest are
    below the fold. Footer hint:
-   `Swipe choose · Tap to review · Back ×2` when there are choice rows, otherwise
+   `Swipe choose · Tap to send · Back ×2` when there are choice rows, otherwise
    `Tap choose · Back ×2`.
 3. **Choose.** Swipe moves the selection border. Tap the selected row. Normal
    choice → `SENDING`. `requiresConfirmation` choice → `CONFIRM`.
@@ -311,7 +312,7 @@ was.
 |---|---|---|
 | `chat` | Read transcript. Footer advertises a pending question. | Existing six-line chat, text containers. |
 | `answer` | Choose or start a free-form answer. | Header, summary, one list (optional `› Read question…` + choices + action rows), footer hint. List is the only capture. |
-| `answer-review` | Review a single choice or suggestion before sending. | Header `REVIEW · <label>`, two-line summary of the choice description or full text, list `› Send`, optional `› Read full text…`, `› Back`. |
+| `answer-review` | Review a long reply suggestion before sending. | Header `REVIEW · <label>`, two-line summary of the reply text, list `› Send`, optional `› Read full text…`, `› Back`. |
 | `answer-review-text` | Read an overflowing question or choice description. | Header `QUESTION` or `READ · <label>`, seven-line scrollable read-only text body, footer `Swipe read · Back ×2 · 1-7/N`. Taps never send. |
 | `batch` | Answer one question of a multi-question prompt. | Same layout as `answer`; header `ANSWER · Q1/N`, question summary, optional `› Read question…`, numbered choices + `Speak answer` / `Suggested answers` / `Back`. Free text is typed on the phone batch card. |
 | `batch-review` | Review every batch answer and send them together. | Header `REVIEW · N answers`, one numbered answer row per question, `Send all` / `Back`. |
@@ -347,8 +348,8 @@ They are entered from chat and always return to chat or `answer`.
 | `chat` question | Scroll | `chat` | Reading only. |
 | `chat` any | Double tap | origin | Existing back. |
 | `answer` | Tap `Read question…` row | `answer-review-text` | Present when the question wraps past two lines; opens the read-only `QUESTION` reader. |
-| `answer` | Tap choice row | `answer-review` | Unless `requiresConfirmation`. Shows description/text with `Send`, optional `Read full text…`, and `Back`. |
-| `answer-review` | Tap `Send` | `sending` | Sends the choice's `text` (or suggestion text). |
+| `answer` | Tap choice row | `sending` | Unless `requiresConfirmation`, which opens `confirm`. |
+| `answer` | Tap `Suggested answers` row, then a candidate | `sending` | The candidate sends directly. |
 | `answer-review` | Tap `Read full text…` | `answer-review-text` | Present when the review text wraps past two lines; opens `READ · <label>`. |
 | `answer-review-text` | Scroll | `answer-review-text` | Scrolls the seven-line reader window; taps never send. |
 | `answer-review-text` | Double tap / back | `answer-review` / `answer` / `batch` | Returns to the screen that opened the reader. |
@@ -360,7 +361,6 @@ They are entered from chat and always return to chat or `answer`.
 | `batch-review` | Tap a numbered answer | `batch` | Jumps to that question to edit it. |
 | `batch-review` | Tap `Send all` | `sent` | Validates every entry first; never sends a partial batch. |
 | `batch-review` | Double tap / back | `batch` | Returns to the last question. |
-| `answer` | Tap `Answer in Inbox` row | `attention` (existing) | Provider-native question wins. |
 | `answer` | Tap `Speak answer` row | `voice` | Recording; back/cancel returns to `answer`. |
 | `answer` | Tap `Suggested answers` row | `suggested` | Model candidates; back returns to `answer`. |
 | `answer` | Tap `Failure ›` row | `failure` / `turn-failed` | The failure screen, with back to `answer`. |
@@ -399,7 +399,7 @@ hard-coded footer index.
 
 | Layout | Rows, in index order |
 |---|---|
-| Provider-native question (`attentionID`) | `Answer in Inbox`, then optional `Failure ›`, then `Read chat`, `Stop agent` |
+| Provider-native question (`attentionID`) | Same rows as the parsed question; the hub maps the answer onto the provider form |
 | Multiple questions (`answer`) | `Answer N questions`; optional `Failure ›` |
 | Each batch question (`batch`) | choices numbered from 1; `Speak answer` when configured; `Suggested answers` when configured; `Back`. Free text is on the phone batch card. |
 | Batch review (`batch-review`) | one numbered answer row per question; `Send all`; `Back` |
@@ -408,8 +408,8 @@ hard-coded footer index.
 | Choices, no free text | choices; `Speak answer`; `Suggested answers`; `Failure ›` |
 | More than six choices | first six choices, then the same action rows; the phone shows all |
 
-`C = min(primary.choices.length, 6)`. A choice row opens REVIEW; an action row
-performs its labelled action. A free-answer sentinel (`Other`, `Something else`,
+`C = min(primary.choices.length, 6)`. A choice row sends (or opens CONFIRM when
+destructive); an action row performs its labelled action. A free-answer sentinel (`Other`, `Something else`,
 `Custom`, `Type your own…`) is never a choice row and is never rendered on the
 glass; the answer is typed on the phone and the literal sentinel is never sent.
 Voice follows the choices so a stray first tap cannot open the microphone; it
@@ -1128,8 +1128,6 @@ detected in the latest message:
 - A plan step list as choices.
 - A question while the assistant message is streaming.
 - A question when a newer user message exists.
-- A question when a provider-native question attention item exists for the
-  session; route to the attention form instead (`Answer in Inbox`).
 - A closing courtesy question.
 - Guessed choices with low confidence; show free text.
 - Any answer option that was not in the agent's text or explicitly synthesized
@@ -1217,7 +1215,7 @@ export interface QuestionPrompt {
   revision: string;              // opaque; message id + completed text hash
   askedAt: number;
   questions: PendingQuestion[];  // 1..n
-  attentionID?: string;          // provider-native question wins
+  attentionID?: string;          // provider-native form mapped by the hub
   generatedAt: number;
 }
 
@@ -1268,16 +1266,6 @@ function rowsFor(
   options: { voice?: boolean; suggested?: boolean; failure?: boolean } = {},
 ): AnswerRow[] {
   const primary = prompt.questions[0]!;
-  if (prompt.attentionID) {
-    return [
-      { kind: "action", action: "attention", label: "Answer in Inbox" },
-      ...(options.failure
-        ? [{ kind: "action", action: "failure", label: "Failure ›" } as const]
-        : []),
-      { kind: "action", action: "read", label: "Read chat" },
-      { kind: "action", action: "stop", label: "Stop agent" },
-    ];
-  }
   if (prompt.questions.length > 1) {
     return [
       { kind: "action", action: "batch", label: "Answer N questions" },
@@ -1405,10 +1393,17 @@ GET /api/v1/sessions/:ref/question
 `data` is `null` when there is no pending question. A running provider `question`
 tool part is mapped to the same chat prompt as a text question, so the glass can
 show `? Answer` and answer from chat. The Inbox form remains available for the
-same provider request. Provider **form** questions keep `attentionID`; the glass
-list then becomes `Answer in Inbox`, `Read chat`, and the footer hint is
-`Tap choose · Back ×2`. `Answer in Inbox` opens the attention detail by ID, not
-just the inbox list.
+same provider request. Provider **form** questions carry `attentionID`, but the
+glass keeps the normal answer rows (choices, `Speak answer`, free text on the
+phone) instead of replacing them with an Inbox redirect. Tapping an Inbox
+question row opens this `ANSWER` screen directly, and a choice sends in one tap.
+The answer carries the question revision; the hub submits it through the
+provider form reply, mapping an option or free-form text to the form fields. The
+attention detail, if reached, leads with `Answer in chat` and opens the same
+screen; the phone form remains at hand for complex fields. A late
+`attention.created`/`updated` event for the open session reloads the question
+prompt, so a form that appears after the question first loaded attaches its
+`attentionID` without waiting for another message event.
 
 **Do not put this on `reply-options`.** Reply options are a generation endpoint;
 the chat read path must not depend on the reply model, and generating a handful
@@ -1484,15 +1479,20 @@ provider receives; the metadata is for validation and audit.
 
 Hub behavior:
 
-1. If `answer`/`answers` is absent, send as a normal message (existing path).
+1. If `answer`/`answers` is absent, send as a normal message, except that a
+   pending provider-native question form accepts the text as its free-form
+   answer through the form reply action.
 2. If present, load the current prompt. Compare `messageId` + `revision`.
 3. Mismatch → `409` with `code: "conflict"`,
    `details.reason: "question_changed"`, and the current prompt.
 4. Already answered → `409` with `reason: "question_resolved"`.
 5. A batch that omits a pending question → `409` with
    `reason: "question_incomplete"`.
-6. Valid → send `text` through the provider; return the existing `202`.
-   Strip `answer`/`answers` before the provider adapter; they are hub-only.
+6. Valid → if a provider-native question form is pending, map the answer text
+   (matched option value or free-form answer) to its fields and submit the
+   provider form reply; otherwise send `text` through the provider. Return the
+   existing `202`. Strip `answer`/`answers` before the provider adapter; they
+   are hub-only.
 7. Cache `(sessionRef, Idempotency-Key)` → result for 30 days. The cache also
    stores a hash of the request; a reused key with different content is treated
    as a new send. A retry with the same key and payload returns the same result
@@ -1506,8 +1506,10 @@ The glass generates one idempotency key per `AnswerDraft`. `Retry` reuses it;
 ### 7.5 Voice, suggestions, and autocomplete
 
 **Voice.** `Speak answer` appears when transcription is configured. It is a
-normal `AnswerDraft` method: the transcript is sent as ordinary text, not with
-answer metadata. States: `LISTENING` (tap to stop), `TRANSCRIBING`, then the
+normal `AnswerDraft` method: the transcript is sent as the reply text; when a
+question is still pending, the client also includes that question's revision so
+the hub can validate it and map it onto a pending provider-native form instead
+of queueing an undelivered prompt. States: `LISTENING` (tap to stop), `TRANSCRIBING`, then the
 result screen with `Send`; the phone composer already holds the transcript, so
 editing needs no glass row. Never auto-send; STT errors and
 ambient speech are too likely. On the answer screen voice follows the choices;
@@ -1682,9 +1684,11 @@ Instead:
 | Inbox summary (when cheap) | `<question text>` (clamp 54) |
 | Provider-native question | `? <session>` (unchanged) |
 
-Read the two `QUESTION` rows carefully: the provider-native one opens the
-attention form, the chat-derived one opens chat at the question. The detail
-screen and the `Answer` action distinguish them.
+Read the two `QUESTION` rows carefully: a question Inbox row opens the glass
+`ANSWER` screen directly (a question detail, if reached, leads with `Answer in
+chat`); a chat-derived row opens chat at the question. Both answer through the
+same chat answer screen, with the hub routing provider-form replies to the form
+action.
 
 ### 9.3 Implemented discovery
 
@@ -1731,7 +1735,7 @@ prompt may not propagate to the parent UI and can stall the parent turn.
 | Quoted/courtesy question | No prompt. | Chat only |
 | Open `Why`/`How` question | Free-form, not yes/no. | `Speak answer` / `Suggested answers`; type on the phone |
 | Question in code block | No prompt. | Chat only |
-| Provider-native question exists | Attention form wins. | `Answer in Inbox` |
+| Provider-native question exists | Same chat answer flow; the hub submits the provider form reply. | Normal `ANSWER` rows |
 | Session deleted / 404 | Back to inbox; short error. | `Session not found.` |
 | App restart | Question refetched; glasses have no draft; phone draft persists. | Normal |
 | User opens chat only to read | Chat opens at question; tap opens answer; back returns to line. | No send |
@@ -1829,11 +1833,14 @@ user can use the glasses for speed and the phone for detail.
 ### 11.4 Permission boundary
 
 The answer flow never grants a provider permission, approves a command, or
-dismisses an attention item. It only sends a chat message. If the agent asks
-"Can I run this command?", a chat answer of `Yes` is a message; the formal
-permission request remains in the attention inbox. If a provider-native question
-exists for the session, the attention form is the authoritative path and the
-glass shows `Answer in Inbox`.
+dismisses an attention item. It sends a chat message, or when the session has a
+pending provider-native question form, the hub maps the answer text to the
+form fields and submits the provider form reply so the form resolves instead of
+queueing an undelivered prompt. If the agent asks "Can I run this command?", a
+chat answer of `Yes` is a message; the formal permission request remains in the
+attention inbox. A provider-native question uses the same glass answer flow,
+with the Inbox detail offering `Answer in chat` and the phone form remaining
+available for complex fields.
 
 This boundary must be visible in copy: the screen says `ANSWER`, never `APPROVE`.
 The attention screen keeps `Allow once` / `Deny`.
@@ -1937,11 +1944,7 @@ provider.
   no dedicated `TYPE` screen yet).
 - Add `requiresConfirmation` + `CONFIRM` list for destructive choices.
 
-**Acceptance:** yes/no answers in two taps from chat; three choices + `Type
-answer` visible in four rows; `Read chat` reachable by scrolling; send failure
-preserves the answer in an error list; back returns to the same chat line; no
-page is rebuilt on poll when the frame is unchanged; exactly one capture per
-page.
+**Acceptance:** yes/no answers send in one tap from chat; three choices visible in four rows; `Read chat` reachable by scrolling; send failure preserves the answer in an error list; back returns to the same chat line; no page is rebuilt on poll when the frame is unchanged; exactly one capture per page.
 
 ### Slice 2 — free text, phone handoff, stale, idempotency
 
@@ -1952,7 +1955,7 @@ page.
   `Choose again` / `Read chat`.
 - Add stale detection while on `ANSWER`/`TYPE`; `stale` list `Review` /
   `Read chat`.
-- Detect provider-native question attention and show `Answer in Inbox`.
+- Detect provider-native question attention and keep the normal glass answer rows; map the answer onto the provider form.
 
 **Acceptance:** type an answer on the phone and see `SENT` on the glasses;
 tapping the sent body returns to chat; a stale send shows `Question changed` and
@@ -2072,7 +2075,6 @@ activation, double-tap timing, scroll feel, refresh latency, and glyph coverage.
 | List rows, batch review | `1 <answer>`, `2 <answer>`, `Send all`, `Back` |
 | List rows, no free text | choices, `Speak answer`, `Suggested answers`, `Read chat`, `Stop agent` |
 | List rows, >6 choices | first six, then the normal action rows |
-| List rows, provider-native | `Answer in Inbox`, `Failure ›`, `Read chat`, `Stop agent` |
 | Error list | `Retry`, `Choose again`, `Read chat` |
 | Stale list | `Review`, `Read chat` |
 | Confirm list | `Send`, `Cancel` |

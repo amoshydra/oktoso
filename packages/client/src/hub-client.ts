@@ -1580,6 +1580,17 @@ export class HubClient {
     return response.data;
   }
 
+  async scanHandoffs(sourceRef?: string): Promise<Handoff[]> {
+    const response = await this.request<{ data: Handoff[] }>(
+      "/api/v1/handoffs/scan",
+      {
+        method: "POST",
+        body: sourceRef ? { sourceRef } : {},
+      },
+    );
+    return response.data;
+  }
+
   async replyHandoff(id: string, input: HandoffReply): Promise<Handoff> {
     const response = await this.request<{ data: Handoff }>(
       `/api/v1/handoffs/${encodeURIComponent(id)}/reply`,

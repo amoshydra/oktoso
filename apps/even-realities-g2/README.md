@@ -35,11 +35,15 @@ longer replies, and phone-side question forms.
   the primary path; a hub token is a disclosure underneath.
 - Connected: the pairing form collapses to a compact `Connected · <host>` row
   with **Pair another**. The phone keyboard becomes the main fallback.
-- Pending attention forms are a phone-side **Needs you** list. The
-  highest-priority one opens automatically and every pending form stays in the
-  list, so a second form or a cancelled form is one phone tap away. Drafts are
-  keyed by the attention item, glass navigation never hides them, and **Cancel**
-  puts the form back in the list. Submitting is phone-local.
+- Pending attention forms and pending relays share the phone-side **Needs you**
+  list. The highest-priority form opens automatically and every pending form
+  stays in the list, so a second form or a cancelled form is one phone tap away.
+  Drafts are keyed by the attention item, glass navigation never hides them, and
+  **Cancel** puts the form back in the list. Submitting is phone-local. A pending
+  relay row opens a review panel with From/To, the full message, optional Why and
+  Evidence, and **Send relay**, **Cancel relay**, and **Close**; Send and Cancel
+  call the handoff routes, while Close only returns to the list, and the count
+  includes both forms and relays.
 - The phone question card is data-driven: a pending question for the current
   session is answerable from the phone even while the glasses are on Home or any
   other screen. Its choices, free text, and forms do not move the glasses unless
@@ -84,18 +88,41 @@ longer replies, and phone-side question forms.
 - **Pairing** — scan the hub's pairing QR, paste its link or code, or use a hub
   token. The phone surface exchanges the code for a session token.
 - **Attention inbox** — provider permissions and forms, errors, unread root
-  sessions, and automation approvals. Approvals reuse the same blocking row and
-  detail screen with Approve / Deny; approval decisions call
-  `/api/v1/automation/approvals`. Child sessions do not add unread noise. Error
-  rows name the provider (`! desktop-opencode · …`) so a failure is
-  attributable. All blocking items are shown; the Inbox adds a `More` row when
-  the list is capped. Tapping an unread or error row opens the chat directly;
-  unread is marked read, and an error's `Dismiss failure` is in the chat menu.
-  Permission, approval, and question rows keep their action screen.
-  A blocking item that arrives while Home is open opens the Inbox by itself.
-  With nothing active the screen is a single top-aligned line — the glyph and
-  title of the session you were last in — and one tap resumes it. With no
-  session at all it reads `No session open.`
+  sessions, pending relay proposals, and automation approvals. Approvals reuse
+  the same blocking row and detail screen with Approve / Deny; approval
+  decisions call `/api/v1/automation/approvals`. Relays use `▲ Relay to
+  <target>` with `Send relay`, `Read relay…`, `Cancel`, and `Open chat`, backed
+  by the handoff routes. Child sessions do not add unread noise. Error rows name
+  the provider (`! desktop-opencode · …`) so a failure is attributable. All
+  blocking items are shown; the Inbox adds a `More` row when the list is capped.
+  Tapping an unread or error row opens the chat directly; unread is marked read,
+  and an error's `Dismiss failure` is in the chat menu. Permission and approval
+  rows keep their action screen. A question row opens the glass `ANSWER` screen
+  directly; a provider-native question uses the same answer flow and the hub maps
+  the answer onto the provider form. The phone form remains available for complex
+  fields, and a late form event reloads the open question so `attentionID`
+  attaches without another message event. A blocking item that arrives while
+  Home is open opens the Inbox by itself. With nothing active the screen is a
+  single top-aligned line — the glyph and title of the session you were last in
+  — and one tap resumes it. With no session at all it reads `No session open.`
+- **Relay approvals** — pending relay proposals are blocking Inbox rows. The
+  detail shows the two-line message summary; `Send relay` approves and sends,
+  `Cancel` cancels, `Read relay…` opens the seven-line reader with From/To,
+  full message, Why, and Evidence when the summary overflows or metadata exists,
+  and `Open chat` opens the source session. The G2 profile includes the
+  `handoffs` scope, and `GET /api/v1/snapshot` includes pending relays beside
+  attention and automation approvals. `handoff.created` and `handoff.updated`
+  refresh the Inbox while it or Home is open. `Settings` → `Refresh data` also
+  runs `POST /api/v1/handoffs/scan` before refreshing Inbox. Glass never edits
+  relay text.
+- **Read-only sessions** — foreign-origin sessions (`origin` not `api_server`)
+  are read-only; provider writes from every surface are refused with a 409,
+  while hub-owned state stays writable. A read-only source can still send a
+  one-way root relay to a writable target (the root defaults to no reply
+  expected); replies or receipts back into it are blocked with a clear reason.
+  The web read-only bar offers `Scan for relay`, and changed sessions during
+  provider refresh emit a `session.sync` update so eventless transcripts and
+  handoff capture catch up without a second polling timer.
 - **Provider state** — `provider.status` events mark the chat footer
   `Provider offline` or `Provider sign-in needed`; tapping opens the standard
   failure screen with `Retry`.
@@ -120,13 +147,13 @@ longer replies, and phone-side question forms.
   are actions (`Speak answer`, `Suggested answers`, `Read question…`). The
   selected row carries the single `›` marker; the host renders every row with the
   same chrome. Typing is never a glass row: the phone card owns free text.
-- **Single choice review** — choosing a numbered answer opens `REVIEW`, never
-  sends it. `REVIEW` shows the choice's description (or full answer text) in a
-  two-line summary; `› Send` is the only send gesture; `› Read full text…`
-  (shown when the text wraps past two lines) and `› Read question…` (shown on
-  `ANSWER` when the question wraps past two lines) open a seven-line scrollable
-  read-only reader (`Swipe read · Back ×2 · 1-7/N`) where taps never send;
-  `Back` returns. Every single answer therefore takes two taps, like a batch.
+- **One-tap answers** — tapping a numbered choice sends it immediately, and a
+  suggested answer sends directly too. Destructive choices keep the `CONFIRM`
+  screen with `Send` / `Cancel`. `› Read question…` (shown on `ANSWER` when the
+  question wraps past two lines) opens a seven-line scrollable read-only reader
+  (`Swipe read · Back ×2 · 1-7/N`) where taps never send; `Back` returns. Long
+  reply suggestions in `REPLY` still open `REVIEW` first so their text can be
+  read before sending.
 - **Chat** — six-line viewport, compact prioritized footer with line/message
   position, agent activity, stream state, and `? Answer` / `Tap reply`; SSE
   updates, read markers, and incremental message streaming. Image references in
@@ -145,16 +172,18 @@ longer replies, and phone-side question forms.
   and `Stop`, never a phone-handoff row. When it does generate, it returns an
   answer, an opposite labelled `Alt:`, and an ask labelled `Ask:`, grounded in a
   compact MOMENT block with pending, done, and constraint state.
-- **Contextual menu** — tap then long press on the chat: `Stop agent`,
-  `Scroll to the bottom`, `Dismiss failure` when the open session has an error
-  attention item, and `Read from here` when the hub has a speech endpoint. Stop
-  opens a confirmation screen and is idempotent: the provider answers
-  `{"interrupted":false}` when nothing is running, so the menu never depends on
-  guessing the turn state. Read from here selects the assistant reply at the
-  bottom of the visible 6-line window, then reads every newer assistant reply
-  in order. The phone's audio element plays it; the menu becomes `Stop reading`
-  on every screen while it plays. Reply and voice keep their own first-class
-  entry points, so the menu does not repeat them.
+- **Contextual menu** — tap then long press: every screen carries `Reload app`
+  so a newly deployed build can be loaded without going to Settings. On the chat
+  it also holds `Stop agent`, `Scroll to the bottom`, `Dismiss failure` when the
+  open session has an error attention item, and `Read from here` when the hub has
+  a speech endpoint. Stop opens a confirmation screen and is idempotent: the
+  provider answers `{"interrupted":false}` when nothing is running, so the menu
+  never depends on guessing the turn state. Read from here selects the assistant
+  reply at the bottom of the visible 6-line window, then reads every newer
+  assistant reply in order. The phone's audio element plays it; while playing the
+  menu becomes `Stop reading` on every screen, with `Reload app` still last.
+  Reply and voice keep their own first-class entry points, so the menu does not
+  repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" is not shown; type the answer
@@ -166,7 +195,9 @@ longer replies, and phone-side question forms.
   fetch; the result is cached per question revision, so a click is immediate and
   moving away and back does not fetch again. Provider-native `question` tool
   calls use the same chat answer flow; the Inbox form remains the formal
-  alternative.
+  alternative. If the form is pending, the hub maps a chat or voice answer to
+  the form fields and submits the provider form reply instead of queueing a
+  prompt that would leave the question open.
 - **Batch answers** — a multi-question turn opens `ANSWER` with `› Answer N
   questions`. The glass path answers one question per screen
   (`ANSWER · Q1/N`), then `REVIEW · N answers`, and `Send all` sends the same
@@ -248,7 +279,7 @@ Chat
 │                   Read question… / Failure
 ├─ Batch            one question at a time, then review, or the phone form
 ├─ Review           numbered answers, tap to edit, Send all
-├─ Suggested        model answers for the open question, tap to review
+├─ Suggested        model answers for the open question, tap to send
 ├─ Reply            answer / opposite (`Alt`) / ask, plus canned; voice first
 ├─ Voice            listen / transcribe / Send, hidden without hub STT
 ├─ Read from here   phone playback from the visible reply, then newer replies
@@ -274,10 +305,10 @@ screen.
   follows the choices, never leads them.
 - Lists scroll with the platform gesture. Recent pages five at a time, and Back
   steps one page back before it leaves.
-- The contextual menu holds a shortcut that has no other control, not a second
-  copy of the screen's actions. Read from here is phone audio because the SDK
-  has no speaker-output API; the chat footer reports `Reading M4/10` while it
-  plays.
+- The contextual menu holds cross-screen shortcuts such as `Reload app` and
+  chat-only shortcuts, not a second copy of the screen's actions. Read from here
+  is phone audio because the SDK has no speaker-output API; the chat footer
+  reports `Reading M4/10` while it plays.
 - An action the user started never fails silently: it ends on a screen with
   `Retry`/`Back`, or on the chat with `Tap retry` in the footer.
 - A new screen has to replace a step, not add one: Settings reloads in one tap,
@@ -313,7 +344,8 @@ pnpm test:e2e:g2
 
 It covers boot and navigation, the empty Inbox one-liner, the always-on `Stop
 agent` menu declaration, stop → confirm → chat, the voice listen → transcribe →
-result → send flow, and the read-aloud menu with phone playback. It runs with
+result → send flow, the read-aloud menu with phone playback, and the relay
+approval flow (Inbox row → summary → full reader → Send relay / Cancel). It runs with
 the rest of the e2e suite (`pnpm test:e2e`) in CI.
 
 Limits: it does not render the OS menu overlay, capture a real microphone, or
@@ -330,7 +362,7 @@ The simulator verified these glyphs. They are single-cell characters, not emoji.
 | `●` | Unread |
 | `?` | Question |
 | `■` | Permission |
-| `▲` | Approval |
+| `▲` | Approval (automation or relay) |
 | `!` | Error |
 | `▶` | Running |
 | `▼` | Offline |
@@ -375,13 +407,14 @@ package.
 | Ring tap / R1 tap | Open, select, reply, or run a session action |
 | Double tap | Back; at Home returns to the Plugin Loader or opens the exit dialog |
 | Scroll / swipe | Move selection or chat line |
-| Tap then long press | `Stop agent` (with confirmation) and `Scroll to the bottom` |
+| Tap then long press | `Reload app` on every screen; on chat also `Stop agent` (with confirmation) and `Scroll to the bottom` |
 
 The OS owns the tap-then-long-press gesture for its menu, so plain long press
 only reaches the app when the OS does not claim it. The menu is declared with
-each page (`menuObject`) and must be carried forward on every rebuild. It stays
-one shortcut, not a second navigation tree: reply and voice are already on the
-surface they belong to.
+each page (`menuObject`) and must be carried forward on every rebuild. Every
+screen carries `Reload app`; the chat and reading states add their shortcuts. It
+stays a shortcut surface, not a second navigation tree: reply and voice are
+already on the surface they belong to.
 
 ## Run locally
 

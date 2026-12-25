@@ -6,6 +6,7 @@ import {
   type HandoffPolicyView,
   type HandoffStatus,
   type Message,
+  type Session,
 } from "@amoshydra/oktoso-contracts";
 import type { StateStore } from "@amoshydra/oktoso-storage";
 import { badRequest, conflict, notFound, notImplemented } from "../domain/errors";
@@ -92,6 +93,13 @@ function shortLabel(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }
 
+function proposalFingerprint(text: string): string {
+  return createHash("sha256")
+    .update(text.replace(/\r\n?/g, "\n").trim())
+    .digest("hex")
+    .slice(0, 32);
+}
+
 /**
  * Build the provider-visible receipt that is queued for the source session.
  *
@@ -142,6 +150,7 @@ export class HandoffService {
   private readonly capturedInBand = new Set<string>();
   private readonly capturedRelays = new Set<string>();
   private readonly captureWarnings = new Set<string>();
+  private readonly scanInFlight = new Map<string, Promise<Handoff[]>>();
   private readonly recoveryTimers = new Map<
     string,
     ReturnType<typeof setTimeout>
@@ -187,8 +196,11 @@ export class HandoffService {
         const eventType = (
           event.data as { eventType?: unknown } | undefined
         )?.eventType;
+        const sync = eventType === "session.sync";
         const complete =
-          typeof eventType !== "string" || TURN_COMPLETE_EVENTS.has(eventType);
+          sync ||
+          typeof eventType !== "string" ||
+          TURN_COMPLETE_EVENTS.has(eventType);
         if (!complete && !this.hasUnansweredInbound(event.sessionRef)) return;
         this.scheduleSessionScan(event.sessionRef);
       }
@@ -206,6 +218,10 @@ export class HandoffService {
     if (source.ref === target.ref) {
       throw badRequest("A session cannot hand off work to itself");
     }
+    if (target.readOnly) {
+      throw conflict("The relay target is read-only; choose a writable session.");
+    }
+    const expectsReply = source.readOnly ? false : input.expectsReply;
 
     const createdBy =
       input.createdBy ?? (input.callerSessionId ? "agent" : "owner");
@@ -227,7 +243,7 @@ export class HandoffService {
       threadId: input.threadId ?? id,
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       autoApproveReplies: input.autoApproveReplies === true,
-      ...(input.expectsReply === false ? { expectsReply: false } : {}),
+      ...(expectsReply === false ? { expectsReply: false } : {}),
       status: "pending",
       createdAt: this.now(),
       updatedAt: this.now(),
@@ -334,6 +350,11 @@ export class HandoffService {
     if (parent.status !== "sent") {
       throw conflict("Only a sent handoff can be replied to");
     }
+    if (await this.isSessionReadOnly(parent.sourceRef)) {
+      throw conflict(
+        "The source session is read-only; a reply cannot be delivered there.",
+      );
+    }
     if (input.sourceRef || input.callerSessionId) {
       const source = await this.resolveSource(
         input.sourceRef,
@@ -354,6 +375,7 @@ export class HandoffService {
         : {}),
       ...(input.createdBy ? { createdBy: input.createdBy } : {}),
       ...(input.createdByRef ? { createdByRef: input.createdByRef } : {}),
+      ...(input.expectsReply === false ? { expectsReply: false } : {}),
       threadId: parent.threadId ?? parent.id,
       replyTo: parent.id,
     });
@@ -366,6 +388,12 @@ export class HandoffService {
    * Capture an in-band Handoff-Reply block from a completed assistant message
    * when the target session does not have oktoso-mcp installed.
    */
+  private hasProposalFingerprint(ref: string, fingerprint: string): boolean {
+    return (this.options.store.getState().handoffScans ?? []).some(
+      (entry) => entry.ref === ref && entry.fingerprint === fingerprint,
+    );
+  }
+
   async captureInBandReplyFromMessage(
     sessionRef: string,
     message: Message,
@@ -393,6 +421,19 @@ export class HandoffService {
       );
       return undefined;
     }
+    if (await this.isSessionReadOnly(parent.sourceRef)) {
+      await this.publishCaptureFailure(
+        sessionRef,
+        extracted.handoffId,
+        "The source session is read-only; reply there directly instead.",
+        message.id,
+      );
+      return undefined;
+    }
+    const replyFingerprint = `reply:${parent.id}:${proposalFingerprint(extracted.message)}`;
+    if (this.hasProposalFingerprint(sessionRef, replyFingerprint)) {
+      return undefined;
+    }
     // A fast local model can finish its turn in the same millisecond the hub
     // records sentAt, so the provider timestamp may be a few ms earlier.
     // Allow a small clock/ordering tolerance; the relay id still has to match.
@@ -403,12 +444,19 @@ export class HandoffService {
 
     const key = `${parent.id}:${message.id}`;
     if (this.capturedInBand.has(key)) return undefined;
-    const alreadyReplied = this.list({
+    const replies = this.list({
       threadId: parent.threadId ?? parent.id,
-    }).some(
-      (entry) => entry.replyTo === parent.id && entry.status !== "cancelled",
+    }).filter((entry) => entry.replyTo === parent.id);
+    // A cancelled reply with the same text is a decision, not an invitation to
+    // recapture the old assistant block on a later scan or after a restart.
+    const alreadyReplied = replies.some(
+      (entry) =>
+        entry.status !== "cancelled" || entry.message === extracted.message,
     );
-    if (alreadyReplied) return undefined;
+    if (alreadyReplied) {
+      await this.rememberProposalFingerprint(sessionRef, replyFingerprint);
+      return undefined;
+    }
 
     this.capturedInBand.add(key);
     if (this.capturedInBand.size > 1_000) {
@@ -416,12 +464,14 @@ export class HandoffService {
       if (oldest) this.capturedInBand.delete(oldest);
     }
 
-    return this.reply(parent.id, {
+    const captured = await this.reply(parent.id, {
       sourceRef: sessionRef,
       message: extracted.message,
       createdBy: "agent",
       createdByRef: sessionRef,
     });
+    await this.rememberProposalFingerprint(sessionRef, replyFingerprint);
+    return captured;
   }
 
   private async publishThreadRoot(parent: Handoff): Promise<void> {
@@ -477,7 +527,7 @@ export class HandoffService {
     if (this.recoveryTimers.has(sessionRef)) return;
     const timer = setTimeout(() => {
       this.recoveryTimers.delete(sessionRef);
-      void this.captureInBandReplyOnIdle(sessionRef).catch(() => undefined);
+      void this.scanSession(sessionRef).catch(() => undefined);
     }, 300);
     this.recoveryTimers.set(sessionRef, timer);
   }
@@ -539,6 +589,131 @@ export class HandoffService {
   }
 
   /**
+   * Reconcile one session's recent transcript with the capture state. Sync
+   * events for foreign-origin providers, chat refresh, and the manual scan
+   * route all funnel here, with one in-flight scan per session.
+   */
+  async scanSession(sessionRef: string): Promise<Handoff[]> {
+    const existing = this.scanInFlight.get(sessionRef);
+    if (existing) return existing;
+    const run = this.reconcileSession(sessionRef).finally(() => {
+      if (this.scanInFlight.get(sessionRef) === run) {
+        this.scanInFlight.delete(sessionRef);
+      }
+    });
+    this.scanInFlight.set(sessionRef, run);
+    return run;
+  }
+
+  /**
+   * Scan read-only source sessions (or one explicit source) for proposals
+   * missed by provider event streams. This is a POST-only manual sync, never a
+   * side effect of GET snapshot or handoff listing.
+   */
+  async scan(sourceRef?: string): Promise<Handoff[]> {
+    if (sourceRef) return this.scanSession(sourceRef);
+    const cached =
+      typeof this.options.sessions.cached === "function"
+        ? this.options.sessions.cached()
+        : [];
+    const targets = cached
+      .filter((session) => session.readOnly)
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+      .slice(0, 25);
+    const captured: Handoff[] = [];
+    for (const session of targets) {
+      captured.push(
+        ...(await this.scanSession(session.ref).catch(() => [])),
+      );
+    }
+    return captured;
+  }
+
+  private async reconcileSession(sessionRef: string): Promise<Handoff[]> {
+    if (typeof this.options.sessions.messages !== "function") return [];
+    const page = await this.options.sessions.messages(sessionRef, {
+      limit: 10,
+      order: "desc",
+    });
+    if (page.data.length === 0) return [];
+    const messages = [...page.data].sort(
+      (left, right) =>
+        left.createdAt - right.createdAt || left.id.localeCompare(right.id),
+    );
+    let newestUser: Message | undefined;
+    for (const message of messages) {
+      if (message.role === "user") newestUser = message;
+    }
+    if (newestUser) {
+      // Foreign-origin sessions emit no user-message event; cancel proposals
+      // older than the newest user turn while we are reconciling.
+      await this.cancelPendingForSource(sessionRef, {
+        createdBefore: newestUser.createdAt,
+      }).catch(() => undefined);
+    }
+    const floor = newestUser?.createdAt ?? 0;
+    const captured: Handoff[] = [];
+    for (const message of messages) {
+      if (message.role !== "assistant" || message.streaming) continue;
+      if (message.completedAt === undefined) continue;
+      if (message.createdAt < floor) continue;
+      const text = message.parts
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n\n")
+        .trim();
+      if (!text) continue;
+      const reply = await this.captureInBandReplyFromMessage(
+        sessionRef,
+        message,
+      ).catch(() => undefined);
+      if (reply) {
+        captured.push(reply);
+        continue;
+      }
+      const proposal = await this.captureRelayProposalFromMessage(
+        sessionRef,
+        message,
+      ).catch(() => undefined);
+      if (proposal) captured.push(proposal);
+    }
+    return captured;
+  }
+
+  private async isSessionReadOnly(ref: string): Promise<boolean> {
+    const sessions = this.options.sessions as SessionService & {
+      cachedSession?: (ref: string) => Session | undefined;
+    };
+    const cached =
+      typeof sessions.cachedSession === "function"
+        ? sessions.cachedSession(ref)
+        : undefined;
+    if (cached) return cached.readOnly === true;
+    try {
+      return (await this.options.sessions.get(ref)).readOnly === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async rememberProposalFingerprint(
+    ref: string,
+    fingerprint: string,
+  ): Promise<void> {
+    await this.options.store.update((state) => {
+      const scans = state.handoffScans ?? [];
+      if (
+        scans.some(
+          (entry) => entry.ref === ref && entry.fingerprint === fingerprint,
+        )
+      ) {
+        return;
+      }
+      scans.push({ ref, fingerprint, at: this.now() });
+      state.handoffScans = scans.slice(-2_000);
+    });
+  }
+
+  /**
    * Capture a `<oktoso-relay to="…">` block from a source assistant turn and
    * create the ordinary pending relay card for owner approval.
    */
@@ -563,6 +738,11 @@ export class HandoffService {
     const proposal = extractRelayProposal(text);
     if (!proposal) return undefined;
 
+    const fingerprint = proposalFingerprint(text);
+    if (this.hasProposalFingerprint(sessionRef, fingerprint)) {
+      return undefined;
+    }
+
     let target;
     try {
       target = await this.options.sessions.get(proposal.targetRef);
@@ -570,12 +750,33 @@ export class HandoffService {
       return undefined;
     }
     if (target.ref === sessionRef) return undefined;
-    const duplicate = this.list({
+    if (target.readOnly) {
+      await this.publishCaptureFailure(
+        sessionRef,
+        target.ref,
+        "The relay target is read-only; choose a writable session.",
+        message.id,
+      );
+      await this.rememberProposalFingerprint(sessionRef, fingerprint);
+      return undefined;
+    }
+    const duplicates = this.list({
       sourceRef: sessionRef,
       targetRef: target.ref,
-      status: "pending",
-    }).some((entry) => entry.message === proposal.message);
-    if (duplicate) return undefined;
+    }).filter(
+      (entry) =>
+        entry.message === proposal.message && entry.status !== "sending",
+    );
+    const duplicate = duplicates.some(
+      (entry) =>
+        entry.status === "pending" ||
+        entry.status === "failed" ||
+        entry.createdAt >= message.createdAt - 5_000,
+    );
+    if (duplicate) {
+      await this.rememberProposalFingerprint(sessionRef, fingerprint);
+      return undefined;
+    }
 
     const key = `${sessionRef}:${message.id}:${target.ref}`;
     if (this.capturedRelays.has(key)) return undefined;
@@ -585,7 +786,7 @@ export class HandoffService {
       if (oldest) this.capturedRelays.delete(oldest);
     }
 
-    return this.propose({
+    const created = await this.propose({
       sourceRef: sessionRef,
       targetRef: target.ref,
       message: proposal.message,
@@ -595,6 +796,8 @@ export class HandoffService {
         ? { expectsReply: false }
         : {}),
     });
+    await this.rememberProposalFingerprint(sessionRef, fingerprint);
+    return created;
   }
 
   policy(): HandoffPolicy {
@@ -824,6 +1027,12 @@ export class HandoffService {
   ): Promise<Handoff> {
     const root = this.get(parent.threadId ?? parent.id) ?? parent;
     const policy = this.policy();
+    if (await this.isSessionReadOnly(handoff.targetRef)) {
+      return this.markAutoBlocked(
+        handoff,
+        "The source session is read-only; replies cannot be delivered there.",
+      );
+    }
     const reason = this.autoReplyReason(policy, handoff, root);
     if (reason) return this.markAutoBlocked(handoff, reason);
     if (policy.delivery === "synthetic") {
@@ -991,11 +1200,13 @@ export class HandoffService {
       }
       const sentAt = this.now();
       // Best effort: the handoff is already sent. A provider without synthetic
-      // notices, or a transient failure, must not turn the send into a failure.
-      const receiptQueued = await this.queueSyntheticReceipt(
-        sending,
-        sentAt,
-      ).catch(() => false);
+      // notices, a read-only source, or a transient failure must not turn the
+      // send into a failure.
+      const receiptQueued = (await this.isSessionReadOnly(sending.sourceRef))
+        ? false
+        : await this.queueSyntheticReceipt(sending, sentAt).catch(
+            () => false,
+          );
       return await this.mutate(id, (entry) => {
         entry.status = "sent";
         entry.sentAt = sentAt;
@@ -1036,6 +1247,11 @@ export class HandoffService {
     if (existing.status !== "sent") {
       throw conflict("Only a sent handoff can queue a receipt");
     }
+    if (await this.isSessionReadOnly(existing.sourceRef)) {
+      throw conflict(
+        "The source session is read-only; no receipt can be queued there.",
+      );
+    }
     if (existing.receiptQueuedAt) return existing;
     const queued = await this.queueSyntheticReceipt(
       existing,
@@ -1056,6 +1272,7 @@ export class HandoffService {
     handoff: Handoff,
     at: number,
   ): Promise<boolean> {
+    if (await this.isSessionReadOnly(handoff.sourceRef)) return false;
     return this.options.sessions.queueSynthetic(
       handoff.sourceRef,
       syntheticReceipt(handoff, at),

@@ -18,17 +18,18 @@ Home
 └─ Settings         data refresh, reload, connection, version
 
 Inbox
-├─ Attention        permission / form / error / unread detail
+├─ Attention        permission / form / error / unread / approval / relay detail
 └─ More             additional items beyond the glass cap
 
-Attention
-├─ Provider action  approve / deny / mark read / retry / dismiss
-└─ Open chat        read the transcript
+Attention / Relay
+├─ Provider action  approve / deny / mark read / retry / dismiss / relay send
+├─ Read relay…      full relay message, From/To, Why, Evidence (7-line reader)
+└─ Open chat        read the source transcript
 
 Chat
 ├─ Answer           pending question: choices + Speak answer / Suggested / Read question…
 ├─ Batch            two or more questions: Answer N questions, then review
-├─ Suggested        model answers for the open question; tap to review
+├─ Suggested        model answers for the open question; tap to send
 ├─ Reply            answer / opposite (`Alt`) / next (`Next`) / verify
 │                   (`Check`) / extend (`More`) / ask, plus canned
 └─ Voice            listen / transcribe / Send, hidden without hub STT
@@ -54,11 +55,11 @@ Back always follows where you came from:
 - answer more / type / confirm → answer
 - sent → chat
 - reply / choices → chat or More, depending on where reply was opened
+- response / question reader → its detail or answer screen
 - attention → inbox
 - inbox / recent → home
 - symbols → home
 - settings → home
-- reload confirmation → settings
 - unsent → home
 - failure → the screen that started the action
 - home → the Plugin Loader when the app was opened from it, otherwise the Even
@@ -137,8 +138,8 @@ alternative for complex fields.
   wraps. Typing is not a glass row; the phone card and composer own it. Up to
   six rows are visible; the window shifts one row only when the marker crosses
   its edge.
-- A choice opens `REVIEW`; `Send` sends. Destructive choices open `CONFIRM`
-  with `Send` / `Cancel`.
+- A choice sends on tap. Destructive choices open `CONFIRM` with `Send` /
+  `Cancel`.
 - The phone question card shows the full question and choice buttons above the
   existing composer; `Type a different answer…` focuses that composer without
   moving the glasses.
@@ -185,10 +186,11 @@ Attention contains:
 1. provider permissions and forms;
 2. error sessions;
 3. unread sessions updated within 24 hours, newest first, capped at 10;
-4. minus acknowledged items.
+4. pending cross-session relay proposals waiting for the owner;
+5. minus acknowledged items.
 
 The glass shows **every blocking item** (permissions, questions, approvals,
-errors) and fills the remaining initial slots with unread sessions. If more items
+relays, errors) and fills the remaining initial slots with unread sessions. If more items
 exist, the Inbox header reads `ATTENTION <shown>/<total>` and a `More · n` row
 expands the list. The home screen shows the total count. Unread sessions are
 still capped by the attention policy; blocking items are never hidden behind the
@@ -196,8 +198,32 @@ cap.
 
 Tapping an unread or error row opens the chat directly; unread is marked read,
 and an error is dismissed from the chat menu (`Dismiss failure`) rather than a
-chooser. Permission, approval, and question rows keep their action screen,
-where approving, denying, or answering happens.
+chooser. A question row opens the glass `ANSWER` screen directly; a provider
+question in chat sends through the hub's form mapping. Permission, approval, and
+relay rows keep their action screen, where approving, denying, or deciding
+happens.
+
+### Relay approval
+
+A pending cross-session relay proposal is a blocking `▲ Relay to <target>`
+Inbox row. The detail body shows the plain-text message summary (two lines).
+The action list is `Send relay`, `Read relay…` when the summary overflows or a
+Why/Evidence exists, `Cancel`, and `Open chat`. `Send relay` sends through
+`POST /api/v1/handoffs/:id/approve`; `Cancel` calls the cancel route. The row
+disappears after the decision and a failed send uses the standard failure screen
+with Retry and Back. `Read relay…` opens the shared seven-line scrollable reader
+with `RELAY · <target>` as the header and the From/To line, full message, Why,
+and Evidence in the body; Back returns to the relay detail. The glass is
+read-only for the relay text: editing and composing remain on the web owner
+surface. The G2 profile includes the `handoffs` scope, and the boot snapshot
+carries pending relays alongside attention and automation approvals so the
+flow needs no extra boot request. A read-only (foreign-origin) source can
+still approve a root relay one-way: the hub writes only to the writable target
+and defaults the root to no reply expected. Replies toward a read-only source
+publish a capture-failure reason and never become sendable cards; synthetic
+receipts and automatic replies are skipped for it. Settings → `Refresh data`
+runs `POST /api/v1/handoffs/scan` before refreshing Inbox, capturing missed
+proposals from changed or eventless transcripts.
 
 ### Subagents
 
@@ -219,6 +245,10 @@ separate question marker.
 The home, recent, and inbox surfaces mark pending questions without creating a
 new attention type:
 
+- A question inbox row opens the glass `ANSWER` screen directly; the glass
+  answer flow works as usual and the hub maps the answer onto the provider form.
+  The attention detail, if reached, also leads with `Answer in chat`. The phone
+  form remains available for complex fields.
 - `GET /api/v1/questions?ref=…` returns compact summaries for up to ten recent
   sessions. The hub caches summaries briefly and reports provider failures
   separately, so an outage never looks like an answered question.
@@ -238,7 +268,7 @@ The G2 font was checked in the simulator. These single-cell glyphs render:
 | `●` | unread |
 | `?` | question |
 | `■` | permission |
-| `▲` | approval |
+| `▲` | approval (automation approval or relay) |
 | `!` | error |
 | `▶` | running |
 | `▼` | offline |
@@ -264,10 +294,10 @@ actions:
 - `Refresh data` — refetch attention, unread sessions, and pending-question
   summaries. The result appears in the footer as `Refreshed just now.` or
   `Refresh failed · <state>`.
-- `Reload app` — opens `RELOAD APP` with `Reload` / `Cancel`. `Reload` reloads
-  the entire webview with a cache-busting query so a newly deployed build is
-  loaded without touching the phone. The current screen and chat position are
-  lost.
+- `Reload app` — reloads the entire webview immediately with a cache-busting
+  query so a newly deployed build is loaded without touching the phone. The
+  current screen and chat position are lost. The same action is available from
+  the contextual menu on every screen.
 
 The body shows `Connection · Live | Polling | Reconnecting | Offline | Pair`,
 `v<app version>`, and the last data refresh time. The version also appears in the
@@ -327,11 +357,16 @@ handlers as hardware. Hardware validation remains authoritative for:
 - long-session reading position;
 - no-op frames while idle.
 
-## Attention forms
+## Attention forms and relays
 
 Forms are answered on the phone surface. The phone keeps every pending form in a
 **Needs you** list and opens the highest-priority one; a second form or a
-cancelled form is one phone tap away. The glass lists no `Answer on glass` or
+cancelled form is one phone tap away. Pending relay proposals join the same
+list as their own rows and open a relay review panel rather than replacing the
+active form. The panel shows From/To, the full message, optional Why and
+Evidence, and Send relay, Cancel relay, and Close. Send and Cancel call the
+handoff routes; Close only hides the panel and keeps the relay pending. The
+list count includes forms and relays. The glass lists no `Answer on glass` or
 `Answer on phone` row, and glass navigation never hides the phone form. A draft
 is keyed by the attention item, so it survives Back, opening a chat, and
 background refreshes. Cancel returns the form to the list; a submit is

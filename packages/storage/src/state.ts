@@ -98,6 +98,13 @@ export const zSessionArchive = z.object({
   archivedAt: z.number().int().nonnegative(),
 });
 
+/** Bounded proposal-capture fingerprints so rescans do not mint duplicates. */
+export const zHandoffScan = z.object({
+  ref: z.string().min(1),
+  fingerprint: z.string().min(1),
+  at: z.number().int().nonnegative(),
+});
+
 export const zHubState = z.object({
   schemaVersion: z.literal(1),
   lastSeq: z.number().int().nonnegative(),
@@ -141,6 +148,8 @@ export const zHubState = z.object({
   handoffAutoSends: z.array(zHandoffAutoSend).max(5_000).default([]),
   /** Pending and recent cross-session handoffs. Bounded. */
   handoffs: z.array(zHandoff).max(100).default([]),
+  /** Recently captured relay proposals, keyed by session and content hash. */
+  handoffScans: z.array(zHandoffScan).max(2_000).default([]),
   /** Provider runs that must survive a restart, keyed by provider id. */
   providerRuns: z.record(z.string(), z.array(zProviderRun)).default({}),
 });
@@ -182,6 +191,7 @@ export function createInitialState(): HubState {
     handoffPolicy: structuredClone(DEFAULT_HANDOFF_POLICY),
     handoffAutoSends: [],
     handoffs: [],
+    handoffScans: [],
     providerRuns: {},
   };
 }

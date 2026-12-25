@@ -111,6 +111,11 @@ export const zHandoffDecision = z.object({
   message: z.string().min(1).max(8_000).optional(),
 });
 
+/** Manual capture sync for a read-only or eventless source session. */
+export const zHandoffScanInput = z.object({
+  sourceRef: z.string().min(1).optional(),
+});
+
 export const zHandoffReply = z.object({
   /** Optional caller source; the service defaults to the original target. */
   sourceRef: z.string().min(1).optional(),

@@ -665,8 +665,10 @@ GET /api/v1/sessions/desktop-opencode%3Ases_123/question
 `data` is `null` when there is no pending question. The question is derived from
 the latest completed assistant message; no provider-side question API is needed.
 A provider-native question attention item is returned as `attentionID` so the
-glasses route to the attention form instead of sending a text answer. Multiple
-questions return `null` until the phone batch flow exists.
+phone card can expose the formal form. The glass answer flow still renders the
+parsed question's choices and free-form/voice rows; its answer is mapped onto
+the provider form reply instead of queueing a text prompt. Multiple questions
+return `null` until the phone batch flow exists.
 
 ### Send
 
@@ -688,6 +690,15 @@ Content-Type: application/json
 ```
 
 The hub queues the prompt, returns `202 Accepted`, and emits message events. Provider send failures surface as `error` events and a session status update.
+
+When the session has a pending provider-native question form, a send does not
+use the provider prompt path: OpenCode queues a prompt sent while its form is
+open while its form is open and leaves the form pending. The hub maps the
+answer text (an option label or value when it matches, otherwise the text as the
+free-form answer) to the form fields and submits the provider form reply action,
+then returns the same `202` result. The send is never rejected with a form
+conflict; a voice reply behaves like any other free-form answer. An explicit
+`delivery: "queue"` keeps the provider prompt path.
 
 `answer` is optional hub-only metadata. When present, the hub compares the
 question ID, message ID, and revision with the current pending question. A

@@ -10,7 +10,13 @@ import { automationReasonLabel } from "./automation-copy";
 import { useRouteDataKey } from "./history";
 import { type AnsweredQuestionPart } from "./question-answer";
 import { readRouteCache, writeRouteCache } from "./route-cache";
-import { approvalAttention } from "./attention-preview";
+import {
+  approvalAttention,
+  isRelayAttention,
+  relayAttention,
+  relayDetailText,
+  relayHandoffID,
+} from "./attention-preview";
 import { useRevalidationIndicator } from "./revalidation";
 import { draftSlotStatusText, useDraftSlot } from "./use-draft-slot";
 import {
@@ -92,14 +98,19 @@ export function InboxView(props: {
     if (mode === "revalidate") setChecking(true);
     if (mode !== "silent") setError(undefined);
     try {
-      const [page, nextApprovals] = await Promise.all([
+      const [page, nextApprovals, pendingHandoffs] = await Promise.all([
         props.client.attention(),
         props.client.automationApprovals().catch(() => []),
+        props.client.handoffs({ status: "pending" }).catch(() => []),
       ]);
-      setItems(page.data);
+      const nextItems = [
+        ...page.data,
+        ...pendingHandoffs.map(relayAttention),
+      ];
+      setItems(nextItems);
       setApprovals(nextApprovals);
       setError(undefined);
-      announceNewBlocking(page.data, nextApprovals);
+      announceNewBlocking(nextItems, nextApprovals);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Unable to load attention",
@@ -130,6 +141,8 @@ export function InboxView(props: {
         event.type.startsWith("session.") ||
         event.type.startsWith("attention.") ||
         event.type === "automation.approval" ||
+        event.type === "handoff.created" ||
+        event.type === "handoff.updated" ||
         event.type === "resync",
     )?.seq ?? 0;
   useEffect(() => {
@@ -179,7 +192,20 @@ export function InboxView(props: {
     setBusyID(item.id);
     setError(undefined);
     try {
-      await props.client.actOnAttention(item.id, action, input);
+      if (isRelayAttention(item)) {
+        const handoffID = relayHandoffID(item);
+        if (!handoffID) throw new Error("Relay proposal not found");
+        if (action === "cancel_relay") {
+          await props.client.cancelHandoff(handoffID);
+        } else {
+          const result = await props.client.approveHandoff(handoffID);
+          if (result.status !== "sent") {
+            throw new Error(result.error ?? "The relay could not be sent.");
+          }
+        }
+      } else {
+        await props.client.actOnAttention(item.id, action, input);
+      }
       setItems((current) =>
         current.filter((candidate) => candidate.id !== item.id),
       );
@@ -325,7 +351,11 @@ export function InboxView(props: {
                     item={item}
                     key={item.id}
                     busy={busyID === item.id}
-                    detail={attentionDetailText(item)}
+                    detail={
+                      isRelayAttention(item)
+                        ? relayDetailText(item)
+                        : attentionDetailText(item)
+                    }
                     onAction={(action, input) => void act(item, action, input)}
                     onOpen={() => props.onOpen(item.sessionRef)}
                   />
@@ -512,8 +542,10 @@ export function AttentionCard(props: {
       className={`attention-card ${item.priority === "blocking" ? "blocking" : ""}`}
     >
       <div className="attention-top">
-        <span className={`type-badge ${item.type}`}>
-          {ATTENTION_LABELS[item.type]}
+        <span
+          className={`type-badge ${isRelayAttention(item) ? "handoff" : item.type}`}
+        >
+          {isRelayAttention(item) ? "Relay" : ATTENTION_LABELS[item.type]}
         </span>
         <span className="attention-provider">
           {providerLabel(item.sessionRef.split(":")[0] ?? "")}

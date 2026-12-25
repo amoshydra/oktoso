@@ -22,6 +22,7 @@ import { TranscriptionService } from "./services/transcription-service";
 import { SpeechService } from "./services/speech-service";
 import { QuestionService } from "./services/question-service";
 import { AutomationService } from "./services/automation-service";
+import { HandoffService } from "./services/handoff-service";
 import { IdempotencyService } from "./services/idempotency";
 import { SessionActions } from "./services/session-actions";
 import { NotificationService } from "./services/notification-service";
@@ -75,6 +76,7 @@ async function createTestApp(options: {
   speechFetch?: typeof fetch;
   openwebui?: boolean;
   templates?: AutomationTemplate[];
+  handoffs?: boolean;
 } = {}) {
   const fake = await createFakeProviderServer({ kind: "opencode", port: 0 });
   servers.push(fake);
@@ -153,7 +155,10 @@ async function createTestApp(options: {
   const speech = new SpeechService(settings, logger, options.speechFetch);
   const questions = new QuestionService(sessions);
   const idempotency = new IdempotencyService(store);
-  const actions = new SessionActions(sessions, questions, idempotency);
+  const actions = new SessionActions(sessions, questions, idempotency, attention);
+  const handoffs = options.handoffs
+    ? new HandoffService({ store, sessions, actions, events: eventBus })
+    : undefined;
   const automation = new AutomationService({
     config: {
       enabled: true,
@@ -233,6 +238,7 @@ async function createTestApp(options: {
     notifications,
     actions,
     automation,
+    ...(handoffs ? { handoffs } : {}),
     logger,
     startedAt: Date.now(),
     appsRoot: options.appsRoot,
@@ -255,6 +261,7 @@ async function createTestApp(options: {
     questions,
     notifications,
     automation,
+    handoffs,
     searchIndex,
     localData,
     fake,
@@ -1074,6 +1081,72 @@ describe("hub app", () => {
       headers: { Authorization: `Bearer ${g2}` },
     });
     expect(pair.status).toBe(403);
+  });
+
+  it("includes pending relays in the G2 snapshot and lets the glass approve them", async () => {
+    const auth = new AuthService(token);
+    const { app } = await createTestApp({ auth, handoffs: true });
+    const owner = { Authorization: `Bearer ${token}` };
+    const g2 = { Authorization: `Bearer ${auth.mintSession("g2").token}` };
+
+    const created = await app.request("/api/v1/handoffs", {
+      method: "POST",
+      headers: { ...owner, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceRef: "desktop-opencode:ses_auth",
+        targetRef: "desktop-opencode:ses_index",
+        message: "Check the lease and reply with the result.",
+        reason: "The source agent needs an answer.",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const handoff = (await created.json()) as {
+      data: { id: string; status: string };
+    };
+
+    const snapshot = await app.request("/api/v1/snapshot", { headers: g2 });
+    expect(snapshot.status).toBe(200);
+    const body = (await snapshot.json()) as {
+      handoffs?: { data: Array<{ id: string; targetTitle: string }> };
+    };
+    expect(body.handoffs?.data).toEqual([
+      expect.objectContaining({
+        id: handoff.data.id,
+        targetTitle: "Refactor session index",
+      }),
+    ]);
+
+    const listed = await app.request("/api/v1/handoffs?status=pending", {
+      headers: g2,
+    });
+    expect(listed.status).toBe(200);
+
+    const scanned = await app.request("/api/v1/handoffs/scan", {
+      method: "POST",
+      headers: { ...g2, "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: "desktop-opencode:ses_auth" }),
+    });
+    expect(scanned.status).toBe(200);
+    expect(await scanned.json()).toMatchObject({ data: expect.any(Array) });
+
+    const approved = await app.request(
+      `/api/v1/handoffs/${handoff.data.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...g2, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({
+      data: { status: "sent" },
+    });
+
+    const after = await app.request("/api/v1/snapshot", { headers: g2 });
+    const afterBody = (await after.json()) as {
+      handoffs?: { data: unknown[] };
+    };
+    expect(afterBody.handoffs?.data).toEqual([]);
   });
 
   it("issues a G2 pairing code and scopes the session", async () => {
@@ -2985,6 +3058,45 @@ describe("hub app", () => {
     expect(afterPage.data.some((item) => item.id === permission!.id)).toBe(false);
     expect(afterPage.data.some((item) => item.id === question!.id)).toBe(false);
     expect(afterPage.data.some((item) => item.id === unread!.id)).toBe(false);
+  });
+
+  it("routes a free-form message on a pending provider form through its form reply", async () => {
+    const { app } = await createTestApp();
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+    const path = "/api/v1/sessions/desktop-opencode%3Ases_index";
+
+    const before = (await (
+      await app.request(`${path}/messages?order=asc`, { headers })
+    ).json()) as { data: unknown[] };
+    const attentionBefore = (await (
+      await app.request(`${path}/question`, { headers })
+    ).json()) as {
+      data: { questions: Array<{ id: string }>; attentionID?: string } | null;
+    };
+    expect(attentionBefore.data).toBeNull();
+
+    const response = await app.request(`${path}/messages`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "Use the free-form answer." }),
+    });
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({ accepted: true });
+
+    // The provider form reply resolves the attention item and never appends a
+    // queued chat prompt to the transcript.
+    const questions = await app.request(
+      "/api/v1/attention?type=question&sessionRef=desktop-opencode%3Ases_index",
+      { headers },
+    );
+    expect(await questions.json()).toEqual({ data: [] });
+    const after = (await (
+      await app.request(`${path}/messages?order=asc`, { headers })
+    ).json()) as { data: unknown[] };
+    expect(after.data).toEqual(before.data);
   });
 
   it("drops cached sessions when the provider no longer reports them", async () => {
