@@ -181,6 +181,141 @@ describe("ProviderEventService", () => {
     service.stop();
   });
 
+  it("publishes bounded updates during a continuous stream and keeps the final snapshot", async () => {
+    const store = new MemoryStateStore();
+    const bus = new EventBus(store, logger);
+    await bus.init();
+
+    let emit: ((event: ProviderEvent) => void) | undefined;
+    const adapter = {
+      id: "fake",
+      subscribe: async (onEvent: (event: ProviderEvent) => void) => {
+        emit = onEvent;
+        return () => undefined;
+      },
+    } as unknown as ProviderAdapter;
+    const registry = {
+      adapters: () => [adapter],
+      get: (id: string) => ({ id, enabled: true, status: "online" }),
+    } as unknown as ProviderRegistry;
+    const sessions = {
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+
+    const service = new ProviderEventService(
+      registry,
+      bus,
+      sessions,
+      logger,
+      undefined,
+      10,
+      25,
+    );
+    await service.start();
+
+    emit!({
+      type: "message.created",
+      sessionRef: "fake:ses_1",
+      data: { message: message("s") },
+      at: 1,
+    });
+    for (let index = 2; index <= 30; index += 1) {
+      await wait(5);
+      emit!({
+        type: "message.updated",
+        sessionRef: "fake:ses_1",
+        data: { message: message("s".repeat(index)) },
+        at: index,
+      });
+    }
+    emit!({
+      type: "message.updated",
+      sessionRef: "fake:ses_1",
+      data: { message: { ...message("final"), streaming: undefined } },
+      at: 31,
+    });
+    await wait(60);
+
+    const events = bus
+      .replay(0)
+      .events.filter((event) => event.type.startsWith("message."));
+    expect(events.length).toBeGreaterThanOrEqual(2);
+    expect(events.length).toBeLessThanOrEqual(12);
+    expect(events.some((event) => event.type === "message.delta")).toBe(true);
+    const final = events.findLast(
+      (event) =>
+        event.type === "message.created" || event.type === "message.updated",
+    );
+    expect(final?.data).toMatchObject({
+      message: {
+        id: "msg_1",
+        parts: [{ type: "text", text: "final" }],
+      },
+    });
+    expect(
+      (final?.data as { message: Message }).message.streaming,
+    ).toBeUndefined();
+    service.stop();
+  });
+
+  it("publishes bounded session updates during a continuous stream", async () => {
+    const store = new MemoryStateStore();
+    const bus = new EventBus(store, logger);
+    await bus.init();
+
+    let emit: ((event: ProviderEvent) => void) | undefined;
+    const adapter = {
+      id: "fake",
+      subscribe: async (onEvent: (event: ProviderEvent) => void) => {
+        emit = onEvent;
+        return () => undefined;
+      },
+    } as unknown as ProviderAdapter;
+    const registry = {
+      adapters: () => [adapter],
+      get: (id: string) => ({ id, enabled: true, status: "online" }),
+    } as unknown as ProviderRegistry;
+    const sessions = {
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+
+    const service = new ProviderEventService(
+      registry,
+      bus,
+      sessions,
+      logger,
+      undefined,
+      25,
+      10,
+    );
+    await service.start();
+
+    for (let index = 0; index < 30; index += 1) {
+      emit!({
+        type: "session.updated",
+        sessionRef: "fake:ses_1",
+        data: { eventType: index === 29 ? "last" : `step.${index}` },
+        at: index,
+      });
+      await wait(5);
+    }
+    await wait(60);
+
+    const events = bus
+      .replay(0)
+      .events.filter(
+        (event) =>
+          event.type === "session.updated" &&
+          event.sessionRef === "fake:ses_1",
+      );
+    expect(events.length).toBeGreaterThanOrEqual(2);
+    expect(events.length).toBeLessThanOrEqual(10);
+    expect((events.at(-1)?.data as { eventType?: string }).eventType).toBe(
+      "last",
+    );
+    service.stop();
+  });
+
   it("coalesces cache invalidation instead of invalidating on every event", async () => {
     const store = new MemoryStateStore();
     const bus = new EventBus(store, logger);

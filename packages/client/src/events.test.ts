@@ -38,6 +38,32 @@ describe("applyMessageDelta", () => {
     expect(next.parts).toEqual([{ type: "text", text: "Hello world" }]);
   });
 
+  it("completes an append when a refresh snapshot is ahead of the delta baseline", () => {
+    const current = message();
+    current.parts = [{ type: "text", text: "Hello world" }];
+    const next = applyMessageDelta(current, {
+      messageID: "msg_1",
+      streaming: true,
+      ops: [
+        { op: "append", index: 0, field: "text", offset: 5, value: " world!" },
+      ],
+    });
+    expect(next.parts).toEqual([{ type: "text", text: "Hello world!" }]);
+  });
+
+  it("ignores an append whose overlap does not match the refreshed text", () => {
+    const current = message();
+    current.parts = [{ type: "text", text: "Hello there" }];
+    const next = applyMessageDelta(current, {
+      messageID: "msg_1",
+      streaming: true,
+      ops: [
+        { op: "append", index: 0, field: "text", offset: 5, value: " world" },
+      ],
+    });
+    expect(next.parts).toEqual([{ type: "text", text: "Hello there" }]);
+  });
+
   it("extracts deltas only from message.delta events", () => {
     const event = {
       seq: 1,

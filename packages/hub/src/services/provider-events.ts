@@ -14,6 +14,7 @@ export class ProviderEventService {
     { adapter: ProviderAdapter; unsubscribe: () => void }
   >();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly pendingSessionEvents = new Map<string, ProviderEvent>();
   private readonly messageTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pendingMessages = new Map<string, ProviderEvent>();
   /** Last published snapshot of each in-flight streaming message. */
@@ -102,6 +103,7 @@ export class ProviderEventService {
     for (const timer of this.timers.values()) clearTimeout(timer);
     for (const timer of this.messageTimers.values()) clearTimeout(timer);
     this.timers.clear();
+    this.pendingSessionEvents.clear();
     this.messageTimers.clear();
     this.pendingMessages.clear();
     this.liveMessages.clear();
@@ -170,10 +172,12 @@ export class ProviderEventService {
     }
 
     const key = `${event.sessionRef}:${message.id}`;
-    const pending = this.messageTimers.get(key);
-    if (pending) clearTimeout(pending);
-
     this.pendingMessages.set(key, event);
+    // Do not reset an armed timer: a steady token stream would never let it
+    // fire. Each message publishes at most once per coalesce window, with the
+    // latest snapshot at the end of that window.
+    if (this.messageTimers.has(key)) return;
+
     const timer = setTimeout(() => {
       this.messageTimers.delete(key);
       const latest = this.pendingMessages.get(key);
@@ -249,20 +253,26 @@ export class ProviderEventService {
     // need to invalidate the cached session list and attention scan.
     this.scheduleInvalidate();
     const providerID = sessionRef.slice(0, sessionRef.indexOf(":"));
-    const pending = this.timers.get(sessionRef);
-    if (pending) clearTimeout(pending);
+    this.pendingSessionEvents.set(sessionRef, event);
+    // Same bounded-window rule as message updates: keep the first timer and
+    // publish the latest event when it fires.
+    if (this.timers.has(sessionRef)) return;
 
     const timer = setTimeout(() => {
       this.timers.delete(sessionRef);
+      const latest = this.pendingSessionEvents.get(sessionRef);
+      this.pendingSessionEvents.delete(sessionRef);
+      if (!latest) return;
+      const data = latest.data;
       void this.eventBus
         .publish(
           "session.updated",
           {
             providerID,
             eventType:
-              event.data && typeof event.data === "object" && "eventType" in event.data
-                ? (event.data as { eventType?: unknown }).eventType
-                : event.type,
+              data && typeof data === "object" && "eventType" in data
+                ? (data as { eventType?: unknown }).eventType
+                : latest.type,
           },
           { sessionRef },
         )

@@ -368,12 +368,61 @@ export class OpenCodeAdapter implements ProviderAdapter {
       signal,
     );
     return {
-      data: response.data.flatMap((item) => this.toMessages(ref, item)),
+      data: response.data
+        .flatMap((item) => this.toMessages(ref, item))
+        .map((message) => this.overlayLiveMessage(ref, message)),
       cursor: {
         next: response.cursor.next ?? null,
         previous: response.cursor.previous ?? null,
       },
     };
+  }
+
+  /**
+   * OpenCode keeps a streamed reasoning part's stored text empty until the
+   * assistant message completes. A mid-stream refresh would otherwise replace
+   * the live reasoning with 0 characters and desync the next delta offsets.
+   */
+  private overlayLiveMessage(sessionRef: string, message: Message): Message {
+    const live = this.liveMessages.get(`${sessionRef}:${message.id}`);
+    if (
+      !live ||
+      live.completedAt !== undefined ||
+      message.streaming !== true
+    ) {
+      return message;
+    }
+    const liveParts = [...live.parts.values()];
+    const liveReasoning = liveParts.filter(
+      (part): part is Extract<MessagePart, { type: "reasoning" }> =>
+        part.type === "reasoning",
+    );
+    const liveText = liveParts.filter(
+      (part): part is Extract<MessagePart, { type: "text" }> =>
+        part.type === "text",
+    );
+    let reasoningIndex = 0;
+    let textIndex = 0;
+    let changed = false;
+    const parts = message.parts.map((part) => {
+      if (part.type === "reasoning") {
+        const livePart = liveReasoning[reasoningIndex];
+        reasoningIndex += 1;
+        if (livePart && livePart.text.length > part.text.length) {
+          changed = true;
+          return { ...part, text: livePart.text };
+        }
+      } else if (part.type === "text") {
+        const livePart = liveText[textIndex];
+        textIndex += 1;
+        if (livePart && livePart.text.length > part.text.length) {
+          changed = true;
+          return { ...part, text: livePart.text };
+        }
+      }
+      return part;
+    });
+    return changed ? { ...message, parts } : message;
   }
 
   async sendMessage(
@@ -1649,6 +1698,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
               data?: unknown;
               properties?: unknown;
               location?: unknown;
+              created?: unknown;
             };
             try {
               parsed = JSON.parse(message.data) as typeof parsed;
@@ -1661,6 +1711,8 @@ export class OpenCodeAdapter implements ProviderAdapter {
               asRecord(parsed.properties) ?? asRecord(parsed.data);
             if (!payload) return;
             const at = Date.now();
+            const eventCreated =
+              typeof parsed.created === "number" ? parsed.created : undefined;
 
             if (isShellEvent(parsed.type)) {
               this.emitShellEvent(onEvent, parsed.type, payload, parsed.location, at);
@@ -1736,15 +1788,46 @@ export class OpenCodeAdapter implements ProviderAdapter {
               return;
             }
 
-            // Some OpenCode versions only publish deltas without full parts.
-            // Fall back to a session refresh so the client does not miss them.
             if (parsed.type === "message.part.delta") {
+              const messageID = stringValue(payload.messageID);
+              const partID = stringValue(payload.partID);
+              const field = stringValue(payload.field);
+              const delta = stringValue(payload.delta);
+              const live = messageID
+                ? this.liveMessages.get(`${sessionRef}:${messageID}`)
+                : undefined;
+              const existing = partID ? live?.parts.get(partID) : undefined;
+              const next =
+                existing && field && delta
+                  ? applyLivePartDelta(existing, field, delta)
+                  : undefined;
+              if (live && partID && next) {
+                live.parts.set(partID, next);
+                this.emitLiveMessage(onEvent, live, at);
+                return;
+              }
+              // A delta can only append to a part the adapter has already seen.
+              // Missing state falls back to a refresh; the final full snapshot
+              // remains the source of truth.
               onEvent({
                 type: "session.updated",
                 sessionRef,
                 data: { eventType: parsed.type },
                 at,
               });
+              return;
+            }
+
+            if (
+              this.handleSessionStreamEvent(
+                onEvent,
+                sessionRef,
+                parsed.type,
+                payload,
+                eventCreated,
+                at,
+              )
+            ) {
               return;
             }
 
@@ -1976,6 +2059,146 @@ export class OpenCodeAdapter implements ProviderAdapter {
       stringValue(raw.id) ??
       `${part.type}:${index ?? live.parts.size}`;
     live.parts.set(id, part);
+  }
+
+  /**
+   * OpenCode v2 streams assistant output as session-scoped events carrying
+   * `assistantMessageID` and a part `ordinal` instead of full part snapshots.
+   * Rebuild the same live message the older message/part events produce.
+   */
+  private handleSessionStreamEvent(
+    onEvent: Parameters<NonNullable<ProviderAdapter["subscribe"]>>[0],
+    sessionRef: string,
+    type: string,
+    payload: Record<string, unknown>,
+    eventCreated: number | undefined,
+    at: number,
+  ): boolean {
+    if (!type.startsWith("session.")) return false;
+    if (
+      type === "session.execution.succeeded" ||
+      type === "session.execution.failed" ||
+      type === "session.execution.interrupted"
+    ) {
+      this.finishLiveMessages(onEvent, sessionRef, eventCreated ?? at, at);
+      return false;
+    }
+    // These only describe the live step the message stream already covers;
+    // publishing session.updated would trigger an unnecessary snapshot read.
+    if (type === "session.step.first-token" || type === "session.step.streamed") {
+      return true;
+    }
+    const messageID = stringValue(payload.assistantMessageID);
+    if (!messageID) return false;
+    const ordinal = numberValue(payload, "ordinal") ?? 0;
+
+    const ensureLive = (createdAt?: number): OpenCodeLiveMessage => {
+      const key = `${sessionRef}:${messageID}`;
+      let live = this.liveMessages.get(key);
+      if (!live) {
+        live = {
+          id: messageID,
+          sessionRef,
+          role: "assistant",
+          createdAt: createdAt ?? eventCreated ?? at,
+          parts: new Map(),
+        };
+        this.liveMessages.set(key, live);
+        if (this.liveMessages.size > 1_000) {
+          const oldest = this.liveMessages.keys().next().value;
+          if (oldest) this.liveMessages.delete(oldest);
+        }
+      } else if (createdAt !== undefined && !live.createdAt) {
+        live.createdAt = createdAt;
+      }
+      return live;
+    };
+
+    const partKey = (kind: "reasoning" | "text") => `${kind}:${ordinal}`;
+    const kindFor = (value: string): "reasoning" | "text" | undefined =>
+      value.startsWith("session.reasoning.")
+        ? "reasoning"
+        : value.startsWith("session.text.")
+          ? "text"
+          : undefined;
+
+    if (type === "session.step.started") {
+      ensureLive(numberValue(payload, "started"));
+      return true;
+    }
+    if (type === "session.step.ended") {
+      const key = `${sessionRef}:${messageID}`;
+      const live = this.liveMessages.get(key);
+      if (live) {
+        if (live.completedAt === undefined) {
+          live.completedAt = eventCreated ?? at;
+          this.emitLiveMessage(onEvent, live, at);
+        }
+        this.liveMessages.delete(key);
+      }
+      return true;
+    }
+
+    const kind = kindFor(type);
+    if (!kind) return false;
+
+    if (type.endsWith(".started")) {
+      const live = ensureLive();
+      const key = partKey(kind);
+      if (!live.parts.has(key)) live.parts.set(key, { type: kind, text: "" });
+      this.emitLiveMessage(onEvent, live, at);
+      return true;
+    }
+
+    if (type.endsWith(".delta")) {
+      const delta = stringValue(payload.delta);
+      if (!delta) return true;
+      const live = ensureLive();
+      const key = partKey(kind);
+      const existing = live.parts.get(key);
+      if (
+        existing &&
+        (existing.type === "text" || existing.type === "reasoning")
+      ) {
+        live.parts.set(key, { ...existing, text: existing.text + delta });
+      } else {
+        live.parts.set(key, { type: kind, text: delta });
+      }
+      this.emitLiveMessage(onEvent, live, at);
+      return true;
+    }
+
+    if (type.endsWith(".ended")) {
+      const text = stringValue(payload.text);
+      const live = ensureLive();
+      const key = partKey(kind);
+      const existing = live.parts.get(key);
+      if (typeof text === "string") {
+        live.parts.set(key, { type: kind, text });
+      } else if (!existing) {
+        live.parts.set(key, { type: kind, text: "" });
+      }
+      this.emitLiveMessage(onEvent, live, at);
+      return true;
+    }
+
+    return false;
+  }
+
+  private finishLiveMessages(
+    onEvent: Parameters<NonNullable<ProviderAdapter["subscribe"]>>[0],
+    sessionRef: string,
+    completedAt: number,
+    at: number,
+  ): void {
+    for (const [key, live] of [...this.liveMessages]) {
+      if (live.sessionRef !== sessionRef) continue;
+      if (live.completedAt === undefined) {
+        live.completedAt = completedAt;
+        this.emitLiveMessage(onEvent, live, at);
+      }
+      this.liveMessages.delete(key);
+    }
   }
 
   private emitLiveMessage(
@@ -2749,6 +2972,18 @@ function toFilePart(raw: Record<string, unknown>): MessagePart | undefined {
       mimeType,
       url: `data:${mimeType};base64,${data}`,
     };
+  }
+  return undefined;
+}
+
+function applyLivePartDelta(
+  part: MessagePart,
+  field: string,
+  delta: string,
+): MessagePart | undefined {
+  if (field !== "text") return undefined;
+  if (part.type === "text" || part.type === "reasoning") {
+    return { ...part, text: part.text + delta };
   }
   return undefined;
 }

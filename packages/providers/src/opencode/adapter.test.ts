@@ -262,6 +262,311 @@ describe("OpenCodeAdapter live compaction", () => {
   });
 });
 
+describe("OpenCodeAdapter live part deltas", () => {
+  it("appends message.part.delta to an existing live part and keeps full snapshots safe", async () => {
+    const server = createServer((request, response) => {
+      if (request.url !== "/api/event") {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const send = (type: string, properties: unknown) => {
+        response.write(`data: ${JSON.stringify({ type, properties })}\n\n`);
+      };
+      const base = {
+        id: "msg_delta",
+        sessionID: "ses_test",
+        role: "assistant",
+        time: { created: 1_000 },
+      };
+      send("message.updated", { info: base });
+      send("message.part.updated", {
+        part: {
+          id: "prt_text",
+          messageID: "msg_delta",
+          sessionID: "ses_test",
+          type: "text",
+          text: "",
+        },
+      });
+      send("message.part.delta", {
+        sessionID: "ses_test",
+        messageID: "msg_delta",
+        partID: "prt_text",
+        field: "text",
+        delta: "Hel",
+      });
+      send("message.part.delta", {
+        sessionID: "ses_test",
+        messageID: "msg_delta",
+        partID: "prt_text",
+        field: "text",
+        delta: "lo",
+      });
+      send("message.part.updated", {
+        part: {
+          id: "prt_text",
+          messageID: "msg_delta",
+          sessionID: "ses_test",
+          type: "text",
+          text: "Hello!",
+        },
+      });
+      send("message.part.delta", {
+        sessionID: "ses_test",
+        messageID: "msg_delta",
+        partID: "prt_missing",
+        field: "text",
+        delta: "orphan",
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const texts: string[] = [];
+    let fallbackEvent: string | undefined;
+    const stop = await adapter.subscribe((event) => {
+      if (event.type === "message.created" || event.type === "message.updated") {
+        const message = (event.data as {
+          message?: { parts?: Array<{ type: string; text?: string }> };
+        }).message;
+        const text = message?.parts?.find((part) => part.type === "text")?.text;
+        if (text) texts.push(text);
+        return;
+      }
+      if (event.type === "session.updated") {
+        fallbackEvent = (event.data as { eventType?: string }).eventType;
+      }
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (
+      fallbackEvent === undefined &&
+      Date.now() - started < 3_000
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    stop();
+
+    expect(texts).toContain("Hel");
+    expect(texts).toContain("Hello");
+    expect(texts).toContain("Hello!");
+    expect(texts.some((text) => text.includes("Hello!lo"))).toBe(false);
+    expect(fallbackEvent).toBe("message.part.delta");
+  });
+});
+
+describe("OpenCodeAdapter session stream events", () => {
+  it("streams session reasoning and text events as live message snapshots", async () => {
+    const server = createServer((request, response) => {
+      if (request.url !== "/api/event") {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const send = (type: string, data: Record<string, unknown>) => {
+        response.write(
+          `data: ${JSON.stringify({ id: `evt_${type}`, created: 1_500, type, data })}\n\n`,
+        );
+      };
+      const base = {
+        sessionID: "ses_test",
+        assistantMessageID: "msg_stream",
+      };
+      send("session.step.started", {
+        ...base,
+        agent: "build",
+        started: 1_000,
+      });
+      send("session.reasoning.started", { ...base, ordinal: 0 });
+      send("session.reasoning.delta", {
+        ...base,
+        ordinal: 0,
+        delta: "think",
+      });
+      send("session.reasoning.ended", {
+        ...base,
+        ordinal: 0,
+        text: "think more",
+      });
+      send("session.text.started", { ...base, ordinal: 0 });
+      send("session.text.delta", { ...base, ordinal: 0, delta: "Hel" });
+      send("session.text.ended", { ...base, ordinal: 0, text: "Hello" });
+      send("session.step.ended", {
+        ...base,
+        finish: "stop",
+        tokens: { input: 1, output: 1 },
+      });
+      send("session.execution.succeeded", { sessionID: "ses_test" });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const snapshots: Array<{
+      type: string;
+      createdAt?: number;
+      completedAt?: number;
+      streaming?: boolean;
+      parts?: Array<{ type: string; text?: string }>;
+    }> = [];
+    let updatedEvent: string | undefined;
+    const stop = await adapter.subscribe((event) => {
+      if (event.type === "message.created" || event.type === "message.updated") {
+        const message = (event.data as {
+          message?: {
+            createdAt?: number;
+            completedAt?: number;
+            streaming?: boolean;
+            parts?: Array<{ type: string; text?: string }>;
+          };
+        }).message;
+        snapshots.push({
+          type: event.type,
+          createdAt: message?.createdAt,
+          completedAt: message?.completedAt,
+          streaming: message?.streaming,
+          parts: message?.parts,
+        });
+        return;
+      }
+      if (event.type === "session.updated") {
+        updatedEvent = (event.data as { eventType?: string }).eventType;
+      }
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (updatedEvent === undefined && Date.now() - started < 3_000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    stop();
+
+    expect(snapshots[0]?.type).toBe("message.created");
+    expect(snapshots[0]?.createdAt).toBe(1_000);
+    expect(snapshots[0]?.streaming).toBe(true);
+    expect(
+      snapshots.map((snapshot) =>
+        (snapshot.parts ?? [])
+          .map((part) => `${part.type}:${part.text ?? ""}`)
+          .join("|"),
+      ),
+    ).toEqual([
+      "reasoning:",
+      "reasoning:think",
+      "reasoning:think more",
+      "reasoning:think more|text:",
+      "reasoning:think more|text:Hel",
+      "reasoning:think more|text:Hello",
+      "reasoning:think more|text:Hello",
+    ]);
+    expect(snapshots.at(-1)?.type).toBe("message.updated");
+    expect(snapshots.at(-1)?.streaming).toBeUndefined();
+    expect(snapshots.at(-1)?.completedAt).toBe(1_500);
+    expect(updatedEvent).toBe("session.execution.succeeded");
+  });
+});
+
+describe("OpenCodeAdapter live reasoning reads", () => {
+  it("overlays live reasoning text on an in-flight stored message", async () => {
+    const server = createServer((request, response) => {
+      if (request.url === "/api/event") {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        const base = {
+          sessionID: "ses_test",
+          assistantMessageID: "msg_stream",
+        };
+        const send = (type: string, data: Record<string, unknown>) => {
+          response.write(
+            `data: ${JSON.stringify({ created: 1_000, type, data })}\n\n`,
+          );
+        };
+        send("session.step.started", { ...base, started: 1_000 });
+        send("session.reasoning.started", { ...base, ordinal: 0 });
+        send("session.reasoning.delta", {
+          ...base,
+          ordinal: 0,
+          delta: "live reasoning",
+        });
+        return;
+      }
+      if (request.url?.startsWith("/api/session/ses_test/message")) {
+        json(response, 200, {
+          data: [
+            {
+              id: "msg_stream",
+              type: "assistant",
+              time: { created: 1_000, firstToken: 1_001 },
+              content: [
+                { type: "reasoning", text: "", time: { started: 1_000 } },
+                { type: "text", text: "", time: { started: 1_000 } },
+              ],
+            },
+          ],
+          cursor: { previous: null, next: null },
+        });
+        return;
+      }
+      json(response, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    let sawDelta = false;
+    const stop = await adapter.subscribe((event) => {
+      if (event.type !== "message.created" && event.type !== "message.updated") {
+        return;
+      }
+      const message = (event.data as {
+        message?: { parts?: Array<{ type: string; text?: string }> };
+      }).message;
+      if (
+        message?.parts?.some(
+          (part) => part.type === "reasoning" && part.text === "live reasoning",
+        )
+      ) {
+        sawDelta = true;
+      }
+    }, AbortSignal.timeout(5_000));
+
+    const started = Date.now();
+    while (!sawDelta && Date.now() - started < 3_000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const page = await adapter.getMessages(
+      "desktop-opencode:ses_test",
+      { limit: 10 },
+      AbortSignal.timeout(5_000),
+    );
+    stop();
+
+    const assistant = page.data.find((message) => message.role === "assistant");
+    expect(assistant?.streaming).toBe(true);
+    expect(assistant?.parts).toContainEqual({
+      type: "reasoning",
+      text: "live reasoning",
+    });
+  });
+});
+
 describe("OpenCodeAdapter live shell records", () => {
   it("streams a top-level shell record as a system shell message", async () => {
     const server = createServer((request, response) => {

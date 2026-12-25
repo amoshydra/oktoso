@@ -78,9 +78,20 @@ function applyOp(parts: MessagePart[], op: MessageDeltaOp): void {
     op.field === "text" &&
     (current.type === "text" || current.type === "reasoning")
   ) {
-    // Replay from an older cursor can carry an append we already applied.
-    if (current.text.length !== op.offset) return;
-    parts[op.index] = { ...current, text: current.text + op.value };
+    // Replay from an older cursor can carry an append we already applied, and
+    // a refresh can land on a snapshot ahead of the hub's delta baseline.
+    if (current.text.length < op.offset) return;
+    if (current.text.length === op.offset) {
+      parts[op.index] = { ...current, text: current.text + op.value };
+      return;
+    }
+    if (current.text.length >= op.offset + op.value.length) return;
+    const overlap = current.text.length - op.offset;
+    if (current.text.slice(-overlap) !== op.value.slice(0, overlap)) return;
+    parts[op.index] = {
+      ...current,
+      text: current.text + op.value.slice(overlap),
+    };
     return;
   }
   if (op.field === "output" && current.type === "shell") {
