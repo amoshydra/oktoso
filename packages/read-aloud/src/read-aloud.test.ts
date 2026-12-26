@@ -418,8 +418,8 @@ describe("ReadAloudController", () => {
     const spoken: string[] = [];
     const prepared = preview({
       streaming: true,
-      segments: ["One. 你好"],
-      text: "One. 你好",
+      segments: ["The total is 100 元."],
+      text: "The total is 100 元.",
     });
     const client = {
       async *speechPrepareStream() {
@@ -464,7 +464,7 @@ describe("ReadAloudController", () => {
     audios[1]!.end();
     await started;
 
-    expect(spoken).toEqual(["One. ", "你好"]);
+    expect(spoken).toEqual(["The total is ", "100 元."]);
     expect(controller.getState()).toMatchObject({
       phase: "finished",
       partCount: 2,

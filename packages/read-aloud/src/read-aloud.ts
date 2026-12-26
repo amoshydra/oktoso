@@ -121,6 +121,41 @@ function wake(live: LiveStream): void {
 const HAS_CJK_CHARACTER =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const HAS_LATIN_CHARACTER = /\p{Script=Latin}/u;
+const HAS_NUMBER = /\p{N}/u;
+const HAS_WHITESPACE = /\s/u;
+
+function takeTrailingNumericPhrase(
+  text: string,
+): { keep: string; move: string } | undefined {
+  let start = text.length;
+  while (start > 0) {
+    const character = text[start - 1]!;
+    if (
+      HAS_CJK_CHARACTER.test(character) ||
+      HAS_LATIN_CHARACTER.test(character)
+    ) {
+      break;
+    }
+    start -= 1;
+  }
+  const suffix = text.slice(start);
+  if (!HAS_NUMBER.test(suffix)) return undefined;
+  let firstDigit = -1;
+  for (let index = 0; index < suffix.length; index += 1) {
+    if (HAS_NUMBER.test(suffix[index]!)) {
+      firstDigit = index;
+      break;
+    }
+  }
+  if (firstDigit <= 0) return undefined;
+  let lastSpace = -1;
+  for (let index = 0; index < firstDigit; index += 1) {
+    if (HAS_WHITESPACE.test(suffix[index]!)) lastSpace = index;
+  }
+  if (lastSpace < 0) return undefined;
+  const splitAt = start + lastSpace + 1;
+  return { keep: text.slice(0, splitAt), move: text.slice(splitAt) };
+}
 
 function voiceTagsUnsupported(error: unknown): boolean {
   return Boolean(
@@ -165,8 +200,16 @@ function splitSpeechScriptSegments(segments: string[]): string[] {
       } else if (current.kind === kind) {
         current.text += character;
       } else {
+        let nextText = character;
+        if (current.kind === "latin" && kind === "cjk") {
+          const moved = takeTrailingNumericPhrase(current.text);
+          if (moved) {
+            current.text = moved.keep;
+            nextText = moved.move + character;
+          }
+        }
         runs.push(current);
-        current = { kind, text: character };
+        current = { kind, text: nextText };
       }
     }
     if (current) runs.push(current);

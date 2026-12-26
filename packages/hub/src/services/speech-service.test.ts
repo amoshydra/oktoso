@@ -1195,6 +1195,39 @@ describe("SpeechService", () => {
     });
   });
 
+  it("moves a numeric phrase before CJK text to the CJK voice", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+
+    await service.synthesize({
+      text: "The total is 100 元.",
+      summarize: false,
+    });
+    await service.synthesize({ text: "v2发布", summarize: false });
+
+    expect(bodies[0]).toMatchObject({
+      allow_voice_tags: true,
+      input:
+        "The total is [voice:zf_xiaoxiao]100 元.",
+    });
+    expect(bodies[1]).toMatchObject({
+      allow_voice_tags: true,
+      input: "v2[voice:zf_xiaoxiao]发布",
+    });
+  });
+
   it("splits mixed Kokoro chunked segments at script boundaries", async () => {
     const settings = await enabledSettings();
     await settings.update({

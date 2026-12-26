@@ -82,7 +82,10 @@ overrides.
 Neutral text stays with the preceding script run; leading numbers,
 punctuation, or spaces belong to the first script run so they use that
 language's voice (`2026年发布` speaks `2026年` with the Chinese voice, while
-`v2发布` speaks `v2` with the English voice).
+`v2发布` speaks `v2` with the English voice). A numeric phrase separated by
+whitespace before a CJK run joins that CJK run, so `The total is 100 元`
+speaks `100 元` with the Chinese voice; attached forms like `v2` stay with
+their Latin token.
 
 If an engine rejects `allow_voice_tags`, a default voice, or `lang_code` with
 HTTP 400 or 422, the hub falls back to the next simpler request: the dominant
