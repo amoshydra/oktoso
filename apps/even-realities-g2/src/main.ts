@@ -58,8 +58,23 @@ import {
   nextViewport,
   type ChatBuild,
 } from "./chat-model";
-import { photoOverlay } from "./g2-image";
-import { imageForViewport, messageImageRefs, type ChatImage } from "./image-model";
+import {
+  FIT_WIDTH_PAN_STEP,
+  PHOTO_HEIGHT,
+  analyzePhoto,
+  clampFitWidthPan,
+  fitWidthTiles,
+  photoFitWidthPlane,
+  photoOverlay,
+  type FitWidthGeometry,
+  type FitWidthPlane,
+} from "./g2-image";
+import {
+  chatImageList,
+  chatOverlayImage,
+  messageImageRefs,
+  type ChatImage,
+} from "./image-model";
 import {
   batchStepAfter,
   buildAnswerMetadata,
@@ -124,6 +139,7 @@ import {
   listPage,
   markerPage,
   minimalPage,
+  photoPage,
   textPage,
 } from "./layout";
 import {
@@ -188,6 +204,8 @@ type Screen =
   | "sessions"
   | "attention"
   | "chat"
+  | "images"
+  | "image"
   | "pending"
   | "answer"
   | "answer-sent"
@@ -233,6 +251,18 @@ interface AppState {
   chatNewBelow: boolean;
   chatActivity: string;
   chatLoading: boolean;
+  imageCurrent?: ChatImage;
+  imageTiles: Uint8Array[];
+  imageLoading: boolean;
+  imageError?: string;
+  imageReturnScreen: Screen;
+  imageFit: "fit" | "width";
+  imagePan: number;
+  imageMaxPan: number;
+  imageHeight: number;
+  imageCanFitWidth: boolean;
+  imagesReturnScreen: Screen;
+  imagesCursor: number;
   replyOptions: ReplyOption[];
   replyPage: number;
   replyLoading: boolean;
@@ -312,6 +342,16 @@ const state: AppState = {
   chatNewBelow: false,
   chatActivity: "",
   chatLoading: false,
+  imageTiles: [],
+  imageLoading: false,
+  imageReturnScreen: "chat",
+  imageFit: "fit",
+  imagePan: 0,
+  imageMaxPan: 0,
+  imageHeight: 0,
+  imageCanFitWidth: false,
+  imagesReturnScreen: "chat",
+  imagesCursor: 0,
   replyOptions: [],
   replyPage: 0,
   replyLoading: false,
@@ -489,6 +529,18 @@ let chatImageTiles: Uint8Array[] | undefined;
 let chatImageSequence = 0;
 let previewImageTiles: Uint8Array[] | undefined;
 let previewImageURLs: string[] = [];
+let imageSequence = 0;
+let imageViewSequence = 0;
+let imageQueue: Promise<void> = Promise.resolve();
+let imagePaintedVersion = -1;
+let imagePaintVersion = 0;
+let imageLayoutKey = "";
+let imageFitTiles: Uint8Array[] | undefined;
+let imagePlane: { url: string; plane: FitWidthPlane } | undefined;
+let imageBlob: Blob | undefined;
+const imageWidthTileCache = new Map<string, Uint8Array[]>();
+let previewPhotoTiles: Uint8Array[] | undefined;
+let previewPhotoURLs: string[] = [];
 let eventController: AbortController | undefined;
 let eventStreamOpen = false;
 let connectionPaused = false;
@@ -616,6 +668,12 @@ const glassesPreviewImage = byId<HTMLDivElement>("glass-preview-image");
 const glassesPreviewImageLabel = byId<HTMLSpanElement>("glass-preview-image-label");
 const glassesPreviewImageTop = byId<HTMLImageElement>("glass-preview-image-top");
 const glassesPreviewImageBottom = byId<HTMLImageElement>("glass-preview-image-bottom");
+const glassesPreviewPhoto = byId<HTMLDivElement>("glass-preview-photo");
+const glassesPreviewPhotoLabel = byId<HTMLSpanElement>("glass-preview-photo-label");
+const glassesPreviewPhotoImgs = [0, 1, 2, 3].map((index) =>
+  byId<HTMLImageElement>(`glass-preview-photo-${index}`),
+);
+const phoneViewImage = byId<HTMLButtonElement>("phone-view-image");
 const glassesControlStatus = byId<HTMLParagraphElement>("glasses-control-status");
 const glassesControlPanel = byId<HTMLElement>("glasses-control");
 const glassesExpand = byId<HTMLButtonElement>("glasses-expand");
@@ -1488,6 +1546,13 @@ function syncPhoneSession(): void {
 function updatePhoneState(): void {
   syncPhoneSession();
   renderPreviewMenu();
+  const images = transcriptImages();
+  const showImages =
+    images.length > 0 &&
+    (state.screen === "chat" || state.screen === "reply");
+  phoneViewImage.hidden = !showImages;
+  phoneViewImage.textContent =
+    images.length > 1 ? `View images (${images.length})` : "View image";
 }
 
 let previewMenuOpen = false;
@@ -4314,7 +4379,8 @@ function chatView(): {
   const withHint =
     base.length + 3 + hint.length <= 60 ? `${base} · ${hint}` : base;
   const footer = clampLine(withHint, 60);
-  const image = imageForViewport(
+  const image = chatOverlayImage(
+    state.chatLines,
     state.chatLineImages,
     state.chatImages,
     offset,
@@ -4355,6 +4421,284 @@ async function fetchChatImage(image: ChatImage): Promise<Blob> {
   throw new Error("Image source unavailable.");
 }
 
+function transcriptImages(): ChatImage[] {
+  return chatImageList(state.chatLineImages, state.chatImages);
+}
+
+function imagePickerLabel(image: ChatImage): string {
+  const message = state.chatMessages.find(
+    (entry) => entry.id === image.messageID,
+  );
+  const role = message?.role ? message.role.toUpperCase() : "IMAGE";
+  const generic = /^image(?:\s+\d+)?$/i.test(image.name.trim());
+  const name = generic ? "Image" : image.name.trim();
+  return clampLine(`${role} · ${name}`, 52);
+}
+
+/** One image opens straight away; several get a picker first. */
+function openImages(from: "chat" | "reply"): void {
+  const images = transcriptImages();
+  if (images.length === 0) return;
+  if (images.length === 1) {
+    void openImage(images[0]!, from);
+    return;
+  }
+  state.imagesReturnScreen = from;
+  state.imagesCursor = 0;
+  state.screen = "images";
+  render();
+}
+
+function openImageAt(index: number): void {
+  const image = transcriptImages()[index];
+  if (!image) return;
+  state.imagesCursor = index;
+  void openImage(image, "images");
+}
+
+async function openImage(image: ChatImage, returnScreen: Screen): Promise<void> {
+  state.screen = "image";
+  state.imageCurrent = image;
+  state.imageReturnScreen = returnScreen;
+  state.imageTiles = [];
+  state.imageLoading = true;
+  state.imageError = undefined;
+  state.imageFit = "fit";
+  state.imagePan = 0;
+  state.imageMaxPan = 0;
+  state.imageHeight = 0;
+  state.imageCanFitWidth = false;
+  imageFitTiles = undefined;
+  imagePlane = undefined;
+  imageBlob = undefined;
+  imageLayoutKey = "";
+  imagePaintedVersion = -1;
+  imageViewSequence += 1;
+  const sequence = ++imageSequence;
+  imagePaintVersion += 1;
+  render();
+
+  try {
+    const blob = await fetchChatImage(image);
+    if (sequence !== imageSequence) return;
+    const analysis = await analyzePhoto(blob);
+    if (
+      sequence !== imageSequence ||
+      state.screen !== "image" ||
+      state.imageCurrent?.id !== image.id
+    ) {
+      return;
+    }
+    imageBlob = blob;
+    imageFitTiles = analysis.tiles;
+    state.imageTiles = analysis.tiles;
+    state.imageHeight = analysis.fitWidth.height;
+    state.imageMaxPan = analysis.fitWidth.maxPan;
+    state.imageCanFitWidth = analysis.fitWidth.pannable;
+    state.imageLoading = false;
+    imagePaintVersion += 1;
+    render();
+  } catch (error) {
+    if (sequence !== imageSequence) return;
+    state.imageLoading = false;
+    state.imageError = failureMessage(error);
+    imagePaintVersion += 1;
+    render();
+    log(`Image failed: ${failureMessage(error)}`);
+  }
+}
+
+function closeImage(): void {
+  imageSequence += 1;
+  imageViewSequence += 1;
+  const target = state.imageReturnScreen;
+  state.imageCurrent = undefined;
+  state.imageTiles = [];
+  state.imageLoading = false;
+  state.imageError = undefined;
+  state.imageFit = "fit";
+  state.imagePan = 0;
+  state.imageMaxPan = 0;
+  state.imageHeight = 0;
+  state.imageCanFitWidth = false;
+  imageFitTiles = undefined;
+  imagePlane = undefined;
+  imageBlob = undefined;
+  imageLayoutKey = "";
+  imagePaintedVersion = -1;
+  imagePaintVersion += 1;
+  state.screen = target;
+  render();
+}
+
+async function ensureImagePlane(image: ChatImage): Promise<FitWidthPlane> {
+  if (imagePlane?.url === image.url) return imagePlane.plane;
+  if (!imageBlob) throw new Error("The image is no longer open.");
+  const plane = await photoFitWidthPlane(imageBlob);
+  imagePlane = { url: image.url, plane };
+  return plane;
+}
+
+function imageViewIsCurrent(
+  image: ChatImage,
+  request: number,
+  fit: "fit" | "width",
+  pan: number,
+): boolean {
+  return (
+    request === imageViewSequence &&
+    state.screen === "image" &&
+    state.imageCurrent?.id === image.id &&
+    !state.imageLoading &&
+    !state.imageError &&
+    state.imageFit === fit &&
+    state.imagePan === pan
+  );
+}
+
+function chooseImageView(image: ChatImage): void {
+  if (state.screen !== "image" || state.imageLoading || state.imageError) return;
+  const request = ++imageViewSequence;
+  const fit = state.imageFit;
+  const pan = state.imagePan;
+  if (fit === "fit") {
+    if (imageFitTiles) {
+      state.imageTiles = imageFitTiles;
+      imagePaintVersion += 1;
+    }
+    render();
+    return;
+  }
+  const tileKey = `${image.url}:${pan}`;
+  const cached = imageWidthTileCache.get(tileKey);
+  if (cached) {
+    state.imageTiles = cached;
+    imagePaintVersion += 1;
+    render();
+    return;
+  }
+  render();
+  void (async () => {
+    try {
+      const plane = await ensureImagePlane(image);
+      const tiles = await fitWidthTiles(plane, pan);
+      if (!imageViewIsCurrent(image, request, "width", pan)) return;
+      if (imageWidthTileCache.size >= 12) {
+        const oldest = imageWidthTileCache.keys().next().value;
+        if (oldest) imageWidthTileCache.delete(oldest);
+      }
+      imageWidthTileCache.set(tileKey, tiles);
+      state.imageTiles = tiles;
+      imagePaintVersion += 1;
+      render();
+    } catch (error) {
+      if (!imageViewIsCurrent(image, request, "width", pan)) return;
+      state.imageFit = "fit";
+      state.imagePan = 0;
+      if (imageFitTiles) state.imageTiles = imageFitTiles;
+      imagePaintVersion += 1;
+      setPhoneStatus(`Could not fit width: ${failureMessage(error)}`, true);
+      render();
+      log(`Fit width failed: ${failureMessage(error)}`);
+    }
+  })();
+}
+
+function toggleImageFit(): void {
+  const image = state.imageCurrent;
+  if (
+    !image ||
+    state.screen !== "image" ||
+    state.imageLoading ||
+    state.imageError ||
+    !state.imageCanFitWidth
+  ) {
+    return;
+  }
+  state.imageFit = state.imageFit === "fit" ? "width" : "fit";
+  state.imagePan = 0;
+  chooseImageView(image);
+}
+
+function panImage(direction: -1 | 1): void {
+  const image = state.imageCurrent;
+  if (
+    !image ||
+    state.screen !== "image" ||
+    state.imageLoading ||
+    state.imageError ||
+    state.imageFit !== "width" ||
+    !state.imageCanFitWidth
+  ) {
+    return;
+  }
+  const next = clampFitWidthPan(
+    state.imagePan + direction * FIT_WIDTH_PAN_STEP,
+    state.imageMaxPan,
+  );
+  if (next === state.imagePan) return;
+  state.imagePan = next;
+  chooseImageView(image);
+}
+
+function queueImageViewPaint(version: number): void {
+  imageQueue = imageQueue
+    .then(() => paintImageView(version))
+    .catch((error) => log(`Image viewer paint failed: ${failureMessage(error)}`));
+}
+
+async function paintImageView(version: number): Promise<void> {
+  if (!bridge || version !== imagePaintVersion) return;
+  const image = state.imageCurrent;
+  const tiles = state.imageTiles;
+  if (
+    state.screen !== "image" ||
+    !image ||
+    state.imageLoading ||
+    state.imageError ||
+    tiles.length === 0
+  ) {
+    return;
+  }
+  const layoutKey = `${image.id}|${menuSignature(menuEntries())}`;
+  if (imageLayoutKey !== layoutKey) {
+    await showPage(photoPage());
+    if (version !== imagePaintVersion) return;
+    if (
+      state.screen !== "image" ||
+      state.imageCurrent?.id !== image.id ||
+      state.imageLoading ||
+      state.imageError
+    ) {
+      return;
+    }
+    imageLayoutKey = layoutKey;
+  }
+  for (let index = 0; index < 4; index += 1) {
+    if (
+      version !== imagePaintVersion ||
+      state.screen !== "image" ||
+      state.imageCurrent?.id !== image.id ||
+      state.imageLoading ||
+      state.imageError
+    ) {
+      return;
+    }
+    const result = await bridge.updateImageRawData(
+      new ImageRawDataUpdate({
+        containerID: 2 + index,
+        containerName: `tile-${index}`,
+        imageData: tiles[index]!,
+      }),
+    );
+    if (result !== ImageRawDataUpdateResult.success) {
+      log(`Image tile ${index}: ${result}`);
+    }
+  }
+  if (version === imagePaintVersion) imagePaintedVersion = version;
+  syncPreviewImage();
+}
+
 function cacheChatImageTiles(image: ChatImage, tiles: Uint8Array[]): void {
   if (chatImageCache.size >= 8) {
     const oldest = chatImageCache.keys().next().value;
@@ -4369,39 +4713,94 @@ function releasePreviewImage(): void {
   previewImageTiles = undefined;
 }
 
+function releasePreviewPhoto(): void {
+  for (const url of previewPhotoURLs) URL.revokeObjectURL(url);
+  previewPhotoURLs = [];
+  previewPhotoTiles = undefined;
+}
+
 function syncPreviewImage(): void {
-  const active =
+  const chatActive =
     state.screen === "chat" &&
     chatImageCurrent !== undefined &&
     chatImagePhase !== "none";
-  if (!active) {
+  if (!chatActive) {
     glassesPreviewImage.hidden = true;
+    glassesPreviewImageTop.hidden = true;
+    glassesPreviewImageBottom.hidden = true;
     releasePreviewImage();
+  } else {
+    glassesPreviewImage.hidden = false;
+    if (chatImagePhase === "ready" && chatImageTiles) {
+      if (previewImageTiles !== chatImageTiles) {
+        releasePreviewImage();
+        previewImageURLs = chatImageTiles.map((tile) =>
+          URL.createObjectURL(
+            new Blob([tile as unknown as BlobPart], { type: "image/png" }),
+          ),
+        );
+        previewImageTiles = chatImageTiles;
+      }
+      glassesPreviewImageLabel.hidden = true;
+      glassesPreviewImageTop.src = previewImageURLs[0] ?? "";
+      glassesPreviewImageBottom.src = previewImageURLs[1] ?? "";
+      glassesPreviewImageTop.hidden = false;
+      glassesPreviewImageBottom.hidden = false;
+    } else {
+      glassesPreviewImageTop.hidden = true;
+      glassesPreviewImageBottom.hidden = true;
+      glassesPreviewImageLabel.hidden = false;
+      glassesPreviewImageLabel.textContent =
+        chatImagePhase === "error" ? "Image unavailable" : "Loading image…";
+    }
+  }
+
+  const imageActive =
+    state.screen === "image" &&
+    state.imageCurrent !== undefined &&
+    (state.imageLoading ||
+      state.imageError !== undefined ||
+      state.imageTiles.length === 4);
+  if (!imageActive) {
+    glassesPreviewPhoto.hidden = true;
+    glassesPreviewPhotoLabel.hidden = true;
+    glassesPreviewPhotoImgs.forEach((img) => {
+      img.hidden = true;
+      img.removeAttribute("src");
+    });
+    releasePreviewPhoto();
     return;
   }
-  glassesPreviewImage.hidden = false;
-  if (chatImagePhase === "ready" && chatImageTiles) {
-    if (previewImageTiles !== chatImageTiles) {
-      releasePreviewImage();
-      previewImageURLs = chatImageTiles.map((tile) =>
+  glassesPreviewPhoto.hidden = false;
+  const ready =
+    !state.imageLoading &&
+    state.imageError === undefined &&
+    state.imageTiles.length === 4;
+  if (ready) {
+    if (previewPhotoTiles !== state.imageTiles) {
+      releasePreviewPhoto();
+      previewPhotoURLs = state.imageTiles.map((tile) =>
         URL.createObjectURL(
           new Blob([tile as unknown as BlobPart], { type: "image/png" }),
         ),
       );
-      previewImageTiles = chatImageTiles;
+      previewPhotoTiles = state.imageTiles;
     }
-    glassesPreviewImageLabel.hidden = true;
-    glassesPreviewImageTop.src = previewImageURLs[0] ?? "";
-    glassesPreviewImageBottom.src = previewImageURLs[1] ?? "";
-    glassesPreviewImageTop.hidden = false;
-    glassesPreviewImageBottom.hidden = false;
-    return;
+    glassesPreviewPhotoLabel.hidden = true;
+    glassesPreviewPhotoImgs.forEach((img, index) => {
+      img.src = previewPhotoURLs[index] ?? "";
+      img.hidden = false;
+    });
+  } else {
+    glassesPreviewPhotoImgs.forEach((img) => {
+      img.hidden = true;
+      img.removeAttribute("src");
+    });
+    glassesPreviewPhotoLabel.hidden = false;
+    glassesPreviewPhotoLabel.textContent = state.imageError
+      ? "Image unavailable"
+      : "Loading image…";
   }
-  glassesPreviewImageTop.hidden = true;
-  glassesPreviewImageBottom.hidden = true;
-  glassesPreviewImageLabel.hidden = false;
-  glassesPreviewImageLabel.textContent =
-    chatImagePhase === "error" ? "Image unavailable" : "Loading image…";
 }
 
 function endChatImageOverlay(): void {
@@ -5220,7 +5619,12 @@ function handleMenuAction(itemID: number): void {
   if (itemID === MENU_ID.stop) openInterruptConfirm();
   else if (itemID === MENU_ID.bottom) scrollChatToBottom();
   else if (itemID === MENU_ID.dismiss) void dismissCurrentError();
-  else if (itemID === MENU_ID.read) {
+  else if (itemID === MENU_ID.images) {
+    if (state.screen === "chat") openImages("chat");
+    else if (state.screen === "reply") openImages("reply");
+  } else if (itemID === MENU_ID.fitImage) {
+    if (state.screen === "image") toggleImageFit();
+  } else if (itemID === MENU_ID.read) {
     if (speechState === "idle") void startReading();
     else stopReading();
   } else if (itemID === MENU_ID.retry) {
@@ -5452,6 +5856,15 @@ function scrollChatToBottom(): void {
 }
 
 function back(): void {
+  if (state.screen === "image") {
+    closeImage();
+    return;
+  }
+  if (state.screen === "images") {
+    state.screen = state.imagesReturnScreen;
+    render();
+    return;
+  }
   if (state.screen === "voice") {
     voiceInputHandler({ type: "back" });
     return;
@@ -5684,6 +6097,9 @@ function resetPaintCaches(): void {
   lastChatBody = "";
   lastChatFooter = "";
   lastMirrorBody = "";
+  imageLayoutKey = "";
+  imagePaintedVersion = -1;
+  imagePaintVersion += 1;
   mirrorEpoch += 1;
 }
 
@@ -5859,6 +6275,9 @@ function handleListClick(index: number): void {
     case "reply":
       void performReply(index);
       break;
+    case "images":
+      openImageAt(index);
+      break;
     case "choices":
       void performChoice(index);
       break;
@@ -5895,6 +6314,16 @@ function handleTextClick(): void {
   }
   if (state.screen === "failure") {
     performFailureAction(0);
+    return;
+  }
+  if (state.screen === "image") {
+    if (state.imageLoading) return;
+    if (state.imageError) {
+      const image = state.imageCurrent;
+      if (image) void openImage(image, state.imageReturnScreen);
+      return;
+    }
+    toggleImageFit();
     return;
   }
   if (state.screen === "chat") {
@@ -5980,7 +6409,9 @@ async function processEvents(): Promise<void> {
     if (input?.type === "back") {
       back();
     } else if (input?.type === "scroll") {
-      if (state.screen === "chat") {
+      if (state.screen === "image") {
+        panImage(input.direction);
+      } else if (state.screen === "chat") {
         scrollChat(input.direction);
       } else if (state.screen === "answer-review-text") {
         moveReaderLine(input.direction);
@@ -5988,7 +6419,9 @@ async function processEvents(): Promise<void> {
         moveMirror(input.direction);
       }
     } else if (input?.type === "list-scroll") {
-      if (mirrorActive) {
+      if (state.screen === "image") {
+        panImage(input.direction);
+      } else if (mirrorActive) {
         if (typeof input.index === "number") setMirrorCursor(input.index);
         else moveMirror(input.direction);
       } else if (state.screen === "chat") {
@@ -6022,13 +6455,94 @@ function performFailureAction(index: number): void {
   else back();
 }
 
+function renderImages(): void {
+  const images = transcriptImages();
+  if (images.length === 0) {
+    state.screen = state.imagesReturnScreen;
+    render();
+    return;
+  }
+  const items = images.map(imagePickerLabel);
+  const cursor = Math.min(state.imagesCursor, items.length - 1);
+  const header = "IMAGES";
+  const footer = `${items.length} images · Tap view · Back ×2`;
+  const changed = setPreview(header, "", footer, items);
+  if (changed || previewCursor !== cursor) {
+    previewCursor = cursor;
+    updatePreviewSelection();
+  }
+  if (changed) void showPage(listPage(header, items, footer));
+}
+
+function renderImageView(): void {
+  const image = state.imageCurrent;
+  if (!image) {
+    state.screen = state.imageReturnScreen;
+    render();
+    return;
+  }
+  const header = "IMAGE";
+  if (state.imageLoading) {
+    imageLayoutKey = "";
+    const body = "Loading image…";
+    const footer = "Please wait · Back ×2";
+    if (setPreview(header, body, footer)) {
+      void showPage(textPage(body, footer, header));
+    }
+    previewSelection.textContent = "Loading image…";
+    syncPreviewImage();
+    return;
+  }
+  if (state.imageError) {
+    imageLayoutKey = "";
+    const body = `Could not show the image.\n${wrapText(
+      state.imageError,
+      54,
+      3,
+    ).join("\n")}`;
+    const footer = "Tap to retry · Back ×2";
+    if (setPreview(header, body, footer)) {
+      void showPage(textPage(body, footer, header));
+    }
+    previewSelection.textContent = "Image unavailable";
+    syncPreviewImage();
+    return;
+  }
+  const fitWidth = state.imageFit === "width";
+  const body = fitWidth
+    ? `Fit width · ${state.imagePan + PHOTO_HEIGHT}/${state.imageHeight}`
+    : "Fit whole";
+  const footer = state.imageCanFitWidth
+    ? fitWidth
+      ? "Tap fit whole · Swipe pan · Back ×2"
+      : "Tap fit width · Back ×2"
+    : "Back ×2";
+  setPreview(header, body, footer);
+  previewSelection.textContent = fitWidth
+    ? `Fit width · pan ${state.imagePan}/${state.imageMaxPan}`
+    : state.imageCanFitWidth
+      ? "Fit whole · tap to fit width"
+      : "Fit whole";
+  syncPreviewImage();
+  const desiredLayout = `${image.id}|${menuSignature(menuEntries())}`;
+  if (
+    imagePaintedVersion !== imagePaintVersion ||
+    imageLayoutKey !== desiredLayout
+  ) {
+    queueImageViewPaint(imagePaintVersion);
+  }
+}
+
 function render(): void {
   if (!bridge) return;
   // A new screen gets a fresh paint even if its text matches the last frame:
   // text and list pages can share a header/body/footer but not a layout. The
   // same applies to the menu, which lives on the page but not in its text.
   if (paintedScreen !== state.screen) lastGlassSignature = "";
-  if (menuSignature(menuEntries()) !== paintedMenu) lastGlassSignature = "";
+  if (menuSignature(menuEntries()) !== paintedMenu) {
+    lastGlassSignature = "";
+    if (state.screen === "image") imagePaintVersion += 1;
+  }
   paintedScreen = state.screen;
   if (state.screen !== "chat") endChatImageOverlay();
   updatePhoneQuestion();
@@ -6377,6 +6891,14 @@ function render(): void {
     if (setPreview(header, body, footer)) {
       void showPage(textPage(body, footer, header));
     }
+    return;
+  }
+  if (state.screen === "images") {
+    renderImages();
+    return;
+  }
+  if (state.screen === "image") {
+    renderImageView();
     return;
   }
   if (state.screen === "chat") {
@@ -6825,6 +7347,12 @@ function simulate(action: "up" | "down" | "click" | "double"): void {
     else handleTextClick();
     return;
   }
+  if (state.screen === "image") {
+    if (action === "up") panImage(-1);
+    else if (action === "down") panImage(1);
+    else handleTextClick();
+    return;
+  }
   if (state.screen === "answer-review-text") {
     if (action === "up") moveReaderLine(-1);
     else if (action === "down") moveReaderLine(1);
@@ -6854,6 +7382,13 @@ function menuEntries(): MenuEntry[] {
     reading: speechState !== "idle",
     retry: Boolean(speechFallbackItem && speechAvailable),
     dismissError: Boolean(currentErrorAttention()),
+    images: transcriptImages().length,
+    imageFit: state.imageFit,
+    imageCanFitWidth:
+      state.screen === "image" &&
+      !state.imageLoading &&
+      state.imageError === undefined &&
+      state.imageCanFitWidth,
   });
 }
 
@@ -7036,6 +7571,9 @@ function setupPhone(): void {
   );
   phoneSend.addEventListener("click", () => {
     void sendPhone();
+  });
+  phoneViewImage.addEventListener("click", () => {
+    openImages(state.screen === "reply" ? "reply" : "chat");
   });
   byId<HTMLButtonElement>("phone-refresh").addEventListener("click", () => {
     void refreshCurrent();

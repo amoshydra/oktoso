@@ -7,6 +7,7 @@ import {
   listPage,
   markerPage,
   minimalPage,
+  photoPage,
   textPage,
 } from "./layout";
 
@@ -153,5 +154,24 @@ describe("G2 frame layout", () => {
     expect(loading.textObject?.[0]?.zOrderIndex).toBe(0);
     expect(captures(loading)).toBe(1);
     assertInsideGlass(loading);
+  });
+
+  it("lays out the full-screen photo page as four tiles behind one capture layer", () => {
+    const page = photoPage();
+    expect(captures(page)).toBe(1);
+    expect(page.imageObject).toHaveLength(4);
+    expect(page.imageObject?.map((image) => image.width)).toEqual([
+      288, 288, 288, 288,
+    ]);
+    expect(page.imageObject?.map((image) => image.height)).toEqual([
+      144, 144, 144, 144,
+    ]);
+    expect(page.imageObject?.map((image) => image.xPosition)).toEqual([
+      0, 288, 0, 288,
+    ]);
+    expect(page.imageObject?.map((image) => image.yPosition)).toEqual([
+      0, 0, 144, 144,
+    ]);
+    assertInsideGlass(page);
   });
 });

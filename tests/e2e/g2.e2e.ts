@@ -729,6 +729,7 @@ describe("G2 hosted app", () => {
         "Stop agent",
         "Scroll to the bottom",
         "Read from here",
+        "View image",
         "Reload app",
       ]);
       await phoneMenu.getByRole("button", { name: "Read from here" }).click();

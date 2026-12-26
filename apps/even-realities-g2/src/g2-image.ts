@@ -30,6 +30,48 @@ export interface FitBox {
   dh: number;
 }
 
+export interface FitWidthGeometry {
+  /** Scaled width, always the full 576 px panel width. */
+  width: number;
+  height: number;
+  /** Largest vertical offset for a 576x288 viewport. */
+  maxPan: number;
+  /** True when width-fit is taller than the panel and can pan vertically. */
+  pannable: boolean;
+}
+
+/** One swipe pans the width-fitted photo by one 288x144 tile row (144 px). */
+export const FIT_WIDTH_PAN_STEP = TILE_HEIGHT;
+
+/**
+ * Geometry for the width-fitted mode: scale the source so it fills all 576 px
+ * horizontally. Only images whose scaled height exceeds 288 px need panning;
+ * wide images already fit the panel width in the default whole-photo view.
+ */
+export function fitWidthGeometry(
+  srcWidth: number,
+  srcHeight: number,
+): FitWidthGeometry {
+  if (srcWidth <= 0 || srcHeight <= 0) {
+    return { width: PHOTO_WIDTH, height: 0, maxPan: 0, pannable: false };
+  }
+  const height = Math.max(
+    1,
+    Math.round((srcHeight * PHOTO_WIDTH) / srcWidth),
+  );
+  return {
+    width: PHOTO_WIDTH,
+    height,
+    maxPan: Math.max(0, height - PHOTO_HEIGHT),
+    pannable: height > PHOTO_HEIGHT,
+  };
+}
+
+export function clampFitWidthPan(panY: number, maxPan: number): number {
+  if (!Number.isFinite(panY) || !Number.isFinite(maxPan)) return 0;
+  return Math.max(0, Math.min(Math.max(0, Math.round(maxPan)), Math.round(panY)));
+}
+
 /**
  * Scale the whole source to fit inside the destination and centre it, so a
  * photo is never cropped. Whatever is left over stays black (letterboxed).
@@ -417,8 +459,32 @@ function drawFit(
   return { image: context.getImageData(0, 0, width, height), box };
 }
 
-/** Decode any browser-supported image and return four host-ready PNG tiles. */
-export async function photoTiles(blob: Blob): Promise<Uint8Array[]> {
+async function encodePhotoTiles(
+  pixels: Uint8Array,
+  sourceWidth = PHOTO_WIDTH,
+): Promise<Uint8Array[]> {
+  return Promise.all(
+    Array.from({ length: PHOTO_TILES }, (_, index) =>
+      encodeGreyPng(
+        TILE_WIDTH,
+        TILE_HEIGHT,
+        tilePixels(pixels, sourceWidth, index),
+      ),
+    ),
+  );
+}
+
+export interface PhotoAnalysis {
+  /** Four 288x144 tiles for the fit-whole view. */
+  tiles: Uint8Array[];
+  fitWidth: FitWidthGeometry;
+}
+
+/**
+ * Decode a photo once and return both its fit-whole tiles and the geometry
+ * needed to decide whether width-fit panning is available.
+ */
+export async function analyzePhoto(blob: Blob): Promise<PhotoAnalysis> {
   const bitmap = await createImageBitmap(blob);
   try {
     const { image, box } = drawFit(bitmap, PHOTO_WIDTH, PHOTO_HEIGHT);
@@ -426,18 +492,100 @@ export async function photoTiles(blob: Blob): Promise<Uint8Array[]> {
       ...PHOTO_TONE,
       region: box,
     });
-    return await Promise.all(
-      Array.from({ length: PHOTO_TILES }, (_, index) =>
-        encodeGreyPng(
-          TILE_WIDTH,
-          TILE_HEIGHT,
-          tilePixels(grey, PHOTO_WIDTH, index),
-        ),
-      ),
-    );
+    return {
+      tiles: await encodePhotoTiles(grey),
+      fitWidth: fitWidthGeometry(bitmap.width, bitmap.height),
+    };
   } finally {
     bitmap.close();
   }
+}
+
+/** Decode any browser-supported image and return four host-ready PNG tiles. */
+export async function photoTiles(blob: Blob): Promise<Uint8Array[]> {
+  return (await analyzePhoto(blob)).tiles;
+}
+
+export interface FitWidthPlane {
+  width: number;
+  height: number;
+  maxPan: number;
+  /** Toned and dithered 16-level grey plane at full 576 px width. */
+  pixels: Uint8Array;
+}
+
+/**
+ * Scale a photo to 576 px wide, tone the whole height once, and keep the grey
+ * plane so panning slices share stable contrast and dithering.
+ */
+export async function photoFitWidthPlane(blob: Blob): Promise<FitWidthPlane> {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const geometry = fitWidthGeometry(bitmap.width, bitmap.height);
+    if (geometry.height <= 0) throw new Error("Invalid image size.");
+    const canvas = document.createElement("canvas");
+    canvas.width = geometry.width;
+    canvas.height = geometry.height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Canvas is unavailable.");
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, geometry.width, geometry.height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(
+      bitmap,
+      0,
+      0,
+      bitmap.width,
+      bitmap.height,
+      0,
+      0,
+      geometry.width,
+      geometry.height,
+    );
+    const image = context.getImageData(
+      0,
+      0,
+      geometry.width,
+      geometry.height,
+    );
+    const pixels = toGreyLevels(image.data, image.width, image.height, {
+      ...PHOTO_TONE,
+    });
+    return {
+      width: geometry.width,
+      height: geometry.height,
+      maxPan: geometry.maxPan,
+      pixels,
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Slice the visible 576x288 viewport from a width-fitted grey plane. */
+export function fitWidthWindowPixels(
+  plane: FitWidthPlane,
+  panY: number,
+): Uint8Array {
+  const top = clampFitWidthPan(panY, Math.max(0, plane.height - PHOTO_HEIGHT));
+  const out = new Uint8Array(PHOTO_WIDTH * PHOTO_HEIGHT);
+  const copyWidth = Math.min(PHOTO_WIDTH, plane.width);
+  for (let y = 0; y < PHOTO_HEIGHT; y += 1) {
+    const sourceY = top + y;
+    if (sourceY >= plane.height) break;
+    const start = sourceY * plane.width;
+    out.set(plane.pixels.subarray(start, start + copyWidth), y * PHOTO_WIDTH);
+  }
+  return out;
+}
+
+/** Four host-ready PNG tiles for the current width-fit viewport. */
+export async function fitWidthTiles(
+  plane: FitWidthPlane,
+  panY: number,
+): Promise<Uint8Array[]> {
+  return encodePhotoTiles(fitWidthWindowPixels(plane, panY));
 }
 
 /**

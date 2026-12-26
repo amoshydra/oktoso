@@ -99,9 +99,21 @@ does not expose.
 - Image parts, Markdown images, and images inside tool outputs become `IMAGE`
   transcript lines; when an image line is inside the visible six-line window,
   the newest visible image renders in the right-half 288×288 overlay (two
-  stacked 288×144 tiles). The transcript text stays full width underneath; the
-  phone preview mirrors the image or its loading/unavailable status. Scrolling
-  the image line out removes the overlay.
+  stacked 288×144 tiles). At the live bottom, only an image line that is the
+  newest rendered content shows, so the overlay never covers newer text; while
+  scrolled up, the newest image line in the visible window previews. The
+  transcript text stays full width underneath; the phone preview mirrors the
+  image or its loading/unavailable status. Scrolling the image line out removes
+  the overlay.
+- Photos are secondary: the chat and reply menus offer `View image` or
+  `View images (n)` when the transcript has renderable images, and the phone
+  keyboard adds the same button. One image opens the full-screen 2×2 viewer
+  directly; several open an `IMAGES` picker first, newest first. The viewer fits
+  the whole image by default. Single tap (or the menu's `Fit width`) toggles
+  width-fit when the scaled image is taller than 288 px; swipes pan down and up
+  in 144 px steps from top to bottom with one shared toned plane. Double tap
+  returns to the picker or originating screen, and the phone preview mirrors the
+  four tiles plus a fit-width toggle.
 - The footer is one line. The 42 px footer container fits one line at G2 type
   size, so it prioritizes `? Answer` or `Tap reply`, then the line range,
   readable-message range, compact agent activity, non-live connection state,

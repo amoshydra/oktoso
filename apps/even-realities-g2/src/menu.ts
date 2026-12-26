@@ -6,6 +6,8 @@ export const MENU_ID = {
   retry: 4,
   dismiss: 5,
   reload: 6,
+  images: 7,
+  fitImage: 8,
 } as const;
 
 export interface MenuEntry {
@@ -22,6 +24,33 @@ export interface MenuOptions {
   retry?: boolean;
   /** The open session has an error attention item to dismiss. */
   dismissError?: boolean;
+  /** Number of images in the open transcript; 0 hides the viewer entry. */
+  images?: number;
+  /** Current mode of the full-screen image viewer. */
+  imageFit?: "fit" | "width";
+  /** Whether the open image is tall enough to fit width and pan. */
+  imageCanFitWidth?: boolean;
+}
+
+function imageEntries(options: MenuOptions): MenuEntry[] {
+  const count = options.images ?? 0;
+  if (count <= 0) return [];
+  return [
+    {
+      id: MENU_ID.images,
+      label: count > 1 ? `View images (${count})` : "View image",
+    },
+  ];
+}
+
+function imageFitEntry(options: MenuOptions): MenuEntry[] {
+  if (!options.imageCanFitWidth) return [];
+  return [
+    {
+      id: MENU_ID.fitImage,
+      label: options.imageFit === "width" ? "Fit whole image" : "Fit width",
+    },
+  ];
 }
 
 /**
@@ -47,6 +76,12 @@ export function menuForScreen(
     entries.push(reload);
     return entries;
   }
+  if (screen === "image") {
+    return [...imageFitEntry(options), reload];
+  }
+  if (screen === "reply") {
+    return [...imageEntries(options), reload];
+  }
   if (screen !== "chat") return [reload];
   const entries: MenuEntry[] = [
     { id: MENU_ID.stop, label: "Stop agent" },
@@ -61,6 +96,7 @@ export function menuForScreen(
       entries.push({ id: MENU_ID.retry, label: "Retry formatting" });
     }
   }
+  entries.push(...imageEntries(options));
   entries.push(reload);
   return entries;
 }

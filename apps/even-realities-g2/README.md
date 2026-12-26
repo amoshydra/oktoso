@@ -62,7 +62,8 @@ longer replies, and phone-side question forms.
   remain for precision. Every list is an app-owned marker list: the SDK's native
   list selection is host-owned, so the glasses render text rows with a `›`
   marker. Image overlays from the chat mirror as locked images in the right
-  half; loading and unavailable states show their label. The body holds six lines and stays fixed while the marker moves; it
+  half, and the full-screen image viewer mirrors all four tiles with a fit-width
+  toggle; loading and unavailable states show their label. The body holds six lines and stays fixed while the marker moves; it
   shifts one row only when the marker crosses the top or bottom edge. Marker
   moves update the body in place. The visible body does not capture input: a
   one-line capture container owns the gestures, so the firmware never scrolls
@@ -161,8 +162,14 @@ longer replies, and phone-side question forms.
   right-half image overlay (two stacked 288×144 tiles): static images download
   in full, hub `/api/v1/media/…` references come through the authenticated
   client, and animated/video stickers use a still thumbnail when available.
-  Scrolling the image line out of the six-line window clears the overlay; the
-  phone preview mirrors loading, ready, and unavailable states. The pending
+  Scrolling the image line out of the six-line window clears the overlay; at the
+  live bottom an image followed by newer text does not overlay the text. The
+  phone preview mirrors loading, ready, and unavailable states. The chat and
+  reply menus offer `View image` or `View images (n)` (also in the phone
+  keyboard): one image opens a full-screen 2×2 viewer fitted whole, several open
+  an `IMAGES` picker first. Tap or the menu toggles fit width when the width-fit
+  image is taller than the panel; swipes pan in 144 px steps. Double tap returns
+  to the picker or origin. The pending
   question is re-read when a `question` tool call appears or the turn stops, so
   the footer cannot keep saying `Tap reply` after the agent asked something.
 - **Replies** — canned and model-assisted reply options, numbered choices, voice,

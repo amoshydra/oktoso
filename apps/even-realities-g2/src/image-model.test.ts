@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@amoshydra/oktoso-contracts";
 import {
+  chatImageList,
   chatImagesForMessage,
+  chatOverlayImage,
   imageForViewport,
   messageImageRefs,
 } from "./image-model";
@@ -80,5 +82,84 @@ describe("G2 transcript images", () => {
     expect(imageForViewport(lineImages, map, 2, 1)).toBeUndefined();
     expect(imageForViewport(lineImages, map, 4, 1)).toBeUndefined();
     expect(lines).toHaveLength(2);
+  });
+
+  it("lists transcript images newest first without duplicates", () => {
+    const images = chatImagesForMessage(
+      message([
+        { type: "file", name: "one.png", url: "/api/v1/media/one.png" },
+        { type: "file", name: "two.png", url: "/api/v1/media/two.png" },
+      ]),
+    );
+    const map = Object.fromEntries(images.map((image) => [image.id, image]));
+    expect(chatImageList([], map)).toEqual([]);
+    expect(
+      chatImageList(
+        [undefined, "a1:image:0", undefined, "a1:image:1", "a1:image:0"],
+        map,
+      ).map((image) => image.id),
+    ).toEqual(["a1:image:0", "a1:image:1"]);
+  });
+
+  it("hides the overlay at the live bottom when newer text follows the image", () => {
+    const images = chatImagesForMessage(
+      message([{ type: "file", name: "one.png", url: "/api/v1/media/one.png" }]),
+    );
+    const map = Object.fromEntries(images.map((image) => [image.id, image]));
+    const lineImages: Array<string | undefined> = [
+      undefined,
+      "a1:image:0",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ];
+    expect(
+      chatOverlayImage(
+        ["ASSISTANT", "IMAGE · one.png", ""],
+        lineImages.slice(0, 3),
+        map,
+        0,
+        6,
+      )?.id,
+    ).toBe("a1:image:0");
+    expect(
+      chatOverlayImage(
+        ["ASSISTANT", "IMAGE · one.png", "", "USER", "later text"],
+        lineImages,
+        map,
+        0,
+        6,
+      ),
+    ).toBeUndefined();
+    // Scrolled up into history, the newest visible image line still previews.
+    const longerImages: Array<string | undefined> = [
+      undefined,
+      "a1:image:0",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ];
+    expect(
+      chatOverlayImage(
+        [
+          "ASSISTANT",
+          "IMAGE · one.png",
+          "",
+          "USER",
+          "later text",
+          "",
+          "ASSISTANT",
+          "newest answer",
+        ],
+        longerImages,
+        map,
+        0,
+        6,
+      )?.id,
+    ).toBe("a1:image:0");
   });
 });

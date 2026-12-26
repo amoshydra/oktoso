@@ -22,11 +22,43 @@ describe("G2 contextual menu", () => {
       "failure",
       "interrupt-confirm",
       "pairing",
+      "images",
     ]) {
       expect(menuForScreen(screen)).toEqual([
         { id: MENU_ID.reload, label: "Reload app" },
       ]);
     }
+  });
+
+  it("offers image entries on chat and reply when images exist", () => {
+    expect(menuForScreen("chat", { images: 3 })).toEqual([
+      { id: MENU_ID.stop, label: "Stop agent" },
+      { id: MENU_ID.bottom, label: "Scroll to the bottom" },
+      { id: MENU_ID.images, label: "View images (3)" },
+      { id: MENU_ID.reload, label: "Reload app" },
+    ]);
+    expect(menuForScreen("reply", { images: 1 })).toEqual([
+      { id: MENU_ID.images, label: "View image" },
+      { id: MENU_ID.reload, label: "Reload app" },
+    ]);
+  });
+
+  it("offers fit width on a tall image and labels the current mode", () => {
+    expect(
+      menuForScreen("image", { imageFit: "fit", imageCanFitWidth: true }),
+    ).toEqual([
+      { id: MENU_ID.fitImage, label: "Fit width" },
+      { id: MENU_ID.reload, label: "Reload app" },
+    ]);
+    expect(
+      menuForScreen("image", { imageFit: "width", imageCanFitWidth: true }),
+    ).toEqual([
+      { id: MENU_ID.fitImage, label: "Fit whole image" },
+      { id: MENU_ID.reload, label: "Reload app" },
+    ]);
+    expect(menuForScreen("image", { imageCanFitWidth: false })).toEqual([
+      { id: MENU_ID.reload, label: "Reload app" },
+    ]);
   });
 
   it("adds read-aloud when the hub has a speech endpoint", () => {

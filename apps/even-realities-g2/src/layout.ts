@@ -208,6 +208,45 @@ export function chatImageOverlayPage(options: {
 }
 
 /**
+ * The full-screen photo viewer page.
+ *
+ * Image containers cap at 288x144, so the 576x288 panel is four tiles. Images
+ * cannot capture input, so a transparent text layer sits behind them and owns
+ * the tap. The caller paints the tiles after rebuilding the page.
+ */
+export function photoPage(): RebuildPageContainer {
+  const capture = new TextContainerProperty({
+    xPosition: 0,
+    yPosition: 0,
+    width: GLASS_WIDTH,
+    height: GLASS_HEIGHT,
+    borderWidth: 0,
+    borderColor: 5,
+    borderRadius: 0,
+    paddingLength: 0,
+    containerID: 1,
+    containerName: "capture",
+    isEventCapture: 1,
+    content: " ",
+  });
+  const tiles = Array.from({ length: 4 }, (_, index) =>
+    new ImageContainerProperty({
+      xPosition: (index % 2) * 288,
+      yPosition: Math.floor(index / 2) * 144,
+      width: 288,
+      height: 144,
+      containerID: 2 + index,
+      containerName: `tile-${index}`,
+    }),
+  );
+  return new RebuildPageContainer({
+    containerTotalNum: 1 + tiles.length,
+    textObject: [capture],
+    imageObject: tiles,
+  });
+}
+
+/**
  * An app-owned marker list.
  *
  * The visible body never captures input. A one-line catcher owns the gestures,

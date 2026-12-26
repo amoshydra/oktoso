@@ -154,6 +154,23 @@ export function chatImagesForMessage(
   }));
 }
 
+export function chatImageList(
+  lineImages: ReadonlyArray<string | undefined>,
+  images: Readonly<Record<string, ChatImage>>,
+): ChatImage[] {
+  const seen = new Set<string>();
+  const out: ChatImage[] = [];
+  for (let index = lineImages.length - 1; index >= 0; index -= 1) {
+    const id = lineImages[index];
+    if (!id || seen.has(id)) continue;
+    const image = images[id];
+    if (!image) continue;
+    seen.add(id);
+    out.push(image);
+  }
+  return out;
+}
+
 /**
  * The newest image line inside the visible transcript window. The chat page
  * paints it as the right-side overlay; scrolling the image line out clears it.
@@ -171,4 +188,28 @@ export function imageForViewport(
     if (id && images[id]) return images[id];
   }
   return undefined;
+}
+
+/**
+ * The chat overlay image for the visible window. At the live bottom, only an
+ * image whose line is the newest rendered content shows, so the overlay never
+ * covers newer text. While scrolled up, the newest visible image line wins.
+ */
+export function chatOverlayImage(
+  lines: ReadonlyArray<string>,
+  lineImages: ReadonlyArray<string | undefined>,
+  images: Readonly<Record<string, ChatImage>>,
+  offset: number,
+  visibleLines: number,
+): ChatImage | undefined {
+  const total = lines.length;
+  const start = Math.max(0, offset);
+  const end = Math.min(total, start + visibleLines);
+  if (end >= total) {
+    let last = end - 1;
+    while (last >= start && !(lines[last] ?? "").trim()) last -= 1;
+    const id = last >= start ? lineImages[last] : undefined;
+    return id && images[id] ? images[id] : undefined;
+  }
+  return imageForViewport(lineImages, images, start, visibleLines);
 }

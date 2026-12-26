@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  FIT_WIDTH_PAN_STEP,
   PHOTO_HEIGHT,
   PHOTO_TILES,
   PHOTO_WIDTH,
   TILE_HEIGHT,
   TILE_WIDTH,
+  clampFitWidthPan,
   crc32,
   encodeGreyPng,
   fitBox,
+  fitWidthGeometry,
+  fitWidthWindowPixels,
   imageMime,
   tilePixels,
   toGreyLevels,
@@ -79,6 +83,71 @@ describe("photo fitting", () => {
     expect(tiles[1]![0]).toBe(288 % 256);
     expect(tiles[2]![0]).toBe(0);
     expect(tiles[3]![0]).toBe(288 % 256);
+  });
+});
+
+describe("fit-width geometry and panning", () => {
+  it("enables vertical panning only when width-fit is taller than the panel", () => {
+    expect(fitWidthGeometry(1200, 800)).toEqual({
+      width: PHOTO_WIDTH,
+      height: 384,
+      maxPan: 96,
+      pannable: true,
+    });
+    expect(fitWidthGeometry(1080, 1920)).toEqual({
+      width: PHOTO_WIDTH,
+      height: 1024,
+      maxPan: 736,
+      pannable: true,
+    });
+    // 2:1 already fills the panel width in fit-whole mode.
+    expect(fitWidthGeometry(1200, 600)).toEqual({
+      width: PHOTO_WIDTH,
+      height: PHOTO_HEIGHT,
+      maxPan: 0,
+      pannable: false,
+    });
+    expect(fitWidthGeometry(2400, 800)).toEqual({
+      width: PHOTO_WIDTH,
+      height: 192,
+      maxPan: 0,
+      pannable: false,
+    });
+    expect(fitWidthGeometry(0, 800).pannable).toBe(false);
+  });
+
+  it("clamps pan offsets and uses one tile row per pan step", () => {
+    expect(FIT_WIDTH_PAN_STEP).toBe(TILE_HEIGHT);
+    expect(clampFitWidthPan(-20, 300)).toBe(0);
+    expect(clampFitWidthPan(144, 300)).toBe(144);
+    expect(clampFitWidthPan(900, 300)).toBe(300);
+    expect(clampFitWidthPan(Number.NaN, 300)).toBe(0);
+  });
+
+  it("slices the width-fit viewport from the shared grey plane", () => {
+    const height = 400;
+    const pixels = new Uint8Array(PHOTO_WIDTH * height);
+    for (let y = 0; y < height; y += 1) {
+      pixels.fill(y % 256, y * PHOTO_WIDTH, (y + 1) * PHOTO_WIDTH);
+    }
+    const plane = {
+      width: PHOTO_WIDTH,
+      height,
+      maxPan: height - PHOTO_HEIGHT,
+      pixels,
+    };
+    const top = fitWidthWindowPixels(plane, 0);
+    expect(top).toHaveLength(PHOTO_WIDTH * PHOTO_HEIGHT);
+    expect(top[0]).toBe(0);
+    expect(top[(PHOTO_HEIGHT - 1) * PHOTO_WIDTH]).toBe(287 % 256);
+
+    const panned = fitWidthWindowPixels(plane, 50);
+    expect(panned[0]).toBe(50);
+    expect(panned[(PHOTO_HEIGHT - 1) * PHOTO_WIDTH]).toBe(337 % 256);
+
+    const bottom = fitWidthWindowPixels(plane, 999);
+    expect(bottom[0]).toBe(112 % 256);
+    expect(bottom[(PHOTO_HEIGHT - 1) * PHOTO_WIDTH]).toBe(399 % 256);
   });
 });
 
