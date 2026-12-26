@@ -77,6 +77,9 @@ export function registerSpeechRoutes(
 
     const result = await speech.stream({
       ...parsed.data,
+      ...(c.req.header("x-oktoso-speech-voice-tags") === "split"
+        ? { splitVoiceTags: true }
+        : {}),
       signal: c.req.raw.signal,
     });
     applySpeechHeaders(c, result);

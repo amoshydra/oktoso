@@ -1207,6 +1207,7 @@ export class HubClient {
     const headers: Record<string, string> = {
       Accept: "audio/*",
       "Content-Type": "application/json",
+      "X-Oktoso-Speech-Voice-Tags": "split",
     };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
 

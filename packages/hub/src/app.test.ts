@@ -2615,6 +2615,45 @@ describe("hub app", () => {
     expect(payload.speed).toBe(1);
   });
 
+  it("passes split voice-tag fallback requests to the speech stream", async () => {
+    let calls = 0;
+    const speechFetch = (async () => {
+      calls += 1;
+      return new Response("voice tags disabled", { status: 422 });
+    }) as typeof fetch;
+    const { app } = await createTestApp({ speechFetch });
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+    await app.request("/api/v1/settings/assistant", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        speech: {
+          enabled: true,
+          baseUrl: "https://tts.example/v1",
+          model: "kokoro",
+          voice: "af_heart",
+          summarize: false,
+        },
+      }),
+    });
+    const response = await app.request("/api/v1/speech/stream", {
+      method: "POST",
+      headers: { ...headers, "X-Oktoso-Speech-Voice-Tags": "split" },
+      body: JSON.stringify({
+        text: "请运行 npm install 命令。",
+        summarize: false,
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: { code: "speech_voice_tags_unsupported" },
+    });
+    expect(calls).toBe(1);
+  });
+
   it("prepares spoken text and reuses it for synthesis", async () => {
     let engineCalls = 0;
     const speechFetch = (async () => {

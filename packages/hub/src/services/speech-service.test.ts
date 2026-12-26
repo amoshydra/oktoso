@@ -1165,6 +1165,107 @@ describe("SpeechService", () => {
     });
   });
 
+  it("keeps leading numbers and punctuation with the first script voice", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+
+    await service.synthesize({
+      text: "2026年发布 Qwen3-TTS",
+      summarize: false,
+    });
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({
+      voice: "af_heart",
+      allow_voice_tags: true,
+      input:
+        "[voice:zf_xiaoxiao]2026年发布 [voice:af_heart]Qwen3-TTS",
+    });
+  });
+
+  it("splits mixed Kokoro chunked segments at script boundaries", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: { summarize: false, provider: "kokoro-chunked" },
+    });
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchImpl = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(new Uint8Array([1, 2]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    }) as typeof fetch;
+    const service = new SpeechService(settings, logger, fetchImpl);
+    const prepared = await service.prepare({
+      text: "请运行 npm install 命令。",
+      summarize: false,
+    });
+
+    expect(prepared.segments).toEqual([
+      "请运行 ",
+      "npm install ",
+      "命令。",
+    ]);
+    for (let chunk = 0; chunk < prepared.segments.length; chunk += 1) {
+      await service.synthesize({ preparedId: prepared.id, chunk });
+    }
+
+    expect(bodies).toHaveLength(3);
+    expect(bodies[0]).toMatchObject({
+      voice: "zf_xiaoxiao",
+      input: "请运行 ",
+    });
+    expect(bodies[1]).toMatchObject({
+      voice: "af_heart",
+      input: "npm install ",
+    });
+    expect(bodies[2]).toMatchObject({
+      voice: "zf_xiaoxiao",
+      input: "命令。",
+    });
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty("allow_voice_tags");
+    }
+  });
+
+  it("signals rejected voice tags on split-enabled streams", async () => {
+    const settings = await enabledSettings();
+    await settings.update({ speech: { summarize: false } });
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return new Response("voice tags disabled", { status: 422 });
+    }) as typeof fetch;
+
+    await expect(
+      new SpeechService(settings, logger, fetchImpl).stream({
+        text: "请运行 npm install 命令。",
+        summarize: false,
+        splitVoiceTags: true,
+      }),
+    ).rejects.toMatchObject({
+      code: "speech_voice_tags_unsupported",
+      status: 422,
+    });
+    expect(calls).toBe(1);
+  });
+
   it("falls back to one native voice when the engine rejects voice tags", async () => {
     const settings = await enabledSettings();
     await settings.update({ speech: { summarize: false } });

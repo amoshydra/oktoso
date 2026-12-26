@@ -720,13 +720,9 @@ export function AssistantSettingsPanel(props: { client: HubClient }) {
       return;
     }
     try {
-      const prepared = await props.client.speechPrepare({
+      const audio = await props.client.speak({
         text,
         summarize: false,
-      });
-      const audio = await props.client.speak({
-        preparedId: prepared.id,
-        chunk: 0,
       });
       const url = URL.createObjectURL(audio.blob);
       sampleUrl.current = url;

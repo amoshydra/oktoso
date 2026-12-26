@@ -135,6 +135,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
         allowHeaders: [
           "Authorization",
           "Content-Type",
+          "X-Oktoso-Speech-Voice-Tags",
           "Idempotency-Key",
           "Mcp-Session-Id",
           "Mcp-Protocol-Version",

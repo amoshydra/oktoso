@@ -118,6 +118,68 @@ function wake(live: LiveStream): void {
   resume?.();
 }
 
+const HAS_CJK_CHARACTER =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HAS_LATIN_CHARACTER = /\p{Script=Latin}/u;
+
+function voiceTagsUnsupported(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      (error as { code?: unknown }).code ===
+        "speech_voice_tags_unsupported",
+  );
+}
+
+/**
+ * Split each prepared segment at CJK/Latin boundaries. Neutral characters
+ * stay with the preceding run; leading neutral text joins the first run. This
+ * mirrors the hub's fallback when the TTS engine rejects inline voice tags.
+ */
+function splitSpeechScriptSegments(segments: string[]): string[] {
+  const output: string[] = [];
+  for (const segment of segments) {
+    const runs: Array<{
+      kind: "cjk" | "latin" | undefined;
+      text: string;
+    }> = [];
+    let leading = "";
+    let current:
+      | { kind: "cjk" | "latin" | undefined; text: string }
+      | undefined;
+    for (const character of segment) {
+      const kind: "cjk" | "latin" | undefined =
+        HAS_CJK_CHARACTER.test(character)
+          ? "cjk"
+          : HAS_LATIN_CHARACTER.test(character)
+            ? "latin"
+            : undefined;
+      if (!kind) {
+        if (current) current.text += character;
+        else leading += character;
+        continue;
+      }
+      if (!current) {
+        current = { kind, text: leading + character };
+        leading = "";
+      } else if (current.kind === kind) {
+        current.text += character;
+      } else {
+        runs.push(current);
+        current = { kind, text: character };
+      }
+    }
+    if (current) runs.push(current);
+    else if (leading) runs.push({ kind: undefined, text: leading });
+    if (runs.length > 1) {
+      for (const run of runs) output.push(run.text);
+    } else {
+      output.push(segment);
+    }
+  }
+  return output;
+}
+
 /**
  * Headless read-aloud controller shared by the web player and G2.
  *
@@ -537,7 +599,26 @@ export class ReadAloudController {
       0,
       1,
     );
-    if (!outcome.finished) return;
+    if (!outcome.finished) {
+      if (outcome.error && voiceTagsUnsupported(outcome.error)) {
+        const sourceSegments =
+          prepared && prepared.segments.length > 0
+            ? prepared.segments
+            : live.segments.length > 0
+              ? live.segments.filter(Boolean)
+              : [text];
+        await this.playFallbackSegments(
+          splitSpeechScriptSegments(sourceSegments),
+          token,
+          prepared ? noteFor(prepared) : undefined,
+          prepared?.text ?? text,
+          prepared?.summaryFailed ?? false,
+        );
+        return;
+      }
+      if (outcome.error) this.fail(outcome.error);
+      return;
+    }
     this.endLoadingCue();
     if (token !== this.generation) return;
     if (outcome.blob && prepared) {
@@ -577,7 +658,20 @@ export class ReadAloudController {
         0,
         1,
       );
-      if (!outcome.finished) return;
+      if (!outcome.finished) {
+        if (outcome.error && voiceTagsUnsupported(outcome.error)) {
+          await this.playFallbackSegments(
+            splitSpeechScriptSegments(segments),
+            token,
+            note,
+            prepared.text,
+            prepared.summaryFailed,
+          );
+          return;
+        }
+        if (outcome.error) this.fail(outcome.error);
+        return;
+      }
       this.endLoadingCue();
       if (token !== this.generation) return;
       if (outcome.blob) {
@@ -625,6 +719,75 @@ export class ReadAloudController {
   ): Promise<void> {
     const client = this.client;
     if (!client) return;
+    await this.playChunkSequence(
+      (index) =>
+        client
+          .speak(
+            { preparedId, chunk: index },
+            { signal: this.abort?.signal },
+          )
+          .then((result) => result.blob),
+      chunkCount,
+      firstBlob,
+      token,
+      note,
+      spokenText,
+      summaryFailed,
+    );
+  }
+
+  private async playFallbackSegments(
+    segments: string[],
+    token: number,
+    note: string | undefined,
+    spokenText: string,
+    summaryFailed: boolean,
+  ): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    const clean = segments.filter((segment) => segment.trim().length > 0);
+    if (clean.length === 0) {
+      this.fail(new Error("No speakable text in view."));
+      return;
+    }
+    let first: Blob;
+    try {
+      first = await client.speak(
+        { text: clean[0]!, summarize: false },
+        { signal: this.abort?.signal },
+      ).then((result) => result.blob);
+    } catch (error) {
+      if (token !== this.generation) return;
+      this.fail(error);
+      return;
+    }
+    if (token !== this.generation) return;
+    await this.playChunkSequence(
+      (index) =>
+        client
+          .speak(
+            { text: clean[index]!, summarize: false },
+            { signal: this.abort?.signal },
+          )
+          .then((result) => result.blob),
+      clean.length,
+      first,
+      token,
+      note,
+      spokenText,
+      summaryFailed,
+    );
+  }
+
+  private async playChunkSequence(
+    fetchChunk: (index: number) => Promise<Blob>,
+    chunkCount: number,
+    firstBlob: Blob,
+    token: number,
+    note: string | undefined,
+    spokenText: string,
+    summaryFailed: boolean,
+  ): Promise<void> {
     const blobs: Blob[] = [firstBlob];
     const maybeCache = () => {
       if (blobs.length !== chunkCount) return;
@@ -637,15 +800,10 @@ export class ReadAloudController {
       let nextReady = false;
       const nextPromise =
         index + 1 < chunkCount
-          ? client
-              .speak(
-                { preparedId, chunk: index + 1 },
-                { signal: this.abort?.signal },
-              )
-              .then((result) => {
-                nextReady = true;
-                return result.blob;
-              })
+          ? fetchChunk(index + 1).then((blob) => {
+              nextReady = true;
+              return blob;
+            })
           : undefined;
       const finished = await this.playChunk(
         blobs[index]!,
@@ -785,14 +943,13 @@ export class ReadAloudController {
     token: number,
     partIndex: number,
     partCount: number,
-  ): Promise<{ finished: boolean; blob: Blob | null }> {
+  ): Promise<{ finished: boolean; blob: Blob | null; error?: unknown }> {
     let result: SpeechStreamAudio;
     try {
       result = await open();
     } catch (error) {
       if (token !== this.generation) return { finished: false, blob: null };
-      this.fail(error);
-      return { finished: false, blob: null };
+      return { finished: false, blob: null, error };
     }
     if (token !== this.generation) {
       void result.stream.cancel().catch(() => undefined);

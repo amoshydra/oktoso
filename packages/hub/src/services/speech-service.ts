@@ -56,6 +56,8 @@ export interface SpeechSynthesisInput {
   chunk?: number;
   /** Override the saved summary preference for this request. */
   summarize?: boolean;
+  /** Report rejected inline voice tags so the client can split by script. */
+  splitVoiceTags?: boolean;
   signal?: AbortSignal;
 }
 
@@ -325,30 +327,31 @@ export class SpeechService {
     };
     let emitted = 0;
     let partial = false;
+    const emitSegment = function* (
+      segment: string,
+    ): Generator<SpeechStreamEvent> {
+      for (const part of splitKokoroSegments([segment], config)) {
+        yield {
+          type: "segment",
+          index: emitted,
+          text: part,
+          ...(streaming ? { streaming: true } : {}),
+        };
+        emitted += 1;
+      }
+    };
     try {
       for await (const text of this.formatReply(summaryRequest, {
         stream: true,
         signal: input.signal,
       })) {
         for (const segment of segmenter.push(text)) {
-          yield {
-            type: "segment",
-            index: emitted,
-            text: segment,
-            ...(streaming ? { streaming: true } : {}),
-          };
-          emitted += 1;
+          yield* emitSegment(segment);
         }
         if (segmenter.truncated) break;
       }
       for (const segment of segmenter.flush()) {
-        yield {
-          type: "segment",
-          index: emitted,
-          text: segment,
-          ...(streaming ? { streaming: true } : {}),
-        };
-        emitted += 1;
+        yield* emitSegment(segment);
       }
     } catch (error) {
       if (input.signal?.aborted) return;
@@ -398,7 +401,7 @@ export class SpeechService {
     const text = segmenter.text;
     const document: SpeechTextDocument = {
       text,
-      segments: [...segmenter.segments],
+      segments: splitKokoroSegments([...segmenter.segments], config),
       notes: {
         originalChars: input.text.length,
         spokenChars: text.length,
@@ -799,6 +802,23 @@ export class SpeechService {
         plan = plans[planIndex]!;
         response = await send(plan);
         if (response.ok) break;
+        if (
+          input.splitVoiceTags &&
+          plan.allowVoiceTags &&
+          (response.status === 400 || response.status === 422)
+        ) {
+          await response.body?.cancel().catch(() => undefined);
+          this.logger.warn("Speech engine rejected inline voice tags", {
+            model: config.model,
+            status: response.status,
+          });
+          throw new AppError(
+            "speech_voice_tags_unsupported",
+            "The speech engine rejected inline voice tags",
+            422,
+            { details: { reason: "voice_tags", status: response.status } },
+          );
+        }
         const canRetry =
           (response.status === 400 || response.status === 422) &&
           planIndex + 1 < plans.length;
@@ -815,6 +835,7 @@ export class SpeechService {
         });
       }
     } catch (error) {
+      if (error instanceof AppError) throw error;
       const timedOut = isTimeoutError(error);
       this.logger.warn("Speech endpoint request failed", {
         model: config.model,
@@ -979,7 +1000,10 @@ export class SpeechService {
         { details: { reason: "empty" } },
       );
     }
-    return document;
+    return {
+      ...document,
+      segments: splitKokoroSegments(document.segments, config),
+    };
   }
 
   private cachedPrepared(
@@ -1283,6 +1307,81 @@ function neutralizeVoiceControlTags(text: string): string {
   return text.replace(/\[(?=(?:voice|rate|baserate|pause):)/gi, "");
 }
 
+export interface SpeechScriptRun {
+  kind: ScriptKind | undefined;
+  text: string;
+}
+
+/**
+ * Split text into CJK and Latin script runs. Neutral characters (spaces,
+ * digits, punctuation) stay with the preceding run; leading neutral text
+ * belongs to the first script run so it is spoken by that language's voice.
+ */
+export function speechScriptRuns(text: string): SpeechScriptRun[] {
+  const runs: SpeechScriptRun[] = [];
+  let leading = "";
+  let current: SpeechScriptRun | undefined;
+  for (const character of text) {
+    const kind: ScriptKind | undefined = HAS_CJK_CHARACTER.test(character)
+      ? "cjk"
+      : HAS_LATIN_CHARACTER.test(character)
+        ? "latin"
+        : undefined;
+    if (!kind) {
+      if (current) current.text += character;
+      else leading += character;
+      continue;
+    }
+    if (!current) {
+      current = { kind, text: leading + character };
+      leading = "";
+    } else if (current.kind === kind) {
+      current.text += character;
+    } else {
+      runs.push(current);
+      current = { kind, text: character };
+    }
+  }
+  if (current) runs.push(current);
+  else if (leading) runs.push({ kind: undefined, text: leading });
+  return runs;
+}
+
+/**
+ * Split Kokoro chunked-fallback segments at script boundaries so each chunk
+ * has one native voice and never needs inline voice tags. Streaming Kokoro
+ * keeps whole sentences and uses tags, retrying through these chunks if the
+ * engine rejects tags.
+ */
+function splitKokoroSegments(
+  segments: string[],
+  config: Pick<
+    AssistantSpeechConfig,
+    "model" | "voice" | "provider" | "languageVoices"
+  >,
+): string[] {
+  if (!isKokoroSpeechConfig(config) || config.provider !== "kokoro-chunked") {
+    return segments;
+  }
+  return segments.flatMap((segment) => {
+    const runs = speechScriptRuns(segment);
+    if (runs.length <= 1) return [segment];
+    const cjkLanguage: "zh" | "ja" = HAS_KANA.test(segment) ? "ja" : "zh";
+    const cjkVoice = targetKokoroVoice(
+      cjkLanguage,
+      config.voice,
+      config.languageVoices,
+    );
+    const englishVoice = targetKokoroVoice(
+      "en",
+      config.voice,
+      config.languageVoices,
+    );
+    if (cjkVoice === englishVoice) return [segment];
+    return runs.map((run) => run.text);
+  });
+}
+
 /**
  * Wrap script runs in Kokoro voice tags so one request can mix native voices
  * without splitting the sentence into separate audio parts.
@@ -1293,33 +1392,18 @@ function buildVoiceTaggedText(
   startingVoice: string,
 ): string {
   let active = startingVoice;
-  let kind: ScriptKind | undefined;
-  let pending = "";
   let output = "";
-  for (const character of text) {
-    const isCjk = HAS_CJK_CHARACTER.test(character);
-    const isLatin = !isCjk && HAS_LATIN_CHARACTER.test(character);
-    if (!isCjk && !isLatin) {
-      pending += character;
-      continue;
+  for (const run of speechScriptRuns(text)) {
+    if (run.kind) {
+      const target = targetForKind(run.kind);
+      if (target !== active) {
+        output += `[voice:${target}]`;
+        active = target;
+      }
     }
-    const nextKind: ScriptKind = isCjk ? "cjk" : "latin";
-    if (kind === nextKind) {
-      output += pending + character;
-      pending = "";
-      continue;
-    }
-    output += pending;
-    pending = "";
-    const target = targetForKind(nextKind);
-    if (target !== active) {
-      output += `[voice:${target}]`;
-      active = target;
-    }
-    output += character;
-    kind = nextKind;
+    output += run.text;
   }
-  return output + pending;
+  return output;
 }
 
 /**

@@ -348,6 +348,129 @@ describe("ReadAloudController", () => {
     }
   });
 
+  it("falls back to script-split chunks when streaming voice tags fail", async () => {
+    const spoken: string[] = [];
+    const client = {
+      async *speechPrepareStream() {
+        yield { type: "segment", index: 0, text: "Hello 你好", streaming: true };
+        yield {
+          type: "done",
+          preview: preview({
+            streaming: true,
+            segments: ["Hello 你好"],
+            text: "Hello 你好",
+          }),
+        };
+      },
+      async speak(input: { text?: string }) {
+        spoken.push(input.text ?? "");
+        return {
+          blob: new Blob([input.text ?? ""]),
+          mimeType: "audio/wav",
+          summaryUsed: false,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 6,
+        } satisfies SpeechAudio;
+      },
+      async speakStream() {
+        const error = new Error("voice tags rejected") as Error & {
+          code: string;
+        };
+        error.code = "speech_voice_tags_unsupported";
+        throw error;
+      },
+      speechPrepare: async () =>
+        preview({
+          streaming: true,
+          segments: ["Hello 你好"],
+          text: "Hello 你好",
+        }),
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:fallback",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const started = controller.start(client, { text: "Raw reply" });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
+    await started;
+
+    expect(spoken).toEqual(["Hello ", "你好"]);
+    expect(controller.getState()).toMatchObject({
+      phase: "finished",
+      partCount: 2,
+      text: "Hello 你好",
+    });
+  });
+
+  it("falls back to script-split chunks from a prepared streaming preview", async () => {
+    const spoken: string[] = [];
+    const prepared = preview({
+      streaming: true,
+      segments: ["One. 你好"],
+      text: "One. 你好",
+    });
+    const client = {
+      async *speechPrepareStream() {
+        yield { type: "done", preview: prepared };
+      },
+      async speak(input: { text?: string }) {
+        spoken.push(input.text ?? "");
+        return {
+          blob: new Blob([input.text ?? ""]),
+          mimeType: "audio/wav",
+          summaryUsed: false,
+          summaryFailed: false,
+          codeSkipped: false,
+          truncated: false,
+          characters: 6,
+        } satisfies SpeechAudio;
+      },
+      async speakStream() {
+        const error = new Error("voice tags rejected") as Error & {
+          code: string;
+        };
+        error.code = "speech_voice_tags_unsupported";
+        throw error;
+      },
+      speechPrepare: async () => prepared,
+    } as unknown as HubClient;
+    const audios: FakeAudio[] = [];
+    const controller = new ReadAloudController({
+      createAudio: () => {
+        const audio = new FakeAudio();
+        audios.push(audio);
+        return audio as unknown as HTMLAudioElement;
+      },
+      createObjectUrl: () => "blob:fallback-prepared",
+      revokeObjectUrl: () => undefined,
+    });
+
+    const started = controller.start(client, { text: "Raw reply" });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.end();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
+    await started;
+
+    expect(spoken).toEqual(["One. ", "你好"]);
+    expect(controller.getState()).toMatchObject({
+      phase: "finished",
+      partCount: 2,
+    });
+  });
+
   it("uses the host cache on replay", async () => {
     const cache = new Map<string, { blobs: Blob[]; spokenText: string }>();
     const client = {

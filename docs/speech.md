@@ -79,13 +79,26 @@ and `Japanese voice` select menus when `capabilities.languageVoices` is true;
 only Kokoro currently reports that capability. Audio cache keys include both
 overrides.
 
+Neutral text stays with the preceding script run; leading numbers,
+punctuation, or spaces belong to the first script run so they use that
+language's voice (`2026年发布` speaks `2026年` with the Chinese voice, while
+`v2发布` speaks `v2` with the English voice).
+
 If an engine rejects `allow_voice_tags`, a default voice, or `lang_code` with
 HTTP 400 or 422, the hub falls back to the next simpler request: the dominant
 language with one native voice, the configured voice with `lang_code`, then the
-configured voice without language fields. Non-Kokoro engines always keep the
-configured voice, try `lang_code` for CJK text, and retry without it when the
-engine rejects the field. The spoken formatter is also told to write in the
-reply's language instead of translating it.
+configured voice without language fields. For Kokoro's chunked fallback
+provider, mixed segments are split at script boundaries before synthesis, so
+each chunk uses one native voice without tags. For Kokoro's native streaming
+provider, the browser sends `X-Oktoso-Speech-Voice-Tags: split` on
+`/api/v1/speech/stream`; a rejected tag request returns
+`speech_voice_tags_unsupported` so the read-aloud controller splits the
+prepared segments at script boundaries and synthesizes/plays each run with its
+native voice. Clients that do not send that fallback header keep the dominant
+single-voice retry. Non-Kokoro engines always keep the configured voice, try
+`lang_code` for CJK text, and retry without it when the engine rejects the
+field. The spoken formatter is also told to write in the reply's language
+instead of translating it.
 
 `POST /api/v1/speech/prepare` accepts:
 

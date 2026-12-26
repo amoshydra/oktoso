@@ -137,6 +137,7 @@ describe("HubClient.speak", () => {
     expect(captured?.url).toBe("http://hub/api/v1/speech/stream");
     const headers = new Headers(captured?.init?.headers);
     expect(headers.get("authorization")).toBe("Bearer owner-token");
+    expect(headers.get("x-oktoso-speech-voice-tags")).toBe("split");
     expect(JSON.parse(String(captured?.init?.body))).toEqual({
       preparedId: "prep-1",
       chunk: 0,
