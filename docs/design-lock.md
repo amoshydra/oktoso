@@ -3103,7 +3103,14 @@ yet been delivered merge into the transcript as pending notices with the same
 row shell and a `Queued · next run` status; the provider inbox carries the
 description and metadata for that row, and delivered notice ids are skipped.
 The hub handoff card remains the canonical handoff record. The OpenAPI schema
-includes the new part and inbox fields.
+includes the new part and inbox fields. G2 chat keeps its six-line readable
+scope: Hermes `tool` output text stays out of the glass transcript and feeds the
+compact activity step count, while images inside tool rows still become `IMAGE`
+lines. Synthetic notices become one clamped 52-character glass line prefixed by
+source (`RELAY`, `SHELL`, `SUBAGENT`, `FORK`, `SESSION`, or `NOTICE`), never
+their body; stored G2 messages are compacted to minimal tool markers, image
+parts, and synthetic summaries so large tool outputs do not stay in memory.
+Ignored rows no longer satisfy the readable-page check.
 
 ## Relay auto-reply delivery for expected answers (2026-12-26)
 

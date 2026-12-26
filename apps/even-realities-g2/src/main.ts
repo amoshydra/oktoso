@@ -54,9 +54,12 @@ import {
 import {
   activityForMessages,
   buildChat,
+  compactChatMessages,
   initialViewport,
   mergeChatMessages,
   nextViewport,
+  readableChatText,
+  syntheticChatLines,
   type ChatBuild,
 } from "./chat-model";
 import {
@@ -4181,9 +4184,10 @@ async function loadChat(quiet: boolean): Promise<void> {
     const anchor = quiet
       ? [...state.chatMessages].reverse().find((message) => !message.id.startsWith("local:"))
       : undefined;
-    const messages = anchor
+    const loaded = anchor
       ? await loadMessagesAfter(ref, anchor.id, anchor.streaming === true)
       : await loadReadableMessages(ref);
+    const messages = compactChatMessages(loaded);
     if (sequence !== chatLoadSequence || state.sessionRef !== ref) return;
     const previousIDs = new Set(state.chatMessages.map((message) => message.id));
     const newMessageID = messages.findLast(
@@ -4282,8 +4286,8 @@ async function loadChat(quiet: boolean): Promise<void> {
  */
 function applyLiveMessages(messages: Message[]): void {
   if (state.screen !== "chat") return;
-  const relevant = messages.filter(
-    (message) => message.sessionRef === state.sessionRef,
+  const relevant = compactChatMessages(
+    messages.filter((message) => message.sessionRef === state.sessionRef),
   );
   if (relevant.length === 0) return;
 
@@ -4366,9 +4370,9 @@ async function loadMessagesAfter(
 function hasReadableText(messages: Message[]): boolean {
   return messages.some(
     (message) =>
-      message.parts.some(
-        (part) => part.type === "text" && part.text.trim(),
-      ) || messageImageRefs(message).length > 0,
+      readableChatText(message).length > 0 ||
+      syntheticChatLines(message).length > 0 ||
+      messageImageRefs(message).length > 0,
   );
 }
 

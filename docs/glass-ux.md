@@ -324,6 +324,13 @@ successful connection. `Pair another` expands it again.
 - No Markdown rendering on the glass. Strip formatting that cannot render and keep
   paragraph breaks.
 - Keep tool/reasoning noise out of chat; show a compact activity summary instead.
+  Provider `tool` rows and Hermes tool output stay out of the glass chat; the
+  footer activity summary counts Hermes tool rows too. Synthetic notices render
+  as one clamped 52-character line (`RELAY · …`, `SHELL · …`, `SUBAGENT · …`,
+  `FORK · …`, `SESSION · …`, or `NOTICE · …`), never their body text. Images
+  inside tool or system rows still become `IMAGE` transcript lines. Stored chat
+  state keeps only compact tool markers, image parts, and compact synthetic
+  summaries so large Hermes outputs do not stay in G2 memory.
 - Truncate titles and action labels rather than wrapping controls.
 - Use one blank line between paragraphs, not between every message.
 

@@ -3,6 +3,7 @@ import type { Message } from "@amoshydra/oktoso-contracts";
 import {
   activityForMessages,
   buildChat,
+  compactChatMessages,
   initialViewport,
   mergeChatMessages,
   nextViewport,
@@ -124,6 +125,163 @@ describe("G2 chat model", () => {
         newMessageID: "tool1",
       }),
     ).toEqual({ offset: 0, newBelow: false });
+  });
+
+  it("omits Hermes tool output and renders synthetic notices as one line", () => {
+    const build = buildChat([
+      message("u1", "user", "Run the checks"),
+      {
+        ...message("tool1", "tool", "huge tool output that should not appear"),
+        parts: [
+          {
+            type: "text",
+            text: "huge tool output that should not appear",
+          },
+        ],
+      },
+      {
+        ...message("sys1", "system", ""),
+        parts: [
+          {
+            type: "synthetic",
+            description: "Handoff reply from other",
+            text: "Synthetic notice body",
+          },
+        ],
+      },
+      message("a1", "assistant", "All checks passed."),
+    ]);
+    expect(build.lines).toEqual([
+      "USER",
+      "Run the checks",
+      "",
+      "NOTICE · Handoff reply from other",
+      "",
+      "ASSISTANT",
+      "All checks passed.",
+      "",
+    ]);
+    expect(build.messageStarts["tool1"]).toBeUndefined();
+    expect(build.messageStarts["sys1"]).toBeDefined();
+    expect(build.messageCount).toBe(3);
+  });
+
+  it("labels synthetic notices by source and keeps only the summary line", () => {
+    const shell = buildChat([
+      {
+        ...message("sys1", "system", ""),
+        parts: [
+          {
+            type: "synthetic",
+            description: `pnpm build ${"x".repeat(200)}`,
+            text: "huge output body",
+            metadata: { source: "shell" },
+          },
+        ],
+      },
+    ]);
+    expect(shell.lines).toHaveLength(2);
+    expect(shell.lines[0]).toMatch(/^SHELL · pnpm build/);
+    expect(shell.lines[0]?.length).toBeLessThanOrEqual(52);
+    expect(shell.lines.join("\n")).not.toContain("huge output body");
+
+    const relay = buildChat([
+      {
+        ...message("sys2", "system", ""),
+        parts: [
+          {
+            type: "synthetic",
+            text: "Fallback first line",
+            metadata: { handoffID: "hnd_test", autoApproved: true },
+          },
+        ],
+      },
+    ]);
+    expect(relay.lines).toEqual(["RELAY · Fallback first line", ""]);
+  });
+
+  it("compacts tool and synthetic rows for glass memory", () => {
+    const compacted = compactChatMessages([
+      message("u1", "user", "Prompt"),
+      {
+        ...message("tool1", "tool", ""),
+        parts: [{ type: "text", text: "x".repeat(50_000) }],
+      },
+      {
+        ...message("sys1", "system", ""),
+        parts: [
+          {
+            type: "synthetic",
+            description: "Handoff reply from other",
+            text: "long line\nsecond line",
+            metadata: { handoffID: "hnd_test", message: "x".repeat(2_000) },
+          },
+        ],
+      },
+      {
+        ...message("sys2", "system", ""),
+        parts: [{ type: "text", text: "plain system row" }],
+      },
+    ]);
+    expect(compacted.map((item) => item.id)).toEqual(["u1", "tool1", "sys1"]);
+    expect(compacted[1]?.parts).toEqual([]);
+    expect(compacted[2]?.parts).toEqual([
+      {
+        type: "synthetic",
+        text: "long line",
+        description: "Handoff reply from other",
+        metadata: { handoffID: "hnd_test" },
+      },
+    ]);
+  });
+
+  it("counts Hermes tool rows in the activity summary", () => {
+    expect(
+      activityForMessages([
+        message("u1", "user", "Check"),
+        {
+          ...message("a1", "assistant", ""),
+          parts: [{ type: "reasoning", text: "thinking" }],
+          streaming: true,
+        },
+        {
+          ...message("t1", "tool", ""),
+          parts: [],
+        },
+        {
+          ...message("a2", "assistant", ""),
+          parts: [{ type: "reasoning", text: "more" }],
+          streaming: true,
+        },
+        {
+          ...message("t2", "tool", ""),
+          parts: [],
+        },
+      ]),
+    ).toBe("Working · 2 steps");
+    expect(
+      activityForMessages([
+        message("u1", "user", "Check"),
+        message("t1", "tool", ""),
+        message("a2", "assistant", "Done."),
+      ]),
+    ).toBe("1 tool step");
+  });
+
+  it("keeps image lines from tool output without the tool text", () => {
+    const build = buildChat([
+      {
+        ...message("tool1", "tool", ""),
+        parts: [
+          {
+            type: "text",
+            text: "tool output\n![shot](https://example.test/shot.png)",
+          },
+        ],
+      },
+    ]);
+    expect(build.lines).toEqual(["IMAGE · shot", ""]);
+    expect(build.messageCount).toBe(1);
   });
 
   it("adds image lines that map to renderable image refs", () => {

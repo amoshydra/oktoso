@@ -1013,6 +1013,54 @@ describe("G2 hosted app", () => {
     }
   });
 
+  it("omits Hermes tool output and shows a compact synthetic notice", async () => {
+    const current = requirePage();
+    await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      const now = Date.now();
+      body.data.unshift(
+        {
+          id: "msg_e2e_synthetic",
+          sessionRef: "desktop-opencode:ses_auth",
+          role: "system",
+          createdAt: now + 2,
+          parts: [
+            {
+              type: "synthetic",
+              description: "Handoff reply from other",
+              text: "synthetic notice body",
+              metadata: { handoffID: "hnd_e2e", autoApproved: true },
+            },
+          ],
+        },
+        {
+          id: "msg_e2e_tool",
+          sessionRef: "desktop-opencode:ses_auth",
+          role: "tool",
+          createdAt: now + 1,
+          parts: [
+            {
+              type: "text",
+              text: "huge tool output that should never reach the glass",
+            },
+          ],
+        },
+      );
+      await route.fulfill({ response, json: body });
+    });
+
+    await openFirstSession();
+    const chat = await previewMatches(/RELAY · Handoff reply from other/);
+    expect(chat).not.toContain("TOOL");
+    expect(chat).not.toContain("huge tool output");
+    expect(chat).not.toContain("synthetic notice body");
+  });
+
   it("stops from the menu and returns to the chat", async () => {
     await openFirstSession();
     let interrupts = 0;

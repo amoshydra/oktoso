@@ -157,7 +157,12 @@ longer replies, and phone-side question forms.
   read before sending.
 - **Chat** — six-line viewport, compact prioritized footer with line/message
   position, agent activity, stream state, and `? Answer` / `Tap reply`; SSE
-  updates, read markers, and incremental message streaming. Image references in
+  updates, read markers, and incremental message streaming. Hermes tool
+  output text stays out of the glass chat and its tool rows feed the compact
+  activity count; synthetic notices render as one clamped summary line
+  (`RELAY · …`, `SHELL · …`, `SUBAGENT · …`, `FORK · …`, `SESSION · …`, or
+  `NOTICE · …`) without their body. Readable `user` and `assistant` prose is
+  wrapped. Image references in
   file parts, Markdown, and tool outputs become `IMAGE` transcript lines and a
   right-half image overlay (two stacked 288×144 tiles): static images download
   in full, hub `/api/v1/media/…` references come through the authenticated
