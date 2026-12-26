@@ -97,22 +97,17 @@ describe("ReadAloudController", () => {
     });
   });
 
-  it("streams a whole reply in one request for streaming engines", async () => {
-    const streamed: Array<{ preparedId?: string; chunk?: number }> = [];
+  it("streams rolling native windows as formatter segments arrive", async () => {
+    let releaseSecond!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const streamed: Array<{ text?: string; preparedId?: string }> = [];
     const client = {
       async *speechPrepareStream() {
-        yield {
-          type: "segment",
-          index: 0,
-          text: "One.",
-          streaming: true,
-        };
-        yield {
-          type: "segment",
-          index: 1,
-          text: "Two.",
-          streaming: true,
-        };
+        yield { type: "segment", index: 0, text: "One.", streaming: true };
+        await gate;
+        yield { type: "segment", index: 1, text: "Two.", streaming: true };
         yield {
           type: "done",
           preview: preview({
@@ -123,11 +118,16 @@ describe("ReadAloudController", () => {
         };
       },
       async speak() {
-        throw new Error("streaming playback must not use blob speak");
+        throw new Error("rolling streaming must not use blob speak");
       },
-      async speakStream(input: { preparedId?: string; chunk?: number }) {
+      async speakStream(input: {
+        text?: string;
+        preparedId?: string;
+        chunk?: number;
+      }) {
         streamed.push(input);
-        const payload = new TextEncoder().encode("whole-audio");
+        if (input.text === "One.") releaseSecond();
+        const payload = new TextEncoder().encode(input.text ?? "");
         return {
           stream: new ReadableStream<Uint8Array>({
             start(controller) {
@@ -164,9 +164,14 @@ describe("ReadAloudController", () => {
     const started = controller.start(client, { text: "Raw reply" });
     await vi.waitFor(() => expect(audios).toHaveLength(1));
     audios[0]!.end();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.end();
     await started;
 
-    expect(streamed).toEqual([{ preparedId: "prepared-1" }]);
+    expect(streamed).toEqual([
+      { text: "One.", summarize: false },
+      { text: "Two.", summarize: false },
+    ]);
     expect(controller.getState()).toMatchObject({
       phase: "finished",
       partCount: 1,
@@ -409,7 +414,7 @@ describe("ReadAloudController", () => {
     expect(spoken).toEqual(["Hello ", "你好"]);
     expect(controller.getState()).toMatchObject({
       phase: "finished",
-      partCount: 2,
+      partCount: 1,
       text: "Hello 你好",
     });
   });

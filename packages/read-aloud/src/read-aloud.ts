@@ -223,6 +223,30 @@ function splitSpeechScriptSegments(segments: string[]): string[] {
   return output;
 }
 
+type NativeWindowResult =
+  | { kind: "blob"; text: string; blob: Blob }
+  | { kind: "done" }
+  | { kind: "error"; text: string; error: unknown };
+
+interface NativeWindowPrefetch {
+  promise: Promise<NativeWindowResult>;
+  ready: () => boolean;
+}
+
+async function readSpeechStreamBlob(
+  stream: ReadableStream<Uint8Array>,
+  mimeType: string,
+): Promise<Blob> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value && value.byteLength > 0) chunks.push(value);
+  }
+  return new Blob(chunks as BlobPart[], { type: mimeType });
+}
+
 /**
  * Headless read-aloud controller shared by the web player and G2.
  *
@@ -528,7 +552,7 @@ export class ReadAloudController {
     producer: Promise<void>,
   ): Promise<void> {
     if (live.streaming) {
-      await this.playStreamedWhole(live, token, producer);
+      await this.playRollingWindows(live, token, producer);
       return;
     }
     const blobs: Blob[] = [];
@@ -598,81 +622,196 @@ export class ReadAloudController {
   }
 
   /**
-   * Streaming engines synthesize the complete formatted reply as one take.
-   * The formatter preview still streams into `live.segments`, but we wait for
-   * its final text before opening a single TTS stream so sampling context,
-   * voice, and prosody stay continuous across the whole reply.
+   * Native streaming engines use rolling windows: start a progressive native
+   * stream on the first formatter segment, then prefetch later segments while
+   * the current window plays. This avoids waiting for the whole formatter
+   * rewrite before first audio, while keeping native streams per larger window.
    */
-  private async playStreamedWhole(
+  private async playRollingWindows(
     live: LiveStream,
     token: number,
     producer: Promise<void>,
   ): Promise<void> {
     const client = this.client;
-    if (!client) return;
+    if (!client || typeof client.speakStream !== "function") {
+      this.fail(new Error("Streaming is unavailable."));
+      return;
+    }
+    const createPrefetch = (index: number): NativeWindowPrefetch => {
+      let resolved = false;
+      const promise = (async (): Promise<NativeWindowResult> => {
+        await waitFor(
+          live,
+          () =>
+            live.segments[index] !== undefined ||
+            live.ended ||
+            Boolean(live.error) ||
+            live.stopped === true,
+        );
+        if (token !== this.generation) return { kind: "done" };
+        const text = live.segments[index];
+        if (text === undefined) {
+          if (live.error) {
+            return { kind: "error", text: "", error: live.error };
+          }
+          return { kind: "done" };
+        }
+        try {
+          const audio = await client.speakStream(
+            { text, summarize: false },
+            { signal: this.abort?.signal },
+          );
+          const blob = await readSpeechStreamBlob(audio.stream, audio.mimeType);
+          return { kind: "blob", text, blob };
+        } catch (error) {
+          return { kind: "error", text, error };
+        }
+      })();
+      const tracked = promise.then(
+        (result) => {
+          resolved = true;
+          return result;
+        },
+        (error) => {
+          resolved = true;
+          throw error;
+        },
+      );
+      return { promise: tracked, ready: () => resolved };
+    };
+
     await waitFor(
       live,
-      () => live.ended || live.stopped === true,
+      () =>
+        live.segments[0] !== undefined ||
+        live.ended ||
+        Boolean(live.error) ||
+        live.stopped === true,
     );
     if (token !== this.generation) return;
+    if (live.segments[0] === undefined) {
+      await producer.catch(() => undefined);
+      if (token !== this.generation) return;
+      if (live.error) this.fail(live.error);
+      else this.emit({ phase: "finished" });
+      return;
+    }
+
+    const firstText = live.segments[0]!;
+    let nextPrefetch: NativeWindowPrefetch | undefined;
+    const firstOutcome = await this.playStream(
+      () =>
+        client.speakStream!(
+          { text: firstText, summarize: false },
+          { signal: this.abort?.signal },
+        ),
+      token,
+      0,
+      1,
+      () => {
+        nextPrefetch = createPrefetch(1);
+      },
+    );
+    if (token !== this.generation) return;
+    const blobs: Blob[] = [];
+    if (!firstOutcome.finished) {
+      if (firstOutcome.error && voiceTagsUnsupported(firstOutcome.error)) {
+        const fallback = await this.playFallbackWindow(firstText, token);
+        if (!fallback.finished) return;
+        blobs.push(...fallback.blobs);
+        nextPrefetch = createPrefetch(1);
+      } else {
+        if (firstOutcome.error) this.fail(firstOutcome.error);
+        return;
+      }
+    } else if (firstOutcome.blob) {
+      blobs.push(firstOutcome.blob);
+    }
+
+    let index = 1;
+    let prefetch = nextPrefetch;
+    for (;;) {
+      if (token !== this.generation) return;
+      prefetch ??= createPrefetch(index);
+      if (!prefetch.ready()) this.beginBuffering();
+      const result = await prefetch.promise;
+      if (token !== this.generation) return;
+      if (result.kind === "done") break;
+      if (result.kind === "error") {
+        if (voiceTagsUnsupported(result.error) && result.text) {
+          const fallback = await this.playFallbackWindow(result.text, token);
+          if (!fallback.finished) return;
+          blobs.push(...fallback.blobs);
+          index += 1;
+          prefetch = undefined;
+          continue;
+        }
+        this.endLoadingCue();
+        this.fail(result.error);
+        return;
+      }
+      this.endLoadingCue();
+      const next = createPrefetch(index + 1);
+      const finished = await this.playChunk(result.blob, token, 0, 1);
+      if (!finished) {
+        void next.promise.catch(() => undefined);
+        return;
+      }
+      blobs.push(result.blob);
+      index += 1;
+      prefetch = next;
+    }
+
     await producer.catch(() => undefined);
+    this.endLoadingCue();
     if (token !== this.generation) return;
     if (live.error) {
       this.fail(live.error);
       return;
     }
-    const prepared = live.done;
-    const text = prepared?.text || live.segments.filter(Boolean).join(" ");
-    if (!prepared && !text) {
-      this.fail(new Error("The formatter returned no spoken text."));
-      return;
-    }
-    const outcome = await this.playStream(
-      () =>
-        prepared
-          ? client.speakStream(
-              { preparedId: prepared.id },
-              { signal: this.abort?.signal },
-            )
-          : client.speakStream(
-              { text, summarize: false },
-              { signal: this.abort?.signal },
-            ),
-      token,
-      0,
-      1,
-    );
-    if (!outcome.finished) {
-      if (outcome.error && voiceTagsUnsupported(outcome.error)) {
-        const sourceSegments =
-          prepared && prepared.segments.length > 0
-            ? prepared.segments
-            : live.segments.length > 0
-              ? live.segments.filter(Boolean)
-              : [text];
-        await this.playFallbackSegments(
-          splitSpeechScriptSegments(sourceSegments),
-          token,
-          prepared ? noteFor(prepared) : undefined,
-          prepared?.text ?? text,
-          prepared?.summaryFailed ?? false,
-        );
-        return;
-      }
-      if (outcome.error) this.fail(outcome.error);
-      return;
-    }
-    this.endLoadingCue();
-    if (token !== this.generation) return;
-    if (outcome.blob && prepared) {
+    if (live.done && blobs.length > 0) {
       this.storeCache(
-        [outcome.blob],
-        prepared.text,
-        noteFor(prepared),
-        prepared.summaryFailed,
+        blobs,
+        live.done.text,
+        noteFor(live.done),
+        live.done.summaryFailed,
       );
     }
     this.emit({ phase: "finished" });
+  }
+
+  private async playFallbackWindow(
+    text: string,
+    token: number,
+  ): Promise<{ finished: boolean; blobs: Blob[] }> {
+    const client = this.client;
+    if (!client) return { finished: false, blobs: [] };
+    const segments = splitSpeechScriptSegments([text]).filter(
+      (segment) => segment.trim().length > 0,
+    );
+    if (segments.length === 0) return { finished: true, blobs: [] };
+    const blobs: Blob[] = [];
+    for (const segment of segments) {
+      if (token !== this.generation) return { finished: false, blobs };
+      let blob: Blob;
+      try {
+        blob = await client
+          .speak(
+            { text: segment, summarize: false },
+            { signal: this.abort?.signal },
+          )
+          .then((result) => result.blob);
+      } catch (error) {
+        if (token !== this.generation) return { finished: false, blobs };
+        this.fail(error);
+        return { finished: false, blobs };
+      }
+      if (token !== this.generation) return { finished: false, blobs };
+      const finished = await this.playChunk(blob, token, 0, 1);
+      if (!finished) return { finished: false, blobs };
+      blobs.push(blob);
+    }
+    return { finished: true, blobs };
   }
 
   private async playPrepared(prepared: SpeechPreview, token: number): Promise<void> {
@@ -986,6 +1125,7 @@ export class ReadAloudController {
     token: number,
     partIndex: number,
     partCount: number,
+    onStreamComplete?: () => void,
   ): Promise<{ finished: boolean; blob: Blob | null; error?: unknown }> {
     let result: SpeechStreamAudio;
     try {
@@ -1017,6 +1157,7 @@ export class ReadAloudController {
         this.fail(error);
         return { finished: false, blob: null };
       }
+      if (token === this.generation) onStreamComplete?.();
       const blob = new Blob(chunks as BlobPart[], { type: result.mimeType });
       const finished = await this.playChunk(blob, token, partIndex, partCount);
       return { finished, blob: finished ? blob : null };
@@ -1143,6 +1284,9 @@ export class ReadAloudController {
             chunks.push(value);
             await append(value);
           }
+        }
+        if (token === this.generation && !settled) {
+          onStreamComplete?.();
         }
         if (
           !settled &&

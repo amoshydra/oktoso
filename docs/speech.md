@@ -42,14 +42,16 @@ Each segment is one audio request, the player asks for chunk 0 first and
 prefetches the next, and the prepared id is kept for the whole sequence.
 
 Streaming engines (Qwen MP3, and Kokoro MP3 with its default native streaming
-provider) do not use that audio chunk loop. The formatter still streams
-sentence events into the preview, but the player waits for its `done` preview
-and sends the whole formatted reply to `/api/v1/speech/stream` with
-`preparedId` and no `chunk`. One continuous response covers the reply, so the
-engine keeps one speaker, pace, and tone instead of restarting per sentence.
-The audio response reports one chunk and the player shows no `Part n/N` label.
-Kokoro's **Kokoro — chunked fallback** provider restores the sentence-by-
-sentence request path for engines or gateways that cannot stream.
+provider) use rolling native windows instead of waiting for the formatter's
+`done` preview. The formatter still streams segment events into the preview;
+the player opens `/api/v1/speech/stream` for the first segment immediately and
+plays it progressively while the formatter continues. Later segments are
+prefetched as native streams and played in order, so first audio does not wait
+for the whole rewrite. Each window is one audio response with no `Part n/N`
+label; when no formatter rewrite is used the complete text is already ready
+and uses one whole-reply native stream. Kokoro's **Kokoro — chunked fallback**
+provider restores the sentence-by-sentence request path for engines or
+gateways that cannot stream.
 
 ### Multilingual text
 
@@ -131,7 +133,8 @@ instead of translating it.
   punctuation. It is capped at 120 characters at a clause or space boundary;
   later streamed segments target 400. These frames drive the live text preview;
   non-streaming engines use them as synthesis chunks, while streaming engines
-  wait for `done` and synthesize the whole text once.
+  start a progressive native stream per segment as it arrives and prefetch
+  later windows.
   When no spoken version is used, the stream emits `done` only and the client
   uses the prepared id and the existing path. If the formatter fails
   before the first segment, the hub falls back to the stripped reply and marks
@@ -336,13 +339,14 @@ beside Copy when Voice output is enabled. Pressing it:
 
 1. calls `/api/v1/speech/prepare/stream` and shows the exact spoken text in the
    player as it arrives;
-2. for a streaming engine, waits for the formatter's `done` preview and opens
-   one `/api/v1/speech/stream` request for the whole prepared text; otherwise
-   starts `/api/v1/speech` for the first segment while the formatter is still
-   writing, or uses the prepared id and chunk 0 when no spoken version is
-   needed;
-3. plays the one continuous stream as its audio chunks arrive, or plays each
-   non-streaming segment as it finishes, without a second spoken-version call.
+2. for a streaming engine, opens `/api/v1/speech/stream` on the first
+   formatter segment immediately and prefetches later segments as rolling
+   native windows; otherwise starts `/api/v1/speech` for the first segment
+   while the formatter is still writing, or uses the prepared id and chunk 0
+   when no spoken version is needed;
+3. plays the first native window as its audio chunks arrive, then plays
+   prefetched windows in order, or plays each non-streaming segment as it
+   finishes, without a second spoken-version call.
 
 There is no separate Preview action. The preview and the audio are one flow.
 While the initial audio or the next segment is loading, the player plays a
@@ -364,8 +368,9 @@ card would cover one of them at 1024 or 1320. The bar pushes content instead.
   Play/Pause/Replay, `Show text`/`Hide text`, and Stop. For chunked
   non-streaming audio it reads `Part 2/5` and the progress line covers the
   whole segment sequence; the part count grows as formatter segments arrive. A
-  streaming engine plays one whole-reply stream with no `Part` label, so its
-  progress line follows that single stream. The title opens the source session.
+  streaming engine plays rolling native windows with no `Part` label, so its
+  progress line follows the active window; a whole-reply native stream is used
+  when no formatter rewrite is needed. The title opens the source session.
   While a progressive MediaSource stream is still open its total duration is
   unknown, so the bar shows elapsed time only; `current / total` appears once
   the stream closes.

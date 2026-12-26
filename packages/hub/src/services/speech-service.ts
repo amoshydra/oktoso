@@ -257,8 +257,9 @@ export class SpeechService {
    *
    * The first complete sentence is yielded as soon as it is ready, so the
    * client can start TTS while the rest of the rewrite is still generating.
-   * When no spoken version is used, this yields done only and the client uses
-   * the prepared id for the existing chunked path.
+   * Streaming engines open a native stream on the first segment; non-streaming
+   * engines synthesize each segment as a chunk. When no spoken version is
+   * used, this yields done only and the client uses the prepared id.
    */
   async *prepareStream(input: {
     text: string;
