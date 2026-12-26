@@ -2,6 +2,8 @@ import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
 import { clampLine, plainTextForGlass, wrapText } from "@amoshydra/oktoso-wearable-core";
 import {
   chatImagesForMessage,
+  clampMiddle,
+  displayImageName,
   messageImageRefs,
   type ChatImage,
   type ExtractedImage,
@@ -187,8 +189,9 @@ export function buildChat(messages: Message[]): ChatBuild {
       lineMessages.push(messageIndex);
       lineImages.push(imageID);
     };
+    const messageLabel = `M${messageIndex + 1}`;
     if (readable) {
-      push(message.role.toUpperCase());
+      push(`${message.role.toUpperCase()} · ${messageLabel}`);
       for (const line of wrapText(text, 52, Number.MAX_SAFE_INTEGER)) push(line);
     } else {
       for (const line of synthetic) push(line);
@@ -196,10 +199,16 @@ export function buildChat(messages: Message[]): ChatBuild {
     for (const image of messageImages) {
       images[image.id] = image;
       const generic = /^image(?:\s+\d+)?$/i.test(image.name.trim());
-      push(
-        generic ? "IMAGE" : clampLine(`IMAGE · ${image.name}`, 52),
-        image.id,
-      );
+      if (generic) {
+        push(`IMAGE · ${messageLabel}`, image.id);
+      } else {
+        const prefix = `IMAGE · ${messageLabel} · `;
+        const name = clampMiddle(
+          displayImageName(image.name),
+          52 - prefix.length,
+        );
+        push(`${prefix}${name}`, image.id);
+      }
     }
     push("");
   }

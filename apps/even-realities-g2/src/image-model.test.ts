@@ -4,6 +4,8 @@ import {
   chatImageList,
   chatImagesForMessage,
   chatOverlayImage,
+  clampMiddle,
+  displayImageName,
   imageForViewport,
   messageImageRefs,
 } from "./image-model";
@@ -99,6 +101,106 @@ describe("G2 transcript images", () => {
         map,
       ).map((image) => image.id),
     ).toEqual(["a1:image:0", "a1:image:1"]);
+  });
+
+  it("keeps more than six images in one message accessible", () => {
+    const refs = messageImageRefs(
+      message(
+        Array.from({ length: 8 }, (_, index) => ({
+          type: "file" as const,
+          name: `batch-${index + 1}.png`,
+          mimeType: "image/png",
+          url: `/api/v1/media/batch-${index + 1}.png`,
+        })),
+      ),
+    );
+    expect(refs).toHaveLength(8);
+    expect(refs.map((image) => image.name)).toEqual(
+      Array.from({ length: 8 }, (_, index) => `batch-${index + 1}.png`),
+    );
+  });
+
+  it("derives short names and middle-truncates long filenames", () => {
+    expect(displayImageName("/tmp/work/shots/map.jpg")).toBe("map.jpg");
+    expect(displayImageName("data:image/png;base64,AAAA")).toBe("Image");
+    expect(displayImageName("shot.png")).toBe("shot.png");
+    expect(clampMiddle("Screenshot_20261226-121121.png", 20)).toBe(
+      "Screenshot…21121.png",
+    );
+    expect(clampMiddle("short.png", 20)).toBe("short.png");
+  });
+
+  it("reveals every image while scrolling a short four-message transcript", () => {
+    const images: Record<string, ReturnType<typeof chatImagesForMessage>[number]> = {};
+    const lines: string[] = [];
+    const lineImages: Array<string | undefined> = [];
+    for (let index = 0; index < 4; index += 1) {
+      const messageImages = chatImagesForMessage(
+        {
+          ...message([
+            {
+              type: "file",
+              name: `shot-${index + 1}.png`,
+              mimeType: "image/png",
+              url: `/api/v1/media/shot-${index + 1}.png`,
+            },
+          ]),
+          id: `m${index + 1}`,
+          createdAt: index + 1,
+        },
+      );
+      for (const image of messageImages) images[image.id] = image;
+      lines.push(`ASSISTANT · M${index + 1}`);
+      lineImages.push(undefined);
+      lines.push(`IMAGE · M${index + 1} · shot-${index + 1}.png`);
+      lineImages.push(messageImages[0]!.id);
+      lines.push("");
+      lineImages.push(undefined);
+    }
+    const seen = new Set<string>();
+    for (let offset = 0; offset <= lines.length - 6; offset += 1) {
+      const image = chatOverlayImage(lines, lineImages, images, offset, 6);
+      if (image) seen.add(image.id);
+    }
+    expect([...seen].sort()).toEqual(
+      Object.keys(images).sort(),
+    );
+  });
+
+  it("cycles through multiple images in one assistant message while scrolling", () => {
+    const images: Record<string, ReturnType<typeof chatImagesForMessage>[number]> = {};
+    const lines: string[] = [];
+    const lineImages: Array<string | undefined> = [];
+    const ids = [0, 1, 2, 3].map((index) => {
+      const image = chatImagesForMessage(
+        message([
+          {
+            type: "file",
+            name: `multi-${index + 1}.png`,
+            mimeType: "image/png",
+            url: `/api/v1/media/multi-${index + 1}.png`,
+          },
+        ]),
+      )[0]!;
+      images[image.id] = image;
+      return image.id;
+    });
+    // M1: title one, title two, two images. M2: two images.
+    lines.push("ASSISTANT · M1", "Title one", "Title two");
+    lineImages.push(undefined, undefined, undefined);
+    lines.push("IMAGE · M1 · multi-1.png", "IMAGE · M1 · multi-2.png", "");
+    lineImages.push(ids[0], ids[1], undefined);
+    lines.push("ASSISTANT · M2");
+    lineImages.push(undefined);
+    lines.push("IMAGE · M2 · multi-3.png", "IMAGE · M2 · multi-4.png", "");
+    lineImages.push(ids[2], ids[3], undefined);
+
+    const seen = new Set<string>();
+    for (let offset = 0; offset <= lines.length - 6; offset += 1) {
+      const image = chatOverlayImage(lines, lineImages, images, offset, 6);
+      if (image) seen.add(image.id);
+    }
+    expect([...seen].sort()).toEqual(Object.keys(images).sort());
   });
 
   it("hides the overlay at the live bottom when newer text follows the image", () => {

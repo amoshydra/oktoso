@@ -76,6 +76,8 @@ import {
 import {
   chatImageList,
   chatOverlayImage,
+  clampMiddle,
+  displayImageName,
   messageImageRefs,
   type ChatImage,
 } from "./image-model";
@@ -205,6 +207,9 @@ type Screen =
   | "pairing"
   | "home"
   | "inbox"
+const READ_SUPPRESSION_MS = 15_000;
+/** Hub attention stays cached for a few seconds after mark-read; suppress its stale unread row. */
+const recentlyRead = new Map<string, { readAt: number; updatedAt: number }>();
   | "sessions"
   | "attention"
   | "chat"
@@ -2100,11 +2105,18 @@ function snapshotAttention(snap: Snapshot): Attention[] {
   const items = snap.attention?.data ?? [];
   const approvals = snap.approvals?.data ?? [];
   const handoffs = snap.handoffs?.data ?? [];
-  return sortAttention([
-    ...items,
-    ...approvals.map(approvalAttention),
-    ...handoffs.map(relayAttention),
-  ]);
+  const now = Date.now();
+  for (const [ref, marker] of recentlyRead) {
+    if (now - marker.readAt > READ_SUPPRESSION_MS) recentlyRead.delete(ref);
+  }
+  return sortAttention(
+    [...items, ...approvals.map(approvalAttention), ...handoffs.map(relayAttention)].filter(
+      (item) =>
+        item.type !== "unread" ||
+        !recentlyRead.has(item.sessionRef) ||
+        (item.createdAt ?? 0) > recentlyRead.get(item.sessionRef)!.updatedAt,
+    ),
+  );
 }
 
 function applySnapshotState(snap: Snapshot): void {
@@ -3272,7 +3284,50 @@ async function openChat(
   ) {
     openAnswer();
   }
-  if (client) void client.markRead(ref).catch(() => undefined);
+  if (client) {
+    void client
+      .markRead(ref)
+      .then(() => {
+        markSessionReadLocally(ref);
+        if (
+          state.screen === "sessions" ||
+          state.screen === "inbox" ||
+          state.screen === "home"
+        ) {
+          render();
+        }
+      })
+      .catch((error) => log(`Mark read failed: ${failureMessage(error)}`));
+  }
+}
+
+function markSessionReadLocally(ref: string): void {
+  const session = state.sessions.find((entry) => entry.ref === ref);
+  const unreadItem = state.attention.find(
+    (item) => item.type === "unread" && item.sessionRef === ref,
+  );
+  recentlyRead.set(ref, {
+    readAt: Date.now(),
+    updatedAt: session?.updatedAt ?? unreadItem?.createdAt ?? Date.now(),
+  });
+  let changed = false;
+  state.sessions = state.sessions.map((entry) => {
+    if (entry.ref !== ref || !entry.unread) return entry;
+    changed = true;
+    return { ...entry, unread: false };
+  });
+  const hadUnreadAttention = state.attention.some(
+    (item) => item.type === "unread" && item.sessionRef === ref,
+  );
+  if (hadUnreadAttention) {
+    state.attention = state.attention.filter(
+      (item) => !(item.type === "unread" && item.sessionRef === ref),
+    );
+    state.attentionTotal = state.attention.length;
+    syncPhoneNeeds();
+    changed = true;
+  }
+  if (changed) updatePhoneState();
 }
 
 async function loadQuestion(ref: string): Promise<void> {
@@ -4493,14 +4548,30 @@ function transcriptImages(): ChatImage[] {
   return chatImageList(state.chatLineImages, state.chatImages);
 }
 
-function imagePickerLabel(image: ChatImage): string {
+function imageMessageNumber(image: ChatImage): number | undefined {
+  const index = state.chatLineImages.indexOf(image.id);
+  if (index < 0) return undefined;
+  return (state.chatLineMessages[index] ?? 0) + 1;
+}
+
+function imageIdentity(image: ChatImage): string {
   const message = state.chatMessages.find(
     (entry) => entry.id === image.messageID,
   );
-  const role = message?.role ? message.role.toUpperCase() : "IMAGE";
-  const generic = /^image(?:\s+\d+)?$/i.test(image.name.trim());
-  const name = generic ? "Image" : image.name.trim();
-  return clampLine(`${role} · ${name}`, 52);
+  const number = imageMessageNumber(image);
+  const role = (image.role ?? message?.role ?? "assistant").toUpperCase();
+  const time = image.createdAt ? timeLabel(image.createdAt) : "";
+  const prefix = `${number !== undefined ? `M${number}` : "IMAGE"} · ${role} · `;
+  const suffix = time ? ` · ${time}` : "";
+  const name = clampMiddle(
+    displayImageName(image.name),
+    Math.max(4, 52 - prefix.length - suffix.length),
+  );
+  return `${prefix}${name}${suffix}`;
+}
+
+function imagePickerLabel(image: ChatImage): string {
+  return imageIdentity(image);
 }
 
 /** One image opens straight away; several get a picker first. */
@@ -6570,7 +6641,12 @@ function renderImageView(): void {
     render();
     return;
   }
-  const header = "IMAGE";
+  const number = imageMessageNumber(image);
+  const identity = imageIdentity(image);
+  const header =
+    number !== undefined
+      ? `IMAGE · M${number}`
+      : `IMAGE · ${clampMiddle(displayImageName(image.name), 24)}`;
   if (state.imageLoading) {
     imageLayoutKey = "";
     const body = "Loading image…";
@@ -6578,7 +6654,7 @@ function renderImageView(): void {
     if (setPreview(header, body, footer)) {
       void showPage(textPage(body, footer, header));
     }
-    previewSelection.textContent = "Loading image…";
+    previewSelection.textContent = `${identity} · Loading…`;
     syncPreviewImage();
     return;
   }
@@ -6593,7 +6669,7 @@ function renderImageView(): void {
     if (setPreview(header, body, footer)) {
       void showPage(textPage(body, footer, header));
     }
-    previewSelection.textContent = "Image unavailable";
+    previewSelection.textContent = `${identity} · Image unavailable`;
     syncPreviewImage();
     return;
   }
@@ -6608,10 +6684,8 @@ function renderImageView(): void {
     : "Back ×2";
   setPreview(header, body, footer);
   previewSelection.textContent = fitWidth
-    ? `Fit width · pan ${state.imagePan}/${state.imageMaxPan}`
-    : state.imageCanFitWidth
-      ? "Fit whole · tap to fit width"
-      : "Fit whole";
+    ? `${identity} · Fit width · pan ${state.imagePan}/${state.imageMaxPan}`
+    : `${identity} · Fit whole${state.imageCanFitWidth ? " · tap to fit width" : ""}`;
   syncPreviewImage();
   const desiredLayout = `${image.id}|${menuSignature(menuEntries())}`;
   if (

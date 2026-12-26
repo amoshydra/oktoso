@@ -378,6 +378,7 @@ export function registerSessionRoutes(
     const ref = c.req.param("ref");
     if (!ref) throw notFound("Session not found");
     await sessions.markRead(ref);
+    attention.invalidate();
     return c.body(null, 204);
   });
 

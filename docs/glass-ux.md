@@ -97,14 +97,18 @@ does not expose.
 - Newlines and paragraph breaks are preserved. Multiple spaces within a line are
   collapsed.
 - Image parts, Markdown images, and images inside tool outputs become `IMAGE`
-  transcript lines; when an image line is inside the visible six-line window,
-  the newest visible image renders in the right-half 288×288 overlay (two
-  stacked 288×144 tiles). At the live bottom, only an image line that is the
-  newest rendered content shows, so the overlay never covers newer text; while
-  scrolled up, the newest image line in the visible window previews. The
-  transcript text stays full width underneath; the phone preview mirrors the
-  image or its loading/unavailable status. Scrolling the image line out removes
-  the overlay.
+  transcript lines; each image line shows its message number and file basename
+  (`IMAGE · M8 · shot.png`). Message headers carry the same `M<n>` marker
+  (`ASSISTANT · M8`), and picker rows show message number, role, filename, and
+  time. When an image line is inside the visible six-line window, an image
+  renders in the right-half 288×288 overlay (two stacked 288×144 tiles). At the
+  live bottom, only an image line that is the newest rendered content shows, so
+  the overlay never covers newer text; while scrolled up, scroll progress maps
+  across the transcript's image sequence and shows the closest visible image
+  line, so every image can appear as the reader scrolls, including several
+  images in one assistant message. The transcript text stays full width
+  underneath; the phone preview mirrors the image or its loading/unavailable
+  status. Scrolling the image line out removes the overlay.
 - Photos are secondary: the chat and reply menus offer `View image` or
   `View images (n)` when the transcript has renderable images, and the phone
   keyboard adds the same button. One image opens the full-screen 2×2 viewer

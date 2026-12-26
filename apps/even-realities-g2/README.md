@@ -168,8 +168,12 @@ longer replies, and phone-side question forms.
   in full, hub `/api/v1/media/…` references come through the authenticated
   client, and animated/video stickers use a still thumbnail when available.
   Scrolling the image line out of the six-line window clears the overlay; at the
-  live bottom an image followed by newer text does not overlay the text. The
-  phone preview mirrors loading, ready, and unavailable states. The chat and
+  live bottom an image followed by newer text does not overlay the text, and
+  while scrolled up scroll progress selects the closest visible image line so
+  multiple images in one assistant message each appear as the reader scrolls.
+  Headers and image lines carry `M<n>`, and picker rows show message number,
+  role, file basename, and time. The phone preview mirrors loading, ready, and
+  unavailable states. The chat and
   reply menus offer `View image` or `View images (n)` (also in the phone
   keyboard): one image opens a full-screen 2×2 viewer fitted whole, several open
   an `IMAGES` picker first. Tap or the menu toggles fit width when the width-fit

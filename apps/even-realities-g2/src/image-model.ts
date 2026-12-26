@@ -6,6 +6,10 @@ export interface ChatImage {
   url: string;
   name: string;
   mimeType?: string;
+  /** Message timestamp, used to disambiguate gallery entries. */
+  createdAt?: number;
+  /** Message role, shown as gallery context. */
+  role?: string;
 }
 
 export interface ExtractedImage {
@@ -16,7 +20,9 @@ export interface ExtractedImage {
 
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif)(?:[?#]|$)/i;
 const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
-const MAX_IMAGES_PER_MESSAGE = 6;
+// Keep a tool output from flooding one message while still exposing a full
+// multi-image batch on the glass.
+const MAX_IMAGES_PER_MESSAGE = 24;
 
 function isImageReference(url: string, mimeType?: string): boolean {
   if (url.startsWith("data:image/")) return true;
@@ -151,7 +157,28 @@ export function chatImagesForMessage(
     url: image.url,
     name: image.name,
     ...(image.mimeType ? { mimeType: image.mimeType } : {}),
+    createdAt: message.createdAt,
+    role: message.role,
   }));
+}
+
+/** The file name shown on glass: paths and data URLs never crowd the label. */
+export function displayImageName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || /^data:/i.test(trimmed)) return "Image";
+  const parts = trimmed.split(/[\\/]+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1]! : trimmed;
+}
+
+/** Shorten a long file name in the middle so its extension stays visible. */
+export function clampMiddle(value: string, maxCharacters: number): string {
+  if (maxCharacters <= 0) return "";
+  if (value.length <= maxCharacters) return value;
+  if (maxCharacters === 1) return "…";
+  const keep = maxCharacters - 1;
+  const head = Math.ceil(keep / 2);
+  const tail = Math.floor(keep / 2);
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
 export function chatImageList(
@@ -193,7 +220,10 @@ export function imageForViewport(
 /**
  * The chat overlay image for the visible window. At the live bottom, only an
  * image whose line is the newest rendered content shows, so the overlay never
- * covers newer text. While scrolled up, the newest visible image line wins.
+ * covers newer text. While scrolled up, scroll progress maps across the
+ * transcript's image sequence and picks the closest image line in view; this
+ * lets several images in one assistant message each appear as the reader
+ * scrolls instead of one image permanently shadowing its neighbours.
  */
 export function chatOverlayImage(
   lines: ReadonlyArray<string>,
@@ -211,5 +241,24 @@ export function chatOverlayImage(
     const id = last >= start ? lineImages[last] : undefined;
     return id && images[id] ? images[id] : undefined;
   }
-  return imageForViewport(lineImages, images, start, visibleLines);
+  const all = lineImages.flatMap((id, line) =>
+    id && images[id] ? [{ id, line, index: 0 }] : [],
+  );
+  if (all.length === 0) return undefined;
+  all.forEach((entry, index) => {
+    entry.index = index;
+  });
+  const visible = all.filter((entry) => entry.line >= start && entry.line < end);
+  if (visible.length === 0) return undefined;
+  const maxOffset = Math.max(1, total - visibleLines);
+  const target = Math.round(
+    (start / maxOffset) * Math.max(0, all.length - 1),
+  );
+  let pick = visible[0]!;
+  for (const entry of visible.slice(1)) {
+    if (Math.abs(entry.index - target) < Math.abs(pick.index - target)) {
+      pick = entry;
+    }
+  }
+  return images[pick.id];
 }

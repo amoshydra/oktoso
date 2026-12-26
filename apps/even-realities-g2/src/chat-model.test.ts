@@ -152,12 +152,12 @@ describe("G2 chat model", () => {
       message("a1", "assistant", "All checks passed."),
     ]);
     expect(build.lines).toEqual([
-      "USER",
+      "USER · M1",
       "Run the checks",
       "",
       "NOTICE · Handoff reply from other",
       "",
-      "ASSISTANT",
+      "ASSISTANT · M3",
       "All checks passed.",
       "",
     ]);
@@ -280,7 +280,7 @@ describe("G2 chat model", () => {
         ],
       },
     ]);
-    expect(build.lines).toEqual(["IMAGE · shot", ""]);
+    expect(build.lines).toEqual(["IMAGE · M1 · shot", ""]);
     expect(build.messageCount).toBe(1);
   });
 
@@ -298,7 +298,11 @@ describe("G2 chat model", () => {
         ],
       },
     ]);
-    expect(build.lines).toEqual(["ASSISTANT", "IMAGE · screenshot.png", ""]);
+    expect(build.lines).toEqual([
+      "ASSISTANT · M1",
+      "IMAGE · M1 · screenshot.png",
+      "",
+    ]);
     const imageID = build.lineImages[1];
     expect(imageID).toBe("a1:image:0");
     expect(imageID ? build.images[imageID]?.url : undefined).toBe(
