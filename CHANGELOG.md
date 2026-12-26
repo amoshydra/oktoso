@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.2](https://github.com/amoshydra/oktoso/compare/v0.4.1...v0.4.2) (2026-12-26)
+
+
+### Features
+
+* **chat:** review turn retry before it runs ([9606c3f](https://github.com/amoshydra/oktoso/commit/9606c3f2aabdee98278cee34f8465f29fe22851f))
+* **g2:** add full-screen image viewer with fit-width panning ([586a29b](https://github.com/amoshydra/oktoso/commit/586a29b26fb5b86f7f6538c5fb0516c901d7bf71))
+* **speech:** fall back to script-split Kokoro chunks ([a84ce61](https://github.com/amoshydra/oktoso/commit/a84ce61dc16cfff5d07117e7818880c3a5fe24b7))
+* **web:** render synthetic notices in transcripts ([7925901](https://github.com/amoshydra/oktoso/commit/7925901bbd2909167248048a00f71bfb4afd0a93))
+
+
+### Bug Fixes
+
+* **g2:** compact Hermes tool output and show synthetic notices ([1462cfc](https://github.com/amoshydra/oktoso/commit/1462cfc6a732cdf312231e4f3a6c176698435c24))
+* **relay:** start a turn for expected automatic replies ([f14df9a](https://github.com/amoshydra/oktoso/commit/f14df9ab2a067b8ee45c41df29986e54f3fd72c0))
+* **speech:** route numeric phrases before CJK text to CJK voice ([962846b](https://github.com/amoshydra/oktoso/commit/962846b28e55ddd1100d3ac08c6b17dfbc953e27))
+* **web:** keep transcript frame fixed when opening a step ([02c6504](https://github.com/amoshydra/oktoso/commit/02c65047ede2745654bb62e5628e43486476d27f))
+
+
+### Performance Improvements
+
+* **read-aloud:** roll native streams per formatter segment ([f5de034](https://github.com/amoshydra/oktoso/commit/f5de034b83788eb74b6586993a7d26aa868b3713))
+
 ## [0.4.1](https://github.com/amoshydra/oktoso/compare/v0.4.0...v0.4.1) (2026-12-25)
 
 
