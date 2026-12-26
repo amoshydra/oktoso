@@ -7791,7 +7791,7 @@ function windowTranscriptMessage(id: string, text: string, at: number) {
 
 async function installWindowTranscriptFixture(
   count: number,
-  options: { artifactAt?: number } = {},
+  options: { artifactAt?: number; activityAt?: number } = {},
 ): Promise<{
   route: RegExp;
   requests: () => number;
@@ -7802,6 +7802,33 @@ async function installWindowTranscriptFixture(
   const all = Array.from({ length: count }, (_, index) => {
     const at = now - (count - index) * 60_000 + Math.floor(index / 70) * day;
     const id = `msg_window_${index}_${index % 2 === 0 ? "u" : "a"}`;
+    if (options.activityAt === index) {
+      return {
+        id,
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: at,
+        completedAt: at,
+        parts: Array.from({ length: 12 }, (_, step) =>
+          step % 3 === 0
+            ? {
+                type: "reasoning",
+                id: `reason_window_${index}_${step}`,
+                text: `Step ${step} checks whether the activity tile expands into the transcript without moving its frame.`,
+              }
+            : {
+                type: "tool",
+                id: `call_window_${index}_${step}`,
+                name: "shell",
+                status: "completed",
+                input: { command: `echo step ${step}` },
+                output: `exit 0\nstep ${step}`,
+                startedAt: at - 100,
+                completedAt: at,
+              },
+        ),
+      };
+    }
     if (options.artifactAt === index) {
       return {
         id,
@@ -8511,6 +8538,66 @@ describe("windowed transcript", () => {
         .toBeLessThan(4);
     } finally {
       await page!.unroute(fixture.route);
+    }
+  });
+
+  it("keeps the transcript frame fixed when a step opens on mobile", async () => {
+    const fixture = await installWindowTranscriptFixture(30, {
+      activityAt: 29,
+    });
+    const attentionRoute = /\/api\/v1\/attention(?:\?|$)/;
+    await page!.route(attentionRoute, async (handler) => {
+      await handler.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: [] }),
+      });
+    });
+    try {
+      await page!.setViewportSize({ width: 390, height: 844 });
+      await openSession("Fix auth race in gateway");
+      const panel = page!.locator(".chat-panel");
+      await page!.locator(".chat-row").first().waitFor({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (node) =>
+              node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        )
+        .toBeLessThan(80);
+      await page!.locator(".agent-activity-toggle").last().click();
+      await page!
+        .locator('.activity-tile[data-kind="think"]')
+        .last()
+        .click();
+      await page!.locator(".activity-step").waitFor({ timeout: 5_000 });
+      await page!.waitForTimeout(500);
+      const geometry = await page!.evaluate(() => {
+        const transcript = document.querySelector(".chat-transcript")!;
+        const scroller = document.querySelector(".chat-panel")!;
+        const step = document.querySelector(".activity-step")!;
+        const transcriptRect = transcript.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        const stepRect = step.getBoundingClientRect();
+        return {
+          transcriptScrollTop: transcript.scrollTop,
+          transcriptTop: transcriptRect.top,
+          scrollerTop: scrollerRect.top,
+          scrollerBottom: scrollerRect.bottom,
+          stepTop: stepRect.top,
+          stepBottom: stepRect.bottom,
+        };
+      });
+      expect(geometry.transcriptScrollTop).toBe(0);
+      expect(
+        Math.abs(geometry.scrollerTop - geometry.transcriptTop - 1),
+      ).toBeLessThanOrEqual(1);
+      expect(geometry.stepTop).toBeGreaterThanOrEqual(geometry.scrollerTop);
+      expect(geometry.stepBottom).toBeLessThanOrEqual(geometry.scrollerBottom);
+    } finally {
+      await page!.unroute(fixture.route);
+      await page!.unroute(attentionRoute);
     }
   });
 

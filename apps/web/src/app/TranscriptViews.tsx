@@ -1182,9 +1182,27 @@ function StepPanel(props: {
 
   useEffect(() => {
     // Let the transcript finish its own anchoring pass, then bring the step
-    // fully into view.
+    // fully into view. Scroll only the transcript panel: scrollIntoView would
+    // also scroll overflow-hidden ancestors such as .chat-transcript, shifting
+    // the panel inside its frame and leaving a blank gap above the composer.
     const timer = window.setTimeout(() => {
-      ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const target = ref.current;
+      const scroller = target?.closest<HTMLElement>(".chat-panel");
+      if (!target || !scroller) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const centered =
+        scroller.scrollTop +
+        targetRect.top -
+        scrollerRect.top -
+        (scroller.clientHeight - targetRect.height) / 2;
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTo({
+        top: Math.max(0, Math.min(max, centered)),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
     }, 60);
     return () => window.clearTimeout(timer);
   }, [props.step.key]);

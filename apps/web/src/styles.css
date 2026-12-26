@@ -4265,7 +4265,9 @@ html[data-design="prism"] .sessions-panel > .panel-head {
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  /* Clip is not a scroll container: overflow:hidden still lets
+     scrollIntoView and focus scrolling move this frame inside itself. */
+  overflow: clip;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

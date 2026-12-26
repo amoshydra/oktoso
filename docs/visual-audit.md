@@ -5177,3 +5177,30 @@ closes, cancels, and sends pending relays at 320px. The full unit suite passes
 at 1,648 tests, the full e2e matrix passes at 199 tests, and the G2 e2e file
 passes all 34 tests. Typecheck, OpenAPI, design, brand, and privacy checks are
 clean.
+
+## Step panel scroll containment (2026-12-25)
+
+**Files.** `apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/styles.css`,
+`tests/e2e/chat.e2e.ts`.
+
+**Symptom.** Opening a reasoning or tool step in the mobile chat left the
+transcript panel shifted upward inside its frame, exposing a blank gap above
+the composer and clipping the top of the row.
+
+**Cause.** The step reveal used `scrollIntoView({ block: "center" })`.
+`scrollIntoView` scrolls every ancestor with scrollable overflow, including an
+`overflow: hidden` frame that is still programmatically scrollable. The
+transcript frame held its scrollable timeline, so the reveal moved the whole
+panel inside the frame instead of only scrolling the panel.
+
+**Fix.** The step reveal now computes a clamped scroll on the transcript panel
+itself and never calls `scrollIntoView`. The transcript frame uses
+`overflow: clip`, which clips without becoming a scroll container, so focus
+and reveal scrolling cannot move the frame. The virtualizer range, spacers,
+and measured row heights are unchanged.
+
+**Measured.** With a synthetic 30-row transcript at 390×844, opening a
+reasoning tile left the frame `scrollTop` at `0` and the panel aligned inside
+the frame; before the fix the frame scrolled `118px` and the panel moved up by
+the same amount. The new regression e2e asserts the frame scroll offset, panel
+alignment, and that the step stays inside the panel bounds.
