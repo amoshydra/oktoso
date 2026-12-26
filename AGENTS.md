@@ -22,6 +22,24 @@ If a leak reaches a commit, do not rewrite history as part of an unrelated chang
 
 `pnpm privacy:check` is necessary but not sufficient. It scans tracked and untracked files for home paths, private address ranges, local hostnames, session refs, and key-shaped strings, and prints only redacted matches. It cannot judge meaning, and CI runs it after the push has already published the commits. Treat it as one input to the review, never as the review itself. A finding is a stop sign, not a style nit.
 
+### Signed commits before every push
+
+Every commit pushed from this repository must be GPG-signed. Before pushing,
+check the outgoing range:
+
+```sh
+git log --format='%h %G? %s' @{upstream}..HEAD
+```
+
+Every outgoing commit must report `G` (a verified good signature). If any
+shows `N` (unsigned) or another non-`G` status, stop: do not push, re-sign the
+commit, and verify it reports `G`. Do not bypass signing with
+`commit.gpgsign=false`, `--no-gpg-sign`, or equivalent. If the terminal cannot
+prompt for a passphrase, sign non-interactively with loopback pinentry and
+confirm the resulting commit is verified. Never rewrite published, tagged, or
+already-pushed history just to add a signature on your own initiative; stop and
+ask the owner first.
+
 ### Privacy gate before every push
 
 A push is publication. Every agent pushing from this session, and every push
