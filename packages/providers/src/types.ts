@@ -170,6 +170,10 @@ export interface ProviderInboxItem {
   type: string;
   delivery: SendDelivery;
   text: string;
+  /** Short provider label for synthetic notices. */
+  description?: string;
+  /** Provider metadata stored on synthetic notices. */
+  metadata?: Record<string, unknown>;
   createdAt: number;
 }
 

@@ -2105,6 +2105,22 @@ components:
                             type:
                               type: string
                               enum:
+                                - synthetic
+                            description:
+                              type: string
+                            text:
+                              type: string
+                            metadata:
+                              type: object
+                              additionalProperties: {}
+                          required:
+                            - type
+                            - text
+                        - type: object
+                          properties:
+                            type:
+                              type: string
+                              enum:
                                 - file
                             name:
                               type: string
@@ -5820,6 +5836,22 @@ components:
             type:
               type: string
               enum:
+                - synthetic
+            description:
+              type: string
+            text:
+              type: string
+            metadata:
+              type: object
+              additionalProperties: {}
+          required:
+            - type
+            - text
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
                 - file
             name:
               type: string
@@ -5973,6 +6005,22 @@ components:
                   - reason
                   - status
                   - summary
+              - type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - synthetic
+                  description:
+                    type: string
+                  text:
+                    type: string
+                  metadata:
+                    type: object
+                    additionalProperties: {}
+                required:
+                  - type
+                  - text
               - type: object
                 properties:
                   type:
@@ -6178,6 +6226,22 @@ components:
                         type:
                           type: string
                           enum:
+                            - synthetic
+                        description:
+                          type: string
+                        text:
+                          type: string
+                        metadata:
+                          type: object
+                          additionalProperties: {}
+                      required:
+                        - type
+                        - text
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
                             - file
                         name:
                           type: string
@@ -6356,6 +6420,11 @@ components:
             - queue
         text:
           type: string
+        description:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: {}
         createdAt:
           type: integer
       required:
@@ -6383,6 +6452,11 @@ components:
                   - queue
               text:
                 type: string
+              description:
+                type: string
+              metadata:
+                type: object
+                additionalProperties: {}
               createdAt:
                 type: integer
             required:

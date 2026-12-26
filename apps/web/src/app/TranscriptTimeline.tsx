@@ -31,6 +31,7 @@ import {
   DateSeparator,
   HandoffMessage,
   ShellRow,
+  SyntheticRow,
   TranscriptMessage,
   type HandoffAutoStatus,
   type TranscriptItem,
@@ -240,6 +241,24 @@ function renderTranscriptItem(
             providerID={props.providerID}
             sessionRef={props.sessionRef}
             directory={props.directory}
+          />
+        </div>
+      );
+    case "synthetic":
+      return (
+        <div
+          id={`message-${item.message.id}`}
+          data-message-ids={item.message.id}
+          className={
+            item.message.id === props.messageID
+              ? "chat-focus-target"
+              : undefined
+          }
+        >
+          <SyntheticRow
+            message={item.message}
+            client={props.client}
+            resource={props.resource}
           />
         </div>
       );

@@ -52,6 +52,13 @@ export const zMessagePart = z.discriminatedUnion("type", [
       .optional(),
   }),
   z.object({
+    type: z.literal("synthetic"),
+    /** Short provider label, e.g. "Handoff reply from …". */
+    description: z.string().optional(),
+    text: z.string(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  }),
+  z.object({
     type: z.literal("file"),
     name: z.string(),
     mimeType: z.string().optional(),
@@ -233,6 +240,10 @@ export const zInboxItem = z.object({
   type: z.string(),
   delivery: zSendDelivery,
   text: z.string(),
+  /** Short provider label for synthetic notices. */
+  description: z.string().optional(),
+  /** Provider metadata stored on synthetic notices. */
+  metadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: z.number().int(),
 });
 

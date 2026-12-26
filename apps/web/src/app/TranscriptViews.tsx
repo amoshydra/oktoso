@@ -40,6 +40,7 @@ import {
   compactionPart,
   messageSegments,
   shellPart,
+  syntheticPart,
   stepsFromMessages,
   stepsFromParts,
   subagentRef,
@@ -49,7 +50,7 @@ import {
 import { messageCopyText } from "./chat-actions";
 import { copyTextToClipboard } from "./clipboard";
 import { downloadAttachment, saveBlob } from "./download";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { buildLineageTree, type LineageKind, type LineageTreeNode } from "./lineage-tree";
 import { QuestionAnswerCard } from "./InboxView";
 import { Markdown } from "./Markdown";
@@ -99,6 +100,7 @@ export type TranscriptItem =
     }
   | { kind: "compaction"; message: Message; key: string }
   | { kind: "shell"; message: Message; key: string }
+  | { kind: "synthetic"; message: Message; key: string }
   | { kind: "handoff"; handoff: Handoff; key: string }
   | { kind: "date"; at: number; key: string };
 
@@ -379,6 +381,7 @@ export function transcriptItemAt(item: TranscriptItem): number {
       return item.messages[0]?.createdAt ?? 0;
     case "compaction":
     case "shell":
+    case "synthetic":
       return item.message.createdAt;
     case "handoff":
       return (
@@ -398,6 +401,20 @@ export function transcriptItemAt(item: TranscriptItem): number {
  * they stay in the action area. Date separators are rebuilt so a receipt on a
  * day with no provider message still gets one.
  */
+/** Merge pending synthetic inbox notices into the transcript by time. */
+export function mergeQueuedNotices(
+  messages: readonly Message[],
+  notices: readonly Message[],
+): Message[] {
+  if (notices.length === 0) return [...messages];
+  const known = new Set(messages.map((message) => message.id));
+  const fresh = notices.filter((notice) => !known.has(notice.id));
+  if (fresh.length === 0) return [...messages];
+  return [...messages, ...fresh].sort(
+    (left, right) => left.createdAt - right.createdAt,
+  );
+}
+
 export function mergeHandoffs(
   items: TranscriptItem[],
   handoffs: Handoff[],
@@ -435,6 +452,7 @@ export function groupTranscript(messages: Message[]): TranscriptItem[] {
   let activity: Message[] = [];
   let lastDay = "";
   const push = (item: TranscriptItem, at: number) => {
+
     const day = new Date(at).toDateString();
     if (day !== lastDay) {
       items.push({ kind: "date", at, key: `date:${day}` });
@@ -471,6 +489,12 @@ export function groupTranscript(messages: Message[]): TranscriptItem[] {
       flush();
       push(
         { kind: "shell", message, key: `shell:${message.id}` },
+        message.createdAt,
+      );
+    } else if (syntheticPart(message)) {
+      flush();
+      push(
+        { kind: "synthetic", message, key: `synthetic:${message.id}` },
         message.createdAt,
       );
     } else if (isActivityMessage(message)) {
@@ -1901,6 +1925,113 @@ function ShellRowImpl(props: {
 
 export const ShellRow = memo(ShellRowImpl);
 
+function syntheticNoticeKind(part: MessagePart): {
+  icon: IconName;
+  label: string;
+} {
+  const metadata =
+    part.type === "synthetic" && part.metadata ? part.metadata : {};
+  if (metadata.handoffID !== undefined) {
+    return { icon: "message", label: "Relay notice" };
+  }
+  if (metadata.source === "shell") {
+    return { icon: "terminal", label: "Shell notice" };
+  }
+  if (metadata.source === "subagent") {
+    return { icon: "subagent", label: "Subagent notice" };
+  }
+  if (metadata.notice === "fork") {
+    return { icon: "fork", label: "Fork notice" };
+  }
+  if (metadata.notice !== undefined || metadata.instruction !== undefined) {
+    return { icon: "message", label: "Session notice" };
+  }
+  return { icon: "message", label: "Synthetic notice" };
+}
+
+function syntheticNoticeStatus(part: MessagePart): string | undefined {
+  if (part.type !== "synthetic") return undefined;
+  const metadata = part.metadata ?? {};
+  if (typeof metadata.exit === "number") return `exit ${metadata.exit}`;
+  if (typeof metadata.state === "string" && metadata.state.trim()) {
+    return metadata.state;
+  }
+  if (metadata.autoApproved === true) return "auto";
+  return undefined;
+}
+
+function SyntheticRowImpl(props: {
+  message: Message;
+  client: HubClient;
+  resource: ResourceContext;
+}) {
+  const part = syntheticPart(props.message);
+  const [open, setOpen] = useState(false);
+  if (!part) return null;
+  const kind = syntheticNoticeKind(part);
+  const queued = part.metadata?.queued === true;
+  const status = queued ? "Queued · next run" : syntheticNoticeStatus(part);
+  const description = part.description?.trim() ?? "";
+  const hasText = part.text.trim().length > 0;
+  const hasDescription = description.length > 0;
+  const expandable = hasText || hasDescription;
+  const showFullDescription =
+    description.length > 80 || description.includes("\n");
+  const isShell = part.metadata?.source === "shell";
+  const meta = description || (hasText ? formatChars(part.text.length) : "");
+  return (
+    <section className="chat-synthetic" aria-label={kind.label}>
+      <div className="chat-synthetic-row">
+        <span className="chat-synthetic-icon" aria-hidden="true">
+          <Icon name={kind.icon} size={16} />
+        </span>
+        <span className="chat-synthetic-title">{kind.label}</span>
+        {status ? (
+          <span
+            className={`chat-synthetic-status${queued ? " queued" : ""}`}
+          >
+            {status}
+          </span>
+        ) : null}
+        {meta ? (
+          <span className="chat-synthetic-meta" title={description || meta}>
+            {meta}
+          </span>
+        ) : null}
+        {expandable ? (
+          <button
+            className="text-button chat-synthetic-toggle"
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Hide message" : "Show message"}
+          </button>
+        ) : null}
+      </div>
+      {open && expandable ? (
+        <div className="chat-synthetic-body">
+          {showFullDescription && description ? (
+            <pre className="chat-synthetic-description">{description}</pre>
+          ) : null}
+          {hasText && isShell ? (
+            <pre className="chat-synthetic-log">{part.text}</pre>
+          ) : hasText ? (
+            <Markdown
+              text={part.text}
+              client={props.client}
+              resource={props.resource}
+              headingOffset={1}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export const SyntheticRow = memo(SyntheticRowImpl);
+
 /** Decorative placeholders while the first transcript page loads. */
 export function TranscriptSkeleton() {
   return (
@@ -2996,7 +3127,8 @@ function MessagePartViewImpl(props: {
   if (
     part.type === "reasoning" ||
     part.type === "compaction" ||
-    part.type === "shell"
+    part.type === "shell" ||
+    part.type === "synthetic"
   ) {
     return null;
   }

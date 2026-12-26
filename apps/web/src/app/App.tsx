@@ -304,6 +304,7 @@ import {
   groupTranscript,
   HandoffCard,
   mergeHandoffs,
+  mergeQueuedNotices,
   SessionDetails,
   TranscriptSkeleton,
   type HandoffAutoStatus,
@@ -2582,8 +2583,9 @@ function SessionDetail(props: {
   const [documentVisible, setDocumentVisible] = useState(
     () => document.visibilityState === "visible",
   );
+  const inboxSupported = Boolean(sessionProvider?.capabilities.queue);
   const canSteer = Boolean(sessionProvider?.capabilities.steer) && !readOnly;
-  const canQueue = Boolean(sessionProvider?.capabilities.queue) && !readOnly;
+  const canQueue = inboxSupported && !readOnly;
   const running = session?.status === "running";
   const queuedItems = useMemo(
     () =>
@@ -2595,9 +2597,19 @@ function SessionDetail(props: {
       ),
     [inbox],
   );
+  const queuedNotices = useMemo(
+    () =>
+      inbox.filter(
+        (item) =>
+          item.type === "synthetic" &&
+          (item.text.trim().length > 0 ||
+            Boolean(item.description?.trim())),
+      ),
+    [inbox],
+  );
 
   const refreshInbox = useCallback(async () => {
-    if (!canQueue) {
+    if (!inboxSupported) {
       setInbox([]);
       setInboxError(undefined);
       return;
@@ -2611,7 +2623,7 @@ function SessionDetail(props: {
         reason instanceof Error ? reason.message : "Unable to read the queue",
       );
     }
-  }, [canQueue, props.client, props.sessionRef]);
+  }, [inboxSupported, props.client, props.sessionRef]);
 
   useEffect(() => {
     if (loading) return;
@@ -2619,13 +2631,21 @@ function SessionDetail(props: {
   }, [loading, refreshInbox]);
 
   useEffect(() => {
-    if (!canQueue) return;
-    if (!running && queuedItems.length === 0) return;
+    if (!inboxSupported) return;
+    if (!running && queuedItems.length === 0 && queuedNotices.length === 0) {
+      return;
+    }
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refreshInbox();
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [canQueue, queuedItems.length, refreshInbox, running]);
+  }, [
+    inboxSupported,
+    queuedItems.length,
+    queuedNotices.length,
+    refreshInbox,
+    running,
+  ]);
 
   const loadHandoffs = useCallback(async () => {
     const list = await props.client.handoffs({
@@ -2833,12 +2853,12 @@ function SessionDetail(props: {
           event.type === "resync"),
     )?.seq ?? 0;
   useEffect(() => {
-    if (!canQueue || !inboxLiveSeq) return;
+    if (!inboxSupported || !inboxLiveSeq) return;
     const timer = window.setTimeout(() => {
       void refreshInbox();
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [canQueue, inboxLiveSeq, refreshInbox]);
+  }, [inboxSupported, inboxLiveSeq, refreshInbox]);
 
   useEffect(() => {
     if (queuedItems.length === 0) setQueuedOpen(false);
@@ -5544,9 +5564,30 @@ function SessionDetail(props: {
     const index = messages.findIndex((message) => message.id === stagedBoundary);
     return index < 0 ? messages : messages.slice(0, index);
   }, [messages, stagedBoundary]);
+  const queuedNoticeMessages = useMemo(
+    () =>
+      queuedNotices.map((item) => ({
+        id: item.id,
+        sessionRef: props.sessionRef,
+        role: "system" as const,
+        createdAt: item.createdAt,
+        parts: [
+          {
+            type: "synthetic" as const,
+            text: item.text,
+            ...(item.description ? { description: item.description } : {}),
+            metadata: { ...(item.metadata ?? {}), queued: true },
+          },
+        ],
+      })),
+    [queuedNotices, props.sessionRef],
+  );
   const transcriptItems = useMemo(
-    () => groupTranscript(transcriptMessages),
-    [transcriptMessages],
+    () =>
+      groupTranscript(
+        mergeQueuedNotices(transcriptMessages, queuedNoticeMessages),
+      ),
+    [transcriptMessages, queuedNoticeMessages],
   );
   const [derivationsTracker] = useState(() =>
     createTranscriptDerivationsTracker(),

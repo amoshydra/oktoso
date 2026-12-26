@@ -96,6 +96,7 @@ interface OpenCodeMessageRaw {
   type: string;
   time?: { created?: number; completed?: number };
   text?: string;
+  description?: string;
   files?: Array<Record<string, unknown>>;
   content?: Array<Record<string, unknown>>;
   agent?: string;
@@ -175,7 +176,11 @@ interface OpenCodeInboxRaw {
   id: string;
   type: string;
   time?: { created?: number };
-  payload?: { text?: string };
+  payload?: {
+    text?: string;
+    description?: string;
+    metadata?: Record<string, unknown>;
+  };
   delivery?: SendDelivery;
 }
 
@@ -592,6 +597,12 @@ export class OpenCodeAdapter implements ProviderAdapter {
       type: item.type,
       delivery: item.delivery ?? "steer",
       text: item.payload?.text ?? "",
+      ...(item.payload?.description
+        ? { description: item.payload.description }
+        : {}),
+      ...(item.payload?.metadata
+        ? { metadata: item.payload.metadata }
+        : {}),
       createdAt: item.time?.created ?? 0,
     }));
   }
@@ -2512,6 +2523,29 @@ export class OpenCodeAdapter implements ProviderAdapter {
           sessionRef,
           role: "system",
           parts: [part],
+          createdAt,
+        },
+      ];
+    }
+
+    if (raw.type === "synthetic") {
+      const text = raw.text ?? "";
+      const description = raw.description?.trim();
+      const metadata = asRecord(raw.metadata);
+      if (!text && !description) return [];
+      return [
+        {
+          id: raw.id,
+          sessionRef,
+          role: "system",
+          parts: [
+            {
+              type: "synthetic",
+              text,
+              ...(description ? { description } : {}),
+              ...(metadata ? { metadata } : {}),
+            },
+          ],
           createdAt,
         },
       ];

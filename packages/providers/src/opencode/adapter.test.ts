@@ -1459,6 +1459,17 @@ async function promptServer(): Promise<{
                 time: { created: 1_500 },
                 payload: { text: "queued note" },
               },
+              {
+                id: "inb_synthetic",
+                type: "synthetic",
+                delivery: "steer",
+                time: { created: 1_600 },
+                payload: {
+                  text: "Queued synthetic notice",
+                  description: "Handoff reply from other",
+                  metadata: { handoffID: "hnd_test", autoApproved: true },
+                },
+              },
             ],
           });
           return;
@@ -1555,6 +1566,15 @@ describe("OpenCodeAdapter delivery and inbox", () => {
         delivery: "queue",
         text: "queued note",
         createdAt: 1_500,
+      },
+      {
+        id: "inb_synthetic",
+        type: "synthetic",
+        delivery: "steer",
+        text: "Queued synthetic notice",
+        description: "Handoff reply from other",
+        metadata: { handoffID: "hnd_test", autoApproved: true },
+        createdAt: 1_600,
       },
     ]);
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
@@ -2352,5 +2372,59 @@ describe("usage and window", () => {
     const byID = new Map(options.models.map((model) => [model.id, model]));
     expect(byID.get("commandcode/deepseek-v4.1-flash")?.limit).toBe(1_000_000);
     expect(byID.get("commandcode/no-window")?.limit).toBeUndefined();
+  });
+});
+
+describe("OpenCodeAdapter synthetic messages", () => {
+  it("maps stored synthetic notices into system messages", async () => {
+    const server = createServer((request, response) => {
+      if (request.url?.startsWith("/api/session/ses_test/message")) {
+        json(response, 200, {
+          data: [
+            {
+              id: "msg_synthetic",
+              type: "synthetic",
+              time: { created: 1_000 },
+              text: "Done from the other session.",
+              description: "Handoff reply from other",
+              metadata: { handoffID: "hnd_test", autoApproved: true },
+            },
+          ],
+          cursor: { previous: null, next: null },
+        });
+        return;
+      }
+      json(response, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const page = await adapter.getMessages(
+      "desktop-opencode:ses_test",
+      { limit: 10 },
+      AbortSignal.timeout(5_000),
+    );
+    expect(page.data).toEqual([
+      {
+        id: "msg_synthetic",
+        sessionRef: "desktop-opencode:ses_test",
+        role: "system",
+        createdAt: 1_000,
+        parts: [
+          {
+            type: "synthetic",
+            text: "Done from the other session.",
+            description: "Handoff reply from other",
+            metadata: { handoffID: "hnd_test", autoApproved: true },
+          },
+        ],
+      },
+    ]);
   });
 });

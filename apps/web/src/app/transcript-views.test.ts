@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
-import { activityStepsFor, groupTranscript } from "./TranscriptViews";
+import {
+  activityStepsFor,
+  groupTranscript,
+  mergeQueuedNotices,
+} from "./TranscriptViews";
 
 function activityMessage(
   id: string,
@@ -44,5 +48,55 @@ describe("groupTranscript", () => {
     expect(steps.map((step) => step.kind)).toEqual(["read"]);
     expect(outputReads).toBeGreaterThan(0);
     expect(activityStepsFor(item)).toBe(steps);
+  });
+
+  it("groups a synthetic system message as its own transcript row", () => {
+    const message: Message = {
+      id: "msg_synthetic",
+      sessionRef: "provider.test:ses_demo",
+      role: "system",
+      createdAt: 1_700_000_000_000,
+      parts: [
+        {
+          type: "synthetic",
+          description: "Handoff reply from demo",
+          text: "Done.",
+          metadata: { handoffID: "hnd_test" },
+        },
+      ],
+    };
+    const items = groupTranscript([message]);
+    const item = items.find((entry) => entry.kind === "synthetic");
+    expect(item).toMatchObject({
+      kind: "synthetic",
+      key: "synthetic:msg_synthetic",
+      message: { id: "msg_synthetic" },
+    });
+  });
+
+  it("merges queued synthetic inbox notices by time and skips delivered ids", () => {
+    const delivered: Message = {
+      id: "msg_delivered",
+      sessionRef: "provider.test:ses_demo",
+      role: "system",
+      createdAt: 1_000,
+      parts: [{ type: "synthetic", text: "old" }],
+    };
+    const queued: Message = {
+      id: "msg_queued",
+      sessionRef: "provider.test:ses_demo",
+      role: "system",
+      createdAt: 2_000,
+      parts: [{ type: "synthetic", text: "queued", metadata: { queued: true } }],
+    };
+    const duplicate: Message = {
+      ...delivered,
+      parts: [{ type: "synthetic", text: "duplicate" }],
+    };
+    const merged = mergeQueuedNotices([delivered], [queued, duplicate]);
+    expect(merged.map((message) => message.id)).toEqual([
+      "msg_delivered",
+      "msg_queued",
+    ]);
   });
 });

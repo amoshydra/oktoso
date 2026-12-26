@@ -3079,6 +3079,32 @@ overflow or page errors; the 24 captures were clean in the chat views. The
 prototype reflects the new label and settings note, and the OpenAPI contract
 stays current.
 
+## Provider synthetic notices in the transcript (2026-12-26)
+
+OpenCode `synthetic` message records now map to a `system` message with one
+`synthetic` part (`description`, `text`, `metadata`). The transcript groups it as
+its own compact, collapsed divider row, using a fixed source title (`Relay
+notice`, `Shell notice`, `Subagent notice`, `Fork notice`, `Session notice`, or
+`Synthetic notice`), optional source status (`exit 0`, `completed`, `auto`), a
+one-line ellipsis description, and a `Show message` toggle. Expanding shows the
+full description when it was truncated or multi-line, then the body: block
+Markdown for notices, or a preformatted log for shell sources. The body is
+capped at 22.5rem and scrolls, matching the Agent activity detail cap; the row
+reuses the shell/compaction divider rhythm, 11px metadata, and existing text
+button; no new token, colour, or route is added.
+
+Stress data from 1,500 sessions: 490 transcript synthetic rows across 203
+sessions (up to 14 per session), descriptions up to 2,870 chars (p90 393), and
+bodies up to ~52 KB (p90 ~7.6 KB). Fourteen collapsed rows now measure 526px at
+1440px and 806px at 390px; an expanded 120-line row stays at 398–418px with a
+360px scroll body and zero horizontal overflow. The static synthetic-notice
+prototype carries the same stress fixture. Synthetic inbox items that have not
+yet been delivered merge into the transcript as pending notices with the same
+row shell and a `Queued · next run` status; the provider inbox carries the
+description and metadata for that row, and delivered notice ids are skipped.
+The hub handoff card remains the canonical handoff record. The OpenAPI schema
+includes the new part and inbox fields.
+
 ## Relay auto-reply delivery for expected answers (2026-12-26)
 
 Automatic replies in a thread that expects an answer always start a visible

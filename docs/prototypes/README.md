@@ -55,6 +55,9 @@ product.
 
 ## Demo pages
 
+- [Synthetic notices](synthetic-notice.html) — compact transcript notice vs
+  agent-activity tile vs queued inbox notice for generic provider synthetic
+  messages from any producer.
 - [Markup in messages](markup-rendering.html) — side-by-side “today” vs
   “proposed” rendering for tool-result XML, full HTML documents, unclosed
   tags, inline HTML, escaped entities, Markdown, and already-fenced code.

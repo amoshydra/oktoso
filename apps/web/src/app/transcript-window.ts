@@ -43,6 +43,7 @@ export function transcriptItemMessageIds(item: TranscriptItem): string[] {
     case "message":
     case "compaction":
     case "shell":
+    case "synthetic":
       return [item.message.id];
     case "activity":
       return item.messages.map((message) => message.id);
@@ -64,6 +65,8 @@ export function estimateTranscriptHeight(item: TranscriptItem): number {
       return 100;
     case "shell":
       return 110;
+    case "synthetic":
+      return 80;
     case "handoff":
       return 220;
   }

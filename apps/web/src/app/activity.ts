@@ -31,6 +31,7 @@ export type ToolPart = Extract<MessagePart, { type: "tool" }>;
 export type ReasoningPart = Extract<MessagePart, { type: "reasoning" }>;
 export type CompactionPart = Extract<MessagePart, { type: "compaction" }>;
 export type ShellPart = Extract<MessagePart, { type: "shell" }>;
+export type SyntheticPart = Extract<MessagePart, { type: "synthetic" }>;
 
 export interface StepImagePreview {
   url: string;
@@ -108,6 +109,12 @@ export function isCompactionPart(part: MessagePart): part is CompactionPart {
 
 export function shellPart(message: Message): ShellPart | undefined {
   return message.parts.find((part): part is ShellPart => part.type === "shell");
+}
+
+export function syntheticPart(message: Message): SyntheticPart | undefined {
+  return message.parts.find(
+    (part): part is SyntheticPart => part.type === "synthetic",
+  );
 }
 
 /** Child session reference for a subagent tool part, when the provider gives one. */
