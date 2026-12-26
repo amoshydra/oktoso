@@ -1849,14 +1849,17 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       return;
     }
     sendJson(response, 200, {
-      data: [
-        {
-          file: "src/auth.ts",
-          status: "modified",
-          additions: 2,
-          deletions: 1,
-        },
-      ],
+      data:
+        sessionID === "ses_rust"
+          ? []
+          : [
+              {
+                file: "src/auth.ts",
+                status: "modified",
+                additions: 2,
+                deletions: 1,
+              },
+            ],
     });
     return;
   }
@@ -1901,9 +1904,22 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
   }
   const revertCommitMatch = path.match(/^\/api\/session\/([^/]+)\/revert\/commit$/);
   if (revertCommitMatch && request.method === "POST") {
-    delete OPENCODE_REVERTS[revertCommitMatch[1] ?? ""];
+    const sessionID = revertCommitMatch[1] ?? "";
+    const revert = OPENCODE_REVERTS[sessionID];
+    if (revert) {
+      // Committing hides the reverted turn, matching the provider contract
+      // retry uses before resending the same prompt.
+      const messages = OPENCODE_MESSAGES[sessionID];
+      const boundary = messages?.findIndex(
+        (message) => message.id === revert.messageID,
+      );
+      if (messages && boundary !== undefined && boundary >= 0) {
+        messages.splice(boundary);
+      }
+    }
+    delete OPENCODE_REVERTS[sessionID];
     broadcastEvent("session.revert.committed", {
-      sessionID: revertCommitMatch[1],
+      sessionID,
     });
     response.writeHead(204);
     response.end();

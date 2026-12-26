@@ -46,7 +46,10 @@ afterEach(async () => {
   );
 });
 
-async function retryServer(stageFiles: unknown[]): Promise<{
+async function retryServer(
+  stageFiles: unknown[],
+  diffFiles: unknown[] = [],
+): Promise<{
   adapter: OpenCodeAdapter;
   calls: RecordedCall[];
 }> {
@@ -79,6 +82,10 @@ async function retryServer(stageFiles: unknown[]): Promise<{
           ],
           cursor: { next: null, previous: null },
         });
+        return;
+      }
+      if (url.pathname.endsWith("/diff")) {
+        json(response, 200, { data: diffFiles });
         return;
       }
       if (url.pathname.endsWith("/revert/stage")) {
@@ -995,6 +1002,55 @@ describe("OpenCodeAdapter.retryMessage", () => {
       "POST /api/session/ses_test/revert/stage",
       "DELETE /api/session/ses_test/revert",
     ]);
+  });
+
+  it("previews a rewrite with no changed files without mutating", async () => {
+    const { adapter, calls } = await retryServer([], []);
+    const preview = await adapter.retryPreview(
+      "desktop-opencode:ses_test",
+      "msg_assistant",
+      AbortSignal.timeout(5_000),
+    );
+    expect(preview).toEqual({ preservesHistory: false });
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      "GET /api/session/ses_test/message",
+      "GET /api/session/ses_test/diff",
+    ]);
+  });
+
+  it("blocks a retry in the preview when the turn changed files", async () => {
+    const files = [
+      {
+        file: "src/app.ts",
+        status: "modified",
+        additions: 1,
+        deletions: 0,
+      },
+    ];
+    const { adapter, calls } = await retryServer([], files);
+    const preview = await adapter.retryPreview(
+      "desktop-opencode:ses_test",
+      "msg_assistant",
+      AbortSignal.timeout(5_000),
+    );
+    expect(preview).toEqual({
+      preservesHistory: false,
+      blocked: {
+        message:
+          "Retry would restore 1 changed file. Use Continue or Edit & fork.",
+        files: [
+          {
+            path: "src/app.ts",
+            status: "modified",
+            additions: 1,
+            deletions: 0,
+          },
+        ],
+      },
+    });
+    expect(
+      calls.some((call) => call.path.includes("/revert")),
+    ).toBe(false);
   });
 });
 

@@ -393,6 +393,7 @@ const state = {
   undoPromptOpen: false,
   filesRestored: false,
   restoreConfirmOpen: false,
+  retryReviewID: null,
   composerMenuOpen: false,
   newSessionOpen: false,
   moveOpen: false,
@@ -1045,13 +1046,33 @@ function renderInlineAttention(item) {
       </div>`;
   }
   if (item.type === 'error') {
+    const reviewOpen = state.retryReviewID === item.id;
     return `
       <div class="inline-attention" style="border-color:color-mix(in srgb,var(--danger) 34%,var(--border))">
         <div class="label" style="color:var(--danger)">Run failed</div>
         <div class="title">${esc(item.summary)}</div>
-        <div class="attention-actions" style="margin-top:var(--space-3)">
-          <button class="btn small" data-attention-action="retry" data-attention="${esc(item.id)}">Retry</button>
-        </div>
+        ${reviewOpen ? `
+          <div class="retry-review rewrites" role="group" aria-label="Retry turn">
+            <div class="retry-review-head">
+              <span class="retry-review-title">Retry turn</span>
+              <div class="retry-review-model"><span class="retry-review-model-prefix">On</span><span class="retry-review-model-value">Claude Sonnet</span></div>
+            </div>
+            <div class="retry-review-prompt">
+              <span class="retry-review-label">Prompt</span>
+              <p>Port the hub to Rust.</p>
+            </div>
+            <p class="retry-review-effect danger" role="status">Removes the partial output from this turn.</p>
+            <p class="retry-review-hint">Continue keeps the partial work.</p>
+            <div class="retry-review-actions">
+              <button class="btn small" data-attention-action="cancel_retry" data-attention="${esc(item.id)}">Cancel</button>
+              <button class="btn small danger" data-attention-action="retry_confirm" data-attention="${esc(item.id)}">Retry on Claude Sonnet</button>
+            </div>
+          </div>
+        ` : `
+          <div class="attention-actions" style="margin-top:var(--space-3)">
+            <button class="btn small" data-attention-action="review_retry" data-attention="${esc(item.id)}">Retry turn</button>
+          </div>
+        `}
       </div>`;
   }
   return '';
@@ -1492,7 +1513,13 @@ function handleAttentionAction(action, id) {
   else if (action === 'deny') replaceAttention(item, 'Permission denied');
   else if (action === 'mark_read') replaceAttention(item, 'Marked read');
   else if (action === 'dismiss') replaceAttention(item, 'Attention dismissed');
-  else if (action === 'retry') {
+  else if (action === 'review_retry') {
+    state.retryReviewID = item.id;
+    renderApp();
+  } else if (action === 'cancel_retry') {
+    state.retryReviewID = null;
+    renderApp();
+  } else if (action === 'retry_confirm' || action === 'retry') {
     const session = sessionByRef(item.sessionRef);
     if (session) {
       session.status = 'running';
@@ -1503,6 +1530,7 @@ function handleAttentionAction(action, id) {
         streaming: true,
       });
     }
+    state.retryReviewID = null;
     replaceAttention(item, 'Retry started');
   } else {
     toast('Action recorded');

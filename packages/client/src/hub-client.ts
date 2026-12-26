@@ -64,6 +64,7 @@ import type {
   ReplyFeedbackInput,
   ReplyFeedbackPage,
   ReplyOptions,
+  RetryPreview,
   SendDelivery,
   SendInput,
   SendResult,
@@ -1415,6 +1416,12 @@ export class HubClient {
     return this.request<SendResult>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/retry`,
       { method: "POST", body: { messageId } },
+    );
+  }
+
+  async retryPreview(ref: string, messageId: string): Promise<RetryPreview> {
+    return this.request<RetryPreview>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/retry/preview?messageId=${encodeURIComponent(messageId)}`,
     );
   }
 

@@ -12,6 +12,7 @@ import type {
   BranchPoint,
   Handoff,
   Message,
+  ModelOption,
   Session,
 } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
@@ -54,7 +55,8 @@ import {
  */
 export type TranscriptActions = {
   switchBranch(point: BranchPoint, siblingId: string): void;
-  retry(messageId: string): void;
+  retry(messageId: string): void | Promise<void>;
+  retryModelChange(model: string): void;
   continueTurn(messageId: string): void;
   retryOptimistic(message: Message): void;
   discardOptimistic(message: Message): void;
@@ -82,6 +84,11 @@ export interface TranscriptTimelineProps {
   branchBusy?: string;
   canRetry: boolean;
   retryBusy?: string;
+  retryModels?: ModelOption[];
+  retryModelValue?: string;
+  retryModelLabel?: string;
+  retryModelBusy?: boolean;
+  retryModelError?: string;
   canContinue: boolean;
   continueBusy?: string;
   canEdit: boolean;
@@ -120,10 +127,23 @@ function traceTranscriptRender(): void {
     (traced.__OKTOSO_TRANSCRIPT_RENDERS__ ?? 0) + 1;
 }
 
+function retryPromptFor(
+  items: TranscriptItem[],
+  index: number,
+): Message | undefined {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const item = items[cursor];
+    if (item?.kind !== "message") continue;
+    if (item.message.role === "user") return item.message;
+  }
+  return undefined;
+}
+
 function renderTranscriptItem(
   item: TranscriptItem,
   props: TranscriptTimelineProps,
   onStepOpenChange: (ownerID: string, open: boolean) => void,
+  index: number,
 ): ReactNode {
   const { actions } = props;
   switch (item.kind) {
@@ -146,6 +166,13 @@ function renderTranscriptItem(
           canRetry={props.canRetry}
           retryBusy={props.retryBusy === item.message.id}
           onRetry={actions.retry}
+          retryPrompt={retryPromptFor(props.items, index)}
+          retryModels={props.retryModels}
+          retryModelValue={props.retryModelValue}
+          retryModelLabel={props.retryModelLabel}
+          retryModelBusy={props.retryModelBusy}
+          retryModelError={props.retryModelError}
+          onRetryModelChange={actions.retryModelChange}
           canContinue={props.canContinue}
           continueBusy={props.continueBusy === item.message.id}
           onContinue={actions.continueTurn}
@@ -990,7 +1017,12 @@ export const TranscriptTimeline = memo(function TranscriptTimeline(
             data-item-kind={item.kind}
             {...(afterDate ? { "data-after-date": "true" } : {})}
           >
-            {renderTranscriptItem(item, props, stepCallbackFor(segment.key))}
+            {renderTranscriptItem(
+              item,
+              props,
+              stepCallbackFor(segment.key),
+              segment.index,
+            )}
           </div>
         );
       })}

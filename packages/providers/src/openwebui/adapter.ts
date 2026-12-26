@@ -9,6 +9,7 @@ import type {
   ProviderCapabilities,
   ProviderHealth,
   ProviderOptions,
+  RetryPreview,
   SendInput,
   SendResult,
   Session,
@@ -648,11 +649,17 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     );
   }
 
-  async retryMessage(
+  private async retryTarget(
     ref: string,
     messageId: string,
     signal: AbortSignal,
-  ): Promise<SendResult> {
+  ): Promise<{
+    nativeID: string;
+    chat: OpenWebUIChat;
+    user: OpenWebUIMessage;
+    model: string;
+    retryFiles: unknown[];
+  }> {
     const nativeID = this.nativeID(ref);
     const chat = await this.fetchChat(nativeID, signal);
     const messages = chat.chat.history?.messages;
@@ -680,6 +687,35 @@ export class OpenWebUIAdapter implements ProviderAdapter {
     if (!model) {
       throw new ProviderError("invalid_request", "Open WebUI has no available models");
     }
+    return { nativeID, chat, user, model, retryFiles };
+  }
+
+  async retryPreview(
+    ref: string,
+    messageId: string,
+    signal: AbortSignal,
+  ): Promise<RetryPreview> {
+    try {
+      const plan = await this.retryTarget(ref, messageId, signal);
+      return { preservesHistory: true, model: plan.model };
+    } catch (error) {
+      if (error instanceof ProviderError && error.code === "invalid_request") {
+        return {
+          preservesHistory: true,
+          blocked: { message: error.message },
+        };
+      }
+      throw error;
+    }
+  }
+
+  async retryMessage(
+    ref: string,
+    messageId: string,
+    signal: AbortSignal,
+  ): Promise<SendResult> {
+    const { nativeID, chat, user, model, retryFiles } =
+      await this.retryTarget(ref, messageId, signal);
 
     const assistantID = crypto.randomUUID();
     const now = Math.floor(Date.now() / 1000);

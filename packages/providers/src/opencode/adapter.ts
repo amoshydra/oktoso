@@ -13,6 +13,7 @@ import type {
   ProviderCapabilities,
   ProviderHealth,
   ProviderOptions,
+  RetryPreview,
   SendDelivery,
   SendResult,
   Session,
@@ -626,20 +627,20 @@ export class OpenCodeAdapter implements ProviderAdapter {
   }
 
   /**
-   * Retry the latest turn on the session's current model.
+   * Resolve the failed turn's user message and the text a retry would replay.
    *
-   * OpenCode has no retry endpoint, but it can stage a revert at the user
-   * message, commit it, and accept the same prompt again. The model is read at
-   * prompt time, so switching the session model first is enough to retry on a
-   * different model. A turn that changed files is refused: reverting would
-   * restore them, and the user should choose Continue instead.
+   * Returns a provider error instead of throwing for user-facing refusals so
+   * the read-only preview can report them as a blocked reason before the
+   * owner confirms.
    */
-  async retryMessage(
+  private async retryPlan(
     ref: string,
     messageId: string,
     signal: AbortSignal,
-  ): Promise<SendResult> {
-    const nativeID = this.nativeID(ref);
+  ): Promise<
+    | { error: ProviderError }
+    | { error?: undefined; user: Message; text: string }
+  > {
     const page = await this.getMessages(ref, { limit: 100, order: "desc" }, signal);
     let index = page.data.findIndex((message) => message.id === messageId);
     let messages = page.data;
@@ -658,23 +659,29 @@ export class OpenCodeAdapter implements ProviderAdapter {
       throw new ProviderError("invalid_request", "The failed message was not found");
     }
     if (messages[index]?.role !== "assistant") {
-      throw new ProviderError(
-        "invalid_request",
-        "Retry needs the failed assistant message",
-      );
+      return {
+        error: new ProviderError(
+          "invalid_request",
+          "Retry needs the failed assistant message",
+        ),
+      };
     }
     const user = messages.slice(index + 1).find((message) => message.role === "user");
     if (!user) {
-      throw new ProviderError(
-        "invalid_request",
-        "Retry needs the user message that started the turn",
-      );
+      return {
+        error: new ProviderError(
+          "invalid_request",
+          "Retry needs the user message that started the turn",
+        ),
+      };
     }
     if (messages.slice(0, index).some((message) => message.role === "user")) {
-      throw new ProviderError(
-        "invalid_request",
-        "Only the latest turn can be retried",
-      );
+      return {
+        error: new ProviderError(
+          "invalid_request",
+          "Only the latest turn can be retried",
+        ),
+      };
     }
     const text = user.parts
       .filter((part): part is Extract<MessagePart, { type: "text" }> => part.type === "text")
@@ -682,14 +689,77 @@ export class OpenCodeAdapter implements ProviderAdapter {
       .join("\n")
       .trim();
     if (!text) {
-      throw new ProviderError("invalid_request", "The user message has no text to retry");
+      return {
+        error: new ProviderError("invalid_request", "The user message has no text to retry"),
+      };
     }
     if (user.parts.some((part) => part.type === "file")) {
-      throw new ProviderError(
-        "invalid_request",
-        "Retry with attachments is not supported. Fork the message instead.",
-      );
+      return {
+        error: new ProviderError(
+          "invalid_request",
+          "Retry with attachments is not supported. Use Edit & fork.",
+        ),
+      };
     }
+    return { user, text };
+  }
+
+  /**
+   * Read-only retry effect and preconditions.
+   *
+   * OpenCode rewrites the turn: it stages a revert at the user message,
+   * commits it, and resends the text. The preview names that consequence and
+   * reads the turn diff before the owner confirms, so changed files block the
+   * action instead of failing after the click.
+   */
+  async retryPreview(
+    ref: string,
+    messageId: string,
+    signal: AbortSignal,
+  ): Promise<RetryPreview> {
+    const plan = await this.retryPlan(ref, messageId, signal);
+    if (plan.error) {
+      return {
+        preservesHistory: false,
+        blocked: { message: plan.error.message },
+      };
+    }
+    let files: HistoryFileChange[] = [];
+    try {
+      files = await this.turnDiff(ref, plan.user.id, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    if (files.length > 0) {
+      return {
+        preservesHistory: false,
+        blocked: {
+          message: `Retry would restore ${files.length} changed file${files.length === 1 ? "" : "s"}. Use Continue or Edit & fork.`,
+          files,
+        },
+      };
+    }
+    return { preservesHistory: false };
+  }
+
+  /**
+   * Retry the latest turn on the session's current model.
+   *
+   * OpenCode has no retry endpoint, but it can stage a revert at the user
+   * message, commit it, and accept the same prompt again. The model is read at
+   * prompt time, so switching the session model first is enough to retry on a
+   * different model. A turn that changed files is refused: reverting would
+   * restore them, and the user should choose Continue instead.
+   */
+  async retryMessage(
+    ref: string,
+    messageId: string,
+    signal: AbortSignal,
+  ): Promise<SendResult> {
+    const nativeID = this.nativeID(ref);
+    const plan = await this.retryPlan(ref, messageId, signal);
+    if (plan.error) throw plan.error;
+    const { user, text } = plan;
 
     const staged = await this.request<{
       data?: { files?: unknown[] };
@@ -710,7 +780,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
       ).catch(() => undefined);
       throw new ProviderError(
         "invalid_request",
-        `Retry would restore ${changed.length} changed file(s). Use Continue instead.`,
+        `Retry would restore ${changed.length} changed file${changed.length === 1 ? "" : "s"}. Use Continue or Edit & fork.`,
       );
     }
     await this.request(

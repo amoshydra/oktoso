@@ -10,6 +10,7 @@ import type {
   ProviderHealth,
   ProviderOptions,
   ProviderRunRecord,
+  RetryPreview,
   SendInput,
   SendDelivery,
   SendResult,
@@ -226,6 +227,12 @@ export interface ProviderAdapter {
     messageId: string,
     signal: AbortSignal,
   ): Promise<SendResult>;
+  /** Read-only retry effect and preconditions, shown before confirmation. */
+  retryPreview?(
+    ref: string,
+    messageId: string,
+    signal: AbortSignal,
+  ): Promise<RetryPreview>;
   /** Current undo/redo state, including a staged (undone) turn. */
   history?(ref: string, signal: AbortSignal): Promise<SessionHistory>;
   /** Undo the latest turn. Conversation only: files are reported, not restored. */

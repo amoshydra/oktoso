@@ -159,6 +159,10 @@ export const zRetryInput = z.object({
   messageId: z.string().min(1),
 });
 
+export const zRetryPreviewQuery = z.object({
+  messageId: z.string().min(1),
+});
+
 export const zEditMessageInput = z.object({
   messageId: z.string().min(1),
   text: z.string().min(1),
@@ -203,6 +207,21 @@ export const zSessionHistory = z.object({
   prompt: zHistoryPrompt.optional(),
 });
 
+/** What a provider's retry will do, read before the owner confirms it. */
+export const zRetryPreview = z.object({
+  /** True when the previous answer stays reachable as a branch sibling. */
+  preservesHistory: z.boolean(),
+  /** Session model the retry runs on, when the provider or hub knows it. */
+  model: z.string().optional(),
+  /** Present when the retry is refused or would rewrite the old attempt. */
+  blocked: z
+    .object({
+      message: z.string(),
+      files: z.array(zHistoryFileChange).optional(),
+    })
+    .optional(),
+});
+
 export const zSendResult = z.object({
   accepted: z.boolean(),
   messageID: z.string().optional(),
@@ -244,6 +263,8 @@ export type BranchPage = z.infer<typeof zBranchPage>;
 export type BranchSwitchInput = z.infer<typeof zBranchSwitchInput>;
 export type ForkInput = z.infer<typeof zForkInput>;
 export type RetryInput = z.infer<typeof zRetryInput>;
+export type RetryPreviewQuery = z.infer<typeof zRetryPreviewQuery>;
+export type RetryPreview = z.infer<typeof zRetryPreview>;
 export type EditMessageInput = z.infer<typeof zEditMessageInput>;
 export type HistoryMode = z.infer<typeof zHistoryMode>;
 export type HistoryFileChange = z.infer<typeof zHistoryFileChange>;

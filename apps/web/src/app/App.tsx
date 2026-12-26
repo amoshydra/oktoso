@@ -275,6 +275,7 @@ import {
 } from "./app-helpers";
 import { Login } from "./LoginView";
 import { SpeechPlayer } from "./SpeechPlayer";
+import { previousUserMessage, retryPartialOutput } from "./RetryReview";
 import { useHeadphones } from "./audio-output";
 import { useAutoSpeak } from "./playback-settings";
 import {
@@ -3708,7 +3709,7 @@ function SessionDetail(props: {
   }, [loading, refreshFileRoots]);
 
   const retryMessage = async (messageId: string) => {
-    if (retryBusy) return;
+    if (retryBusy) throw new Error("A retry is already running.");
     setRetryBusy(messageId);
     setBranchError(undefined);
     try {
@@ -3719,11 +3720,9 @@ function SessionDetail(props: {
       atBottomRef.current = true;
       setAtBottom(true);
     } catch (reason) {
-      setBranchError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to retry the message.",
-      );
+      throw reason instanceof Error
+        ? reason
+        : new Error("Unable to retry the message.");
     } finally {
       setRetryBusy(undefined);
     }
@@ -5354,7 +5353,11 @@ function SessionDetail(props: {
   }, [session, olderCursor, loadingOlder, loadOlder]);
 
   const agents = selectionOptions?.agents ?? [];
-  const models = selectionOptions?.models ?? [];
+  const retryModels = useMemo(
+    () => selectionOptions?.models ?? [],
+    [selectionOptions],
+  );
+  const models = retryModels;
   // How full the window is comes from the newest turn's own usage, not from
   // the session total: the session total is spend, this is capacity.
   const modelLimits = useMemo(() => contextLimits(models), [models]);
@@ -5523,6 +5526,10 @@ function SessionDetail(props: {
     }
     return undefined;
   }, [messages]);
+  const errorRetryPrompt = useMemo(
+    () => (errorMessage ? previousUserMessage(messages, errorMessage.id) : undefined),
+    [messages, errorMessage],
+  );
   const providerError = errorMessage?.metadata?.error;
   const attentionDetail =
     errorAttention && providerError ? providerErrorMessage(providerError) : undefined;
@@ -5677,7 +5684,20 @@ function SessionDetail(props: {
   // re-create the timeline's props and rebuild every row.
   const transcriptActions = useStableHandlers<TranscriptActions>({
     switchBranch: (point, siblingId) => void switchBranch(point, siblingId),
-    retry: (messageId) => void retryMessage(messageId),
+    retry: (messageId) => retryMessage(messageId),
+    retryModelChange: (model) => {
+      if (selectionSaving) return;
+      const nextVariants =
+        retryModels.find((option) => option.id === model)?.variants ?? [];
+      const nextVariant = nextVariants.some(
+        (variant) => variant.id === variantValue,
+      )
+        ? variantValue
+        : "";
+      setModelValue(model);
+      setVariantValue(nextVariant);
+      void applySelection({ model: composeModel(model, nextVariant) });
+    },
     continueTurn: (messageId) => void continueTurn(messageId),
     retryOptimistic: (message) => void retryOptimistic(message),
     discardOptimistic: (message) => discardOptimistic(message),
@@ -6084,11 +6104,14 @@ function SessionDetail(props: {
                   branches={branches}
                   branchBusy={branchBusy}
                   canRetry={
-                    Boolean(sessionProvider?.capabilities.retry) &&
-                    !selectionSaving &&
-                    !readOnly
+                    Boolean(sessionProvider?.capabilities.retry) && !readOnly
                   }
                   retryBusy={retryBusy}
+                  retryModels={retryModels}
+                  retryModelValue={modelValue}
+                  retryModelLabel={selectedModelLabel}
+                  retryModelBusy={selectionSaving}
+                  retryModelError={selectionError}
                   canContinue={
                     Boolean(sessionProvider?.capabilities.send) && !readOnly
                   }
@@ -6146,11 +6169,35 @@ function SessionDetail(props: {
                           item.type === "error" &&
                           errorMessage &&
                           sessionProvider?.capabilities.retry &&
-                          !selectionSaving
-                            ? () => void retryMessage(errorMessage.id)
+                          !readOnly
+                            ? () => retryMessage(errorMessage.id)
                             : undefined
                         }
                         retryBusy={retryBusy === errorMessage?.id}
+                        retryReview={
+                          item.type === "error" &&
+                          errorMessage &&
+                          sessionProvider?.capabilities.retry &&
+                          !readOnly
+                            ? {
+                                messageId: errorMessage.id,
+                                prompt: errorRetryPrompt,
+                                failedModel: errorMessage.usage?.model,
+                                partial: retryPartialOutput(errorMessage),
+                                model: {
+                                  value: modelValue,
+                                  label: selectedModelLabel || modelValue,
+                                  choices: retryModels,
+                                  busy: selectionSaving,
+                                  error: selectionError,
+                                  onChange: (model: string) =>
+                                    transcriptActions.retryModelChange(model),
+                                },
+                                canEdit,
+                                onEdit: (message: Message) => beginEdit(message),
+                              }
+                            : undefined
+                        }
                         onContinue={
                           item.type === "error" &&
                           errorMessage &&

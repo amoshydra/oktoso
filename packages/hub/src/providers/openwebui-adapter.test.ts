@@ -229,6 +229,30 @@ describe("OpenWebUIAdapter", () => {
     ]);
   });
 
+  it("previews a retry as a preserving sibling", async () => {
+    const { adapter } = await createAdapter();
+    const signal = AbortSignal.timeout(5_000);
+    const preview = await adapter.retryPreview(
+      "openwebui:chat_fake_branches",
+      "branch-assistant-2",
+      signal,
+    );
+    expect(preview).toEqual({
+      preservesHistory: true,
+      model: "fake-model",
+    });
+
+    const blocked = await adapter.retryPreview(
+      "openwebui:chat_fake_branches",
+      "branch-user",
+      signal,
+    );
+    expect(blocked).toEqual({
+      preservesHistory: true,
+      blocked: { message: "Retry needs an assistant message" },
+    });
+  });
+
   it("retries an assistant message as a new sibling", async () => {
     const { adapter } = await createAdapter();
     const ref = "openwebui:chat_fake_branches";

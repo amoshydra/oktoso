@@ -692,6 +692,12 @@ describe("HubClient.attachments and branches", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
+      if (String(input).endsWith("/retry/preview?messageId=msg_b")) {
+        return new Response(JSON.stringify({ preservesHistory: false }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
       return new Response(JSON.stringify({ accepted: true }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -724,14 +730,24 @@ describe("HubClient.attachments and branches", () => {
       messageId: "msg_b",
     });
 
+    const preview = await hub.retryPreview(
+      "desktop-opencode:ses_auth",
+      "msg_b",
+    );
+    expect(preview).toEqual({ preservesHistory: false });
+    expect(calls[3]?.url).toBe(
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/retry/preview?messageId=msg_b",
+    );
+    expect(calls[3]?.init?.method ?? "GET").toBe("GET");
+
     const child = await hub.forkSession("desktop-opencode:ses_auth", {
       before: "msg_answer",
     });
     expect(child.ref).toBe("desktop-opencode:ses_child");
-    expect(calls[3]?.url).toBe(
+    expect(calls[4]?.url).toBe(
       "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/fork",
     );
-    expect(JSON.parse(String(calls[3]?.init?.body))).toEqual({
+    expect(JSON.parse(String(calls[4]?.init?.body))).toEqual({
       before: "msg_answer",
     });
   });

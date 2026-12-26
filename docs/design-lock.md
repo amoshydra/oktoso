@@ -3148,3 +3148,41 @@ of re-proposing it, and backfills that fingerprint for legacy cancelled replies
 on the next scan. The phone relay panel wraps long unbroken messages at 320px.
 No new type role, spacing step, radius, glyph, route, or navigation model was
 added.
+
+## Retry review (2026-12-25)
+
+Turn retry is review-then-confirm, not a one-click write. Every web retry
+surface — the assistant error card, the inline error attention card, and the
+completed reply's `Regenerate` action — opens one inline `.retry-review` panel
+in place. The transcript and error stay visible; `Cancel` is focused first and
+Escape closes the panel and returns focus to the trigger.
+
+The review shows the preceding user prompt clamped to two lines with
+`Show full prompt`, attachment names, `On <model>` with the model picker when
+the provider exposes options, `Failed on <old>` when the failed attempt used a
+different model, and a capability-aware history effect. Providers with
+branches (Open WebUI) say the current answer stays in the branch history and
+keep the confirm primary. Rewriting providers (OpenCode) use the danger tone
+and say the message and error are removed and resent. A mid-run failure with
+partial output on a rewriting provider says partial output is removed, makes
+Continue primary, and states `Continue keeps the partial work.` A blocked
+retry lists the changed files, disables the confirm, and offers `Edit & fork`.
+
+The preview comes from the read-only `GET /api/v1/sessions/{ref}/retry/preview`
+route; it never stages a revert, adds a sibling, or starts a run. Providers
+report `preservesHistory`, an optional resolved `model`, and a `blocked`
+reason with files when applicable. While the request is in flight the buttons
+disable and the confirm reads `Retrying…`; hub/provider failures render inline
+in the panel without removing the failed turn, and only success refreshes the
+transcript. The model picker saves through the existing session-selection
+path and holds the confirm disabled until the change settles.
+
+On G2, `Turn failed` lists `Retry…` and `Back`. `Retry…` opens `RETRY TURN`
+with `On <model>` and `Removes failed turn` or `Keeps old answer`; its rows
+are `Cancel` first and `Retry`, and a blocked or unreadable preview shows the
+reason with `Cancel` only. The failure screen never retries directly.
+
+No new type role, spacing step, radius, color token, glyph, or navigation
+route was added; the review reuses the existing card/control grammar and 32px
+desktop / 44px mobile button targets. The prototype's inline error card mirrors
+the review before retry.

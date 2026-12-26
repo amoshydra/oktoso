@@ -8861,3 +8861,224 @@ describe("delete session from details", () => {
       .toBe(0);
   });
 });
+
+describe("turn retry review", () => {
+  it("reviews a failed turn before retrying and lets the model change first", async () => {
+    const attentionRoute = /\/api\/v1\/attention(?:\?|$)/;
+    await page!.route(attentionRoute, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: [] }),
+      });
+    });
+    await page!.route(
+      /\/api\/v1\/providers\/desktop-opencode\/options$/,
+      async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as {
+          models: Array<{ id: string; label: string; provider?: string }>;
+        };
+        await route.fulfill({
+          response,
+          json: {
+            ...body,
+            models: [
+              ...body.models,
+              {
+                id: "commandcode/deepseek-v4.1-flash",
+                label: "DeepSeek V4.1 Flash",
+                provider: "commandcode",
+              },
+            ],
+          },
+        });
+      },
+    );
+    let previewMessageId = "";
+    let retryPosts = 0;
+    await page!.route(
+      /\/api\/v1\/sessions\/[^/]+\/retry\/preview\?.*$/,
+      async (route) => {
+        previewMessageId =
+          new URL(route.request().url()).searchParams.get("messageId") ?? "";
+        await route.continue();
+      },
+    );
+    await page!.route(/\/api\/v1\/sessions\/[^/]+\/retry$/, async (route) => {
+      retryPosts += 1;
+      await route.continue();
+    });
+
+    await openSession("Port hub to Rust");
+    const errorCard = page!.locator(".message-error");
+    await errorCard.waitFor({ timeout: 15_000 });
+    await errorCard.getByRole("button", { name: "Retry turn" }).click();
+
+    const panel = page!.locator(".retry-review");
+    await panel.waitFor({ timeout: 5_000 });
+    await expect.poll(() => previewMessageId).toBe("msg_rust_error");
+    expect(retryPosts).toBe(0);
+    expect(await panel.locator(".retry-review-prompt").innerText()).toContain(
+      "Port the hub to Rust.",
+    );
+    expect(await panel.locator(".retry-review-model").innerText()).toContain(
+      "Claude Sonnet",
+    );
+    await expect
+      .poll(() => panel.locator(".retry-review-effect").innerText())
+      .toContain("Removes the partial output from this turn.");
+    expect(await panel.innerText()).toContain("Continue keeps the partial work.");
+    for (const theme of ["dark", "light"]) {
+      await page!.evaluate((next) => {
+        document.documentElement.dataset.theme = next;
+      }, theme);
+      for (const width of [1440, 1024, 390, 320]) {
+        await page!.setViewportSize({ width, height: 900 });
+        await page!.waitForTimeout(40);
+        const geometry = await page!.evaluate(() => {
+          const node = document.querySelector<HTMLElement>(".retry-review");
+          if (!node) return undefined;
+          const rect = node.getBoundingClientRect();
+          return {
+            overflow:
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+            panelOverflow: node.scrollWidth - node.clientWidth,
+            left: rect.left,
+            right: rect.right,
+            viewport: window.innerWidth,
+            buttonHeights: Array.from(
+              node.querySelectorAll<HTMLElement>(".retry-review-actions .btn"),
+            ).map((button) => Math.round(button.getBoundingClientRect().height)),
+          };
+        });
+        expect(geometry, `${theme} ${width}`).toBeDefined();
+        expect(geometry!.overflow, `${theme} ${width}`).toBeLessThanOrEqual(0);
+        expect(geometry!.panelOverflow, `${theme} ${width}`).toBeLessThanOrEqual(0);
+        expect(geometry!.left).toBeGreaterThanOrEqual(0);
+        expect(geometry!.right).toBeLessThanOrEqual(geometry!.viewport + 1);
+        if (width <= 760) {
+          expect(
+            geometry!.buttonHeights.every((height) => height >= 44),
+            `${theme} ${width}`,
+          ).toBe(true);
+        }
+      }
+    }
+    await page!.evaluate(() => {
+      document.documentElement.dataset.theme = "dark";
+    });
+    await page!.setViewportSize({ width: 1280, height: 900 });
+    expect(
+      await page!.evaluate(() => document.activeElement?.textContent?.trim()),
+    ).toBe("Cancel");
+    const continueButton = panel.getByRole("button", {
+      name: "Continue",
+      exact: true,
+    });
+    expect(await continueButton.getAttribute("class")).toContain("primary");
+    const retryButton = panel.getByRole("button", { name: /^Retry on / });
+    await expect.poll(() => retryButton.isDisabled()).toBe(false);
+    expect(await retryButton.getAttribute("class")).toContain("danger");
+
+    await panel
+      .getByRole("combobox", { name: "Retry model" })
+      .selectOption({ label: "DeepSeek V4.1 Flash" });
+    await expect
+      .poll(() => panel.getByRole("button", { name: /^Retry on / }).innerText())
+      .toContain("DeepSeek V4.1 Flash");
+
+    await page!.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await expect
+      .poll(() =>
+        page!.evaluate(() => document.activeElement?.textContent?.trim()),
+      )
+      .toBe("Retry turn");
+
+    await errorCard.getByRole("button", { name: "Retry turn" }).click();
+    await panel.waitFor({ timeout: 5_000 });
+    const confirm = panel.getByRole("button", {
+      name: "Retry on DeepSeek V4.1 Flash",
+    });
+    await expect.poll(() => confirm.isDisabled()).toBe(false);
+    await confirm.click();
+    await expect.poll(() => retryPosts).toBeGreaterThan(0);
+    await page!
+      .getByText("Fake reply: Port the hub to Rust.")
+      .waitFor({ timeout: 15_000 });
+    await errorCard.waitFor({ state: "hidden", timeout: 15_000 });
+    await panel.waitFor({ state: "hidden" });
+  });
+
+  it("blocks regenerate on a changed-file turn and offers Edit & fork", async () => {
+    let retryPosts = 0;
+    await page!.route(/\/api\/v1\/sessions\/[^/]+\/retry$/, async (route) => {
+      retryPosts += 1;
+      await route.continue();
+    });
+
+    await openSession("Fix auth race in gateway");
+    const lastAnswer = page!.locator(".chat-message.assistant").last();
+    const regenerate = lastAnswer.getByRole("button", { name: "Regenerate" });
+    await regenerate.waitFor({ timeout: 15_000 });
+    await regenerate.click();
+
+    const panel = page!.locator(".retry-review");
+    await panel.waitFor({ timeout: 5_000 });
+    await expect
+      .poll(() => panel.innerText())
+      .toContain("Retry would restore 1 changed file");
+    expect(await panel.innerText()).toContain("src/auth.ts");
+    const retryButton = panel.getByRole("button", {
+      name: /^Regenerate on /,
+    });
+    expect(await retryButton.isDisabled()).toBe(true);
+    expect(retryPosts).toBe(0);
+
+    await panel.getByRole("button", { name: "Edit & fork" }).click();
+    await page!
+      .locator(".chat-message.user .message-edit")
+      .waitFor({ timeout: 5_000 });
+    expect(retryPosts).toBe(0);
+  });
+
+  it("retries an Open WebUI branch as a new sibling without calling it a replacement", async () => {
+    await openSession("Fake Open WebUI branches");
+    const lastAnswer = page!.locator(".chat-message.assistant").last();
+    const regenerate = lastAnswer.getByRole("button", { name: "Regenerate" });
+    await regenerate.waitFor({ timeout: 15_000 });
+    await regenerate.click();
+
+    const panel = page!.locator(".retry-review");
+    await panel.waitFor({ timeout: 5_000 });
+    await expect
+      .poll(() => panel.innerText())
+      .toContain(
+        "Adds a new answer. The current answer stays in the branch history.",
+      );
+    expect(await panel.innerText()).not.toContain("Replaces the current answer");
+    const retryButton = panel.getByRole("button", {
+      name: "Regenerate on Fake Model",
+    });
+    await expect.poll(() => retryButton.isDisabled()).toBe(false);
+    expect(await retryButton.getAttribute("class")).toContain("primary");
+    expect(await retryButton.getAttribute("class")).not.toContain("danger");
+    await retryButton.click();
+    await panel.waitFor({ state: "hidden", timeout: 15_000 });
+    await page!
+      .getByText("Fake Open WebUI reply: Continue alternative two.")
+      .waitFor({ timeout: 15_000 });
+    await expect
+      .poll(() => page!.locator(".message-branch-count").last().innerText())
+      .toContain("2 / 2");
+    // The previous answer still exists on the other branch.
+    await page!
+      .locator(".message-branch")
+      .last()
+      .getByRole("button", { name: "Previous response" })
+      .click();
+    await page!.getByText("Answer two.").waitFor({ timeout: 15_000 });
+  });
+});

@@ -3404,6 +3404,16 @@ describe("chat attachments and branches", () => {
     const path =
       "/api/v1/sessions/fake-openwebui%3Achat_fake_branches";
 
+    const preview = await app.request(
+      `${path}/retry/preview?messageId=branch-assistant-2`,
+      { headers },
+    );
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toEqual({
+      preservesHistory: true,
+      model: "fake-model",
+    });
+
     const retried = await app.request(`${path}/retry`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -3416,6 +3426,41 @@ describe("chat attachments and branches", () => {
     expect(await branches.json()).toMatchObject({
       data: [{ index: 2, count: 3 }],
     });
+  });
+
+  it("previews an OpenCode retry rewrite and blocks changed files", async () => {
+    const { app, sessions } = await createTestApp();
+    await sessions.refresh();
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const allowed = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_rust/retry/preview?messageId=msg_rust_error",
+      { headers },
+    );
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({
+      preservesHistory: false,
+      model: "commandcode/claude-sonnet",
+    });
+
+    const blocked = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_auth/retry/preview?messageId=msg_auth_answer",
+      { headers },
+    );
+    expect(blocked.status).toBe(200);
+    expect(await blocked.json()).toMatchObject({
+      preservesHistory: false,
+      blocked: {
+        message: /1 changed file/,
+        files: [{ path: "src/auth.ts", status: "modified" }],
+      },
+    });
+
+    const missing = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_rust/retry/preview",
+      { headers },
+    );
+    expect(missing.status).toBe(400);
   });
 
   it("forks an OpenCode session before a message", async () => {

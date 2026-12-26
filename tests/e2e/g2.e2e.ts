@@ -1589,11 +1589,55 @@ describe("G2 hosted app", () => {
 
     await tapRowMatching(/Failure/);
     await previewMatches(/TURN FAILED/);
+    expect(await listLabels()).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Retry…"),
+        expect.stringContaining("Back"),
+      ]),
+    );
+
+    // Retry opens a confirmation with the model and effect before running.
+    await tapRowMatching(/^Retry…$/);
+    const confirm = await previewMatches(/RETRY TURN/);
+    expect(confirm).toContain("On commandcode/claude-sonnet");
+    expect(confirm).toContain("Removes failed turn");
+    expect(await listLabels()).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Cancel"),
+        expect.stringContaining("Retry"),
+      ]),
+    );
+    await tapRowMatching(/^Cancel$/);
+    await previewMatches(/TURN FAILED/);
 
     await doubleTap();
     await previewMatches(/ANSWER/);
     // Back acknowledges the turn failure, so the Failure row is gone.
     expect(await listLabels()).toContain("› Speak answer");
+  });
+
+  it("retries a failed turn only after confirming on the glass", async () => {
+    let retryCalls = 0;
+    await requirePage().route("**/api/v1/sessions/*/retry", async (route) => {
+      retryCalls += 1;
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+    await openAncientSession(/Port hub to Rust/);
+    await previewMatches(/\? Answer/);
+    await textTap();
+    await previewMatches(/ANSWER/);
+    await tapRowMatching(/Failure/);
+    await previewMatches(/TURN FAILED/);
+    await tapRowMatching(/^Retry…$/);
+    await previewMatches(/RETRY TURN/);
+    expect(retryCalls).toBe(0);
+    await tapRowMatching(/^Retry$/);
+    await expect.poll(() => retryCalls).toBe(1);
+    await previewMatches(/\? Answer/);
   });
 
   it("keeps action rows stripped after the cursor moves", async () => {

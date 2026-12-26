@@ -208,7 +208,7 @@ An action belongs to a message and is capability-gated:
 | Action | Scope | Provider-neutral? |
 |---|---|---|
 | Copy | Any assistant message with text | Yes |
-| Retry | Assistant reply with a regenerate path | No; needs provider support |
+| Retry turn / Regenerate | Assistant reply with a regenerate path | No; needs provider support, always opens the retry review |
 | Edit | User message with a fork or user-sibling path | No; OpenCode uses edit-and-fork, Open WebUI uses an in-chat user sibling |
 | Feedback | Assistant reply | Provider-specific; opt-in |
 
@@ -360,9 +360,22 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   active sibling. Open WebUI moves `history.currentId` to the selected
   sibling's deepest descendant.
 
+`GET /api/v1/sessions/{ref}/retry/preview?messageId=…`
+
+- Read-only retry effect and preconditions shown before the owner confirms.
+- Returns `{ preservesHistory, model?, blocked? }`: `true` when the previous
+  answer stays reachable as a branch sibling (Open WebUI), `false` when the
+  provider rewrites the turn (OpenCode). `blocked` carries a message and, for
+  changed-file turns, the file list from the provider's read-only diff. The
+  hub fills `model` from the session when the adapter leaves it implicit.
+- Never stages a revert, creates a sibling, or starts a run.
+- Providers without `retry` or `retryPreview` return a capability error.
+
 `POST /api/v1/sessions/{ref}/retry`
 
 - Body: `{ messageId }` of an assistant message.
+- The web and G2 clients open a review before calling this route; the route
+  itself only accepts the confirmed write.
 - Open WebUI creates a new assistant sibling under the same user message,
   switches `history.currentId` to it, and runs the completion from the user
   prompt. The branch picker exposes the old and new answers.
@@ -370,8 +383,8 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   replays the same text on the current model. It refuses a turn that changed
   files, a turn with attachments, or an older turn; those use Continue or Edit &
   fork instead. The filesystem restore comes from OpenCode's revert snapshot.
-- Providers without `retry` return a capability error. The UI hides Retry turn;
-  Continue and Edit & fork stay available.
+- Providers without `retry` return a capability error. The UI hides Retry turn
+  and Regenerate; Continue and Edit & fork stay available.
 
 `GET /api/v1/sessions/{ref}/history`
 
@@ -592,8 +605,10 @@ Assistant retrieval (internal to the hub; no public route)
 
 - Open WebUI branch points show the active sibling index and count under the
   active assistant message.- Switching a branch replaces the visible path and updates the picker.
-- Retry creates a new assistant sibling, keeps the old answer reachable, and
-  updates the picker count.
+- Retry/Regenerate opens an inline review showing the prompt, model picker,
+  history effect, and any blocking files before the write. Confirming Open
+  WebUI retry creates a new assistant sibling, keeps the old answer reachable,
+  and updates the picker count; OpenCode confirms a rewrite in the danger tone.
 - OpenCode `Fork session` creates a child session and opens it; the child links
   back to the parent.
 - A provider without branch/fork/retry support hides or rejects the action.
@@ -603,9 +618,10 @@ Assistant retrieval (internal to the hub; no public route)
 - The optimistic user message appears before the POST settles.
 - A failed send shows Retry and Discard; Retry uses the same idempotency key.
 - An assistant error card shows the provider message and **Retry turn** /
-  **Continue** when the provider supports them. Retry reuses the failed turn's
-  user message; Continue appends a new turn and keeps partial work. The card
-  does not add its own advice; the provider message carries the reset time.
+  **Continue** when the provider supports them. Retry turn opens the review
+  first; confirming reuses the failed turn's user message on the chosen model.
+  Continue appends a new turn and keeps partial work. The card does not add its
+  own advice; the provider message carries the reset time.
 - A successful send shows one user message after reconciliation.
 - Edit & fork opens the new session with the edited text in the draft and does
   not present the fork as an in-chat branch.

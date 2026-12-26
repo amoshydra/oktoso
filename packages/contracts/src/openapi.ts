@@ -116,6 +116,8 @@ import {
   zHistoryMode,
   zHistoryPrompt,
   zRetryInput,
+  zRetryPreview,
+  zRetryPreviewQuery,
   zEditMessageInput,
   zSessionHistory,
 } from "./index";
@@ -320,6 +322,11 @@ const BranchSwitchInputSchema = registry.register(
 );
 const ForkInputSchema = registry.register("ForkInput", zForkInput);
 const RetryInputSchema = registry.register("RetryInput", zRetryInput);
+const RetryPreviewQuerySchema = registry.register(
+  "RetryPreviewQuery",
+  zRetryPreviewQuery,
+);
+const RetryPreviewSchema = registry.register("RetryPreview", zRetryPreview);
 const EditMessageInputSchema = registry.register(
   "EditMessageInput",
   zEditMessageInput,
@@ -1086,10 +1093,32 @@ registry.registerPath({
 });
 
 registry.registerPath({
+  method: "get",
+  path: "/api/v1/sessions/{ref}/retry/preview",
+  tags: ["sessions"],
+  summary: "Preview what retrying an assistant message will do",
+  description:
+    "Read-only. Reports whether the provider keeps the previous answer reachable, the model the retry will run on, and any reason retry is refused before the owner confirms.",
+  request: {
+    params,
+    query: RetryPreviewQuerySchema,
+  },
+  responses: {
+    200: { description: "Retry preview", content: json(RetryPreviewSchema) },
+    400: errorResponse("Invalid retry target"),
+    404: errorResponse("Session or message not found"),
+    501: errorResponse("Provider does not support retry"),
+    502: errorResponse("Provider failure"),
+  },
+});
+
+registry.registerPath({
   method: "post",
   path: "/api/v1/sessions/{ref}/retry",
   tags: ["sessions"],
-  summary: "Retry an assistant message as a new sibling",
+  summary: "Retry an assistant message as a new sibling or rewritten turn",
+  description:
+    "Providers that support branches add a new assistant sibling and keep the old answer reachable. Providers without branches (OpenCode) remove the failed turn and resend its text; changed-file turns are refused. Preview the effect first with GET /retry/preview.",
   request: {
     params,
     body: { content: json(RetryInputSchema), required: true },

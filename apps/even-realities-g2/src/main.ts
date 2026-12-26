@@ -23,6 +23,7 @@ import type {
   PendingQuestionSummary,
   QuestionPrompt,
   ReplyOption,
+  RetryPreview,
   SendAnswer,
   SendInput,
   Session,
@@ -223,7 +224,8 @@ type Screen =
   | "legend"
   | "settings"
   | "interrupt-confirm"
-  | "turn-failed";
+  | "turn-failed"
+  | "turn-retry";
 
 interface AppState {
   screen: Screen;
@@ -241,6 +243,10 @@ interface AppState {
   sessionParentRef?: string;
   sessionStatus?: Session["status"];
   sessionDirectory?: string;
+  sessionModel?: string;
+  turnRetryPreview?: RetryPreview;
+  turnRetryLoading: boolean;
+  turnRetryError?: string;
   chatMessages: Message[];
   chatLines: string[];
   chatLineMessages: number[];
@@ -394,6 +400,7 @@ const state: AppState = {
   voiceReturnScreen: "chat",
   interruptReturnScreen: "chat",
   turnFailureReturnScreen: "chat",
+  turnRetryLoading: false,
   streamStatus: "connecting",
   settingsBusy: false,
 };
@@ -2032,6 +2039,10 @@ function clearCurrentSession(): void {
   state.sessionParentRef = undefined;
   state.sessionStatus = undefined;
   state.sessionDirectory = undefined;
+  state.sessionModel = undefined;
+  state.turnRetryPreview = undefined;
+  state.turnRetryLoading = false;
+  state.turnRetryError = undefined;
   endChatImageOverlay();
   state.chatMessages = [];
   state.chatLines = [];
@@ -2426,10 +2437,52 @@ function openTurnFailure(returnScreen: Screen = "chat"): void {
   render();
 }
 
+let turnRetrySequence = 0;
+
+async function openTurnRetry(): Promise<void> {
+  const failure = turnFailure();
+  if (!client || !state.sessionRef || !failure) return;
+  const ref = state.sessionRef;
+  const token = ++turnRetrySequence;
+  state.turnRetryPreview = undefined;
+  state.turnRetryLoading = true;
+  state.turnRetryError = undefined;
+  state.screen = "turn-retry";
+  render();
+  try {
+    const preview = await client.retryPreview(ref, failure.id);
+    if (
+      token !== turnRetrySequence ||
+      state.screen !== "turn-retry" ||
+      state.sessionRef !== ref
+    ) {
+      return;
+    }
+    state.turnRetryPreview = preview;
+    state.turnRetryLoading = false;
+    render();
+  } catch (error) {
+    if (
+      token !== turnRetrySequence ||
+      state.screen !== "turn-retry" ||
+      state.sessionRef !== ref
+    ) {
+      return;
+    }
+    state.turnRetryLoading = false;
+    state.turnRetryError = failureMessage(error);
+    render();
+  }
+}
+
 async function retryTurn(): Promise<void> {
   const failure = turnFailure();
   if (!client || !state.sessionRef || !failure) return;
   const ref = state.sessionRef;
+  turnRetrySequence += 1;
+  state.turnRetryPreview = undefined;
+  state.turnRetryLoading = false;
+  state.turnRetryError = undefined;
   state.turnFailureReturnScreen = "chat";
   state.screen = "chat";
   render();
@@ -3117,6 +3170,10 @@ async function openChat(
   state.sessionParentRef = undefined;
   state.sessionStatus = undefined;
   state.sessionDirectory = undefined;
+  state.sessionModel = undefined;
+  state.turnRetryPreview = undefined;
+  state.turnRetryLoading = false;
+  state.turnRetryError = undefined;
   endChatImageOverlay();
   if (!phoneComposePinned) {
     phoneComposeRef = ref;
@@ -3190,8 +3247,15 @@ async function openChat(
       state.sessionParentRef = session.parentRef;
       state.sessionStatus = session.status;
       state.sessionDirectory = session.directory;
+      state.sessionModel = session.model;
       persistCurrent();
-      if (state.screen === "chat") render();
+      if (
+        state.screen === "chat" ||
+        state.screen === "turn-failed" ||
+        state.screen === "turn-retry"
+      ) {
+        render();
+      }
     })
     .catch(() => undefined);
   const questionLoaded = loadQuestion(ref);
@@ -6036,6 +6100,15 @@ function back(): void {
     render();
     return;
   }
+  if (state.screen === "turn-retry") {
+    turnRetrySequence += 1;
+    state.turnRetryPreview = undefined;
+    state.turnRetryLoading = false;
+    state.turnRetryError = undefined;
+    state.screen = "turn-failed";
+    render();
+    return;
+  }
   if (state.screen === "turn-failed") {
     dismissTurnFailure();
     return;
@@ -6219,8 +6292,20 @@ function handleListClick(index: number): void {
       break;
     }
     case "turn-failed": {
-      if (index === 0) void retryTurn();
+      if (index === 0) void openTurnRetry();
       else dismissTurnFailure();
+      break;
+    }
+    case "turn-retry": {
+      if (index === 0) back();
+      else if (
+        index === 1 &&
+        state.turnRetryPreview &&
+        !state.turnRetryPreview.blocked &&
+        !state.turnRetryError
+      ) {
+        void retryTurn();
+      }
       break;
     }
     case "settings": {
@@ -6950,6 +7035,42 @@ function render(): void {
     }
     return;
   }
+  if (state.screen === "turn-retry") {
+    if (!turnFailure()) {
+      state.screen = "chat";
+      render();
+      return;
+    }
+    const model =
+      state.turnRetryPreview?.model ?? state.sessionModel ?? "current model";
+    let body: string;
+    let items = ["Cancel"];
+    if (state.turnRetryLoading) {
+      body = `On ${clampLine(model, 40)}\nChecking what retry will do…`;
+    } else if (state.turnRetryError) {
+      body = wrapText(
+        `Unable to check retry: ${state.turnRetryError}`,
+        54,
+        2,
+      ).join("\n");
+    } else if (!state.turnRetryPreview) {
+      body = "Retry is unavailable.";
+    } else if (state.turnRetryPreview.blocked) {
+      body = wrapText(state.turnRetryPreview.blocked.message, 54, 2).join("\n");
+    } else {
+      body = `On ${clampLine(model, 40)}\n${
+        state.turnRetryPreview.preservesHistory
+          ? "Keeps old answer"
+          : "Removes failed turn"
+      }`;
+      items = ["Cancel", "Retry"];
+    }
+    const footer = "Tap choose   Back ×2";
+    if (setPreview("RETRY TURN", body, footer, items)) {
+      void showPage(listPage("RETRY TURN", items, footer, body));
+    }
+    return;
+  }
   if (state.screen === "turn-failed") {
     const failure = turnFailure();
     if (!failure) {
@@ -6958,7 +7079,7 @@ function render(): void {
       return;
     }
     const body = wrapText(failure.message, 54, 2).join("\n");
-    const items = ["Retry", "Back"];
+    const items = ["Retry…", "Back"];
     const footer = "Tap choose   Back ×2";
     if (setPreview("TURN FAILED", body, footer, items)) {
       void showPage(listPage("TURN FAILED", items, footer, body));

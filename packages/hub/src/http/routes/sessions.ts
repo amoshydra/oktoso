@@ -9,6 +9,7 @@ import {
   zMessagesQuery,
   zReplyMode,
   zRetryInput,
+  zRetryPreviewQuery,
   zSendInput,
   zSessionListQuery,
   zSessionMoveInput,
@@ -211,6 +212,20 @@ export function registerSessionRoutes(
     const ref = c.req.param("ref");
     await sessions.switchBranch(ref, parsed.data.siblingId);
     return c.json({ accepted: true });
+  });
+
+  app.get("/api/v1/sessions/:ref/retry/preview", async (c) => {
+    const parsed = zRetryPreviewQuery.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw badRequest("Invalid retry preview query", {
+        issues: parsed.error.issues,
+      });
+    }
+    const preview = await sessions.retryPreview(
+      c.req.param("ref"),
+      parsed.data.messageId,
+    );
+    return c.json(preview);
   });
 
   app.post("/api/v1/sessions/:ref/retry", async (c) => {

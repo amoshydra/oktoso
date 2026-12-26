@@ -6525,6 +6525,52 @@ components:
           minLength: 1
       required:
         - messageId
+    RetryPreviewQuery:
+      type: object
+      properties:
+        messageId:
+          type: string
+          minLength: 1
+      required:
+        - messageId
+    RetryPreview:
+      type: object
+      properties:
+        preservesHistory:
+          type: boolean
+        model:
+          type: string
+        blocked:
+          type: object
+          properties:
+            message:
+              type: string
+            files:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - added
+                      - deleted
+                      - modified
+                  additions:
+                    type: integer
+                    minimum: 0
+                  deletions:
+                    type: integer
+                    minimum: 0
+                required:
+                  - path
+                  - status
+          required:
+            - message
+      required:
+        - preservesHistory
     EditMessageInput:
       type: object
       properties:
@@ -10158,11 +10204,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/retry/preview:
+    get:
+      tags:
+        - sessions
+      summary: Preview what retrying an assistant message will do
+      description: Read-only. Reports whether the provider keeps the previous answer reachable, the model the retry will run on, and any reason retry is refused before the owner confirms.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+        - schema:
+            type: string
+            minLength: 1
+          required: true
+          name: messageId
+          in: query
+      responses:
+        "200":
+          description: Retry preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetryPreview"
+        "400":
+          description: Invalid retry target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Session or message not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: Provider does not support retry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/sessions/{ref}/retry:
     post:
       tags:
         - sessions
-      summary: Retry an assistant message as a new sibling
+      summary: Retry an assistant message as a new sibling or rewritten turn
+      description: Providers that support branches add a new assistant sibling and keep the old answer reachable. Providers without branches (OpenCode) remove the failed turn and resend its text; changed-file turns are refused. Preview the effect first with GET /retry/preview.
       parameters:
         - schema:
             type: string

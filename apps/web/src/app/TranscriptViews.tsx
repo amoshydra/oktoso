@@ -12,6 +12,7 @@ import type {
   Handoff,
   Message,
   MessagePart,
+  ModelOption,
   Provider,
   Session,
   SessionLineage,
@@ -52,6 +53,11 @@ import { Icon } from "./Icon";
 import { buildLineageTree, type LineageKind, type LineageTreeNode } from "./lineage-tree";
 import { QuestionAnswerCard } from "./InboxView";
 import { Markdown } from "./Markdown";
+import {
+  RetryReviewPanel,
+  retryPartialOutput,
+  useRetryReview,
+} from "./RetryReview";
 import { formatBytes, formatChars, formatDuration } from "./metrics";
 import { optimisticSend } from "./optimistic";
 import { answeredQuestions } from "./question-answer";
@@ -696,7 +702,14 @@ function TranscriptMessageImpl(props: {
   onSwitchBranch?: (point: BranchPoint, siblingId: string) => void;
   canRetry?: boolean;
   retryBusy?: boolean;
-  onRetry?: (messageId: string) => void;
+  onRetry?: (messageId: string) => void | Promise<void>;
+  retryPrompt?: Message;
+  retryModels?: ModelOption[];
+  retryModelValue?: string;
+  retryModelLabel?: string;
+  retryModelBusy?: boolean;
+  retryModelError?: string;
+  onRetryModelChange?: (model: string) => void;
   onRetryOptimistic?: (message: Message) => void;
   onDiscardOptimistic?: (message: Message) => void;
   canContinue?: boolean;
@@ -745,6 +758,44 @@ function TranscriptMessageImpl(props: {
     sourceText && sourceText.length > INLINE_LIMIT && sourceText.length <= READER_LIMIT,
   );
   const [showSource, setShowSource] = useState(false);
+  const reviewId = `retry-review-${message.id}`;
+  const isErrorMessage = Boolean(message.metadata?.error);
+  const review = useRetryReview({
+    client: props.client,
+    sessionRef: props.sessionRef,
+    messageId: message.id,
+    enabled: Boolean(props.canRetry && props.onRetry),
+    onRetry: props.onRetry ?? (() => undefined),
+  });
+  const reviewConfig = {
+    messageId: message.id,
+    prompt: props.retryPrompt,
+    failedModel: message.usage?.model,
+    partial: retryPartialOutput(message),
+    isError: isErrorMessage,
+    model: {
+      value: props.retryModelValue ?? "",
+      label: props.retryModelLabel ?? props.retryModelValue ?? "",
+      choices: props.retryModels ?? [],
+      busy: props.retryModelBusy,
+      error: props.retryModelError,
+      onChange: (model: string) => props.onRetryModelChange?.(model),
+    },
+    canEdit: Boolean(props.canEdit && props.onEdit),
+    onEdit: props.onEdit,
+    onContinue:
+      isErrorMessage && props.canContinue && props.onContinue
+        ? () => props.onContinue?.(message.id)
+        : undefined,
+    continueBusy: props.continueBusy,
+  };
+  const showRegenerate = Boolean(
+    props.canRetry &&
+      props.onRetry &&
+      copyText &&
+      !isErrorMessage &&
+      !review.open,
+  );
   return (
     <article
       id={`message-${message.id}`}
@@ -820,32 +871,47 @@ function TranscriptMessageImpl(props: {
         ) : (
           <>
             {message.metadata?.error && !props.suppressError ? (
-              <div className="message-error" role="alert">
-                <span className="message-error-label">Provider error</span>
-                <p>{providerErrorMessage(message.metadata.error)}</p>
-                <div className="message-error-actions">
-                  {props.canRetry ? (
-                    <button
-                      className="btn small"
-                      type="button"
-                      disabled={props.retryBusy}
-                      onClick={() => props.onRetry?.(message.id)}
-                    >
-                      {props.retryBusy ? "Retrying…" : "Retry turn"}
-                    </button>
-                  ) : null}
-                  {props.canContinue ? (
-                    <button
-                      className="btn small secondary"
-                      type="button"
-                      disabled={props.continueBusy}
-                      onClick={() => props.onContinue?.(message.id)}
-                    >
-                      {props.continueBusy ? "Sending…" : "Continue"}
-                    </button>
+              <>
+                <div className="message-error" role="alert">
+                  <span className="message-error-label">Provider error</span>
+                  <p>{providerErrorMessage(message.metadata.error)}</p>
+                  {!review.open ? (
+                    <div className="message-error-actions">
+                      {props.canRetry ? (
+                        <button
+                          className="btn small"
+                          type="button"
+                          ref={review.triggerRef}
+                          aria-expanded={review.open}
+                          aria-controls={reviewId}
+                          disabled={Boolean(props.retryBusy)}
+                          onClick={review.start}
+                        >
+                          {props.retryBusy ? "Retrying…" : "Retry turn"}
+                        </button>
+                      ) : null}
+                      {props.canContinue ? (
+                        <button
+                          className="btn small secondary"
+                          type="button"
+                          disabled={props.continueBusy}
+                          onClick={() => props.onContinue?.(message.id)}
+                        >
+                          {props.continueBusy ? "Sending…" : "Continue"}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
-              </div>
+                {review.open ? (
+                  <RetryReviewPanel
+                    id={reviewId}
+                    title="Retry turn"
+                    review={review}
+                    config={reviewConfig}
+                  />
+                ) : null}
+              </>
             ) : null}
             {message.parts.length === 0 && !message.metadata?.error ? (
               <div className="message-empty">No content</div>
@@ -900,6 +966,14 @@ function TranscriptMessageImpl(props: {
           </>
         )}
       </div>
+      {!isErrorMessage && review.open ? (
+        <RetryReviewPanel
+          id={reviewId}
+          title="Regenerate answer"
+          review={review}
+          config={reviewConfig}
+        />
+      ) : null}
       {send?.status === "queued" ? (
         <div className="message-send-state queued" role="status">
           <span>Queued. Sends when the hub is reachable.</span>
@@ -943,7 +1017,7 @@ function TranscriptMessageImpl(props: {
       {!props.editing &&
       (copyText ||
         props.branchPoint ||
-        props.canRetry ||
+        showRegenerate ||
         showEdit ||
         sourceText) ? (
         <div className="chat-message-actions">
@@ -973,14 +1047,17 @@ function TranscriptMessageImpl(props: {
                 {branchEdit ? "Edit" : "Edit & fork"}
               </button>
             ) : null}
-            {props.canRetry && copyText ? (
+            {showRegenerate ? (
               <button
                 className="message-action"
                 type="button"
-                disabled={props.retryBusy}
-                onClick={() => props.onRetry?.(message.id)}
+                ref={review.triggerRef}
+                aria-expanded={review.open}
+                aria-controls={reviewId}
+                disabled={Boolean(props.retryBusy)}
+                onClick={review.start}
               >
-                {props.retryBusy ? "Retrying…" : "Retry"}
+                {props.retryBusy ? "Retrying…" : "Regenerate"}
               </button>
             ) : null}
             {copyText && props.speechEnabled ? (

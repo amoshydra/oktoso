@@ -54,6 +54,14 @@ export function checkAdapterShape(adapter: ProviderAdapter): string[] {
       "capabilities.forms is true but actOnAttention is not implemented",
     );
   }
+  if (
+    adapter.capabilities.retry &&
+    typeof adapter.retryPreview !== "function"
+  ) {
+    problems.push(
+      "capabilities.retry is true but retryPreview is not implemented",
+    );
+  }
   return problems;
 }
 

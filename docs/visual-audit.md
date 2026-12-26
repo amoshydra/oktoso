@@ -5204,3 +5204,75 @@ reasoning tile left the frame `scrollTop` at `0` and the panel aligned inside
 the frame; before the fix the frame scrolled `118px` and the panel moved up by
 the same amount. The new regression e2e asserts the frame scroll offset, panel
 alignment, and that the step stays inside the panel bounds.
+
+## Retry review before turn retry (2026-12-25)
+
+**Files.** `apps/web/src/app/RetryReview.tsx`,
+`apps/web/src/app/RetryReview.test.ts`, `apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/TranscriptTimeline.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/app/InboxView.tsx`, `apps/web/src/styles.css`,
+`apps/even-realities-g2/src/main.ts`, `packages/contracts/src/messages.ts`,
+`packages/contracts/src/openapi.ts`, `packages/providers/src/types.ts`,
+`packages/providers/src/opencode/adapter.ts`,
+`packages/providers/src/openwebui/adapter.ts`,
+`packages/providers/src/conformance.ts`,
+`packages/hub/src/services/session-service.ts`,
+`packages/hub/src/http/routes/sessions.ts`, `packages/client/src/hub-client.ts`,
+`packages/testing/src/fake-providers.ts`, `docs/openapi.yaml`, the recovery,
+IA, interaction, and design-lock docs, the prototype, and the chat/G2 e2e
+tests.
+
+**Problem.** Some providers expose `retry`; clicking Retry immediately ran the
+provider write. On OpenCode that staged and committed a revert, erased the
+failed turn from the transcript, and resent the prompt before the owner could
+see what would happen. The button also always used the current model, offered
+no model choice for quota failures, and discovered changed-file/attachment
+preconditions only after the click. Completed replies showed a one-click
+`Retry`, error cards and inline error attention cards each fired separately,
+and G2 retried directly from `Turn failed`.
+
+**Flow.** Every web retry entry opens one inline review panel in place; the
+review never starts work until confirmed:
+
+- Assistant error card and inline error attention card use `Retry turn`; a
+  completed assistant reply uses `Regenerate`.
+- The preview is read-only via `GET /api/v1/sessions/{ref}/retry/preview`.
+  Providers report whether history is preserved and any blocking reason/files;
+  the hub fills the model when implicit. OpenCode reads the turn diff before
+  confirming; Open WebUI reports the preserving sibling flow.
+- The panel shows the preceding prompt clamped to two lines with
+  `Show full prompt`, attachment names, `On <model>` with the model picker
+  when options exist, `Failed on <old>` when different, and the history effect.
+  Open WebUI says the current answer stays in the branch history; OpenCode
+  uses the danger tone and says the message and error are removed and resent.
+  A partial-output failure on a rewriting provider says partial output is
+  removed and makes Continue primary with `Continue keeps the partial work.`
+- Blocked retries show the provider message and file list, disable the
+  confirm, and offer `Edit & fork` where available.
+- `Cancel` is focused first; Escape closes and restores focus to the trigger.
+  While in flight the buttons disable and the confirm reads `Retrying…`; the
+  error card stays mounted and failures render inline without removing the
+  failed turn. Model selection saves through the normal session-selection
+  path and disables the confirm until it finishes.
+- G2 `Turn failed` now lists `Retry…` / `Back`; `Retry…` opens `RETRY TURN`
+  with `On <model>` and `Removes failed turn` or `Keeps old answer`, listing
+  `Cancel` first then `Retry`. Blocked or unreadable previews offer `Cancel`
+  only.
+
+No new type role, spacing step, radius, color token, or navigation route was
+added. The review reuses the existing card/control grammar and the prototype
+mirrors the inline error review.
+
+**Verification.** Unit tests cover OpenCode/Open WebUI preview contracts, the
+hub preview route and client request, and the review prompt/partial-output
+helpers. The web e2e adds three cases: failed-turn review with model change,
+Escape focus restore and confirmed retry; blocked changed-file Regenerate with
+Edit & fork; and Open WebUI branch-preserving retry that keeps the old answer
+reachable. The first case also measures the open panel in dark and light at
+1440, 1024, 390, and 320px: no document or panel overflow, the panel stays in
+the viewport, and action buttons are at least 44px on mobile. G2 e2e covers
+the cancel path and a confirmed retry that only posts after confirmation. The
+full unit suite passes at 1,666 tests, the e2e matrix passes at 204 tests, and
+the G2 e2e file passes all 35 tests. Typecheck, OpenAPI, design, brand, and
+privacy checks are clean. A live `ui:review` pass on the root route covered
+dark and light at the same four widths with no overflow or page errors.

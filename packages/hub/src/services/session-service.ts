@@ -7,6 +7,7 @@ import type {
   MessagePage,
   MessagesQuery,
   ProviderOptions,
+  RetryPreview,
   SendDelivery,
   SendInput,
   SendResult,
@@ -1384,6 +1385,40 @@ export class SessionService {
       inboxID,
       operationSignal(this.registry, adapter.id, 15_000, 5_000),
     );
+  }
+
+  /**
+   * Read what a retry will do before the owner confirms it.
+   *
+   * Provider-cheap read only: reports whether the old answer stays reachable,
+   * the model the retry runs on, and any refusal (changed files, attachments,
+   * older turns) the adapter can already see.
+   */
+  async retryPreview(
+    ref: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<RetryPreview> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    if (!adapter.capabilities.retry || !adapter.retryPreview) {
+      throw notImplemented("This provider does not support retrying messages");
+    }
+    await this.ensureWritable(ref);
+    this.assertProviderAvailable(adapter.id);
+    const operation = operationSignal(
+      this.registry,
+      adapter.id,
+      15_000,
+      5_000,
+    );
+    const preview = await adapter.retryPreview(
+      ref,
+      messageId,
+      signal ? AbortSignal.any([operation, signal]) : operation,
+    );
+    const model = preview.model ?? this.sessions.get(ref)?.model;
+    return model && model !== preview.model ? { ...preview, model } : preview;
   }
 
   async retryMessage(

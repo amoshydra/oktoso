@@ -8,6 +8,11 @@ import type {
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { automationReasonLabel } from "./automation-copy";
 import { useRouteDataKey } from "./history";
+import {
+  RetryReviewPanel,
+  useRetryReview,
+  type RetryReviewConfig,
+} from "./RetryReview";
 import { type AnsweredQuestionPart } from "./question-answer";
 import { readRouteCache, writeRouteCache } from "./route-cache";
 import {
@@ -484,12 +489,34 @@ export function AttentionCard(props: {
   detail?: string;
   onAction: (action: string, input?: Record<string, unknown>) => void;
   onOpen?: () => void;
-  onRetry?: () => void;
+  onRetry?: () => void | Promise<void>;
   retryBusy?: boolean;
+  retryReview?: Omit<
+    RetryReviewConfig,
+    "isError" | "onContinue" | "continueBusy"
+  >;
   onContinue?: () => void;
   continueBusy?: boolean;
 }) {
   const item = props.item;
+  const reviewId = `retry-review-attention-${item.id}`;
+  const review = useRetryReview({
+    client: props.client,
+    sessionRef: item.sessionRef,
+    messageId: props.retryReview?.messageId ?? "",
+    enabled: Boolean(props.retryReview && props.onRetry),
+    onRetry: () => props.onRetry?.(),
+  });
+  const reviewConfig: RetryReviewConfig | undefined = props.retryReview
+    ? {
+        ...props.retryReview,
+        isError: true,
+        ...(props.onContinue ? { onContinue: props.onContinue } : {}),
+        ...(props.continueBusy !== undefined
+          ? { continueBusy: props.continueBusy }
+          : {}),
+      }
+    : undefined;
   const fields = item.fields ?? [];
   const hasFields = fields.length > 0;
   const [values, setValues] = useState<Record<string, unknown>>(() =>
@@ -597,17 +624,29 @@ export function AttentionCard(props: {
               {action.label}
             </button>
           ))}
-        {props.onRetry ? (
+        {props.onRetry && reviewConfig && !review.open ? (
+          <button
+            className="btn small"
+            type="button"
+            ref={review.triggerRef}
+            aria-expanded={review.open}
+            aria-controls={reviewId}
+            disabled={props.busy || props.retryBusy}
+            onClick={review.start}
+          >
+            {props.retryBusy ? "Retrying…" : "Retry turn"}
+          </button>
+        ) : props.onRetry && !reviewConfig ? (
           <button
             className="btn small"
             type="button"
             disabled={props.busy || props.retryBusy}
-            onClick={props.onRetry}
+            onClick={() => void props.onRetry?.()}
           >
             {props.retryBusy ? "Retrying…" : "Retry turn"}
           </button>
         ) : null}
-        {props.onContinue ? (
+        {props.onContinue && !(reviewConfig && review.open) ? (
           <button
             className="btn small secondary"
             type="button"
@@ -654,6 +693,14 @@ export function AttentionCard(props: {
           </button>
         ) : null}
       </div>
+      {reviewConfig && review.open ? (
+        <RetryReviewPanel
+          id={reviewId}
+          title="Retry turn"
+          review={review}
+          config={reviewConfig}
+        />
+      ) : null}
     </article>
   );
 }
