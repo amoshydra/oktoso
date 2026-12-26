@@ -1035,10 +1035,16 @@ export class HandoffService {
     }
     const reason = this.autoReplyReason(policy, handoff, root);
     if (reason) return this.markAutoBlocked(handoff, reason);
-    if (policy.delivery === "synthetic") {
-      const queued = await this.queueSyntheticReply(handoff).catch(
-        () => false,
-      );
+    // A status-only thread can wait for the source session's next run. A
+    // thread that expects an answer needs a visible turn; queueing a synthetic
+    // notice would leave its requester idle and the reply invisible.
+    const expectsReply =
+      root.expectsReply !== false && handoff.expectsReply !== false;
+    if (policy.delivery === "synthetic" && !expectsReply) {
+      const queued = await this.queueSyntheticReply(
+        handoff,
+        expectsReply,
+      ).catch(() => false);
       if (queued) return this.finishAutoSent(handoff.id);
       return this.markAutoBlocked(
         handoff,
@@ -1060,7 +1066,10 @@ export class HandoffService {
     return pending;
   }
 
-  private async queueSyntheticReply(handoff: Handoff): Promise<boolean> {
+  private async queueSyntheticReply(
+    handoff: Handoff,
+    expectsReply: boolean,
+  ): Promise<boolean> {
     return this.options.sessions.queueSynthetic(handoff.targetRef, {
       id: `msg_handoff_reply_${createHash("sha256")
         .update(handoff.id)
@@ -1069,7 +1078,7 @@ export class HandoffService {
       description: shortLabel(`Handoff reply from ${handoff.sourceTitle}`, 120),
       text: withReplyFooter(handoff.message, handoff, {
         automatic: true,
-        expectsReply: handoff.expectsReply !== false,
+        expectsReply,
       }),
       metadata: {
         handoffID: handoff.id,

@@ -781,7 +781,9 @@ The Artifacts panel is a read-only glance at what the agent read, wrote, or edit
   separate kill switch and is disabled while the policy is off. Changes apply
   immediately; there is no Save button, and the footer shows `Saving…` /
   `Handoff policy saved.` beside the actions. Synthetic delivery is the default;
-  choosing `Start a turn` adds a warning that a turn can run tools and change
+  it applies only to status-only threads (`expectsReply: false`). Threads that
+  expect an answer always start a visible turn, even when synthetic is selected.
+  Choosing `Start a turn` adds a warning that a turn can run tools and change
   files.
 
 - Appearance is in `General`: mode (dark/light), design theme (Oktoso, Flight Deck, Broadside, Prism), density, message width. The mode button and the design-theme options store their choice locally in the browser (`oktoso-theme`, `oktoso-design`); each design theme carries its own dark and light palette, so the mode toggle keeps working with any design selected. The mode control is the only control that changes polarity; the design picker names the visual system and shows the active option with `aria-pressed`.

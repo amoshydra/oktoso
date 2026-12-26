@@ -1208,10 +1208,10 @@
               <section class="ha-group">
                 <h3>Delivery</h3>
                 <div class="ha-radio-row">
-                  <label class="ha-radio"><input type="radio" name="delivery" value="synthetic" checked /> Synthetic notice</label>
+                  <label class="ha-radio"><input type="radio" name="delivery" value="synthetic" checked /> Synthetic notice (status-only)</label>
                   <label class="ha-radio"><input type="radio" name="delivery" value="turn" /> Start a turn</label>
                 </div>
-                <p class="ha-note" id="delivery-help">Synthetic notices do not start a turn. Start a turn spends the target model and may run its tools.</p>
+                <p class="ha-note" id="delivery-help">Replies in threads that expect an answer still start a visible turn. Status-only threads queue a synthetic notice without starting a turn. Start a turn spends the target model and may run its tools.</p>
               </section>
 
               <details class="ha-technical" id="technical">
@@ -1588,7 +1588,7 @@
           ? "Automatic replies are off. Every handoff reply waits for your approval."
           : state.paused
             ? "All automatic replies are paused. Resume when you are ready; pending replies stay available."
-            : `Question threads only · text replies · up to ${state.thread} per thread · ${state.pairHour} per hour per pair · ${state.delivery === "synthetic" ? "synthetic notice" : "starts a turn"}.`;
+            : `Question threads only · text replies · up to ${state.thread} per thread · ${state.pairHour} per hour per pair · ${state.delivery === "synthetic" ? "synthetic for status-only threads" : "starts a turn"}.`;
 
         $("scope").value = state.scope;
         document.querySelectorAll("[data-preset]").forEach((button) => {
@@ -1610,7 +1610,7 @@
           radio.checked = radio.value === state.delivery;
         });
         $("delivery-help").textContent = state.delivery === "synthetic"
-          ? "Synthetic notices do not start a turn. The source owner sees the reply on the next run."
+          ? "Replies in threads that expect an answer still start a visible turn. Status-only threads queue a synthetic notice for the source's next run."
           : "Starting a turn spends the target model and may run its tools. Use this only for trusted pairs.";
 
         $("pair-hour-value").textContent = `${counters.pairHour} / ${state.pairHour} this hour`;

@@ -594,13 +594,20 @@ describe("HandoffService automatic replies", () => {
 
   async function sentRoot(
     service: HandoffService,
-    options: { auto?: boolean; message?: string } = {},
+    options: {
+      auto?: boolean;
+      message?: string;
+      expectsReply?: boolean;
+    } = {},
   ) {
     const parent = await service.propose({
       sourceRef: source.ref,
       targetRef: target.ref,
       message: options.message ?? "Did the lease release?",
       autoApproveReplies: options.auto === true,
+      ...(options.expectsReply !== undefined
+        ? { expectsReply: options.expectsReply }
+        : {}),
     });
     await service.approve(parent.id);
     return parent;
@@ -684,7 +691,10 @@ describe("HandoffService automatic replies", () => {
       cooldownSeconds: 0,
       maxThreadReplies: 2,
     });
-    const parent = await sentRoot(service, { auto: true });
+    const parent = await sentRoot(service, {
+      auto: true,
+      expectsReply: false,
+    });
     const first = service.reply(parent.id, { message: "First." });
     await new Promise((resolve) => setTimeout(resolve, 0));
     const second = await service.reply(parent.id, { message: "Second." });
@@ -874,7 +884,7 @@ describe("HandoffService automatic replies", () => {
     expect(third.autoApprovedAt).toBe(1_000);
   });
 
-  it("queues a synthetic notice without starting a turn", async () => {
+  it("starts a turn for an expected reply even when synthetic delivery is configured", async () => {
     const { service, send, queueSynthetic } = setup(
       undefined,
       true,
@@ -882,6 +892,34 @@ describe("HandoffService automatic replies", () => {
     );
     await service.updatePolicy({ ...autoPolicy, delivery: "synthetic" });
     const parent = await sentRoot(service, { auto: true });
+    const reply = await service.reply(parent.id, { message: "Yes." });
+    expect(reply.status).toBe("sent");
+    expect(reply.autoApprovedAt).toBe(1_000);
+    expect(send).toHaveBeenLastCalledWith(
+      source.ref,
+      { text: expect.stringContaining("Yes.") },
+      "handoff:hnd_reply",
+    );
+    expect(
+      queueSynthetic.mock.calls.some(([, input]) => {
+        const metadata = (input as { metadata?: Record<string, unknown> })
+          .metadata;
+        return metadata?.autoApproved === true;
+      }),
+    ).toBe(false);
+  });
+
+  it("queues a synthetic notice for a status-only thread without starting a turn", async () => {
+    const { service, send, queueSynthetic } = setup(
+      undefined,
+      true,
+      ids("hnd_root", "hnd_reply"),
+    );
+    await service.updatePolicy({ ...autoPolicy, delivery: "synthetic" });
+    const parent = await sentRoot(service, {
+      auto: true,
+      expectsReply: false,
+    });
     const reply = await service.reply(parent.id, { message: "Yes." });
     expect(reply.status).toBe("sent");
     expect(reply.autoApprovedAt).toBe(1_000);
@@ -913,7 +951,10 @@ describe("HandoffService automatic replies", () => {
       ids("hnd_root", "hnd_reply"),
     );
     await service.updatePolicy({ ...autoPolicy, delivery: "synthetic" });
-    const parent = await sentRoot(service, { auto: true });
+    const parent = await sentRoot(service, {
+      auto: true,
+      expectsReply: false,
+    });
     const reply = await service.reply(parent.id, { message: "Yes." });
     expect(reply.status).toBe("pending");
     expect(reply.autoApprovalReason).toContain("without starting a turn");

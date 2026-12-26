@@ -335,7 +335,7 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
                 }
               >
                 <option value="synthetic">
-                  Synthetic notice (no turn; source sees it next run)
+                  Synthetic notice (status-only threads wait for next run)
                 </option>
                 <option value="turn">
                   Start a turn (visible, may run tools)
@@ -346,7 +346,12 @@ export function HandoffSettingsPanel(props: { client: HubClient }) {
                   A turn can run tools and change files. Use it only for
                   sessions you trust.
                 </span>
-              ) : null}
+              ) : (
+                <span className="form-note">
+                  Threads that expect a reply still start a visible turn.
+                  Status-only threads queue a notice for the next run.
+                </span>
+              )}
             </label>
               </>
             ) : null}

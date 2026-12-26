@@ -3079,6 +3079,16 @@ overflow or page errors; the 24 captures were clean in the chat views. The
 prototype reflects the new label and settings note, and the OpenAPI contract
 stays current.
 
+## Relay auto-reply delivery for expected answers (2026-12-26)
+
+Automatic replies in a thread that expects an answer always start a visible
+turn in the source session, even when the Settings delivery option is
+`Synthetic notice`. Synthetic delivery is limited to status-only threads
+(`expectsReply: false`), where it queues an inbox notice without waking the
+source or inventing a transcript row. The Settings option and helper copy name
+that distinction; the static handoff prototype uses the same wording. No new
+route, token, or layout was added.
+
 ## Relay approvals on the glass (2026-12-23)
 
 The earlier `design-v1.93` note that G2 has no `handoffs` scope is superseded:
