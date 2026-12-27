@@ -1,5 +1,6 @@
 import type { Message } from "@amoshydra/oktoso-contracts";
 import { plainTextForGlass } from "@amoshydra/oktoso-wearable-core";
+import { buildChat } from "./chat-model";
 
 export interface ReadableChatMessage {
   message: Message;
@@ -25,8 +26,10 @@ function textParts(message: Message): string {
 }
 
 export function readableChatMessages(messages: Message[]): ReadableChatMessage[] {
+  const displayed = buildChat(messages).displayedMessages;
   const readable: ReadableChatMessage[] = [];
-  for (const message of messages) {
+  for (let index = 0; index < displayed.length; index += 1) {
+    const message = displayed[index]!;
     const displayText = plainTextForGlass(textParts(message)).trim();
     const speechText = textParts(message);
     if (!displayText || !speechText) continue;
@@ -34,7 +37,9 @@ export function readableChatMessages(messages: Message[]): ReadableChatMessage[]
       message,
       displayText,
       speechText,
-      index: readable.length,
+      // Speech positions use the same message numbers as the chat rows, so
+      // synthetic notices and image-only rows never shift the lookup.
+      index,
     });
   }
   return readable;
@@ -80,8 +85,9 @@ export function speechQueueFromPosition(
     if (index !== undefined) visible.add(index);
   }
 
-  const visibleAssistants = [...visible]
-    .filter((index) => speakable(readable[index]))
+  const visibleAssistants = readable
+    .filter((entry) => visible.has(entry.index) && speakable(entry))
+    .map((entry) => entry.index)
     .sort((left, right) => left - right);
   const selected = visibleAssistants[visibleAssistants.length - 1];
   if (selected === undefined) return [];

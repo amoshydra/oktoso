@@ -56,6 +56,32 @@ describe("G2 speech position", () => {
     expect(queue.map((item) => item.id)).toEqual(["a2", "a3"]);
   });
 
+  it("keeps speech indices aligned across synthetic notices", () => {
+    const mixed: Message[] = [
+      message("u1", "user", "First prompt", 1),
+      {
+        ...message("s1", "system", "", 2),
+        parts: [
+          {
+            type: "synthetic",
+            description: "Relay from other",
+            text: "relay body",
+          },
+        ],
+      } as Message,
+      message("a1", "assistant", "First reply", 3),
+    ];
+    const mixedBuild = buildChat(mixed);
+    const queue = speechQueueFromPosition(
+      mixed,
+      mixedBuild.lineMessages,
+      mixedBuild.messageStarts.a1,
+      2,
+    );
+    expect(queue.map((item) => item.id)).toEqual(["a1"]);
+    expect(queue[0]?.index).toBe(2);
+  });
+
   it("skips a streaming reply and falls back to the last complete visible one", () => {
     const streaming = messages.map((entry) =>
       entry.id === "a2" ? { ...entry, streaming: true } : entry,

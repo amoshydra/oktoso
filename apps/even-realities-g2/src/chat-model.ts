@@ -12,6 +12,8 @@ import {
 export interface ChatBuild {
   lines: string[];
   lineMessages: number[];
+  /** Messages that produce at least one chat row, indexed by message number. */
+  displayedMessages: Message[];
   messageStarts: Record<string, number>;
   messageCount: number;
   latestMessageStart: number;
@@ -157,6 +159,7 @@ export function buildChat(messages: Message[]): ChatBuild {
     return {
       lines: ["No messages yet."],
       lineMessages: [0],
+      displayedMessages: [],
       messageStarts: {},
       messageCount: 0,
       latestMessageStart: 0,
@@ -168,6 +171,7 @@ export function buildChat(messages: Message[]): ChatBuild {
   const lines: string[] = [];
   const lineMessages: number[] = [];
   const lineImages: Array<string | undefined> = [];
+  const displayedMessages: Message[] = [];
   const images: Record<string, ChatImage> = {};
   const messageStarts: Record<string, number> = {};
   let messageCount = 0;
@@ -181,6 +185,7 @@ export function buildChat(messages: Message[]): ChatBuild {
     if (!text && synthetic.length === 0 && messageImages.length === 0) continue;
     const messageIndex = messageCount;
     messageCount += 1;
+    displayedMessages.push(message);
     const messageStart = lines.length;
     messageStarts[message.id] = messageStart;
     latestMessageStart = messageStart;
@@ -217,6 +222,7 @@ export function buildChat(messages: Message[]): ChatBuild {
     return {
       lines: ["No readable text."],
       lineMessages: [0],
+      displayedMessages: [],
       messageStarts: {},
       messageCount: 0,
       latestMessageStart: 0,
@@ -228,6 +234,7 @@ export function buildChat(messages: Message[]): ChatBuild {
   return {
     lines,
     lineMessages,
+    displayedMessages,
     messageStarts,
     messageCount,
     latestMessageStart,
