@@ -853,6 +853,48 @@ describe("G2 hosted app", () => {
     await expect.poll(menuLabels).toContain("Read from here");
   });
 
+  it("reports no assistant reply in view on the chat and phone", async () => {
+    await configureSpeech();
+    const current = requirePage();
+    await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        data: Array<Record<string, unknown>>;
+      };
+      const firstRef = body.data[0]?.sessionRef;
+      const sessionRef =
+        typeof firstRef === "string"
+          ? firstRef
+          : "desktop-opencode:ses_auth";
+      body.data = [
+        {
+          id: "msg_e2e_user_only",
+          sessionRef,
+          role: "user",
+          createdAt: Date.now(),
+          parts: [{ type: "text", text: "Only my own message is visible" }],
+        },
+      ];
+      await route.fulfill({ response, json: body });
+    });
+
+    await openFirstSession();
+    const chat = await previewMatches(/Only my own message is visible/);
+    expect(chat).not.toContain("ASSISTANT");
+    await expect.poll(menuLabels).toContain("Read from here");
+    await menuClick(3);
+    await expect
+      .poll(() => current.locator("#phone-status").innerText())
+      .toBe("No assistant reply in view.");
+    await expect
+      .poll(() => current.locator("#glass-preview-footer").innerText())
+      .toContain("No assistant reply in view.");
+  });
+
   it("starts and stops phone playback from the glasses menu", async () => {
     const wav = silentWav();
     const speechServer: Server = createServer((request, response) => {

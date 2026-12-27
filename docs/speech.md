@@ -418,7 +418,8 @@ always reachable. G2 uses the streamed formatter too: the first complete
 sentence or clause starts phone audio while the rewrite continues, later segments append
 while the current one plays, and the prepared-id chunk path remains the
 fallback when no spoken version is used. If no completed assistant reply is
-visible, the phone status reads `No assistant reply in view.`
+visible, the chat footer and phone status both read `No assistant reply in
+view.` for a few seconds.
 
 ## Parked follow-ups
 

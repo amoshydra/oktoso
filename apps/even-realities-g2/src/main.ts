@@ -580,6 +580,9 @@ let failureRetry: (() => void | Promise<void>) | undefined;
 let lastChatScrollAt = 0;
 let chatScrollBurst = 0;
 let chatFollowText: string | undefined;
+let chatNotice: string | undefined;
+let chatNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+const CHAT_NOTICE_MS = 4_000;
 /**
  * A running turn emits about five message updates a second. One batch per
  * 600 ms is still live to read and a fraction of the BLE and CPU work.
@@ -971,6 +974,35 @@ function timeLabel(timestamp: number): string {
 function setPhoneStatus(message: string, error = false): void {
   phoneStatus.textContent = message;
   phoneStatus.className = error ? "status error" : "status";
+}
+
+/** Repaint the open chat after a transient footer notice changes. */
+function refreshChatSurface(): void {
+  if (state.screen !== "chat") return;
+  if (bridge) void updateChatView();
+  else render();
+}
+
+function clearChatNotice(repaint = true): void {
+  if (chatNoticeTimer) {
+    clearTimeout(chatNoticeTimer);
+    chatNoticeTimer = undefined;
+  }
+  if (chatNotice === undefined) return;
+  chatNotice = undefined;
+  if (repaint) refreshChatSurface();
+}
+
+/** Show a short reason in the chat footer so a glass action never looks dead. */
+function showChatNotice(message: string): void {
+  chatNotice = message;
+  if (chatNoticeTimer) clearTimeout(chatNoticeTimer);
+  chatNoticeTimer = setTimeout(() => {
+    chatNoticeTimer = undefined;
+    chatNotice = undefined;
+    refreshChatSurface();
+  }, CHAT_NOTICE_MS);
+  refreshChatSurface();
 }
 
 function setPhoneFormStatus(message: string, error = false): void {
@@ -2197,6 +2229,7 @@ function clearCurrentSession(): void {
   state.chatMessageCount = 0;
   state.chatOffset = 0;
   state.chatActivity = "";
+  clearChatNotice(false);
   state.question = undefined;
   state.returnScreen = "home";
   if (!phoneComposePinned) {
@@ -3502,6 +3535,7 @@ async function openChat(
   lastChatScrollAt = 0;
   chatScrollBurst = 0;
   chatFollowText = undefined;
+  clearChatNotice(false);
   dismissedTurnID = undefined;
   state.screen = "chat";
   clearFailure();
@@ -4756,7 +4790,9 @@ function chatView(): {
   // Keep the hint whole or drop it. A mid-word clamp reads as a broken UI.
   const withHint =
     base.length + 3 + hint.length <= 60 ? `${base} · ${hint}` : base;
-  const footer = clampLine(withHint, 60);
+  const footer = chatNotice
+    ? clampLine(chatNotice, 60)
+    : clampLine(withHint, 60);
   const image = chatOverlayImage(
     state.chatLines,
     state.chatLineImages,
@@ -6060,6 +6096,7 @@ async function startReading(): Promise<void> {
   if (!client || !state.sessionRef || speechState !== "idle") return;
   if (typeof Audio === "undefined") {
     setPhoneStatus("Audio playback is not available.");
+    showChatNotice("Audio playback is not available.");
     return;
   }
   const queue = speechQueueFromPosition(
@@ -6070,8 +6107,10 @@ async function startReading(): Promise<void> {
   );
   if (queue.length === 0) {
     setPhoneStatus("No assistant reply in view.");
+    showChatNotice("No assistant reply in view.");
     return;
   }
+  clearChatNotice(false);
   const request = ++speechRequest;
   speechQueue = queue;
   speechLastID = undefined;

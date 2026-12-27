@@ -204,8 +204,10 @@ longer replies, and phone-side question forms.
   reply at the bottom of the visible 6-line window, then reads every newer
   assistant reply in order. The phone's audio element plays it; while playing the
   menu becomes `Stop reading` on every screen, with `Reload app` still last.
-  Reply and voice keep their own first-class entry points, so the menu does not
-  repeat them.
+  When no completed assistant reply is visible, the chat footer and phone status
+  both report `No assistant reply in view.` for a few seconds instead of failing
+  silently. Reply and voice keep their own first-class entry points, so the menu
+  does not repeat them.
 - **Questions** — yes/no, explicit choices, free-form answers, destructive
   confirmation, stale-question protection, and idempotent retries on every
   send. A provider choice that only means "Other" is not shown; type the answer
