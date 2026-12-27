@@ -319,6 +319,7 @@ Package names:
 | `packages/hub` | `@amoshydra/oktoso-hub` |
 | `packages/client` | `@amoshydra/oktoso-client` |
 | `packages/read-aloud` | `@amoshydra/oktoso-read-aloud` |
+| `packages/wearable-core` | `@amoshydra/oktoso-wearable-core` |
 | `packages/ui` | `@amoshydra/oktoso-ui` |
 | `packages/testing` | `@amoshydra/oktoso-testing` |
 | `apps/web` | `@amoshydra/oktoso-web` |
@@ -336,10 +337,12 @@ contracts
   ├── client      (API types and error shapes)
   └── hub         (domain and HTTP shapes)
 
-providers ──┐
-storage ────┼──> hub ──> Node process
-client ─────┴──> read-aloud ──> web, G2
-ui ─────────────> web
+providers ─────┐
+storage ───────┤
+client ────────┼──> hub ──> Node process
+wearable-core ─┘
+client ────────┴──> read-aloud ──> web, G2
+ui ───────────────> web
 ```
 
 Rules:
@@ -350,6 +353,7 @@ Rules:
 - `packages/storage` never imports providers or HTTP code.
 - `packages/hub` is the only place that knows Hono, process lifecycle, and the provider registry.
 - `packages/client` has no DOM and no React. It works in web, VR, and a device shell.
+- `packages/wearable-core` holds device-neutral glass text formatting, readable/activity predicates, transcript projection, choice paging, and numbered-choice parsing. The hub uses the projection predicates for the G2 transcript; it has no DOM, React, or hub imports.
 - `packages/read-aloud` is the browser-facing shared playback controller: formatter stream consumption, segment TTS, prefetch, buffering, the loading cue, stop/retry, and cache hooks. It has no React and no hub-only code. Web and G2 provide audio/UI adapters around it.
 - `packages/ui` owns visual tokens and primitives. It does not fetch data.
 - `apps/web` composes client, UI, and route state. It never calls a provider directly.

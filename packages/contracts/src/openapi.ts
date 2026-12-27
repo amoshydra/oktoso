@@ -40,6 +40,7 @@ import {
   zMessage,
   zMessagePage,
   zGlassTranscriptPage,
+  zGlassTranscriptQuery,
   zMessagePart,
   zModelOption,
   zModelVariant,
@@ -890,7 +891,7 @@ registry.registerPath({
     "Pages backward over the provider transcript until readable display rows are found, returning compact display messages plus the newest assistant row for activity and error state. Older activity-only rows and reasoning/tool payloads are dropped. The raw /messages endpoint is unchanged.",
   request: {
     params,
-    query: z.object({ cursor: z.string().optional() }),
+    query: zGlassTranscriptQuery,
   },
   responses: {
     200: {

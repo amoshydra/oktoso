@@ -13,12 +13,17 @@ import {
 export const GLASS_TRANSCRIPT_PAGE_SIZE = 50;
 /** Match the 2,000-message transcript ceiling used by the web and assistant. */
 export const GLASS_TRANSCRIPT_MAX_PAGES = 40;
+/** Wall-clock scan budget; older pages remain reachable through the cursor. */
+export const GLASS_TRANSCRIPT_MAX_MS = 5_000;
 
 export interface GlassTranscriptOptions {
   cursor?: string;
-  /** Test seams; production uses the 50/40 defaults. */
+  /** Abort the scan when the client disconnects. */
+  signal?: AbortSignal;
+  /** Test seams; production uses the defaults. */
   pageSize?: number;
   maxPages?: number;
+  maxMs?: number;
 }
 
 export type GlassMessagePageFetcher = (
@@ -38,6 +43,7 @@ export async function loadGlassTranscriptPage(
 ): Promise<GlassTranscriptPage> {
   const pageSize = options.pageSize ?? GLASS_TRANSCRIPT_PAGE_SIZE;
   const maxPages = options.maxPages ?? GLASS_TRANSCRIPT_MAX_PAGES;
+  const deadline = Date.now() + (options.maxMs ?? GLASS_TRANSCRIPT_MAX_MS);
   const collected: Message[] = [];
   let cursor = options.cursor;
   let nextCursor: string | null = null;
@@ -45,11 +51,23 @@ export async function loadGlassTranscriptPage(
   let foundDisplay = false;
 
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
-    const page = await fetchPage({
-      limit: pageSize,
-      order: "desc",
-      ...(cursor ? { cursor } : {}),
-    });
+    if (options.signal?.aborted) break;
+    if (pageIndex > 0 && Date.now() >= deadline) break;
+    let page: MessagePage;
+    try {
+      page = await fetchPage({
+        limit: pageSize,
+        order: "desc",
+        ...(cursor ? { cursor } : {}),
+      });
+    } catch (error) {
+      if (pageIndex === 0) throw error;
+      // Keep the partial projection and leave the failed page's cursor so a
+      // later request can resume instead of discarding the transcript.
+      nextCursor = cursor ?? null;
+      break;
+    }
+    if (options.signal?.aborted) break;
     for (const message of page.data) {
       const display = hasReadableContent(message);
       if (message.role === "assistant") {
@@ -82,8 +100,11 @@ export async function loadGlassTranscriptPage(
     cursor = nextCursor;
   }
 
+  const data = foundDisplay
+    ? collected
+    : collected.filter((message) => message.role !== "tool");
   return {
-    data: [...collected].reverse(),
+    data: [...data].reverse(),
     cursor: { next: nextCursor, previous: null },
   };
 }

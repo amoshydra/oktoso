@@ -1381,8 +1381,10 @@ describe("hub app", () => {
   });
 
   it("serves the projected glass transcript without altering raw messages", async () => {
-    const { app } = await createTestApp();
+    const auth = new AuthService(token);
+    const { app } = await createTestApp({ auth });
     const headers = { Authorization: `Bearer ${token}` };
+    const g2Headers = { Authorization: `Bearer ${auth.mintSession("g2").token}` };
     const base = "/api/v1/sessions/desktop-opencode%3Ases_auth";
 
     const raw = await app.request(`${base}/messages?order=asc`, { headers });
@@ -1399,7 +1401,9 @@ describe("hub app", () => {
       ),
     ).toBe(true);
 
-    const projected = await app.request(`${base}/glass-transcript`, { headers });
+    const projected = await app.request(`${base}/glass-transcript`, {
+      headers: g2Headers,
+    });
     expect(projected.status).toBe(200);
     const body = (await projected.json()) as {
       data: Array<{
@@ -1435,6 +1439,14 @@ describe("hub app", () => {
       },
     ]);
     expect(body.cursor).toEqual({ next: null, previous: null });
+
+    const unauthenticated = await app.request(`${base}/glass-transcript`);
+    expect(unauthenticated.status).toBe(401);
+    const missing = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_missing/glass-transcript",
+      { headers },
+    );
+    expect(missing.status).toBe(404);
   });
 
   it("carries tool metadata, timings, and compaction summaries", async () => {

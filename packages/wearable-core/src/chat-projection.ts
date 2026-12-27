@@ -245,6 +245,11 @@ function projectParts(message: Message): MessagePart[] {
   for (const part of message.parts) {
     if (part.type === "text") {
       if (readable) parts.push(part);
+      else {
+        for (const image of collectMarkdownImages(part.text)) {
+          parts.push(filePartForImage(image));
+        }
+      }
     } else if (part.type === "file") {
       if (part.url && isImageReference(part.url, part.mimeType)) parts.push(part);
     } else if (part.type === "tool") {
@@ -276,6 +281,9 @@ function projectParts(message: Message): MessagePart[] {
  * parts, and synthetic notices keep only their compact glass summary.
  */
 export function compactGlassMessage(message: Message): Message | undefined {
+  // Streaming messages still receive raw-index message.delta ops, so keep
+  // their original part array until the final snapshot settles.
+  if (message.streaming) return message;
   const parts = projectParts(message);
   if (
     message.role === "user" ||

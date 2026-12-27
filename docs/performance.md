@@ -74,10 +74,12 @@ bytes. Keep these rules:
   first page stays small (50 messages) and older pages load on demand.
 - **G2 transcript projection.** The G2 opens chats through
   `GET /api/v1/sessions/:ref/glass-transcript`. The hub scans provider pages
-  server-side (up to 2,000 raw messages), projects compact display rows plus the
-  newest assistant activity/error carrier, and returns a cursor for older
-  projected pages. The raw `/messages` endpoint stays unchanged for the web and
-  assistant.
+  server-side (up to 2,000 raw messages / 5 s, abortable on request disconnect),
+  projects compact display rows plus the newest assistant activity/error
+  carrier, and returns a cursor for older
+  projected pages. The G2 currently reads the newest page only; older projected
+  pages remain reachable for a future history control. The raw `/messages`
+  endpoint stays unchanged for the web and assistant.
 - **Session and message reads stay separate for progressive headers**, while
   `GET /api/v1/sessions/:ref/thread` is available for clients that can take
   both in one request.

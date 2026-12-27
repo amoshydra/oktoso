@@ -1,7 +1,6 @@
 import type { Message } from "@amoshydra/oktoso-contracts";
 import {
   activityForMessages,
-  clampLine,
   compactGlassMessage,
   readableChatText,
   syntheticChatLines,

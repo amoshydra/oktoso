@@ -316,7 +316,10 @@ export function registerSessionRoutes(
     return c.json(
       await loadGlassTranscriptPage(
         (query) => sessions.messages(ref, query),
-        parsed.data.cursor ? { cursor: parsed.data.cursor } : {},
+        {
+          ...(parsed.data.cursor ? { cursor: parsed.data.cursor } : {}),
+          signal: c.req.raw.signal,
+        },
       ),
     );
   });

@@ -177,4 +177,137 @@ describe("glass transcript projection", () => {
       },
     ]);
   });
+
+  it("keeps markdown images from system and tool rows as display rows", async () => {
+    const result = await loadGlassTranscriptPage(async () =>
+      page(
+        [
+          message(
+            "system-image",
+            "system",
+            [{ type: "text", text: "![chart](https://example.test/chart.png)" }],
+            3,
+          ),
+          message(
+            "tool-image",
+            "tool",
+            [{ type: "text", text: "![shot](https://example.test/shot.png)" }],
+            2,
+          ),
+        ],
+        null,
+      ),
+    );
+    expect(result.data.map((item) => [item.id, item.role, item.parts])).toEqual([
+      [
+        "tool-image",
+        "tool",
+        [
+          { type: "file", name: "shot", url: "https://example.test/shot.png" },
+        ],
+      ],
+      [
+        "system-image",
+        "system",
+        [
+          { type: "file", name: "chart", url: "https://example.test/chart.png" },
+        ],
+      ],
+    ]);
+  });
+
+  it("keeps streaming assistant rows raw for delta alignment", async () => {
+    const streaming = {
+      ...message(
+        "live",
+        "assistant",
+        [
+          { type: "reasoning", text: "thinking" },
+          {
+            type: "tool",
+            id: "t1",
+            name: "bash",
+            status: "running",
+            input: { command: "ls" },
+            output: "partial",
+          },
+          { type: "text", text: "Working" },
+        ],
+        9,
+      ),
+      streaming: true,
+    };
+    const result = await loadGlassTranscriptPage(async () =>
+      page([streaming], null),
+    );
+    expect(result.data[0]).toBe(streaming);
+  });
+
+  it("drops tool-only rows when no readable row exists and keeps the assistant carrier", async () => {
+    const withAssistant = await loadGlassTranscriptPage(async () =>
+      page(
+        [
+          message("tool-new", "tool", [{ type: "text", text: "output" }], 4),
+          activityMessage(3),
+          message("tool-old", "tool", [{ type: "text", text: "older" }], 2),
+        ],
+        "older",
+      ),
+    );
+    expect(withAssistant.data.map((item) => item.id)).toEqual([
+      "activity-3",
+    ]);
+    expect(withAssistant.cursor.next).toBe("older");
+
+    const toolOnly = await loadGlassTranscriptPage(async () =>
+      page([message("tool-only", "tool", [{ type: "text", text: "output" }], 1)], null),
+    );
+    expect(toolOnly.data).toEqual([]);
+  });
+
+  it("resumes from an explicit cursor", async () => {
+    const seen: Array<string | undefined> = [];
+    const result = await loadGlassTranscriptPage(
+      async (query) => {
+        seen.push(query.cursor);
+        return page(
+          [
+            message(
+              "older-readable",
+              "assistant",
+              [{ type: "text", text: "Older answer" }],
+              1,
+            ),
+          ],
+          null,
+        );
+      },
+      { cursor: "raw-older", pageSize: 10 },
+    );
+    expect(seen).toEqual(["raw-older"]);
+    expect(result.data[0]?.id).toBe("older-readable");
+  });
+
+  it("stops cleanly on mid-scan failure and budget expiry", async () => {
+    let calls = 0;
+    const partial = await loadGlassTranscriptPage(async () => {
+      calls += 1;
+      if (calls === 1) return page([activityMessage(1)], "next-page");
+      throw new Error("provider page failed");
+    });
+    expect(partial.data.map((item) => item.id)).toEqual(["activity-1"]);
+    expect(partial.cursor.next).toBe("next-page");
+
+    const budget = await loadGlassTranscriptPage(
+      async () => page([activityMessage(1)], "more-pages"),
+      { maxMs: 0, maxPages: 5 },
+    );
+    expect(budget.cursor.next).toBe("more-pages");
+
+    await expect(
+      loadGlassTranscriptPage(async () => {
+        throw new Error("first page failed");
+      }),
+    ).rejects.toThrow("first page failed");
+  });
 });

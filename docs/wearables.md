@@ -171,4 +171,4 @@ The display is 576×288 monochrome and container-based. The app uses text/list c
 
 ## Future devices
 
-`packages/wearable-core` contains device-neutral formatting, choice paging, and numbered-choice parsing. New clients should add a device app (for example `apps/<device>`) with its own bridge/input adapter and reuse the core plus the hub API. Smartwatches do not inherit Even Hub assumptions.
+`packages/wearable-core` contains device-neutral formatting, readable/activity and transcript projection predicates, image reference extraction, choice paging, and numbered-choice parsing. New clients should add a device app (for example `apps/<device>`) with its own bridge/input adapter and reuse the core plus the hub API. Smartwatches do not inherit Even Hub assumptions.

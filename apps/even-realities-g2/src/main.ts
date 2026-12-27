@@ -76,7 +76,6 @@ import {
   chatOverlayImage,
   clampMiddle,
   displayImageName,
-  messageImageRefs,
   type ChatImage,
 } from "./image-model";
 import {
