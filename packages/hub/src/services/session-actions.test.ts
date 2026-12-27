@@ -208,7 +208,13 @@ describe("SessionActions provider form answers", () => {
     };
   }
 
-  function setup(options: { items?: Attention[]; stale?: Attention } = {}) {
+  function setup(
+    options: {
+      items?: Attention[];
+      stale?: Attention;
+      prompt?: QuestionPrompt;
+    } = {},
+  ) {
     const sent: SendInput[] = [];
     const actions: Array<{ id: string; action: string; input: unknown }> = [];
     let items = options.items ?? [];
@@ -220,14 +226,15 @@ describe("SessionActions provider form answers", () => {
       },
     } as unknown as SessionService;
     const questions = {
-      get: async () => prompt(),
+      get: async () => options.prompt ?? prompt(),
       invalidate: () => undefined,
     } as unknown as QuestionService;
+    const refreshRefs: string[] = [];
     const attention = {
       list: async () => ({ data: items }),
-      invalidate: () => undefined,
-      refresh: async () => {
+      refreshSession: async (ref: string) => {
         refreshCalls += 1;
+        refreshRefs.push(ref);
         if (options.stale) {
           items = [...items, options.stale];
           options.stale = undefined;
@@ -249,6 +256,7 @@ describe("SessionActions provider form answers", () => {
       sent,
       actions,
       refreshCalls: () => refreshCalls,
+      refreshRefs,
     };
   }
 
@@ -308,8 +316,8 @@ describe("SessionActions provider form answers", () => {
     ]);
   });
 
-  it("refreshes stale attention before answering with metadata", async () => {
-    const { service, sent, actions, refreshCalls } = setup({
+  it("refreshes the target session before answering with metadata", async () => {
+    const { service, sent, actions, refreshCalls, refreshRefs } = setup({
       stale: formItem(),
     });
     await service.send(ref, {
@@ -323,8 +331,72 @@ describe("SessionActions provider form answers", () => {
     });
 
     expect(refreshCalls()).toBe(1);
+    expect(refreshRefs).toEqual([ref]);
     expect(sent).toEqual([]);
     expect(actions).toHaveLength(1);
+  });
+
+  it("maps a numbered batch answer onto multiple provider form fields", async () => {
+    const batch = prompt();
+    batch.questions.push({
+      id: "msg_q:q1",
+      text: "What should we call it?",
+      kind: "freeform",
+      choices: [],
+      allowsFreeText: true,
+      allowsVoice: false,
+      multiSelect: false,
+      risk: "normal",
+      confidence: "high",
+      source: "explicit",
+    });
+    const form = formItem();
+    form.fields = [
+      ...(form.fields ?? []),
+      {
+        id: "name",
+        label: "Name",
+        type: "text",
+        required: true,
+      },
+    ];
+    const { service, sent, actions } = setup({
+      items: [form],
+      prompt: batch,
+    });
+
+    await service.send(ref, {
+      text: "1. Claude Sonnet\n2. Atlas",
+      answers: [
+        {
+          questionId: "msg_q:q0",
+          messageId: "msg_q",
+          revision: "msg_q:rev",
+          choiceId: "msg_q:q0:0",
+          source: "choice",
+        },
+        {
+          questionId: "msg_q:q1",
+          messageId: "msg_q",
+          revision: "msg_q:rev",
+          source: "text",
+        },
+      ],
+    });
+
+    expect(sent).toEqual([]);
+    expect(actions).toEqual([
+      {
+        id: "desktop-opencode:form:ses_form:frm_1",
+        action: "answer",
+        input: {
+          fields: {
+            model: "claude-sonnet",
+            name: "Atlas",
+          },
+        },
+      },
+    ]);
   });
 
   it("keeps ordinary messages on the provider prompt path", async () => {

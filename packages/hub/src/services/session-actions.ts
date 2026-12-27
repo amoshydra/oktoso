@@ -47,10 +47,9 @@ export class SessionActions {
   ): Promise<Attention | undefined> {
     if (!this.attention) return undefined;
     let page = await this.attention.list({ sessionRef: ref, type: "question" });
-    let item = pickPendingAnswerForm(page.data, ref);
+    const item = pickPendingAnswerForm(page.data, ref);
     if (item || !forceRefresh) return item;
-    this.attention.invalidate();
-    await this.attention.refresh();
+    await this.attention.refreshSession(ref);
     page = await this.attention.list({ sessionRef: ref, type: "question" });
     return pickPendingAnswerForm(page.data, ref);
   }

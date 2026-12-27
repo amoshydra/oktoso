@@ -267,6 +267,70 @@ describe("AttentionService subagent policy", () => {
     ).toMatchObject({ type: "question", sessionRef, title: "atlas - test questions" });
   });
 
+  it("polls an idle session directory after a warm start when asked to refresh that session", async () => {
+    const directory = "/home/me/atlas";
+    const sessionRef = "desktop-opencode:ses_idle";
+    const sessions = [
+      session({
+        ref: sessionRef,
+        nativeID: "ses_idle",
+        title: "atlas - test questions",
+        status: "running",
+        directory,
+      }),
+    ];
+    const calls: string[][] = [];
+    const item = attention("question-idle", sessionRef, "question");
+    let pending = false;
+    const adapter = {
+      id: "desktop-opencode",
+      listAttention: vi.fn(async (directories: string[]) => {
+        calls.push(directories);
+        return pending && directories.includes(directory) ? [item] : [];
+      }),
+    };
+    const registry = {
+      adapters: () => [adapter],
+      timeoutMs: () => 15_000,
+    } as unknown as ProviderRegistry;
+    const sessionService = {
+      list: async () => ({
+        data: sessions.map((entry) => ({ ...entry })),
+        cursor: { previous: null, next: null },
+      }),
+      cached: () => sessions.map((entry) => ({ ...entry })),
+      markRead: async () => undefined,
+      invalidate: () => undefined,
+    } as unknown as SessionService;
+    const service = new AttentionService(
+      registry,
+      sessionService,
+      new MemoryStateStore(),
+      { publish: async () => ({}) } as unknown as EventBus,
+      logger,
+      { now: () => now },
+    );
+
+    await service.refresh();
+    // The form is created after the hub synced and the session is now idle,
+    // so the normal warm refresh never revisits its directory.
+    sessions[0]!.status = "idle";
+    pending = true;
+    await service.refresh();
+    expect((await service.list()).data.some((entry) => entry.id === item.id)).toBe(
+      false,
+    );
+
+    await service.refreshSession(sessionRef);
+
+    expect(calls.at(-1)).toEqual([directory]);
+    expect((await service.list()).data.find((entry) => entry.id === item.id)).toMatchObject({
+      type: "question",
+      sessionRef,
+      title: "atlas - test questions",
+    });
+  });
+
   it("keeps cached blocking items and stops calling an offline provider", async () => {
     let status: "online" | "offline" = "online";
     let calls = 0;

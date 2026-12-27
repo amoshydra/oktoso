@@ -3026,6 +3026,108 @@ describe("answered questions", () => {
   });
 });
 
+describe("pending tool questions", () => {
+  it("renders a pending question tool as an inline form and sends answers", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    const prompt = {
+      sessionRef: "desktop-opencode:ses_auth",
+      messageId: "msg_e2e_pending_question",
+      revision: "rev_e2e_pending",
+      askedAt: Date.now() - 1_000,
+      generatedAt: Date.now(),
+      questions: [
+        {
+          id: "msg_e2e_pending_question:tool:0",
+          text: "Which direction should I take?",
+          context: "Direction",
+          kind: "choice",
+          choices: [
+            {
+              id: "msg_e2e_pending_question:tool:0:0",
+              label: "Fast",
+              text: "Fast path",
+              kind: "choice",
+              source: "explicit",
+            },
+          ],
+          allowsFreeText: false,
+          allowsVoice: false,
+          multiSelect: false,
+          risk: "normal",
+          confidence: "high",
+          source: "explicit",
+        },
+        {
+          id: "msg_e2e_pending_question:tool:1",
+          text: "What should we call it?",
+          context: "Name",
+          kind: "freeform",
+          choices: [],
+          allowsFreeText: true,
+          allowsVoice: false,
+          multiSelect: false,
+          risk: "normal",
+          confidence: "high",
+          source: "explicit",
+        },
+      ],
+    };
+    const questionRoute = /\/api\/v1\/sessions\/[^/]+\/question$/;
+    await current.route(questionRoute, async (route) => {
+      await route.fulfill({ status: 200, json: { data: prompt } });
+    });
+    let posted: Record<string, unknown> | undefined;
+    await current.route("**/api/v1/sessions/*/messages", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      posted = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ accepted: true }),
+      });
+    });
+
+    try {
+      await openSession("Fix auth race in gateway");
+      const card = current
+        .locator(".chat-inline-attention .attention-card")
+        .filter({ hasText: "Which direction should I take?" });
+      await card.waitFor({ timeout: 15_000 });
+      expect(await card.innerText()).toContain("Which direction should I take?");
+      expect(await card.innerText()).toContain("What should we call it?");
+
+      await card.getByLabel("Fast").check();
+      await card.getByRole("textbox", { name: /Name/ }).fill("Atlas");
+      await card.getByRole("button", { name: "Send 2 answers" }).click();
+      await expect.poll(() => posted).toEqual({
+        text: "1. Fast path\n2. Atlas",
+        answers: [
+          {
+            questionId: "msg_e2e_pending_question:tool:0",
+            messageId: "msg_e2e_pending_question",
+            revision: "rev_e2e_pending",
+            choiceId: "msg_e2e_pending_question:tool:0:0",
+            source: "choice",
+          },
+          {
+            questionId: "msg_e2e_pending_question:tool:1",
+            messageId: "msg_e2e_pending_question",
+            revision: "rev_e2e_pending",
+            source: "text",
+          },
+        ],
+      });
+    } finally {
+      await current.unroute(questionRoute);
+      await current.unroute("**/api/v1/sessions/*/messages");
+    }
+  });
+});
+
 describe("markup rendering", () => {
   it("fences tool markup, keeps code fences, and toggles raw source", async () => {
     const now = Date.now();
@@ -7625,6 +7727,93 @@ describe("sessions unread", () => {
     expect(await replied.locator(".session-unread-dot").count()).toBe(0);
 
     await current.unroute(readRoute);
+  });
+
+  it("clears unread on a row loaded from a deeper page after opening it", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const current = page;
+    const now = Date.now();
+    const filler = Array.from({ length: 50 }, (_, index) => ({
+      ref: `desktop-opencode:ses_filler_${index}`,
+      providerID: "desktop-opencode",
+      nativeID: `ses_filler_${index}`,
+      title: `Filler session ${index}`,
+      project: "oktoso",
+      directory: `/home/me/oktoso`,
+      status: "idle",
+      unread: false,
+      updatedAt: now - (index + 5) * 1_000,
+      createdAt: now - 3_600_000,
+    }));
+    const deep = {
+      ref: "desktop-opencode:ses_index",
+      providerID: "desktop-opencode",
+      nativeID: "ses_index",
+      title: "Refactor session index",
+      project: "oktoso-api",
+      directory: "/home/me/oktoso-api",
+      status: "idle",
+      unread: true,
+      updatedAt: now - 120_000,
+      createdAt: now - 3_600_000,
+    };
+    const sessionsRoute = /\/api\/v1\/sessions(?:\?.*)?$/;
+    await current.route(sessionsRoute, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (
+        request.method() !== "GET" ||
+        url.pathname !== "/api/v1/sessions"
+      ) {
+        await route.fallback();
+        return;
+      }
+      const pageTwo = url.searchParams.get("cursor") === "p2";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: pageTwo ? [deep] : filler,
+          cursor: {
+            next: pageTwo ? null : "p2",
+            previous: null,
+          },
+        }),
+      });
+    });
+
+    try {
+      await current.getByRole("button", { name: "Sessions", exact: true }).click();
+      const panel = current.locator(".sessions-panel");
+      await panel.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => panel.locator(".session-list-item").count(), {
+          timeout: 15_000,
+        })
+        .toBe(50);
+      await panel.getByRole("button", { name: "Load more" }).click();
+      const row = panel.locator(".session-list-item", {
+        hasText: "Refactor session index",
+      });
+      await row.waitFor({ timeout: 15_000 });
+      expect(await row.locator(".session-unread-dot").count()).toBe(1);
+
+      await row.click();
+      await current
+        .locator(".chat-composer textarea, .composer-readonly")
+        .first()
+        .waitFor({ timeout: 10_000 });
+      await current.waitForTimeout(500);
+      await current.getByRole("button", { name: "Sessions", exact: true }).click();
+      await panel.waitFor({ timeout: 10_000 });
+      const back = panel.locator(".session-list-item", {
+        hasText: "Refactor session index",
+      });
+      await back.waitFor({ timeout: 15_000 });
+      await expect.poll(() => back.locator(".session-unread-dot").count()).toBe(0);
+    } finally {
+      await current.unroute(sessionsRoute);
+    }
   });
 });
 

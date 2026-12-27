@@ -56,6 +56,7 @@ export class AttentionService {
   private lastRefresh = 0;
   private synced = false;
   private refreshing?: Promise<void>;
+  private readonly refreshHints = new Set<string>();
   private readonly pendingActions = new Set<string>();
   private readonly ttlMs: number;
   private readonly now: () => number;
@@ -93,6 +94,24 @@ export class AttentionService {
     this.lastRefresh = 0;
   }
 
+  /**
+   * Refresh while forcing one session's directory to be polled even when the
+   * session is idle. Pending provider forms can appear after the global scan
+   * already synced, and the normal refresh only revisits running directories.
+   */
+  async refreshSession(sessionRef: string): Promise<void> {
+    this.refreshHints.add(sessionRef);
+    this.invalidate();
+    if (this.refreshing) {
+      await this.refreshing.catch(() => undefined);
+    }
+    if (this.refreshHints.has(sessionRef)) {
+      await this.refresh();
+    } else if (this.refreshing) {
+      await this.refreshing;
+    }
+  }
+
   async refresh(): Promise<void> {
     if (this.refreshing) return this.refreshing;
 
@@ -101,6 +120,8 @@ export class AttentionService {
       const next = new Map<string, Attention>();
       const adapters = this.registry.adapters();
       const coldStart = !this.synced;
+      const hintedRefs = new Set(this.refreshHints);
+      this.refreshHints.clear();
       const sessionPromise = this.sessions.list({ limit: 200 });
       const cachedSessions = this.sessions.cached?.() ?? [];
       // On a cold start the in-memory session cache is empty. Wait for the
@@ -123,7 +144,33 @@ export class AttentionService {
 
       for (const session of knownSessions) {
         if (!session.directory) continue;
-        if (coldStart || session.status === "running") {
+        if (
+          coldStart ||
+          session.status === "running" ||
+          hintedRefs.has(session.ref)
+        ) {
+          addDirectory(session.providerID, session.directory);
+        }
+      }
+      // A targeted refresh can name an idle session outside the cached page.
+      // Resolve it directly so its pending question form is still polled.
+      const hintedSessions: Session[] = [];
+      for (const ref of hintedRefs) {
+        const known = knownByRef.get(ref);
+        if (known) {
+          hintedSessions.push(known);
+          continue;
+        }
+        const cached = this.sessions.cachedSession?.(ref);
+        const session =
+          cached ??
+          (this.sessions.get
+            ? await this.sessions.get(ref).catch(() => undefined)
+            : undefined);
+        if (!session) continue;
+        knownByRef.set(ref, session);
+        hintedSessions.push(session);
+        if (session.directory) {
           addDirectory(session.providerID, session.directory);
         }
       }
@@ -183,6 +230,9 @@ export class AttentionService {
       const sessionByRef = new Map(
         sessionPage.data.map((session) => [session.ref, session]),
       );
+      for (const session of hintedSessions) {
+        sessionByRef.set(session.ref, session);
+      }
       const results = await resultsPromise;
       for (const result of results) {
         if (!result.error) {

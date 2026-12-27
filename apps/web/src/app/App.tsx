@@ -41,6 +41,7 @@ import type {
   ProviderInput,
   ProviderOptions,
   ProviderUpdateInput,
+  QuestionPrompt,
   ReplyOption,
   SendDelivery,
   Session,
@@ -150,11 +151,10 @@ import { HandoffSettingsPanel } from "./settings-handoffs";
 import { LocalDataSettingsPanel } from "./settings-local-data";
 import {
   readSessionCache,
-  readSessionsCache,
   removeSessionCache,
   writeSessionCache,
-  writeSessionsCache,
 } from "./offline-cache";
+import { markSessionReadInClientCaches } from "./session-read-cache";
 import {
   clearTranscriptCache,
   readTranscriptCache,
@@ -233,6 +233,10 @@ import {
   answeredQuestions,
   type AnsweredQuestionPart,
 } from "./question-answer";
+import {
+  questionPromptAnswerInput,
+  questionPromptAttention,
+} from "./question-prompt";
 
 import {
   ATTENTION_LABELS,
@@ -2335,6 +2339,11 @@ function SessionDetail(props: {
   const [scrollable, setScrollable] = useState(false);
   const composerHeightRef = useRef(0);
   const [inlineAttention, setInlineAttention] = useState<Attention[]>([]);
+  const [pendingQuestion, setPendingQuestion] = useState<QuestionPrompt | null>(
+    null,
+  );
+  const [questionBusy, setQuestionBusy] = useState(false);
+  const [questionError, setQuestionError] = useState<string>();
   const attentionSignature = useMemo(
     () =>
       inlineAttention
@@ -4827,6 +4836,67 @@ function SessionDetail(props: {
     }
   }, [props.client, props.sessionRef]);
 
+  const loadPendingQuestion = useCallback(async () => {
+    try {
+      const next = await props.client.question(props.sessionRef);
+      setPendingQuestion(next);
+    } catch {
+      // The transcript and inline attention stay usable if discovery fails.
+    }
+  }, [props.client, props.sessionRef]);
+
+  const answerPendingQuestion = async (
+    action: string,
+    input: Record<string, unknown> = {},
+  ) => {
+    const current = pendingQuestion;
+    if (action !== "answer" || !current || questionBusy) return;
+    if (readOnly) {
+      setQuestionError(
+        "This session is read-only; answer it on its owning surface.",
+      );
+      return;
+    }
+    const fields =
+      input.fields && typeof input.fields === "object"
+        ? (input.fields as Record<string, unknown>)
+        : {};
+    const payload = questionPromptAnswerInput(current, fields);
+    if (!payload) {
+      setQuestionError("Answer every question before sending.");
+      return;
+    }
+    setQuestionBusy(true);
+    setQuestionError(undefined);
+    try {
+      await props.client.sendMessage(props.sessionRef, payload, {
+        idempotencyKey: createID(),
+      });
+      setPendingQuestion(null);
+      setSession((session) =>
+        session ? { ...session, status: "running" } : session,
+      );
+      await refreshLatest(true);
+      atBottomRef.current = true;
+      setAtBottom(true);
+    } catch (reason) {
+      const status = (reason as { status?: unknown } | undefined)?.status;
+      if (status === 409) {
+        await Promise.all([
+          loadPendingQuestion(),
+          refreshLatest(true).catch(() => undefined),
+        ]);
+      }
+      setQuestionError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to send the answer.",
+      );
+    } finally {
+      setQuestionBusy(false);
+    }
+  };
+
   const actOnAttention = async (
     item: Attention,
     action: string,
@@ -4847,12 +4917,19 @@ function SessionDetail(props: {
     }
   };
 
+  const applySessionReadLocally = useCallback(() => {
+    markSessionReadInClientCaches(props.sessionRef);
+    setSession((current) =>
+      current && current.unread ? { ...current, unread: false } : current,
+    );
+  }, [props.sessionRef]);
+
   const markRead = async () => {
     if (markingRead) return;
     setMarkingRead(true);
     try {
       await props.client.markRead(props.sessionRef);
-      setSession((current) => (current ? { ...current, unread: false } : current));
+      applySessionReadLocally();
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : "Unable to mark the session read");
     } finally {
@@ -4992,6 +5069,33 @@ function SessionDetail(props: {
   }, [loadAttention]);
 
   useEffect(() => {
+    setPendingQuestion(null);
+    setQuestionError(undefined);
+    setQuestionBusy(false);
+    void loadPendingQuestion();
+  }, [loadPendingQuestion]);
+
+  const questionSeq = props.events.reduce(
+    (latest, event) => {
+      const relevant =
+        event.type === "resync" ||
+        ((event.type === "message.created" ||
+          event.type === "message.updated" ||
+          event.type === "session.updated" ||
+          event.type.startsWith("attention.")) &&
+          event.sessionRef === props.sessionRef);
+      return relevant ? Math.max(latest, event.seq) : latest;
+    },
+    0,
+  );
+
+  useEffect(() => {
+    if (!questionSeq) return;
+    const timer = setTimeout(() => void loadPendingQuestion(), 400);
+    return () => clearTimeout(timer);
+  }, [questionSeq, loadPendingQuestion]);
+
+  useEffect(() => {
     if (!attentionSeq) return;
     const timer = setTimeout(() => void loadAttention(), 500);
     return () => clearTimeout(timer);
@@ -5027,7 +5131,13 @@ function SessionDetail(props: {
       scroller.scrollTop = scroller.scrollHeight;
     });
     return () => cancelAnimationFrame(frame);
-  }, [attentionSignature, atBottom, stepPanelOpen]);
+  }, [
+    attentionSignature,
+    pendingQuestion?.messageId,
+    pendingQuestion?.revision,
+    atBottom,
+    stepPanelOpen,
+  ]);
 
   useEffect(() => {
     const scroller = getScroller();
@@ -5131,7 +5241,19 @@ function SessionDetail(props: {
         const next = await refreshLatest(true, false, false, true);
         if (!cancelled) {
           markedReadAt.current = next.updatedAt;
-          void props.client.markRead(props.sessionRef).catch(() => undefined);
+          void props.client
+            .markRead(props.sessionRef)
+            .then(() => {
+              markSessionReadInClientCaches(props.sessionRef);
+              if (!cancelled) {
+                setSession((current) =>
+                  current && current.unread
+                    ? { ...current, unread: false }
+                    : current,
+                );
+              }
+            })
+            .catch(() => undefined);
         }
       } catch (reason) {
         if (cancelled) return;
@@ -5302,6 +5424,9 @@ function SessionDetail(props: {
                 markedReadAt.current = next.updatedAt;
                 void props.client
                   .markRead(props.sessionRef)
+                  .then(() => {
+                    applySessionReadLocally();
+                  })
                   .catch(() => undefined);
               }
             })
@@ -5311,6 +5436,7 @@ function SessionDetail(props: {
       }
     }
   }, [
+    applySessionReadLocally,
     props.events,
     props.sessionRef,
     refreshLatest,
@@ -5553,7 +5679,16 @@ function SessionDetail(props: {
   const providerError = errorMessage?.metadata?.error;
   const attentionDetail =
     errorAttention && providerError ? providerErrorMessage(providerError) : undefined;
-  const hasBlockingAttention = inlineAttention.some((item) => item.priority === "blocking");
+  const promptAttention = useMemo(
+    () =>
+      pendingQuestion && !pendingQuestion.attentionID
+        ? questionPromptAttention(pendingQuestion)
+        : undefined,
+    [pendingQuestion],
+  );
+  const hasBlockingAttention =
+    Boolean(promptAttention) ||
+    inlineAttention.some((item) => item.priority === "blocking");
   const latestQuestion = useMemo(
     () => latestQuestionText(messages),
     [messages],
@@ -6177,7 +6312,9 @@ function SessionDetail(props: {
                 />
               )}
 
-              {inlineAttention.length > 0 ? (
+              {inlineAttention.length > 0 ||
+              promptAttention ||
+              questionError ? (
                 <div
                   className="chat-inline-attention"
                   role="group"
@@ -6250,6 +6387,35 @@ function SessionDetail(props: {
                       />
                     </div>
                   ))}
+                  {promptAttention ? (
+                    <div
+                      className={`chat-inline-attention-item${props.attentionID === promptAttention.id ? " is-focused" : ""}`}
+                      id={`attention-${promptAttention.id}`}
+                      key={promptAttention.id}
+                    >
+                      <AttentionCard
+                        client={props.client}
+                        item={promptAttention}
+                        busy={questionBusy}
+                        inline
+                        onAction={(action, input) =>
+                          void answerPendingQuestion(action, input)
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  {questionError ? (
+                    <div className="chat-inline-note" role="alert">
+                      {questionError}
+                      <button
+                        className="text-button"
+                        type="button"
+                        onClick={() => setQuestionError(undefined)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

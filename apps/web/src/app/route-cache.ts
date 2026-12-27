@@ -95,6 +95,20 @@ export function writeRouteCache<T>(
   writeRouteCacheEntry(key, name, value);
 }
 
+/** Patch a cached value in place, keeping its original server-sync time. */
+export function updateRouteCache<T>(
+  key: string,
+  name: string,
+  update: (current: T) => T,
+): void {
+  const existing = entries.get(key)?.get(name) as CacheEntry<T> | undefined;
+  if (!existing) return;
+  const next = update(existing.value);
+  if (next !== existing.value) {
+    entries.get(key)?.set(name, { value: next, savedAt: existing.savedAt });
+  }
+}
+
 /** Drop all in-memory screen data, for example when the hub token changes. */
 export function clearRouteCache(): void {
   entries.clear();
