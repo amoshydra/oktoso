@@ -13,13 +13,9 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import {
-  MAX_ATTACHMENTS_PER_MESSAGE,
-  MAX_ATTACHMENT_BYTES,
-} from "@amoshydra/oktoso-contracts";
+import { MAX_ATTACHMENTS_PER_MESSAGE } from "@amoshydra/oktoso-contracts";
 import type {
   AssistantView,
-  Attachment,
   Attention,
   AttentionType,
   AuthCheck,
@@ -63,6 +59,13 @@ import {
 } from "@amoshydra/oktoso-client";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
 import { itemsFromChatSteps } from "./activity-model";
+import {
+  ATTACHMENT_ACCEPT,
+  attachmentValidationError,
+  createStagedAttachment,
+  readAttachmentTextPreview,
+  type StagedAttachment,
+} from "./attachment-draft";
 import { AssistantDock } from "./AssistantDock";
 import { BrandMark } from "./BrandMark";
 import { copyTextToClipboard, pastedFiles } from "./clipboard";
@@ -2416,9 +2419,77 @@ function SessionDetail(props: {
   }, []);
   // Derived, not stored: one panel closing must not clear another's open step.
   const stepPanelOpen = hasOpenStepPanel(stepPanelOwners);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [uploadingAttachments, setUploadingAttachments] = useState(0);
+  const [stagedAttachments, setStagedAttachments] = useState<
+    StagedAttachment[]
+  >([]);
+  const stagedAttachmentsRef = useRef<StagedAttachment[]>([]);
+  const uploadControllers = useRef(new Map<string, AbortController>());
+  const uploadActiveRef = useRef(false);
+  const trackedPreviewUrls = useRef(new Set<string>());
+  const mountedRef = useRef(true);
   const [attachmentError, setAttachmentError] = useState<string>();
+  const attachments = useMemo(
+    () =>
+      stagedAttachments.flatMap((item) =>
+        item.uploaded ? [item.uploaded] : [],
+      ),
+    [stagedAttachments],
+  );
+  const uploadingAttachments = useMemo(
+    () =>
+      stagedAttachments.filter(
+        (item) => item.status === "queued" || item.status === "uploading",
+      ).length,
+    [stagedAttachments],
+  );
+  const replaceStaged = useCallback(
+    (
+      updater:
+        | StagedAttachment[]
+        | ((current: StagedAttachment[]) => StagedAttachment[]),
+    ) => {
+      const next =
+        typeof updater === "function"
+          ? updater(stagedAttachmentsRef.current)
+          : updater;
+      stagedAttachmentsRef.current = next;
+      setStagedAttachments(next);
+    },
+    [],
+  );
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      for (const controller of uploadControllers.current.values()) {
+        controller.abort();
+      }
+      uploadControllers.current.clear();
+      for (const url of trackedPreviewUrls.current) URL.revokeObjectURL(url);
+      trackedPreviewUrls.current.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const active = new Set<string>();
+    for (const item of stagedAttachments) {
+      if (item.previewUrl) active.add(item.previewUrl);
+    }
+    for (const message of messages) {
+      if (!isOptimisticMessage(message)) continue;
+      for (const part of message.parts) {
+        if (part.type === "file" && part.url?.startsWith("blob:")) {
+          active.add(part.url);
+        }
+      }
+    }
+    for (const url of Array.from(trackedPreviewUrls.current)) {
+      if (!active.has(url)) {
+        URL.revokeObjectURL(url);
+        trackedPreviewUrls.current.delete(url);
+      }
+    }
+    for (const url of active) trackedPreviewUrls.current.add(url);
+  }, [stagedAttachments, messages]);
   const [branches, setBranches] = useState<BranchPoint[]>([]);
   const [previewRoots, setPreviewRoots] = useState<string[]>([]);
   const [history, setHistory] = useState<SessionHistory | undefined>();
@@ -4422,7 +4493,23 @@ function SessionDetail(props: {
   const send = async (override?: SendDelivery) => {
     setToolsOpen(false);
     const text = draft.trim();
-    const attachmentIDs = attachments.map((attachment) => attachment.id);
+    const sentStaged = stagedAttachmentsRef.current;
+    const uploadedAttachments = sentStaged.flatMap((item) =>
+      item.uploaded ? [item.uploaded] : [],
+    );
+    const optimisticAttachments = sentStaged.flatMap((item) =>
+      item.uploaded
+        ? [
+            {
+              ...item.uploaded,
+              ...(item.previewUrl ? { previewUrl: item.previewUrl } : {}),
+            },
+          ]
+        : [],
+    );
+    const attachmentIDs = uploadedAttachments.map(
+      (attachment) => attachment.id,
+    );
     if (
       (!text && attachmentIDs.length === 0) ||
       sending ||
@@ -4471,7 +4558,12 @@ function SessionDetail(props: {
     const queueDelivery =
       delivery === "queue" && running && canQueue;
     const historyWasStaged = Boolean(history?.staged);
-    const previousAttachments = attachments;
+    const sentStagedIds = new Set(sentStaged.map((item) => item.localId));
+    const clearSentAttachments = () => {
+      replaceStaged((current) =>
+        current.filter((item) => !sentStagedIds.has(item.localId)),
+      );
+    };
     setSending(true);
     setSendError(undefined);
 
@@ -4482,7 +4574,7 @@ function SessionDetail(props: {
       created = createOptimisticMessage({
         sessionRef: props.sessionRef,
         text,
-        attachments,
+        attachments: optimisticAttachments,
         idempotencyKey,
       });
     } catch (reason) {
@@ -4497,7 +4589,7 @@ function SessionDetail(props: {
         id: created.id,
         sessionRef: props.sessionRef,
         text,
-        attachments,
+        attachments: uploadedAttachments,
         idempotencyKey,
         createdAt: created.createdAt,
         ...(delivery ? { delivery } : {}),
@@ -4527,12 +4619,13 @@ function SessionDetail(props: {
         appended = true;
         setMessages((current) => boundTranscript([...current, created]));
         pendingScroll.current = { mode: "bottom" };
+        clearSentAttachments();
       }
-      setAttachments([]);
       await discardDraft();
       dismissSuggestions();
 
       if (!isOnline()) {
+        clearSentAttachments();
         queue();
         return;
       }
@@ -4547,7 +4640,7 @@ function SessionDetail(props: {
         { idempotencyKey },
       );
       playSoundCue("sent");
-      setAttachments([]);
+      clearSentAttachments();
       if (queueDelivery) {
         await refreshInbox();
       } else if (appended) {
@@ -4568,6 +4661,7 @@ function SessionDetail(props: {
       }, 500);
     } catch (reason) {
       if (shouldQueue(reason)) {
+        clearSentAttachments();
         queue();
         return;
       }
@@ -4578,7 +4672,6 @@ function SessionDetail(props: {
         // new draft.
         void props.client.saveDraft(props.sessionRef, text).catch(() => undefined);
       }
-      if (queueDelivery) setAttachments(previousAttachments);
       if (appended) {
         setMessages((current) =>
           current.map((item) =>
@@ -4754,44 +4847,184 @@ function SessionDetail(props: {
     }
   };
 
-  const uploadAttachments = async (files: FileList | File[] | null) => {
-    if (!files || files.length === 0) return;
-    setAttachmentError(undefined);
-    let count = attachments.length;
-    for (const file of Array.from(files)) {
-      if (count >= MAX_ATTACHMENTS_PER_MESSAGE) {
-        setAttachmentError(
-          `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files.`,
+  async function processUploadQueue(): Promise<void> {
+    if (uploadActiveRef.current || !mountedRef.current) return;
+    const next = stagedAttachmentsRef.current.find(
+      (item) => item.status === "queued",
+    );
+    if (!next) return;
+    uploadActiveRef.current = true;
+    const controller = new AbortController();
+    uploadControllers.current.set(next.localId, controller);
+    replaceStaged((current) =>
+      current.map((item) =>
+        item.localId === next.localId
+          ? { ...item, status: "uploading", progress: 0, error: undefined }
+          : item,
+      ),
+    );
+    let lastPercent = -1;
+    try {
+      const uploaded = await props.client.uploadAttachment(next.file, {
+        signal: controller.signal,
+        onProgress: (loaded, total) => {
+          if (!mountedRef.current || controller.signal.aborted) return;
+          const ratio = total > 0 ? Math.min(1, loaded / total) : 0;
+          const percent = Math.min(100, Math.floor(ratio * 100));
+          if (percent === lastPercent) return;
+          lastPercent = percent;
+          replaceStaged((current) =>
+            current.map((item) =>
+              item.localId === next.localId && item.status === "uploading"
+                ? { ...item, progress: ratio }
+                : item,
+            ),
+          );
+        },
+      });
+      const stillStaged = stagedAttachmentsRef.current.some(
+        (item) => item.localId === next.localId,
+      );
+      if (!mountedRef.current || !stillStaged) {
+        void props.client.deleteAttachment(uploaded.id).catch(() => undefined);
+      } else {
+        replaceStaged((current) =>
+          current.map((item) =>
+            item.localId === next.localId
+              ? {
+                  ...item,
+                  status: "done",
+                  progress: 1,
+                  uploaded,
+                  error: undefined,
+                }
+              : item,
+          ),
         );
-        break;
       }
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        setAttachmentError(`${file.name} is larger than 20 MB.`);
-        continue;
-      }
-      count += 1;
-      setUploadingAttachments((current) => current + 1);
-      try {
-        const attachment = await props.client.uploadAttachment(file);
-        setAttachments((current) => [...current, attachment]);
-      } catch (reason) {
-        setAttachmentError(
-          reason instanceof Error
-            ? reason.message
-            : "Unable to upload the attachment.",
+    } catch (reason) {
+      if (mountedRef.current) {
+        const exists = stagedAttachmentsRef.current.some(
+          (item) => item.localId === next.localId,
         );
-      } finally {
-        setUploadingAttachments((current) => Math.max(0, current - 1));
+        if (exists && !controller.signal.aborted) {
+          replaceStaged((current) =>
+            current.map((item) =>
+              item.localId === next.localId
+                ? {
+                    ...item,
+                    status: "failed",
+                    progress: 0,
+                    error:
+                      reason instanceof Error
+                        ? reason.message
+                        : "Unable to upload the attachment.",
+                  }
+                : item,
+            ),
+          );
+        }
+      }
+    } finally {
+      uploadControllers.current.delete(next.localId);
+      uploadActiveRef.current = false;
+      if (
+        mountedRef.current &&
+        stagedAttachmentsRef.current.some((item) => item.status === "queued")
+      ) {
+        void processUploadQueue();
       }
     }
+  }
+
+  const uploadAttachments = (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    const incoming = Array.from(files);
     if (attachmentInputRef.current) attachmentInputRef.current.value = "";
+    const remaining = Math.max(
+      0,
+      MAX_ATTACHMENTS_PER_MESSAGE - stagedAttachmentsRef.current.length,
+    );
+    if (remaining === 0) {
+      setAttachmentError(
+        `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files.`,
+      );
+      return;
+    }
+    const errors: string[] = [];
+    let limitReported = false;
+    const accepted: StagedAttachment[] = [];
+    for (const file of incoming) {
+      if (accepted.length >= remaining) {
+        if (!limitReported) {
+          errors.push(
+            `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files.`,
+          );
+          limitReported = true;
+        }
+        break;
+      }
+      const problem = attachmentValidationError(file);
+      if (problem) {
+        errors.push(problem);
+        continue;
+      }
+      const staged = createStagedAttachment(file, createID());
+      if (staged.previewUrl) trackedPreviewUrls.current.add(staged.previewUrl);
+      accepted.push(staged);
+    }
+    setAttachmentError(errors.length > 0 ? errors.join(" ") : undefined);
+    if (accepted.length === 0) return;
+    replaceStaged((current) => [...current, ...accepted]);
+    for (const item of accepted) {
+      if (item.previewKind !== "text") continue;
+      void readAttachmentTextPreview(item.file).then((textPreview) => {
+        if (!textPreview || !mountedRef.current) return;
+        replaceStaged((current) =>
+          current.map((candidate) =>
+            candidate.localId === item.localId &&
+            candidate.textPreview === undefined
+              ? { ...candidate, textPreview }
+              : candidate,
+          ),
+        );
+      });
+    }
+    void processUploadQueue();
   };
 
-  const removeAttachment = async (id: string) => {
-    setAttachments((current) =>
-      current.filter((attachment) => attachment.id !== id),
+  const retryAttachment = (localId: string) => {
+    const item = stagedAttachmentsRef.current.find(
+      (candidate) =>
+        candidate.localId === localId && candidate.status === "failed",
     );
-    await props.client.deleteAttachment(id).catch(() => undefined);
+    if (!item) return;
+    replaceStaged((current) =>
+      current.map((candidate) =>
+        candidate.localId === localId
+          ? { ...candidate, status: "queued", progress: 0, error: undefined }
+          : candidate,
+      ),
+    );
+    void processUploadQueue();
+  };
+
+  const removeAttachment = (localId: string) => {
+    const item = stagedAttachmentsRef.current.find(
+      (candidate) => candidate.localId === localId,
+    );
+    if (!item) return;
+    const controller = uploadControllers.current.get(localId);
+    if (controller) {
+      controller.abort();
+      uploadControllers.current.delete(localId);
+    }
+    replaceStaged((current) =>
+      current.filter((candidate) => candidate.localId !== localId),
+    );
+    if (item.uploaded) {
+      void props.client.deleteAttachment(item.uploaded.id).catch(() => undefined);
+    }
   };
 
   const pasteAttachments = (event: ClipboardEvent<HTMLFormElement>) => {
@@ -5800,10 +6033,15 @@ function SessionDetail(props: {
         : undefined,
     [messages, props.messageID],
   );
+  const activeUpload = stagedAttachments.find(
+    (item) => item.status === "uploading",
+  );
   const composerHint =
-    uploadingAttachments > 0
-      ? "Uploading attachment…"
-      : dictation.phase === "starting"
+    activeUpload
+      ? `Uploading ${Math.round(activeUpload.progress * 100)}%`
+      : uploadingAttachments > 0
+        ? "Waiting to upload…"
+        : dictation.phase === "starting"
         ? "Starting dictation…"
       : dictation.phase === "recording"
         ? "Recording…"
@@ -6932,33 +7170,119 @@ function SessionDetail(props: {
                     type="file"
                     multiple
                     hidden
-                    accept="image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf,application/json,text/plain,text/markdown,text/csv"
+                    accept={ATTACHMENT_ACCEPT}
                     onChange={(event) =>
-                      void uploadAttachments(event.currentTarget.files)
+                      uploadAttachments(event.currentTarget.files)
                     }
                   />
                 ) : null}
-                {attachments.length > 0 ? (
-                  <div className="composer-attachments">
-                    {attachments.map((attachment) => (
-                      <div className="composer-attachment" key={attachment.id}>
-                        <span className="composer-attachment-name">
-                          {attachment.name}
-                        </span>
-                        <span className="composer-attachment-size">
-                          {formatBytes(attachment.size)}
-                        </span>
-                        <button
-                          className="composer-attachment-remove"
-                          type="button"
-                          aria-label={`Remove ${attachment.name}`}
-                          onClick={() => void removeAttachment(attachment.id)}
+                {stagedAttachments.length > 0 ? (
+                  <ul
+                    className="composer-attachments"
+                    aria-label="Attachments"
+                  >
+                    {stagedAttachments.map((item) => {
+                      const name = item.uploaded?.name ?? item.file.name;
+                      const percent = Math.round(item.progress * 100);
+                      const pending =
+                        item.status === "queued" ||
+                        item.status === "uploading";
+                      const icon: IconName =
+                        item.previewKind === "image"
+                          ? "image"
+                          : item.previewKind === "text"
+                            ? "file"
+                            : item.previewKind === "pdf"
+                              ? "file"
+                              : "paperclip";
+                      return (
+                        <li
+                          className={`composer-attachment is-${item.status}`}
+                          key={item.localId}
                         >
-                          <Icon name="x" size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                          <span
+                            className="composer-attachment-preview"
+                            aria-hidden="true"
+                          >
+                            {item.previewUrl ? (
+                              <img src={item.previewUrl} alt="" />
+                            ) : (
+                              <Icon name={icon} size={18} />
+                            )}
+                          </span>
+                          <span className="composer-attachment-info">
+                            <span className="composer-attachment-name" title={name}>
+                              {name}
+                            </span>
+                            {item.status === "failed" ? (
+                              <span
+                                className="composer-attachment-error"
+                                role="alert"
+                              >
+                                {item.error ?? "Unable to upload the attachment."}
+                              </span>
+                            ) : item.status === "uploading" ? (
+                              <span className="composer-attachment-status">
+                                {percent}% ·{" "}
+                                {formatBytes(
+                                  Math.round(item.file.size * item.progress),
+                                )}{" "}
+                                of {formatBytes(item.file.size)}
+                              </span>
+                            ) : item.status === "queued" ? (
+                              <span className="composer-attachment-status">
+                                Waiting · {formatBytes(item.file.size)}
+                              </span>
+                            ) : (
+                              <span className="composer-attachment-size">
+                                {formatBytes(item.file.size)}
+                              </span>
+                            )}
+                            {item.textPreview && item.status !== "failed" ? (
+                              <span className="composer-attachment-snippet">
+                                {item.textPreview}
+                              </span>
+                            ) : null}
+                            {pending ? (
+                              <span
+                                className="composer-attachment-progress"
+                                role="progressbar"
+                                aria-label={`Uploading ${name}`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={percent}
+                              >
+                                <span style={{ width: `${percent}%` }} />
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="composer-attachment-actions">
+                            {item.status === "failed" ? (
+                              <button
+                                className="composer-attachment-retry"
+                                type="button"
+                                onClick={() => retryAttachment(item.localId)}
+                              >
+                                Retry
+                              </button>
+                            ) : null}
+                            <button
+                              className="composer-attachment-remove"
+                              type="button"
+                              aria-label={
+                                pending
+                                  ? `Cancel upload of ${name}`
+                                  : `Remove ${name}`
+                              }
+                              onClick={() => removeAttachment(item.localId)}
+                            >
+                              <Icon name="x" size={14} />
+                            </button>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : null}
                 {picker ? (
                   <div

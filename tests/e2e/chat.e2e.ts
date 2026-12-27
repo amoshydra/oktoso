@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
+import { deflateSync } from "node:zlib";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -1297,6 +1298,172 @@ describe("chat sending", () => {
     expect(await message.textContent()).toContain("notes.txt");
   });
 
+  it("previews and tracks an image upload and bounds its transcript preview", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    await openSession("Fix auth race in gateway");
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markHeld: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      markHeld = resolve;
+    });
+    const attachmentRoute = "**/api/v1/attachments*";
+    await page.route(attachmentRoute, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      markHeld();
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "tall-shot.png",
+        mimeType: "image/png",
+        buffer: solidPng(240, 600),
+      });
+      await held;
+      const tile = page
+        .locator(".composer-attachments .composer-attachment")
+        .first();
+      await tile.waitFor({ timeout: 15_000 });
+      expect(
+        await tile.locator(".composer-attachment-name").textContent(),
+      ).toBe("tall-shot.png");
+      const pending = await tile.evaluate((element) => {
+        const image = element.querySelector(
+          ".composer-attachment-preview img",
+        ) as HTMLImageElement | null;
+        const progress = element.querySelector('[role="progressbar"]');
+        return {
+          preview: Boolean(image),
+          previewSource: image?.getAttribute("src") ?? "",
+          previewLoaded: Boolean(image?.complete && image.naturalWidth > 0),
+          progressMax: progress?.getAttribute("aria-valuemax") ?? "",
+        };
+      });
+      expect(pending.preview).toBe(true);
+      expect(pending.previewSource).toMatch(/^blob:/);
+      expect(pending.previewLoaded).toBe(true);
+      expect(pending.progressMax).toBe("100");
+
+      release();
+      await page
+        .getByRole("button", { name: "Remove tall-shot.png" })
+        .waitFor({ timeout: 15_000 });
+      const staging = await page.evaluate(() => {
+        const tile = document.querySelector(".composer-attachment")!;
+        const preview = tile.querySelector(".composer-attachment-preview")!;
+        const remove = tile.querySelector(".composer-attachment-remove")!;
+        const composer = document.querySelector(".chat-composer")!;
+        const tileRect = tile.getBoundingClientRect();
+        const previewRect = preview.getBoundingClientRect();
+        const removeRect = remove.getBoundingClientRect();
+        const composerRect = composer.getBoundingClientRect();
+        return {
+          previewWidth: Math.round(previewRect.width),
+          previewHeight: Math.round(previewRect.height),
+          removeWidth: Math.round(removeRect.width),
+          removeHeight: Math.round(removeRect.height),
+          rightOverflow: Math.round(tileRect.right - composerRect.right),
+          documentOverflow:
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        };
+      });
+      expect(staging.previewWidth).toBe(40);
+      expect(staging.previewHeight).toBe(40);
+      expect(staging.removeWidth).toBe(44);
+      expect(staging.removeHeight).toBe(44);
+      expect(staging.rightOverflow).toBeLessThanOrEqual(1);
+      expect(staging.documentOverflow).toBe(0);
+
+      const text = `Image attachment E2E ${Date.now()}`;
+      await page.locator(".chat-composer textarea").fill(text);
+      await page.getByRole("button", { name: "Send message" }).click();
+      const message = page
+        .locator(".chat-message.user", { hasText: text })
+        .last();
+      await message.waitFor({ timeout: 15_000 });
+      const image = message.locator(".message-attachment img").last();
+      await image.waitFor({ timeout: 15_000 });
+      await expect
+        .poll(
+          () =>
+            image.evaluate((element) => {
+              const img = element as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            }),
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      const rendered = await image.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          maxHeight: style.maxHeight,
+        };
+      });
+      expect(rendered.maxHeight).toBe("180px");
+      expect(rendered.height).toBeGreaterThan(150);
+      expect(rendered.height).toBeLessThanOrEqual(181);
+      expect(rendered.width).toBeLessThanOrEqual(81);
+    } finally {
+      release();
+      await page.unroute(attachmentRoute);
+    }
+  });
+
+  it("keeps a failed attachment in place and retries it", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    await openSession("Fix auth race in gateway");
+    let attempts = 0;
+    const attachmentRoute = "**/api/v1/attachments*";
+    await page.route(attachmentRoute, async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      attempts += 1;
+      if (attempts === 1) {
+        await route.abort("failed");
+        return;
+      }
+      await route.continue();
+    });
+    try {
+      await page.locator('input[type="file"]').setInputFiles({
+        name: "retry.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("retry attachment"),
+      });
+      const tile = page
+        .locator(".composer-attachments .composer-attachment")
+        .first();
+      await tile.waitFor({ timeout: 15_000 });
+      const retry = tile.getByRole("button", { name: "Retry", exact: true });
+      await retry.waitFor({ timeout: 15_000 });
+      expect(await tile.getAttribute("class")).toContain("is-failed");
+      expect(await tile.textContent()).toContain("Unable to reach the hub");
+
+      await retry.click();
+      await page
+        .getByRole("button", { name: "Remove retry.txt" })
+        .waitFor({ timeout: 15_000 });
+      expect(attempts).toBe(2);
+      await page.getByRole("button", { name: "Remove retry.txt" }).click();
+      await tile.waitFor({ state: "detached", timeout: 5_000 });
+    } finally {
+      await page.unroute(attachmentRoute);
+    }
+  });
+
   it("edits a user message by forking and prefilling the new draft", async () => {
     await openSession("Fix auth race in gateway");
     const original = page!.locator(".chat-message.user", {
@@ -1589,6 +1756,53 @@ describe("chat undo and redo", () => {
 
 const ARTIFACT_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+function crc32(data: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const kind = Buffer.from(type, "ascii");
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(Buffer.concat([kind, data])), 0);
+  return Buffer.concat([length, kind, data, checksum]);
+}
+
+function solidPng(width: number, height: number): Buffer {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const row = Buffer.alloc(1 + width * 4);
+  for (let x = 0; x < width; x += 1) {
+    const offset = 1 + x * 4;
+    row[offset] = 53;
+    row[offset + 1] = 80;
+    row[offset + 2] = 200;
+    row[offset + 3] = 255;
+  }
+  const raw = Buffer.alloc(row.length * height);
+  for (let y = 0; y < height; y += 1) {
+    row.copy(raw, y * row.length);
+  }
+  return Buffer.concat([
+    signature,
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 async function installArtifactFixture(now: number): Promise<RegExp> {
   const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;

@@ -56,6 +56,29 @@ describe("optimistic sending", () => {
     });
   });
 
+  it("keeps a staged image preview URL on the optimistic file part", () => {
+    const message = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "",
+      attachments: [
+        {
+          ...attachment,
+          previewUrl: "blob:http://127.0.0.1:5175/preview",
+        },
+      ],
+      idempotencyKey: "key-2",
+    });
+
+    expect(message.parts).toEqual([
+      {
+        type: "file",
+        name: "spec.md",
+        mimeType: "text/markdown",
+        url: "blob:http://127.0.0.1:5175/preview",
+      },
+    ]);
+  });
+
   it("tracks sent and failed states", () => {
     const message = createOptimisticMessage({
       sessionRef: "opencode:ses_a",

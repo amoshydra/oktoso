@@ -5431,7 +5431,9 @@ html[data-design="prism"] .sessions-panel > .panel-head {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  margin: 0;
   padding: var(--space-2) var(--space-2) 0;
+  list-style: none;
 }
 
 .composer-suggest {
@@ -5540,9 +5542,11 @@ html[data-design="prism"] .sessions-panel > .panel-head {
 
 
 .composer-attachment {
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 260px;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   max-width: 100%;
   padding: 5px 6px 5px var(--space-2);
   border: 1px solid var(--border-subtle);
@@ -5551,18 +5555,120 @@ html[data-design="prism"] .sessions-panel > .panel-head {
   font-size: var(--text-xs);
 }
 
+.composer-attachment.is-uploading,
+.composer-attachment.is-queued {
+  border-color: var(--border-strong);
+}
+
+.composer-attachment.is-failed {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.composer-attachment-preview {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.composer-attachment-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.composer-attachment-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .composer-attachment-name {
   min-width: 0;
   overflow: hidden;
   color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.composer-attachment-size {
-  flex: none;
+.composer-attachment-size,
+.composer-attachment-status {
   color: var(--faint);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.composer-attachment-snippet {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-attachment-error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.composer-attachment-progress {
+  display: block;
+  height: 3px;
+  margin-top: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+
+.composer-attachment-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+.composer-attachment-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.composer-attachment-retry {
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.composer-attachment-retry:hover {
+  background: var(--surface-3);
+}
+
+.composer-attachment-retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .composer-attachment-remove {
@@ -6739,12 +6845,21 @@ img.media-openable:focus-visible {
 
 .message-attachment img {
   display: block;
-  max-width: 100%;
-  max-height: 420px;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 320px);
+  max-height: 220px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   object-fit: contain;
+}
+
+@media (max-width: 760px) {
+  .message-attachment img {
+    max-width: 100%;
+    max-height: 180px;
+  }
 }
 
 .message-attachment figcaption {
@@ -7374,11 +7489,32 @@ img.media-openable:focus-visible {
 }
 
 .message-image-loading {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: min(100%, 220px);
+  height: 140px;
   padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   color: var(--faint);
   font-size: var(--text-xs);
-  font-style: italic;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .message-image-loading {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@media (max-width: 760px) {
+  .message-image-loading {
+    width: min(100%, 200px);
+    height: 120px;
+  }
 }
 
 .message-empty {
@@ -9910,6 +10046,15 @@ button.lineage-group-header:active {
   .message-branch-button {
     width: 44px;
     height: 44px;
+  }
+
+  .composer-attachment {
+    flex-basis: 100%;
+  }
+
+  .composer-attachment-retry {
+    min-height: 44px;
+    padding: 0 var(--space-2);
   }
 
   .composer-attachment-remove {

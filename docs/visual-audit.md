@@ -5276,3 +5276,53 @@ full unit suite passes at 1,666 tests, the e2e matrix passes at 204 tests, and
 the G2 e2e file passes all 35 tests. Typecheck, OpenAPI, design, brand, and
 privacy checks are clean. A live `ui:review` pass on the root route covered
 dark and light at the same four widths with no overflow or page errors.
+
+## Attachment progress, previews, and bounded images (2026-12-27)
+
+**Problem.** Staged attachments showed only a text chip after the hub finished
+receiving them. A slow 20 MB upload had no percentage, bytes, cancel, or retry;
+failed uploads disappeared into a single overwritten alert and could consume
+the five-file quota for the rest of the batch. Images had no thumbnail in the
+composer, optimistic sends dropped their preview until the provider echo, and
+sent image attachments could render up to 420px tall on a phone. The mobile
+remove target also stretched a text-only chip into a tall empty row.
+
+**Fix.** Each staged attachment is now a compact row with a 40px preview,
+name, size or bounded text snippet, status, and remove/cancel. Images use a
+local object URL immediately; text-like files read a bounded 4 KB preview;
+PDF and other files show a type glyph. Uploads run in selection order through
+XHR upload progress, so the row shows waiting, percentage plus sent/total
+bytes with a 3px progress bar, or a failed reason with Retry. Removing a queued
+or active upload aborts it; removing a completed upload deletes the staged
+hub file. Preflight validates type, size, and the five-file limit before
+staging; failed transfers stay visible per file with Retry/Remove, and a
+failure in one file no longer blocks the later files from the same selection.
+The optimistic send keeps the local blob preview part until the
+provider echo replaces it; tracked object URLs are revoked when no staged row
+or optimistic message references them.
+
+Transcript image attachments are bounded to at most 320px wide and 220px tall
+on desktop and 180px tall on mobile, with a reserved loading skeleton and the
+existing click-to-open full-screen viewer. No type, spacing, radius, or color
+token was added. Staged rows reuse the existing surface, border, accent,
+danger, radius-sm, and 11/12px tokens; the mobile remove/retry targets remain
+44px.
+
+**Files.** `apps/web/src/app/attachment-draft.ts` and its tests,
+`apps/web/src/app/App.tsx`, `apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/optimistic.ts` and its tests, `apps/web/src/app/urls.ts` and
+its tests, `apps/web/src/styles.css`, `packages/client/src/hub-client.ts` and
+its tests, `tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`, and this document.
+
+**Verification.** Unit tests cover Android MIME inference, type/size
+validation, text snippets, XHR progress callbacks, blob preview URL resolution,
+and optimistic preview parts. The chat e2e uploads a 240×600 PNG at 390×844:
+it verifies the uploaded tile appears during a held request with a 40px image
+preview and progressbar, releases the request, measures the 40px preview and
+44px mobile remove target with no horizontal overflow, sends the image, and
+measures the transcript image capped at 180px tall. A second e2e case aborts
+the first upload, confirms the failed row and inline error stay in place, and
+retries to completion. Typecheck, web build, and targeted tests pass; the full
+unit suite passes at 1,734 tests, and `ui:review` captured Overview, Inbox,
+Sessions, Search, Providers, and Settings at 1440, 1024, 390, and 320px in
+both themes with 48 clean captures and no horizontal overflow or page errors.

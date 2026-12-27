@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HubClient } from "./hub-client";
 
 describe("HubClient.replyOptions", () => {
@@ -649,6 +649,86 @@ describe("HubClient.attachments and branches", () => {
     const file = form.get("file") as File;
     expect(file.name).toBe("notes.txt");
     expect(file.type).toBe("text/plain");
+  });
+
+  it("uses XHR in a browser to report upload progress and support abort", async () => {
+    class FakeXhr {
+      static last: FakeXhr | undefined;
+      upload: {
+        onprogress?: (event: ProgressEvent) => void;
+        onload?: () => void;
+      } = {};
+      method = "";
+      url = "";
+      headers: Record<string, string> = {};
+      timeout = 0;
+      withCredentials = false;
+      status = 0;
+      responseText = "";
+      aborted = false;
+      onload?: () => void;
+      onerror?: () => void;
+      ontimeout?: () => void;
+      onabort?: () => void;
+
+      open(method: string, url: string): void {
+        this.method = method;
+        this.url = url;
+      }
+
+      setRequestHeader(name: string, value: string): void {
+        this.headers[name] = value;
+      }
+
+      abort(): void {
+        this.aborted = true;
+        this.onabort?.();
+      }
+
+      send(body: FormData): void {
+        FakeXhr.last = this;
+        const file = body.get("file") as File;
+        expect(file.name).toBe("notes.txt");
+        this.upload.onprogress?.({
+          lengthComputable: true,
+          loaded: 5,
+          total: 10,
+        } as ProgressEvent);
+        this.upload.onload?.();
+        queueMicrotask(() => {
+          this.status = 201;
+          this.responseText = JSON.stringify({
+            data: {
+              id: "att_xhr",
+              name: "notes.txt",
+              mimeType: "text/plain",
+              size: 5,
+              createdAt: 1,
+            },
+          });
+          this.onload?.();
+        });
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    try {
+      const hub = new HubClient({ baseUrl: "http://hub", token: "token" });
+      const progress: Array<[number, number]> = [];
+      const attachment = await hub.uploadAttachment(
+        new File(["hello"], "notes.txt", { type: "text/plain" }),
+        { onProgress: (loaded, total) => progress.push([loaded, total]) },
+      );
+      expect(attachment.id).toBe("att_xhr");
+      expect(progress).toEqual([
+        [5, 10],
+        [5, 5],
+      ]);
+      expect(FakeXhr.last?.method).toBe("POST");
+      expect(FakeXhr.last?.url).toBe("http://hub/api/v1/attachments");
+      expect(FakeXhr.last?.headers.Authorization).toBe("Bearer token");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("lists, switches, and forks branches", async () => {

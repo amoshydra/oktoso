@@ -128,6 +128,17 @@ describe("resolveSessionResource", () => {
     ).toMatchObject({ attachment: false, url: "https://example.com/a.png" });
   });
 
+  it("accepts a local blob preview only for images", () => {
+    const preview = "blob:http://127.0.0.1:5175/abc";
+    expect(resolveSessionResource(preview, context, "image")).toEqual({
+      attachment: false,
+      url: preview,
+    });
+    expect(resolveSessionResource(preview, context, "link")).toEqual({
+      attachment: false,
+    });
+  });
+
   it("resolves Open WebUI relative files against the provider base", () => {
     const resolved = resolveSessionResource(
       "/api/files/shot.png",

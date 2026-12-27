@@ -113,6 +113,12 @@ export interface HubClientOptions {
   retries?: number;
 }
 
+export interface UploadAttachmentOptions {
+  signal?: AbortSignal;
+  /** Bytes sent and total multipart bytes, reported by browser XHR. */
+  onProgress?: (loaded: number, total: number) => void;
+}
+
 /** Synthesized audio plus the text-preparation notes the UI can show. */
 export interface SpeechAudio {
   blob: Blob;
@@ -198,6 +204,7 @@ function parseSpeechStreamEvent(data: string): SpeechStreamEvent | undefined {
 export class HubClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly usesDefaultFetch: boolean;
   private readonly credentials: RequestCredentials;
   private readonly retries: number;
   private token: string | undefined;
@@ -206,6 +213,7 @@ export class HubClient {
     this.baseUrl = (options.baseUrl ?? "").replace(/\/$/, "");
     this.token = options.token?.trim() || undefined;
     this.credentials = options.credentials ?? "same-origin";
+    this.usesDefaultFetch = options.fetchImpl === undefined;
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
     this.retries = Math.max(0, options.retries ?? 0);
   }
@@ -1395,8 +1403,14 @@ export class HubClient {
 
   async uploadAttachment(
     file: File,
-    options: { signal?: AbortSignal } = {},
+    options: UploadAttachmentOptions = {},
   ): Promise<Attachment> {
+    // XHR is the only browser API that reports upload progress and supports
+    // aborting a slow multipart send; injected fetch implementations and Node
+    // keep the plain fetch path.
+    if (this.usesDefaultFetch && typeof XMLHttpRequest !== "undefined") {
+      return this.uploadAttachmentWithXhr(file, options);
+    }
     const form = new FormData();
     form.set("file", file, file.name);
     const payload = await this.requestForm<{ data: Attachment }>(
@@ -1405,6 +1419,124 @@ export class HubClient {
       options.signal,
     );
     return payload.data;
+  }
+
+  private uploadAttachmentWithXhr(
+    file: File,
+    options: UploadAttachmentOptions,
+  ): Promise<Attachment> {
+    return new Promise((resolve, reject) => {
+      if (options.signal?.aborted) {
+        reject(
+          new HubError("network_error", "Upload cancelled", {
+            retryable: false,
+            cause: options.signal.reason,
+          }),
+        );
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${this.baseUrl}/api/v1/attachments`);
+      xhr.timeout = 120_000;
+      if (this.credentials === "include") xhr.withCredentials = true;
+      xhr.setRequestHeader("Accept", "application/json");
+      if (this.token) {
+        xhr.setRequestHeader("Authorization", `Bearer ${this.token}`);
+      }
+
+      let settled = false;
+      const finish = (callback: () => void): void => {
+        if (settled) return;
+        settled = true;
+        options.signal?.removeEventListener("abort", onAbort);
+        callback();
+      };
+      const onAbort = (): void => {
+        xhr.abort();
+        finish(() =>
+          reject(
+            new HubError("network_error", "Upload cancelled", {
+              retryable: false,
+              cause: options.signal?.reason,
+            }),
+          ),
+        );
+      };
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable || event.total <= 0) return;
+        options.onProgress?.(event.loaded, event.total);
+      };
+      xhr.upload.onload = () => options.onProgress?.(file.size, file.size);
+      xhr.onload = () => {
+        finish(() => {
+          let body: unknown;
+          try {
+            body = JSON.parse(xhr.responseText);
+          } catch {
+            body = undefined;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            const payload = body as { data?: Attachment } | undefined;
+            if (!payload || typeof payload.data !== "object" || !payload.data) {
+              reject(
+                new HubError("http_error", "Hub returned an invalid attachment", {
+                  status: xhr.status,
+                }),
+              );
+              return;
+            }
+            resolve(payload.data);
+            return;
+          }
+          const payload = body as ErrorResponse | undefined;
+          reject(
+            new HubError(
+              payload?.error.code ?? "http_error",
+              payload?.error.message ?? `Hub returned HTTP ${xhr.status}`,
+              {
+                status: xhr.status,
+                retryable: payload?.error.retryable ?? xhr.status >= 500,
+                requestId: payload?.error.requestId,
+                details: payload?.error.details,
+              },
+            ),
+          );
+        });
+      };
+      xhr.onerror = () => {
+        finish(() =>
+          reject(
+            new HubError("network_error", "Unable to reach the hub", {
+              retryable: true,
+            }),
+          ),
+        );
+      };
+      xhr.ontimeout = () => {
+        finish(() =>
+          reject(
+            new HubError("timeout", "The request timed out", {
+              retryable: true,
+            }),
+          ),
+        );
+      };
+      xhr.onabort = () => {
+        finish(() =>
+          reject(
+            new HubError("network_error", "Upload cancelled", {
+              retryable: false,
+            }),
+          ),
+        );
+      };
+
+      const form = new FormData();
+      form.set("file", file, file.name);
+      xhr.send(form);
+    });
   }
 
   async deleteAttachment(id: string): Promise<void> {

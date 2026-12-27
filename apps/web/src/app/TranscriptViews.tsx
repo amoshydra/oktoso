@@ -3432,7 +3432,12 @@ export function AttachmentImage(props: {
     return <span className="message-image-missing">{props.name}</span>;
   }
   if (!source) {
-    return <span className="message-image-loading">Loading image…</span>;
+    return (
+      <span className="message-image-loading" role="status" aria-busy="true">
+        <Icon name="image" size={18} />
+        <span>Loading image…</span>
+      </span>
+    );
   }
   const open = () => {
     openViewer({

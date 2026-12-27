@@ -164,6 +164,12 @@ export function resolveSessionResource(
     return { url: raw, attachment: true, media: true };
   }
 
+  // A staged image preview is a local blob URL owned by this tab; it needs no
+  // proxy and never carries provider credentials.
+  if (kind === "image" && raw.startsWith("blob:")) {
+    return { url: raw, attachment: false };
+  }
+
   if (
     context.providerType === "opencode" &&
     context.directory &&

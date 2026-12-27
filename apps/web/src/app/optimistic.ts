@@ -1,6 +1,8 @@
 import type { Attachment, Message, MessagePart } from "@amoshydra/oktoso-contracts";
 import { createID } from "./ids";
 
+export type OptimisticAttachment = Attachment & { previewUrl?: string };
+
 export type OptimisticSendStatus = "sending" | "sent" | "queued" | "failed";
 
 export interface OptimisticSend {
@@ -46,7 +48,7 @@ export function optimisticSend(message: Message): OptimisticSend | undefined {
 export function createOptimisticMessage(input: {
   sessionRef: string;
   text: string;
-  attachments: Attachment[];
+  attachments: OptimisticAttachment[];
   idempotencyKey: string;
 }): Message {
   const parts: MessagePart[] = [];
@@ -56,6 +58,7 @@ export function createOptimisticMessage(input: {
       type: "file",
       name: attachment.name,
       mimeType: attachment.mimeType,
+      ...(attachment.previewUrl ? { url: attachment.previewUrl } : {}),
     });
   }
   const send: OptimisticSend = {
