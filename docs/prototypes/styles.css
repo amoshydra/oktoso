@@ -3156,7 +3156,7 @@ html[data-theme="light"] .message-body pre {
   .app.view-search {
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
-    padding-bottom: 54px;
+    padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px));
   }
 
   .rail {
@@ -3238,14 +3238,14 @@ html[data-theme="light"] .message-body pre {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 54px;
+    height: calc(54px + env(safe-area-inset-bottom, 0px));
     display: flex;
     align-items: stretch;
     background: var(--rail);
     border-top: 1px solid var(--border);
     box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
     z-index: 40;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .bottom-btn {

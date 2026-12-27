@@ -102,7 +102,7 @@ Faint text now clears 4.5:1 on cards and the canvas. Timestamps, labels, and hin
 - Controls use the strong border, so their boundaries are visible without focus.
 - Status uses a label and a dot, not color alone.
 - Muted and faint text remain distinct from primary text.
-- Primary actions, option buttons, and icon-only controls use 44px targets on mobile. The bottom navigation is 54px.
+- Primary actions, option buttons, and icon-only controls use 44px targets on mobile. The bottom navigation is 54px of content plus the bottom safe-area inset, so gesture bars and edge-to-edge Chrome do not compress its icon and label row.
 
 ## Design-lead review: what mattered next
 

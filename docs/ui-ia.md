@@ -952,7 +952,7 @@ Chat on mobile:
 - Bottom nav has five destinations: Overview, Inbox, Sessions, Search, Settings. Providers move under Settings.
 - Chat is a full-height route with a back button and the session title in the topbar. The bottom navigation remains visible.
 - Details open as a bottom sheet with a pinned footer.
-- The composer is pinned above the bottom navigation, safe area, and keyboard.
+- The composer is pinned above the bottom navigation, safe area, and keyboard. The bottom navigation is 54px of content plus the bottom safe-area inset (`height: calc(54px + env(safe-area-inset-bottom))`), and the viewport uses `interactive-widget=resizes-content` so an open keyboard shortens the layout instead of overlapping the navigation.
 - Filters wrap below 420px so no chip is clipped or hidden.
 - Provider machine names drop below 480px; the provider remains identifiable by name.
 - The external chat action drops below 360px; the details sheet still exposes it.

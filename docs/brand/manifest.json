@@ -7,18 +7,18 @@
     "timezone": "UTC"
   },
   "sources": {
-    "docs/prototypes/index.html": "712a7ae09bea141e22a6540d49729868a4507f1177ba6d04b17a394e34f9c56d",
+    "docs/prototypes/index.html": "0e209df09115b3049aa661623be689b86e78267a4ed888272e8397f3b89d81a7",
     "docs/prototypes/app.js": "8bfbd72f985c55e635f3cc21cf96e3a5d87e443c2cf6f8bd5aa58eedcdd9f058",
-    "docs/prototypes/styles.css": "85f5bfc8b663defe9c2f4137d2f4ca6d766db5ea250fd4e702671310bcabba03",
+    "docs/prototypes/styles.css": "2a835515823b6c1fd0e00287b0a8008c0de6c54d0c04cacc76e95a64a0ce525d",
     "docs/prototypes/fonts/ibm-plex-mono-latin-400-normal.woff2": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7",
     "docs/prototypes/fonts/ibm-plex-mono-latin-500-normal.woff2": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22",
     "docs/prototypes/fonts/ibm-plex-mono-latin-600-normal.woff2": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83",
     "docs/prototypes/fonts/inter-latin-wght-normal.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "docs/brand/banner.html": "518d4827de1ed6256787886ddee1719f65fd82574c0064d20ce3998ed72ff179",
-    "apps/web/src/app/App.tsx": "810a3f8e0f979c8b4d1c070d535f1d5c52404431089573b64f0d8f946cbdda68",
+    "apps/web/src/app/App.tsx": "4516629be53e08f70ef5306918be2dfeef84829b2a103a412fe287abafc6413f",
     "apps/web/src/app/BrandMark.tsx": "8e6372196e6cdb777232190300ed37ef4b4779c85fd87cff4ebc78604362d31b",
     "apps/web/src/app/markdown.ts": "fa0afb56b12ee2e631b0ba5f15ea99856f0f1d4937e56bfeb3dcf2479a60bddb",
-    "apps/web/src/styles.css": "6b499703d52859226eba48c5ed9388c60dab0e5df57bd73bc15946031f287911",
+    "apps/web/src/styles.css": "5293806665ad7fe3a23027008a510bcc832043b601384684ab5b71b7fd820dec",
     "packages/ui/src/tokens.css": "d7d4c8535c8ea23853a7bdc585d6f07216b43be6e41fa0e827b2a950bc3736b0",
     "packages/ui/src/base.css": "3944f9047bc1bcb30dff722bf41ce0faf2144b055740c7616137c3743d9627e1"
   },

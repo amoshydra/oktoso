@@ -9932,13 +9932,13 @@ button.lineage-group-header:active {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 54px;
+    height: calc(54px + env(safe-area-inset-bottom, 0px));
     align-items: stretch;
     background: var(--rail);
     border-top: 1px solid var(--border);
     box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
     z-index: 40;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .bottom-btn {
