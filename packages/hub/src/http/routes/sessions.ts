@@ -315,7 +315,11 @@ export function registerSessionRoutes(
     const ref = c.req.param("ref");
     return c.json(
       await loadGlassTranscriptPage(
-        (query) => sessions.messages(ref, query),
+        (query, signal) =>
+          sessions.messages(ref, query, {
+            signal,
+            recordTranscript: false,
+          }),
         {
           ...(parsed.data.cursor ? { cursor: parsed.data.cursor } : {}),
           signal: c.req.raw.signal,

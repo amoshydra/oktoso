@@ -288,6 +288,22 @@ describe("glass transcript projection", () => {
     expect(result.data[0]?.id).toBe("older-readable");
   });
 
+  it("passes the abort signal to page fetches and stops after the current page", async () => {
+    const controller = new AbortController();
+    const seen: Array<AbortSignal | undefined> = [];
+    const result = await loadGlassTranscriptPage(
+      async (_query, signal) => {
+        seen.push(signal);
+        controller.abort();
+        return page([activityMessage(1)], "after-abort");
+      },
+      { signal: controller.signal, maxPages: 5 },
+    );
+    expect(seen).toEqual([controller.signal]);
+    expect(result.data.map((item) => item.id)).toEqual(["activity-1"]);
+    expect(result.cursor.next).toBe("after-abort");
+  });
+
   it("stops cleanly on mid-scan failure and budget expiry", async () => {
     let calls = 0;
     const partial = await loadGlassTranscriptPage(async () => {

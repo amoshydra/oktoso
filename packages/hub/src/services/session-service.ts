@@ -55,6 +55,13 @@ import {
 type FileAdapter = ProviderAdapter &
   Required<Pick<ProviderAdapter, "readFile">>;
 
+export interface MessageReadOptions {
+  /** Optional caller cancellation, combined with the provider operation timeout. */
+  signal?: AbortSignal;
+  /** Projection scans can skip transcript-cache write-through. */
+  recordTranscript?: boolean;
+}
+
 function toLineageNode(
   session: Session,
   depth: number,
@@ -891,7 +898,11 @@ export class SessionService {
     return this.sessions.get(ref);
   }
 
-  async messages(ref: string, query: MessagesQuery): Promise<MessagePage> {
+  async messages(
+    ref: string,
+    query: MessagesQuery,
+    options: MessageReadOptions = {},
+  ): Promise<MessagePage> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) {
       const session = this.sessions.get(ref);
@@ -899,14 +910,17 @@ export class SessionService {
       return { data: [], cursor: { next: null, previous: null } };
     }
     this.assertProviderAvailable(adapter.id);
-    const signal = operationSignal(this.registry, adapter.id, 15_000);
+    const timeoutSignal = operationSignal(this.registry, adapter.id, 15_000);
+    const signal = options.signal
+      ? AbortSignal.any([timeoutSignal, options.signal])
+      : timeoutSignal;
     const page = query.after
       ? await this.messagesAfter(adapter, ref, query, signal)
       : await adapter.getMessages(ref, query, signal);
     // Write-through only. A cache failure must never fail a transcript read,
     // and the provider response is what the client sees.
     const session = this.sessions.get(ref);
-    if (this.transcripts && session) {
+    if (this.transcripts && session && options.recordTranscript !== false) {
       // Fire and forget: the provider response is what the client waits for.
       void this.transcripts.record(session, page, query).catch((error: unknown) => {
         this.logger.warn("Transcript cache write failed", {

@@ -28,6 +28,7 @@ export interface GlassTranscriptOptions {
 
 export type GlassMessagePageFetcher = (
   query: MessagesQuery,
+  signal?: AbortSignal,
 ) => Promise<MessagePage>;
 
 /**
@@ -55,11 +56,14 @@ export async function loadGlassTranscriptPage(
     if (pageIndex > 0 && Date.now() >= deadline) break;
     let page: MessagePage;
     try {
-      page = await fetchPage({
-        limit: pageSize,
-        order: "desc",
-        ...(cursor ? { cursor } : {}),
-      });
+      page = await fetchPage(
+        {
+          limit: pageSize,
+          order: "desc",
+          ...(cursor ? { cursor } : {}),
+        },
+        options.signal,
+      );
     } catch (error) {
       if (pageIndex === 0) throw error;
       // Keep the partial projection and leave the failed page's cursor so a
@@ -67,7 +71,6 @@ export async function loadGlassTranscriptPage(
       nextCursor = cursor ?? null;
       break;
     }
-    if (options.signal?.aborted) break;
     for (const message of page.data) {
       const display = hasReadableContent(message);
       if (message.role === "assistant") {
