@@ -1259,6 +1259,79 @@ describe("G2 hosted app", () => {
     expect(chat).not.toContain("synthetic notice body");
   });
 
+  it("pages past long activity tails to show readable messages", async () => {
+    const current = requirePage();
+    await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const url = new URL(route.request().url());
+      const ref = decodeURIComponent(url.pathname.split("/")[4] ?? "");
+      const cursor = url.searchParams.get("cursor");
+      const pageIndex = cursor ? Number(cursor.replace(/^page-/, "")) : 0;
+      const now = Date.now();
+      if (pageIndex < 5) {
+        const data = Array.from({ length: 50 }, (_, index) => {
+          const offset = pageIndex * 50 + index;
+          return {
+            id: `msg_activity_${offset}`,
+            sessionRef: ref,
+            role: "assistant",
+            createdAt: now - offset,
+            parts: [
+              { type: "reasoning", text: "thinking" },
+              {
+                type: "tool",
+                name: "bash",
+                status: "completed",
+                input: { command: "ls" },
+                output: "tool output",
+              },
+            ],
+          };
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data,
+            cursor: { next: `page-${pageIndex + 1}`, previous: null },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [
+            {
+              id: "msg_readable_assistant",
+              sessionRef: ref,
+              role: "assistant",
+              createdAt: now - 251,
+              parts: [{ type: "text", text: "Found after a long activity tail." }],
+            },
+            {
+              id: "msg_readable_user",
+              sessionRef: ref,
+              role: "user",
+              createdAt: now - 252,
+              parts: [{ type: "text", text: "Show the readable message." }],
+            },
+          ],
+          cursor: { next: null, previous: null },
+        }),
+      });
+    });
+
+    await openFirstSession();
+    const chat = await previewMatches(/Found after a long activity tail\./);
+    expect(chat).toContain("Show the readable message.");
+    expect(chat).not.toContain("No readable text");
+  });
+
   it("stops from the menu and returns to the chat", async () => {
     await openFirstSession();
     let interrupts = 0;
