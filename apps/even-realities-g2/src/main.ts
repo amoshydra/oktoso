@@ -58,8 +58,6 @@ import {
   initialViewport,
   mergeChatMessages,
   nextViewport,
-  readableChatText,
-  syntheticChatLines,
   type ChatBuild,
 } from "./chat-model";
 import {
@@ -215,9 +213,6 @@ const APP_VERSION =
 const SESSION_REFRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const RECENT_BATCH_SIZE = 25;
 const RECENT_MAX_BATCHES = 8;
-const READABLE_PAGE_SIZE = 50;
-/** Match the 2,000-message transcript ceiling used by the web and assistant. */
-const READABLE_MAX_PAGES = 40;
 
 type Screen =
   | "pairing"
@@ -4533,7 +4528,7 @@ async function loadChat(quiet: boolean): Promise<void> {
       : undefined;
     const loaded = anchor
       ? await loadMessagesAfter(ref, anchor.id, anchor.streaming === true)
-      : await loadReadableMessages(ref);
+      : await loadGlassTranscript(ref);
     const messages = compactChatMessages(loaded);
     if (sequence !== chatLoadSequence || state.sessionRef !== ref) return;
     const previousIDs = new Set(state.chatMessages.map((message) => message.id));
@@ -4681,46 +4676,10 @@ function applyLiveMessages(messages: Message[]): void {
   scheduleReplyPrefetch();
 }
 
-function hasReadableContent(message: Message): boolean {
-  return (
-    readableChatText(message).length > 0 ||
-    syntheticChatLines(message).length > 0 ||
-    messageImageRefs(message).length > 0
-  );
-}
-
-async function loadReadableMessages(ref: string): Promise<Message[]> {
+async function loadGlassTranscript(ref: string): Promise<Message[]> {
   if (!client) return [];
-  const collected: Message[] = [];
-  let cursor: string | undefined;
-  let latestAssistant: Message | undefined;
-  for (
-    let pageIndex = 0;
-    pageIndex < READABLE_MAX_PAGES;
-    pageIndex += 1
-  ) {
-    const page = await client.messages(ref, {
-      limit: READABLE_PAGE_SIZE,
-      order: "desc",
-      ...(cursor ? { cursor } : {}),
-    });
-    let found = false;
-    for (const message of page.data) {
-      const display = hasReadableContent(message);
-      if (display) found = true;
-      if (!latestAssistant && message.role === "assistant") {
-        latestAssistant = message;
-      }
-      // Keep display rows plus the newest assistant row for activity/error
-      // state, but drop older tool-only rows so a long activity tail stays
-      // small in memory.
-      if (display || message === latestAssistant) collected.push(message);
-    }
-    if (found) break;
-    if (!page.cursor.next) break;
-    cursor = page.cursor.next;
-  }
-  return [...collected].reverse();
+  const page = await client.glassTranscript(ref);
+  return page.data;
 }
 
 async function loadMessagesAfter(

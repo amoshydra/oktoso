@@ -39,6 +39,7 @@ import {
   zInboxPage,
   zMessage,
   zMessagePage,
+  zGlassTranscriptPage,
   zMessagePart,
   zModelOption,
   zModelVariant,
@@ -305,6 +306,10 @@ const QuestionSummaryPageSchema = registry.register(
 const MessagePartSchema = registry.register("MessagePart", zMessagePart);
 const MessageSchema = registry.register("Message", zMessage);
 const MessagePageSchema = registry.register("MessagePage", zMessagePage);
+const GlassTranscriptPageSchema = registry.register(
+  "GlassTranscriptPage",
+  zGlassTranscriptPage,
+);
 const SendInputSchema = registry.register("SendInput", zSendInput);
 const SendResultSchema = registry.register("SendResult", zSendResult);
 const InboxItemSchema = registry.register("InboxItem", zInboxItem);
@@ -872,6 +877,26 @@ registry.registerPath({
   },
   responses: {
     200: { description: "Message page", content: json(MessagePageSchema) },
+    404: errorResponse("Session not found"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/sessions/{ref}/glass-transcript",
+  tags: ["sessions"],
+  summary: "Projected transcript for the Even G2 glass",
+  description:
+    "Pages backward over the provider transcript until readable display rows are found, returning compact display messages plus the newest assistant row for activity and error state. Older activity-only rows and reasoning/tool payloads are dropped. The raw /messages endpoint is unchanged.",
+  request: {
+    params,
+    query: z.object({ cursor: z.string().optional() }),
+  },
+  responses: {
+    200: {
+      description: "Projected glass transcript page",
+      content: json(GlassTranscriptPageSchema),
+    },
     404: errorResponse("Session not found"),
   },
 });

@@ -1380,6 +1380,63 @@ describe("hub app", () => {
     });
   });
 
+  it("serves the projected glass transcript without altering raw messages", async () => {
+    const { app } = await createTestApp();
+    const headers = { Authorization: `Bearer ${token}` };
+    const base = "/api/v1/sessions/desktop-opencode%3Ases_auth";
+
+    const raw = await app.request(`${base}/messages?order=asc`, { headers });
+    const rawBody = (await raw.json()) as {
+      data: Array<{ parts: Array<{ type: string; output?: unknown }> }>;
+    };
+    expect(
+      rawBody.data.some((message) =>
+        message.parts.some(
+          (part) =>
+            part.type === "tool" &&
+            part.output !== undefined,
+        ),
+      ),
+    ).toBe(true);
+
+    const projected = await app.request(`${base}/glass-transcript`, { headers });
+    expect(projected.status).toBe(200);
+    const body = (await projected.json()) as {
+      data: Array<{
+        id: string;
+        role: string;
+        parts: Array<{ type: string; text?: string; url?: string; output?: unknown }>;
+      }>;
+      cursor: { next: string | null; previous?: string | null };
+    };
+    expect(body.data.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
+    expect(body.data.every((message) => message.id !== "msg_auth_idle")).toBe(true);
+    for (const message of body.data) {
+      for (const part of message.parts) {
+        if (part.type === "tool") expect(part.output).toBeUndefined();
+        if (part.type === "reasoning") expect(part.text).toBe("");
+      }
+    }
+    const answer = body.data.at(-1);
+    expect(answer?.id).toBe("msg_auth_answer");
+    expect(answer?.parts).toEqual([
+      {
+        type: "text",
+        text: expect.stringContaining("Should I continue with the double-refresh case?"),
+      },
+      {
+        type: "file",
+        name: "auth-race.png",
+        mimeType: "image/png",
+        url: "/api/files/auth-race.png",
+      },
+    ]);
+    expect(body.cursor).toEqual({ next: null, previous: null });
+  });
+
   it("carries tool metadata, timings, and compaction summaries", async () => {
     const { app } = await createTestApp();
     const headers = { Authorization: `Bearer ${token}` };

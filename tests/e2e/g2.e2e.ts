@@ -856,11 +856,7 @@ describe("G2 hosted app", () => {
   it("reports no assistant reply in view on the chat and phone", async () => {
     await configureSpeech();
     const current = requirePage();
-    await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.continue();
-        return;
-      }
+    await current.route("**/api/v1/sessions/*/glass-transcript*", async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as {
         data: Array<Record<string, unknown>>;
@@ -1213,11 +1209,7 @@ describe("G2 hosted app", () => {
 
   it("omits Hermes tool output and shows a compact synthetic notice", async () => {
     const current = requirePage();
-    await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.continue();
-        return;
-      }
+    await current.route("**/api/v1/sessions/*/glass-transcript*", async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as { data: unknown[] };
       const now = Date.now();
@@ -1259,66 +1251,37 @@ describe("G2 hosted app", () => {
     expect(chat).not.toContain("synthetic notice body");
   });
 
-  it("pages past long activity tails to show readable messages", async () => {
+  it("loads the glass transcript projection instead of scanning raw messages", async () => {
     const current = requirePage();
+    let rawGetRequests = 0;
     await current.route("**/api/v1/sessions/*/messages?*", async (route) => {
-      if (route.request().method() !== "GET") {
-        await route.continue();
-        return;
-      }
+      if (route.request().method() === "GET") rawGetRequests += 1;
+      await route.continue();
+    });
+    await current.route("**/api/v1/sessions/*/glass-transcript*", async (route) => {
       const url = new URL(route.request().url());
       const ref = decodeURIComponent(url.pathname.split("/")[4] ?? "");
-      const cursor = url.searchParams.get("cursor");
-      const pageIndex = cursor ? Number(cursor.replace(/^page-/, "")) : 0;
       const now = Date.now();
-      if (pageIndex < 5) {
-        const data = Array.from({ length: 50 }, (_, index) => {
-          const offset = pageIndex * 50 + index;
-          return {
-            id: `msg_activity_${offset}`,
-            sessionRef: ref,
-            role: "assistant",
-            createdAt: now - offset,
-            parts: [
-              { type: "reasoning", text: "thinking" },
-              {
-                type: "tool",
-                name: "bash",
-                status: "completed",
-                input: { command: "ls" },
-                output: "tool output",
-              },
-            ],
-          };
-        });
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            data,
-            cursor: { next: `page-${pageIndex + 1}`, previous: null },
-          }),
-        });
-        return;
-      }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
           data: [
             {
-              id: "msg_readable_assistant",
-              sessionRef: ref,
-              role: "assistant",
-              createdAt: now - 251,
-              parts: [{ type: "text", text: "Found after a long activity tail." }],
-            },
-            {
-              id: "msg_readable_user",
+              id: "msg_projected_user",
               sessionRef: ref,
               role: "user",
-              createdAt: now - 252,
+              createdAt: now - 2,
               parts: [{ type: "text", text: "Show the readable message." }],
+            },
+            {
+              id: "msg_projected_assistant",
+              sessionRef: ref,
+              role: "assistant",
+              createdAt: now - 1,
+              parts: [
+                { type: "text", text: "Found after a long activity tail." },
+              ],
             },
           ],
           cursor: { next: null, previous: null },
@@ -1330,6 +1293,7 @@ describe("G2 hosted app", () => {
     const chat = await previewMatches(/Found after a long activity tail\./);
     expect(chat).toContain("Show the readable message.");
     expect(chat).not.toContain("No readable text");
+    expect(rawGetRequests).toBe(0);
   });
 
   it("stops from the menu and returns to the chat", async () => {

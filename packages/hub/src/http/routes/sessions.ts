@@ -5,6 +5,7 @@ import {
   zCreateSessionInput,
   zEditMessageInput,
   zForkInput,
+  zGlassTranscriptQuery,
   zInboxDeliveryInput,
   zMessagesQuery,
   zReplyMode,
@@ -28,6 +29,7 @@ import {
   type ReplyService,
 } from "../../services/reply-service";
 import type { SessionActions } from "../../services/session-actions";
+import { loadGlassTranscriptPage } from "../../services/glass-transcript";
 import {
   exportFilename,
   exportJson,
@@ -301,6 +303,22 @@ export function registerSessionRoutes(
     }
     const session = await sessions.fork(c.req.param("ref"), parsed.data);
     return c.json({ data: session });
+  });
+
+  app.get("/api/v1/sessions/:ref/glass-transcript", async (c) => {
+    const parsed = zGlassTranscriptQuery.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw badRequest("Invalid glass transcript query", {
+        issues: parsed.error.issues,
+      });
+    }
+    const ref = c.req.param("ref");
+    return c.json(
+      await loadGlassTranscriptPage(
+        (query) => sessions.messages(ref, query),
+        parsed.data.cursor ? { cursor: parsed.data.cursor } : {},
+      ),
+    );
   });
 
   app.get("/api/v1/sessions/:ref/messages", async (c) => {

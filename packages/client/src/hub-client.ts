@@ -39,6 +39,8 @@ import type {
   HandoffPolicyView,
   HandoffReply,
   HandoffStatus,
+  GlassTranscriptPage,
+  GlassTranscriptQuery,
   Health,
   InboxPage,
   MessagePage,
@@ -540,6 +542,20 @@ export class HubClient {
     const suffix = params.size > 0 ? `?${params.toString()}` : "";
     return this.request<MessagePage>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/messages${suffix}`,
+      { timeoutMs: 90_000 },
+    );
+  }
+
+  /** Compact Even G2 transcript projection, paged over raw provider history. */
+  async glassTranscript(
+    ref: string,
+    query: GlassTranscriptQuery = {},
+  ): Promise<GlassTranscriptPage> {
+    const params = new URLSearchParams();
+    if (query.cursor) params.set("cursor", query.cursor);
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return this.request<GlassTranscriptPage>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/glass-transcript${suffix}`,
       { timeoutMs: 90_000 },
     );
   }

@@ -1119,3 +1119,29 @@ describe("HubClient.setSessionArchived", () => {
     });
   });
 });
+
+
+describe("HubClient.glassTranscript", () => {
+  it("requests the compact glass transcript projection", async () => {
+    const captured: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      captured.push(String(input));
+      return new Response(
+        JSON.stringify({
+          data: [],
+          cursor: { next: null, previous: null },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({ baseUrl: "http://hub", fetchImpl });
+
+    await hub.glassTranscript("desktop-opencode:ses_auth");
+    await hub.glassTranscript("desktop-opencode:ses_auth", { cursor: "raw-2" });
+
+    expect(captured).toEqual([
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/glass-transcript",
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/glass-transcript?cursor=raw-2",
+    ]);
+  });
+});

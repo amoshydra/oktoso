@@ -168,10 +168,12 @@ longer replies, and phone-side question forms.
   activity count; synthetic notices render as one clamped summary line
   (`RELAY · …`, `SHELL · …`, `SUBAGENT · …`, `FORK · …`, `SESSION · …`, or
   `NOTICE · …`) without their body. Readable `user` and `assistant` prose is
-  wrapped. Opening a chat pages back past activity-only rows (up to 2,000
-  messages) until it reaches readable content, dropping older tool-only rows so
-  the chat still opens with the latest readable message instead of an empty
-  transcript. Image references in
+  wrapped. Opening a chat uses the hub's compact `glass-transcript` projection:
+  it pages back past activity-only rows (up to 2,000 raw messages), drops older
+  tool-only payloads and reasoning text, and returns the latest readable rows
+  plus the newest assistant activity/error carrier, so the chat still opens
+  with the latest readable message instead of an empty transcript and the
+  client no longer scans raw pages. Image references in
   file parts, Markdown, and tool outputs become `IMAGE` transcript lines and a
   right-half image overlay (two stacked 288×144 tiles): static images download
   in full, hub `/api/v1/media/…` references come through the authenticated

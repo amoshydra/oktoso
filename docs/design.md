@@ -480,6 +480,7 @@ GET    /api/v1/sessions/:ref
 PATCH  /api/v1/sessions/:ref
 DELETE /api/v1/sessions/:ref
 GET    /api/v1/sessions/:ref/messages?cursor=&limit=&order=
+GET    /api/v1/sessions/:ref/glass-transcript?cursor=
 GET    /api/v1/sessions/:ref/question
 POST   /api/v1/sessions/:ref/messages
 GET    /api/v1/sessions/:ref/inbox

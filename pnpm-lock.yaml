@@ -157,6 +157,9 @@ importers:
       '@amoshydra/oktoso-storage':
         specifier: workspace:*
         version: link:../storage
+      '@amoshydra/oktoso-wearable-core':
+        specifier: workspace:*
+        version: link:../wearable-core
       '@block65/webcrypto-web-push':
         specifier: ^2.0.0
         version: 2.0.0
@@ -224,7 +227,11 @@ importers:
         specifier: ^19.0.0
         version: 19.3.1
 
-  packages/wearable-core: {}
+  packages/wearable-core:
+    dependencies:
+      '@amoshydra/oktoso-contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 

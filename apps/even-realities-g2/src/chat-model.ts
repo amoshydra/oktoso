@@ -1,13 +1,20 @@
-import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
-import { clampLine, plainTextForGlass, wrapText } from "@amoshydra/oktoso-wearable-core";
+import type { Message } from "@amoshydra/oktoso-contracts";
+import {
+  activityForMessages,
+  clampLine,
+  compactGlassMessage,
+  readableChatText,
+  syntheticChatLines,
+  wrapText,
+} from "@amoshydra/oktoso-wearable-core";
 import {
   chatImagesForMessage,
   clampMiddle,
   displayImageName,
-  messageImageRefs,
   type ChatImage,
-  type ExtractedImage,
 } from "./image-model";
+
+export { activityForMessages, readableChatText, syntheticChatLines };
 
 export interface ChatBuild {
   lines: string[];
@@ -22,124 +29,8 @@ export interface ChatBuild {
   images: Record<string, ChatImage>;
 }
 
-/** Readable conversation text; tool output stays off-glass. */
-export function readableChatText(message: Message): string {
-  if (message.role !== "user" && message.role !== "assistant") return "";
-  return plainTextForGlass(
-    message.parts
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n"),
-  ).trim();
-}
-
-function syntheticPrefix(metadata: Record<string, unknown>): string {
-  if (metadata.handoffID !== undefined) return "RELAY";
-  if (metadata.source === "shell") return "SHELL";
-  if (metadata.source === "subagent") return "SUBAGENT";
-  if (metadata.notice === "fork") return "FORK";
-  if (metadata.notice !== undefined || metadata.instruction !== undefined) {
-    return "SESSION";
-  }
-  return "NOTICE";
-}
-
-function syntheticLine(
-  part: Extract<MessagePart, { type: "synthetic" }>,
-): string {
-  const metadata = part.metadata ?? {};
-  const prefix = syntheticPrefix(metadata);
-  const description = plainTextForGlass(part.description ?? "").trim();
-  const firstLine = plainTextForGlass(part.text)
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean);
-  const detail = description || firstLine || "Notice";
-  return clampLine(`${prefix} · ${detail}`, 52);
-}
-
-/** One compact glass line per synthetic notice, never its long body. */
-export function syntheticChatLines(message: Message): string[] {
-  return message.parts
-    .filter(
-      (part): part is Extract<MessagePart, { type: "synthetic" }> =>
-        part.type === "synthetic",
-    )
-    .map(syntheticLine);
-}
-
-function imageFileParts(images: ExtractedImage[]): MessagePart[] {
-  return images.map((image) => ({
-    type: "file",
-    name: image.name,
-    ...(image.mimeType ? { mimeType: image.mimeType } : {}),
-    url: image.url,
-  }));
-}
-
-function compactSyntheticPart(
-  part: Extract<MessagePart, { type: "synthetic" }>,
-): MessagePart {
-  const metadata = part.metadata ?? {};
-  const kept: Record<string, unknown> = {};
-  for (const key of [
-    "handoffID",
-    "source",
-    "notice",
-    "instruction",
-    "queued",
-    "autoApproved",
-    "exit",
-    "state",
-  ]) {
-    const value = metadata[key];
-    if (value === undefined) continue;
-    if (key === "instruction") {
-      kept[key] = true;
-    } else if (key === "notice" && typeof value !== "string") {
-      kept[key] = true;
-    } else if (typeof value === "string") {
-      kept[key] = value.slice(0, 160);
-    } else if (typeof value === "number" || typeof value === "boolean") {
-      kept[key] = value;
-    }
-  }
-  const description = plainTextForGlass(part.description ?? "").trim().slice(0, 240);
-  const firstLine = (plainTextForGlass(part.text).split("\n").find((line) => line.trim()) ?? "")
-    .trim()
-    .slice(0, 240);
-  return {
-    type: "synthetic",
-    text: firstLine,
-    ...(description ? { description } : {}),
-    ...(Object.keys(kept).length > 0 ? { metadata: kept } : {}),
-  };
-}
-
-/**
- * Keep only what the glass can render or summarize: user/assistant messages
- * as-is, compact tool markers for activity, image parts from tool/system rows,
- * and compact synthetic notices. Large Hermes tool output never stays in G2
- * memory.
- */
 export function compactChatMessage(message: Message): Message | undefined {
-  if (message.role === "user" || message.role === "assistant") return message;
-  const synthetic = message.parts.filter(
-    (part): part is Extract<MessagePart, { type: "synthetic" }> =>
-      part.type === "synthetic",
-  );
-  const images = imageFileParts(messageImageRefs(message));
-  if (synthetic.length > 0) {
-    return {
-      ...message,
-      parts: [...synthetic.map(compactSyntheticPart), ...images],
-    };
-  }
-  if (message.role === "tool") {
-    return { ...message, parts: images };
-  }
-  if (images.length === 0) return undefined;
-  return { ...message, parts: images };
+  return compactGlassMessage(message);
 }
 
 export function compactChatMessages(messages: readonly Message[]): Message[] {
@@ -253,43 +144,6 @@ export function mergeChatMessages(
     (left, right) =>
       left.createdAt - right.createdAt || left.id.localeCompare(right.id),
   );
-}
-
-export function activityForMessages(messages: Message[]): string {
-  let lastIndex = -1;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === "assistant") {
-      lastIndex = index;
-      break;
-    }
-  }
-  if (lastIndex < 0) return "";
-  const last = messages[lastIndex]!;
-  if (last.metadata?.error) return "Error";
-  const tools = last.parts.filter((part) => part.type === "tool");
-  if (tools.some((part) => part.type === "tool" && part.status === "error")) {
-    return "Tool error";
-  }
-  let lastUserIndex = -1;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === "user") {
-      lastUserIndex = index;
-      break;
-    }
-  }
-  const toolMessages = messages
-    .slice(lastUserIndex + 1)
-    .filter((message) => message.role === "tool").length;
-  const count = tools.length + toolMessages;
-  if (last.streaming) {
-    return count > 0
-      ? `Working · ${count} step${count === 1 ? "" : "s"}`
-      : "Working";
-  }
-  if (count > 0) {
-    return `${count} tool step${count === 1 ? "" : "s"}`;
-  }
-  return last.parts.some((part) => part.type === "reasoning") ? "Reasoning" : "";
 }
 
 export function initialViewport(

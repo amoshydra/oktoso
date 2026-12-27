@@ -111,6 +111,17 @@ export const zMessagePage = z.object({
   cursor: zCursor,
 });
 
+/** Query for the compact Even G2 transcript projection. */
+export const zGlassTranscriptQuery = z.object({
+  cursor: z.string().optional(),
+});
+
+/** Projected display rows plus the newest assistant carrier for activity/error state. */
+export const zGlassTranscriptPage = z.object({
+  data: z.array(zMessage),
+  cursor: zCursor,
+});
+
 export const zSendAnswerSource = z.enum([
   "choice",
   "boolean",
@@ -286,6 +297,8 @@ export type MessagePart = z.infer<typeof zMessagePart>;
 export type Message = z.infer<typeof zMessage>;
 export type MessageUsage = z.infer<typeof zMessageUsage>;
 export type MessagePage = z.infer<typeof zMessagePage>;
+export type GlassTranscriptQuery = z.infer<typeof zGlassTranscriptQuery>;
+export type GlassTranscriptPage = z.infer<typeof zGlassTranscriptPage>;
 export type SendAnswerSource = z.infer<typeof zSendAnswerSource>;
 export type SendAnswer = z.infer<typeof zSendAnswer>;
 export type SendInput = z.infer<typeof zSendInput>;

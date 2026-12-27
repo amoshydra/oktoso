@@ -6314,6 +6314,238 @@ components:
       required:
         - data
         - cursor
+    GlassTranscriptPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              sessionRef:
+                type: string
+              role:
+                type: string
+                enum:
+                  - user
+                  - assistant
+                  - system
+                  - tool
+              parts:
+                type: array
+                items:
+                  oneOf:
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - text
+                        text:
+                          type: string
+                      required:
+                        - type
+                        - text
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - reasoning
+                        text:
+                          type: string
+                      required:
+                        - type
+                        - text
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - tool
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        status:
+                          type: string
+                        input: {}
+                        output: {}
+                        metadata:
+                          type: object
+                          additionalProperties: {}
+                        startedAt:
+                          type: integer
+                        completedAt:
+                          type: integer
+                      required:
+                        - type
+                        - id
+                        - name
+                        - status
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - shell
+                        id:
+                          type: string
+                        command:
+                          type: string
+                        status:
+                          type: string
+                        background:
+                          type: boolean
+                        exit:
+                          type: number
+                        output:
+                          type: string
+                        truncated:
+                          type: boolean
+                        startedAt:
+                          type: integer
+                        completedAt:
+                          type: integer
+                      required:
+                        - type
+                        - id
+                        - command
+                        - status
+                        - background
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - compaction
+                        reason:
+                          type: string
+                        status:
+                          type: string
+                        summary:
+                          type: string
+                        error:
+                          type: string
+                        retryable:
+                          type: boolean
+                        model:
+                          type: string
+                        cost:
+                          type: number
+                        tokens:
+                          type: object
+                          properties:
+                            input:
+                              type: integer
+                            output:
+                              type: integer
+                            reasoning:
+                              type: integer
+                          required:
+                            - input
+                            - output
+                            - reasoning
+                      required:
+                        - type
+                        - reason
+                        - status
+                        - summary
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - synthetic
+                        description:
+                          type: string
+                        text:
+                          type: string
+                        metadata:
+                          type: object
+                          additionalProperties: {}
+                      required:
+                        - type
+                        - text
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - file
+                        name:
+                          type: string
+                        mimeType:
+                          type: string
+                        url:
+                          type: string
+                      required:
+                        - type
+                        - name
+                    - type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - unknown
+                        raw: {}
+                      required:
+                        - type
+              createdAt:
+                type: integer
+              completedAt:
+                type: integer
+              streaming:
+                type: boolean
+              usage:
+                type: object
+                properties:
+                  input:
+                    type: integer
+                    minimum: 0
+                  output:
+                    type: integer
+                    minimum: 0
+                  reasoning:
+                    type: integer
+                    minimum: 0
+                  cacheRead:
+                    type: integer
+                    minimum: 0
+                  cacheWrite:
+                    type: integer
+                    minimum: 0
+                  model:
+                    type: string
+                required:
+                  - input
+              metadata:
+                type: object
+                additionalProperties: {}
+            required:
+              - id
+              - sessionRef
+              - role
+              - parts
+              - createdAt
+        cursor:
+          type: object
+          properties:
+            next:
+              type:
+                - string
+                - "null"
+            previous:
+              type:
+                - string
+                - "null"
+          required:
+            - next
+      required:
+        - data
+        - cursor
     SendInput:
       type: object
       properties:
@@ -9867,6 +10099,36 @@ paths:
                 $ref: "#/components/schemas/Error"
         "502":
           description: Provider failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/glass-transcript:
+    get:
+      tags:
+        - sessions
+      summary: Projected transcript for the Even G2 glass
+      description: Pages backward over the provider transcript until readable display rows are found, returning compact display messages plus the newest assistant row for activity and error state. Older activity-only rows and reasoning/tool payloads are dropped. The raw /messages endpoint is unchanged.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+        - schema:
+            type: string
+          required: false
+          name: cursor
+          in: query
+      responses:
+        "200":
+          description: Projected glass transcript page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlassTranscriptPage"
+        "404":
+          description: Session not found
           content:
             application/json:
               schema:

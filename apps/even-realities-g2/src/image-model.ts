@@ -1,4 +1,7 @@
 import type { Message } from "@amoshydra/oktoso-contracts";
+import { messageImageRefs } from "@amoshydra/oktoso-wearable-core";
+
+export { messageImageRefs, type ExtractedImage } from "@amoshydra/oktoso-wearable-core";
 
 export interface ChatImage {
   id: string;
@@ -10,141 +13,6 @@ export interface ChatImage {
   createdAt?: number;
   /** Message role, shown as gallery context. */
   role?: string;
-}
-
-export interface ExtractedImage {
-  url: string;
-  name: string;
-  mimeType?: string;
-}
-
-const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif)(?:[?#]|$)/i;
-const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
-// Keep a tool output from flooding one message while still exposing a full
-// multi-image batch on the glass.
-const MAX_IMAGES_PER_MESSAGE = 24;
-
-function isImageReference(url: string, mimeType?: string): boolean {
-  if (url.startsWith("data:image/")) return true;
-  if (url.startsWith("/api/v1/media/")) return true;
-  if (mimeType?.startsWith("image/")) return true;
-  return IMAGE_EXTENSION.test(url);
-}
-
-function collectFromOutput(
-  output: unknown,
-  found: ExtractedImage[],
-  depth = 0,
-): void {
-  if (depth > 6 || found.length >= MAX_IMAGES_PER_MESSAGE) return;
-  const add = (url: string | undefined, name?: string, mimeType?: string) => {
-    if (!url || found.length >= MAX_IMAGES_PER_MESSAGE) return;
-    if (found.some((image) => image.url === url)) return;
-    if (!isImageReference(url, mimeType)) return;
-    found.push({
-      url,
-      name: name?.trim() || `Image ${found.length + 1}`,
-      ...(mimeType ? { mimeType } : {}),
-    });
-  };
-  if (typeof output === "string") {
-    // A single token string can be an image reference; prose with spaces is not.
-    if (!/\s/.test(output)) add(output);
-    return;
-  }
-  if (Array.isArray(output)) {
-    for (const item of output) collectFromOutput(item, found, depth + 1);
-    return;
-  }
-  if (!output || typeof output !== "object") return;
-  const record = output as Record<string, unknown>;
-  const mimeType =
-    typeof record.mimeType === "string"
-      ? record.mimeType
-      : typeof record.mime === "string"
-        ? record.mime
-        : typeof record.media_type === "string"
-          ? record.media_type
-          : undefined;
-  const name =
-    typeof record.name === "string"
-      ? record.name
-      : typeof record.filename === "string"
-        ? record.filename
-        : typeof record.title === "string"
-          ? record.title
-          : undefined;
-  const url =
-    typeof record.url === "string"
-      ? record.url
-      : typeof record.uri === "string"
-        ? record.uri
-        : undefined;
-  if (url) add(url, name, mimeType);
-  const source = record.source;
-  if (source && typeof source === "object") {
-    const nested = source as Record<string, unknown>;
-    if (
-      nested.type === "base64" &&
-      typeof nested.data === "string" &&
-      typeof nested.media_type === "string" &&
-      nested.media_type.startsWith("image/")
-    ) {
-      add(`data:${nested.media_type};base64,${nested.data}`, name, nested.media_type);
-    } else if (nested.type === "url" && typeof nested.url === "string") {
-      add(nested.url, name, mimeType);
-    }
-  }
-  const imageUrl = record.image_url;
-  if (imageUrl && typeof imageUrl === "object") {
-    const nested = imageUrl as Record<string, unknown>;
-    if (typeof nested.url === "string") add(nested.url, name, mimeType);
-  }
-  for (const key of ["content", "output", "parts"]) {
-    if (record[key] !== undefined) collectFromOutput(record[key], found, depth + 1);
-  }
-}
-
-function collectMarkdownImages(text: string): ExtractedImage[] {
-  const found: ExtractedImage[] = [];
-  MARKDOWN_IMAGE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = MARKDOWN_IMAGE.exec(text)) !== null) {
-    if (found.length >= MAX_IMAGES_PER_MESSAGE) break;
-    const name = match[1]?.trim() || `Image ${found.length + 1}`;
-    const url = match[2]?.trim();
-    if (!url || !isImageReference(url)) continue;
-    if (found.some((image) => image.url === url)) continue;
-    found.push({ url, name });
-  }
-  return found;
-}
-
-export function messageImageRefs(message: Message): ExtractedImage[] {
-  const found: ExtractedImage[] = [];
-  const add = (image: ExtractedImage): void => {
-    if (found.length >= MAX_IMAGES_PER_MESSAGE) return;
-    if (found.some((existing) => existing.url === image.url)) return;
-    found.push(image);
-  };
-  for (const part of message.parts) {
-    if (part.type === "file") {
-      if (!part.url) continue;
-      if (!isImageReference(part.url, part.mimeType)) continue;
-      add({
-        url: part.url,
-        name: part.name?.trim() || `Image ${found.length + 1}`,
-        ...(part.mimeType ? { mimeType: part.mimeType } : {}),
-      });
-    } else if (part.type === "text") {
-      for (const image of collectMarkdownImages(part.text)) add(image);
-    } else if (part.type === "tool") {
-      const images: ExtractedImage[] = [];
-      collectFromOutput(part.output, images);
-      for (const image of images) add(image);
-    }
-  }
-  return found;
 }
 
 export function chatImagesForMessage(

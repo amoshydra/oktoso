@@ -87,9 +87,11 @@ does not expose.
 ## Chat viewport
 
 - Six visible lines.
-- Chat opens at the start of the latest readable message. Loading pages back
-  past activity-only rows (up to 2,000 messages) and drops older tool-only rows
-  so a long agent turn still reaches the readable transcript.
+- Chat opens at the start of the latest readable message. The hub's
+  `glass-transcript` projection pages back past activity-only rows (up to 2,000
+  raw messages), returns compact display messages, and drops older tool-only
+  payloads so a long agent turn still reaches the readable transcript without
+  the client scanning raw pages.
 - Streaming updates never chase the last line. The reader keeps their line.
 - A new message jumps to its start only when the reader is already at the bottom.
   Otherwise the position is preserved and the footer shows `New below`.
