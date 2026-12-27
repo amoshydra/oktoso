@@ -221,6 +221,12 @@
       .batch-question:first-child { padding-top: 0; border-top: 0; margin-top: 0; }
       .batch-question h3 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
       .batch-question textarea { min-height: 56px; }
+      .section-filter-list { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+      .section-filter-row { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: 0; color: var(--ink); font-size: 12px; }
+      .section-filter-row input { flex: none; margin: 0; }
+      .section-filter-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
+      .section-filter-name { color: var(--ink); overflow-wrap: anywhere; }
+      .section-filter-meta { color: var(--faint); font-size: 11px; overflow-wrap: anywhere; }
 
       .developer { color: var(--muted); }
       .developer summary { color: var(--muted); font-size: 12px; font-weight: 500; }
@@ -603,6 +609,17 @@
       </div>
       <div id="phone-status" class="status"></div>
     </section>
+
+    <details class="panel" id="session-filter">
+      <summary id="session-filter-summary">Session filter</summary>
+      <p class="hint" style="margin-top: var(--space-2)">Hide sections from Recent sessions and the phone reply picker on this device. Uncheck a section to hide it.</p>
+      <div id="session-filter-list" class="section-filter-list" role="group" aria-label="Session sections"></div>
+      <p id="session-filter-empty" class="hint" style="margin-top: var(--space-2)">No recent sessions loaded yet.</p>
+      <div class="actions">
+        <button id="session-filter-reset" type="button" hidden>Show all sections</button>
+      </div>
+      <p id="session-filter-status" class="status" role="status"></p>
+    </details>
 
     <details class="panel" id="reply-assistant">
       <summary>Reply suggestions</summary>

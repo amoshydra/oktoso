@@ -56,6 +56,12 @@ longer replies, and phone-side question forms.
 - The phone keyboard is disabled until a reply target is chosen. **Follow
   glasses** or a recent session enables it, so it does not leave an empty enabled
   composer, and it is named for screen readers.
+- A **Session filter** disclosure lists the provider-scoped sections found in
+  the loaded recent root sessions with their counts and a show checkbox.
+  Unchecking a section hides it from Recent and the phone reply picker on this
+  device and persists locally; **Show all sections** resets it. Blocking Inbox
+  items, an already-open chat, and a current or pinned reply target stay
+  visible.
 - A **Glasses control** panel below the phone keyboard shows a fixed 2:1
   mirror of the 576×288 screen, with its list and current selection. Tap a row
   to open it; swipe up or down; double-tap to go back. Up / Down / Select / Back
@@ -501,8 +507,10 @@ Sessions with `parentRef` are child sessions.
 - Child sessions do not create `UNREAD` or `ERROR` attention items.
 - Recent requests `scope=root`, so child sessions do not appear there.
 - Recent loads 25 root sessions, shows five per page, and follows the hub's
-  cursor for older pages. `More sessions →` is the last row; Back steps one
-  page back before it leaves the screen.
+  cursor for older pages. Hidden sections do not take visible slots: when they
+  fill a fetched page, the app keeps paging until a visible page is loaded or
+  the cursor runs out. `More sessions →` is the last row; Back steps one page
+  back before it leaves the screen.
 - Child provider-native permissions and questions remain visible with a `›`
   prefix because they can block the parent task.
 - A blocking permission/question suppresses a duplicate unread row for the same

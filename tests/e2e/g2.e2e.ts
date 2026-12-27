@@ -674,6 +674,162 @@ describe("G2 hosted app", () => {
     await doubleTap();
   });
 
+  it("hides a session section from Recent and the phone reply picker", async () => {
+    const current = requirePage();
+    const scheduled = {
+      ref: "scheduled-provider:ses_cron",
+      providerID: "scheduled-provider",
+      nativeID: "ses_cron",
+      title: "Scheduled digest",
+      origin: "cron",
+      readOnly: true,
+      status: "idle",
+      unread: false,
+      updatedAt: Date.now(),
+      createdAt: Date.now(),
+    };
+    await current.route("**/api/v1/sessions?*", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (Array.isArray(body.data)) {
+        body.data = [
+          scheduled,
+          ...body.data.filter(
+            (session: { ref?: string }) => session.ref !== scheduled.ref,
+          ),
+        ];
+      }
+      await route.fulfill({ response, json: body });
+    });
+
+    await current.locator("#phone-refresh").click();
+    await current.locator("#session-filter summary").click();
+    const cron = current.getByRole("checkbox", {
+      name: /Show Cron · scheduled-provider in Recent sessions/,
+    });
+    await expect.poll(() => cron.isVisible()).toBe(true);
+    await expect.poll(() => cron.isChecked()).toBe(true);
+    await expect
+      .poll(() =>
+        current
+          .locator("#phone-session-select option", { hasText: "Scheduled digest" })
+          .count(),
+      )
+      .toBe(1);
+
+    await cron.uncheck();
+    await expect
+      .poll(() => current.locator("#session-filter-summary").innerText())
+      .toBe("Session filter · 1 hidden");
+    await expect
+      .poll(() =>
+        current
+          .locator("#phone-session-select option", { hasText: "Scheduled digest" })
+          .count(),
+      )
+      .toBe(0);
+    expect(
+      await current.evaluate(() =>
+        localStorage.getItem("oktoso-even-g2-hidden-sections"),
+      ),
+    ).toContain("scheduled-provider:Cron");
+
+    await current
+      .locator("#glass-preview-list .glass-preview-item", {
+        hasText: "Recent sessions",
+      })
+      .click();
+    const recent = await previewMatches(/RECENT/);
+    expect(recent).toContain("Fix auth race in gateway");
+    expect(recent).not.toContain("Scheduled digest");
+    expect(recent).toContain("1 hidden");
+
+    await doubleTap();
+    await previewMatches(/Recent sessions/);
+    await current.locator("#session-filter-reset").click();
+    await expect
+      .poll(() => current.locator("#session-filter-summary").innerText())
+      .toBe("Session filter");
+    await expect
+      .poll(() =>
+        current
+          .locator("#phone-session-select option", { hasText: "Scheduled digest" })
+          .count(),
+      )
+      .toBe(1);
+
+    await current
+      .locator("#glass-preview-list .glass-preview-item", {
+        hasText: "Recent sessions",
+      })
+      .click();
+    await previewMatches(/RECENT/);
+    await expect.poll(preview).toContain("Scheduled digest");
+  });
+
+  it("pages past a hidden section without spending Recent slots", async () => {
+    const current = requirePage();
+    const now = Date.now();
+    const scheduled = Array.from({ length: 25 }, (_, index) => ({
+      ref: `scheduled-provider:ses_${index}`,
+      providerID: "scheduled-provider",
+      nativeID: `ses_${index}`,
+      title: `Scheduled job ${index}`,
+      origin: "cron",
+      readOnly: true,
+      status: "idle",
+      unread: false,
+      updatedAt: now - index,
+      createdAt: now - index,
+    }));
+    const visible = {
+      ref: "desktop-opencode:ses_visible",
+      providerID: "desktop-opencode",
+      nativeID: "ses_visible",
+      title: "Visible work session",
+      project: "agent-hub",
+      status: "idle",
+      unread: false,
+      updatedAt: now - 30_000,
+      createdAt: now - 30_000,
+    };
+    await current.route("**/api/v1/sessions?*", async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      const body =
+        cursor === "older-page"
+          ? { data: [visible], cursor: { next: null, previous: null } }
+          : {
+              data: scheduled,
+              cursor: { next: "older-page", previous: null },
+            };
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    });
+
+    await current.locator("#phone-refresh").click();
+    await current.locator("#session-filter summary").click();
+    const cron = current.getByRole("checkbox", {
+      name: /Show Cron · scheduled-provider in Recent sessions/,
+    });
+    await expect.poll(() => cron.isVisible()).toBe(true);
+    await expect
+      .poll(() => current.locator("#session-filter .section-filter-meta").innerText())
+      .toContain("25 sessions");
+    await cron.uncheck();
+
+    await current
+      .locator("#glass-preview-list .glass-preview-item", {
+        hasText: "Recent sessions",
+      })
+      .click();
+    const recent = await previewMatches(/Visible work session/);
+    expect(recent).not.toContain("Scheduled job");
+    expect(recent).toContain("1 hidden");
+  });
+
   it("always declares Stop in the chat menu", async () => {
     await openFirstSession();
     const labels = await menuLabels();

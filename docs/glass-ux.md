@@ -256,6 +256,25 @@ fallback path for those child prompts. A plain-text question from a child is not
 a blocking form; it returns to the parent as task output and is not surfaced as a
 separate question marker.
 
+## Session filter
+
+Recent sessions and the phone reply-target picker use provider-scoped sections,
+matching the web folder grouping shape: the project or directory leaf first,
+then the origin label when there is no workspace (`Cron`, `Telegram`,
+`One-shot`, then humanized unknown origins), then `No project`. The section key
+is `<providerID>:<section>`.
+
+The phone's **Session filter** disclosure lists every section in the loaded
+recent window with its provider, session count, and a show checkbox. Unchecking
+a section hides it from Recent and the phone reply picker on this device and
+persists in local storage; the disclosure summary reads
+`Session filter · N hidden` while active, and **Show all sections** clears the
+preference. Hidden sections never hide blocking Inbox attention, an already-open
+chat, or the phone's current or pinned reply target. When hidden sessions fill a
+fetched page, the app keeps paging until a visible page is loaded or the hub
+cursor runs out. The Recent header adds `· N hidden` while any section is
+hidden.
+
 ## Question discovery
 
 The home, recent, and inbox surfaces mark pending questions without creating a
@@ -316,9 +335,10 @@ actions:
   the contextual menu on every screen.
 
 The body shows `Connection · Live | Polling | Reconnecting | Offline | Pair`,
-`v<app version>`, and the last data refresh time. The version also appears in the
-Home header as `OKTOSO · v<app version>`. Settings does not change pairing;
-pairing stays on the phone.
+`v<app version>`, the last data refresh time, and `Hidden sections · N` when a
+phone section filter is active. The version also appears in the Home header as
+`OKTOSO · v<app version>`. Settings does not change pairing; pairing stays on
+the phone.
 
 The phone pairing panel collapses to a compact `Connected · <hub>` row after a
 successful connection. `Pair another` expands it again.

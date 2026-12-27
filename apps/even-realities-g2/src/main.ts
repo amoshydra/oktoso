@@ -155,7 +155,15 @@ import {
   type PendingSend,
 } from "./pending-send";
 import { selectSendKey } from "./send-key";
-import { sessionListPage } from "./sessions-model";
+import {
+  collectSessionSections,
+  filterVisibleSessions,
+  isSessionVisible,
+  loadHiddenSections,
+  saveHiddenSections,
+  sessionSectionDisplay,
+} from "./session-filter";
+import { SESSIONS_PER_PAGE, sessionListPage } from "./sessions-model";
 import { MENU_ID, menuForScreen, type MenuEntry } from "./menu";
 import {
   newerSpeechAfter,
@@ -199,17 +207,19 @@ import {
 
 const TOKEN_KEY = "oktoso-even-g2-token";
 const CURRENT_KEY = "oktoso-even-g2-current";
+const READ_SUPPRESSION_MS = 15_000;
+/** Hub attention stays cached for a few seconds after mark-read; suppress its stale unread row. */
+const recentlyRead = new Map<string, { readAt: number; updatedAt: number }>();
 const APP_VERSION =
   typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
 const SESSION_REFRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const RECENT_BATCH_SIZE = 25;
+const RECENT_MAX_BATCHES = 8;
 
 type Screen =
   | "pairing"
   | "home"
   | "inbox"
-const READ_SUPPRESSION_MS = 15_000;
-/** Hub attention stays cached for a few seconds after mark-read; suppress its stale unread row. */
-const recentlyRead = new Map<string, { readAt: number; updatedAt: number }>();
   | "sessions"
   | "attention"
   | "chat"
@@ -450,6 +460,7 @@ let voiceTimer: ReturnType<typeof setTimeout> | undefined;
 let bridge: EvenAppBridge | undefined;
 let client: HubClient | undefined;
 let pendingSends: PendingSend[] = loadPendingSends();
+let hiddenSections = loadHiddenSections();
 let storedToken = localStorage.getItem(TOKEN_KEY) ?? "";
 /** The phone's own compose target; it follows the glasses until pinned. */
 let phoneComposeRef: string | undefined;
@@ -613,6 +624,7 @@ let device: GlassesSnapshot = {};
 let deviceKnown = false;
 let booted = false;
 let providerStates: Record<string, string> = {};
+let providerNames: Record<string, string> = {};
 let dismissedTurnID: string | undefined;
 let phoneFormItem: Attention | undefined;
 let phoneFormValues: Record<string, unknown> = {};
@@ -631,6 +643,11 @@ const phoneSessionSelect = byId<HTMLSelectElement>("phone-session-select");
 const phoneText = byId<HTMLTextAreaElement>("phone-text");
 const phoneSend = byId<HTMLButtonElement>("phone-send");
 const phoneStatus = byId<HTMLDivElement>("phone-status");
+const sessionFilterSummary = byId<HTMLElement>("session-filter-summary");
+const sessionFilterList = byId<HTMLDivElement>("session-filter-list");
+const sessionFilterEmpty = byId<HTMLParagraphElement>("session-filter-empty");
+const sessionFilterReset = byId<HTMLButtonElement>("session-filter-reset");
+const sessionFilterStatus = byId<HTMLParagraphElement>("session-filter-status");
 const phoneNeedsPanel = byId<HTMLElement>("phone-needs-panel");
 const phoneNeedsList = byId<HTMLDivElement>("phone-needs-list");
 const phoneNeedsCount = byId<HTMLElement>("phone-needs-count");
@@ -1473,6 +1490,7 @@ function resetPhoneCompose(): void {
   phoneComposeTitle = "";
   phoneSessionOptions = [];
   renderPhoneSessionSelect();
+  renderSessionFilter();
 }
 
 async function refreshPhoneSessions(): Promise<void> {
@@ -1487,6 +1505,7 @@ async function refreshPhoneSessions(): Promise<void> {
     phoneSessionOptions = [];
   }
   renderPhoneSessionSelect();
+  renderSessionFilter();
 }
 
 function renderPhoneSessionSelect(): void {
@@ -1500,6 +1519,7 @@ function renderPhoneSessionSelect(): void {
     options.set(state.sessionRef, state.sessionTitle);
   }
   for (const session of phoneSessionOptions) {
+    if (!isSessionVisible(session, hiddenSections)) continue;
     options.set(session.ref, session.title);
   }
   if (phoneComposeRef && phoneComposeTitle) {
@@ -1513,6 +1533,123 @@ function renderPhoneSessionSelect(): void {
     phoneSessionSelect.append(option);
   }
   phoneSessionSelect.value = phoneComposePinned && phoneComposeRef ? phoneComposeRef : "";
+}
+
+function recentSessionCatalog(): Session[] {
+  const byRef = new Map<string, Session>();
+  for (const session of state.sessions) byRef.set(session.ref, session);
+  for (const session of phoneSessionOptions) {
+    if (!byRef.has(session.ref)) byRef.set(session.ref, session);
+  }
+  return [...byRef.values()];
+}
+
+function visibleRecentSessions(): Session[] {
+  return filterVisibleSessions(state.sessions, hiddenSections);
+}
+
+function updateSessionFilterSummary(): void {
+  const hidden = hiddenSections.size;
+  sessionFilterSummary.textContent =
+    hidden > 0 ? `Session filter · ${hidden} hidden` : "Session filter";
+  sessionFilterReset.hidden = hidden === 0;
+}
+
+function setSessionFilterStatus(message: string): void {
+  sessionFilterStatus.textContent = message;
+  sessionFilterStatus.className = "status";
+}
+
+function renderSessionFilter(): void {
+  updateSessionFilterSummary();
+  const sections = collectSessionSections(recentSessionCatalog(), hiddenSections);
+  sessionFilterList.replaceChildren();
+  sessionFilterEmpty.hidden = sections.length > 0;
+  sessionFilterList.hidden = sections.length === 0;
+  for (const section of sections) {
+    const provider = providerNames[section.providerID]?.trim() || section.providerID;
+    const display = sessionSectionDisplay(section, provider);
+    const row = document.createElement("label");
+    row.className = "section-filter-row";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = !section.hidden;
+    checkbox.dataset.sectionKey = section.key;
+    checkbox.setAttribute("aria-label", `Show ${display} in Recent sessions`);
+    checkbox.addEventListener("change", () => {
+      applyHiddenSections(
+        (next) => {
+          if (checkbox.checked) next.delete(section.key);
+          else next.add(section.key);
+        },
+        `${display} ${checkbox.checked ? "shown" : "hidden"}.`,
+      );
+    });
+    const text = document.createElement("span");
+    text.className = "section-filter-text";
+    const name = document.createElement("span");
+    name.className = "section-filter-name";
+    name.textContent = section.path;
+    const meta = document.createElement("span");
+    meta.className = "section-filter-meta";
+    meta.textContent = `${provider} · ${section.count} session${section.count === 1 ? "" : "s"}`;
+    text.append(name, meta);
+    row.append(checkbox, text);
+    sessionFilterList.append(row);
+  }
+}
+
+function applyHiddenSections(
+  update: (next: Set<string>) => void,
+  message?: string,
+): void {
+  const next = new Set(hiddenSections);
+  update(next);
+  if (
+    next.size === hiddenSections.size &&
+    [...next].every((key) => hiddenSections.has(key))
+  ) {
+    return;
+  }
+  const focusedKey =
+    document.activeElement instanceof HTMLInputElement
+      ? document.activeElement.dataset.sectionKey
+      : undefined;
+  hiddenSections = next;
+  saveHiddenSections(hiddenSections);
+  renderSessionFilter();
+  if (focusedKey) {
+    const inputs = [
+      ...sessionFilterList.querySelectorAll<HTMLInputElement>(
+        "input[data-section-key]",
+      ),
+    ];
+    inputs.find((input) => input.dataset.sectionKey === focusedKey)?.focus();
+  }
+  if (message) setSessionFilterStatus(message);
+  renderPhoneSessionSelect();
+  syncPhoneSession();
+  state.sessionPage = 0;
+  if (state.screen === "sessions") {
+    render();
+    void fillRecentWindow();
+  } else if (
+    state.screen === "home" ||
+    state.screen === "inbox" ||
+    state.screen === "settings"
+  ) {
+    render();
+  }
+}
+
+function resetHiddenSections(): void {
+  if (hiddenSections.size === 0) return;
+  applyHiddenSections(
+    (next) => {
+      next.clear();
+    },
+    "All sections shown.",
+  );
 }
 
 /** The phone can pick its own reply target without changing the glass. */
@@ -2124,6 +2261,10 @@ function applySnapshotState(snap: Snapshot): void {
     providerStates = Object.fromEntries(
       snap.providers.map((provider) => [provider.id, provider.status]),
     );
+    providerNames = Object.fromEntries(
+      snap.providers.map((provider) => [provider.id, provider.name]),
+    );
+    renderSessionFilter();
   }
   if (snap.attention || snap.approvals || snap.handoffs) {
     state.attention = snapshotAttention(snap);
@@ -2388,6 +2529,10 @@ async function refreshProviders(): Promise<void> {
     providerStates = Object.fromEntries(
       providers.map((provider) => [provider.id, provider.status]),
     );
+    providerNames = Object.fromEntries(
+      providers.map((provider) => [provider.id, provider.name]),
+    );
+    renderSessionFilter();
     if (state.screen === "chat") render();
   } catch {
     // Advisory only; a failed action still gets its own failure screen.
@@ -2915,19 +3060,80 @@ function showLoading(body: string): void {
   }
 }
 
+interface RecentBatch {
+  sessions: Session[];
+  next?: string;
+  addedRefs: string[];
+}
+
+/**
+ * Pull older session pages until a target number of visible rows is loaded,
+ * the hub cursor runs out, or a bounded batch budget is spent. Hidden sections
+ * never consume one of the five Recent slots.
+ */
+async function extendRecentSessions(
+  hub: HubClient,
+  sessions: Session[],
+  cursor: string | undefined,
+  targetVisible: number,
+): Promise<RecentBatch> {
+  let accumulated = [...sessions];
+  let next = cursor;
+  let batches = 0;
+  const addedRefs: string[] = [];
+  while (
+    next &&
+    batches < RECENT_MAX_BATCHES &&
+    filterVisibleSessions(accumulated, hiddenSections).length < targetVisible
+  ) {
+    const current = next;
+    const page = await hub.sessions({
+      limit: RECENT_BATCH_SIZE,
+      scope: "root",
+      cursor: current,
+    });
+    const seen = new Set(accumulated.map((session) => session.ref));
+    const added = page.data.filter((session) => !seen.has(session.ref));
+    accumulated = [...accumulated, ...added];
+    for (const session of added) addedRefs.push(session.ref);
+    const following = page.cursor.next ?? undefined;
+    batches += 1;
+    if (following === current) {
+      next = undefined;
+      break;
+    }
+    next = following;
+  }
+  return { sessions: accumulated, next, addedRefs };
+}
+
 async function openSessions(): Promise<void> {
   if (!client) return;
   showLoading("Loading recent\nsessions…");
   try {
-    const page = await client.sessions({ limit: 25, scope: "root" });
-    state.sessions = page.data;
-    state.sessionsNext = page.cursor.next ?? undefined;
+    const hub = client;
+    const page = await hub.sessions({
+      limit: RECENT_BATCH_SIZE,
+      scope: "root",
+    });
+    const extended = await extendRecentSessions(
+      hub,
+      page.data,
+      page.cursor.next ?? undefined,
+      SESSIONS_PER_PAGE,
+    );
+    if (client !== hub) return;
+    state.sessions = extended.sessions;
+    state.sessionsNext = extended.next;
     state.sessionPage = 0;
     clearFailure();
     markRequestSuccess();
     state.screen = "sessions";
     render();
-    void refreshQuestionSummaries(page.data.map((session) => session.ref));
+    renderSessionFilter();
+    void refreshQuestionSummaries(
+      extended.sessions.map((session) => session.ref),
+    );
   } catch (error) {
     if (isAuthFailure(error)) {
       showFailure(error, { returnScreen: "home", retry: () => openSessions() });
@@ -2943,11 +3149,17 @@ async function openSessions(): Promise<void> {
 }
 
 function sessionsView(): ReturnType<typeof sessionListPage> {
-  return sessionListPage(
-    state.sessions,
+  const visible = visibleRecentSessions();
+  const view = sessionListPage(
+    visible,
     state.sessionPage,
     Boolean(state.sessionsNext),
   );
+  return {
+    ...view,
+    hasMore:
+      visible.length === 0 ? Boolean(state.sessionsNext) : view.hasMore,
+  };
 }
 
 function sessionItems(view: ReturnType<typeof sessionsView>): string[] {
@@ -2959,6 +3171,32 @@ function sessionItems(view: ReturnType<typeof sessionsView>): string[] {
   return items;
 }
 
+async function fillRecentWindow(): Promise<void> {
+  if (!client || !state.sessionsNext) return;
+  const hub = client;
+  const view = sessionsView();
+  const target = (view.page + 1) * SESSIONS_PER_PAGE;
+  if (visibleRecentSessions().length >= target) return;
+  try {
+    const extended = await extendRecentSessions(
+      hub,
+      state.sessions,
+      state.sessionsNext,
+      target,
+    );
+    if (client !== hub) return;
+    state.sessions = extended.sessions;
+    state.sessionsNext = extended.next;
+    renderSessionFilter();
+    if (state.screen === "sessions") render();
+    if (extended.addedRefs.length > 0) {
+      void refreshQuestionSummaries(extended.addedRefs);
+    }
+  } catch (error) {
+    log(`Sessions fill failed: ${errorMessage(error)}`);
+  }
+}
+
 async function moreSessions(): Promise<void> {
   const view = sessionsView();
   if (view.page < view.pages - 1) {
@@ -2967,18 +3205,31 @@ async function moreSessions(): Promise<void> {
     return;
   }
   if (!client || !state.sessionsNext) return;
+  const hub = client;
   const cursor = state.sessionsNext;
   state.sessionsNext = undefined;
+  const target = (view.page + 2) * SESSIONS_PER_PAGE;
   try {
-    const page = await client.sessions({ limit: 25, scope: "root", cursor });
-    const seen = new Set(state.sessions.map((session) => session.ref));
-    const added = page.data.filter((session) => !seen.has(session.ref));
-    state.sessions = [...state.sessions, ...added];
-    state.sessionsNext = page.cursor.next ?? undefined;
-    state.sessionPage = view.page + 1;
+    const before = visibleRecentSessions().length;
+    const extended = await extendRecentSessions(
+      hub,
+      state.sessions,
+      cursor,
+      target,
+    );
+    const after = filterVisibleSessions(
+      extended.sessions,
+      hiddenSections,
+    ).length;
+    state.sessions = extended.sessions;
+    state.sessionsNext = extended.next;
+    state.sessionPage = after > before ? view.page + 1 : view.page;
     state.failure = undefined;
     render();
-    void refreshQuestionSummaries(added.map((session) => session.ref));
+    renderSessionFilter();
+    if (extended.addedRefs.length > 0) {
+      void refreshQuestionSummaries(extended.addedRefs);
+    }
   } catch (error) {
     state.sessionsNext = cursor;
     state.failure = classifyFailure(error);
@@ -3010,7 +3261,7 @@ function resumeTarget(): ResumeTarget | undefined {
       ...(state.sessionParentRef ? { parentRef: state.sessionParentRef } : {}),
     };
   }
-  return state.sessions[0];
+  return visibleRecentSessions()[0];
 }
 
 function emptyInboxBody(): string {
@@ -3040,6 +3291,10 @@ async function refreshInbox(): Promise<void> {
       providerStates = Object.fromEntries(
         snap.providers.map((provider) => [provider.id, provider.status]),
       );
+      providerNames = Object.fromEntries(
+        snap.providers.map((provider) => [provider.id, provider.name]),
+      );
+      renderSessionFilter();
     }
     state.attention = snapshotAttention(snap);
     state.attentionTotal = state.attention.length;
@@ -6796,6 +7051,9 @@ function render(): void {
       ...(state.lastRefreshAt
         ? [`Last refresh · ${timeLabel(state.lastRefreshAt)}`]
         : []),
+      ...(hiddenSections.size > 0
+        ? [`Hidden sections · ${hiddenSections.size}`]
+        : []),
       glassesStatusLabel(device, deviceKnown),
     ]
       .filter(Boolean)
@@ -6819,8 +7077,17 @@ function render(): void {
   if (state.screen === "sessions") {
     const view = sessionsView();
     const items = sessionItems(view);
-    if (items.length === 0) items.push("No recent sessions");
-    const header = `RECENT ${view.page + 1}/${view.pages}`;
+    if (items.length === 0) {
+      items.push(
+        hiddenSections.size > 0 && state.sessions.length > 0
+          ? "No sessions in shown sections"
+          : "No recent sessions",
+      );
+    }
+    const header =
+      hiddenSections.size > 0
+        ? `RECENT ${view.page + 1}/${view.pages} · ${hiddenSections.size} hidden`
+        : `RECENT ${view.page + 1}/${view.pages}`;
     const footer = `Tap open   Swipe move   Back ×2 · ${streamLabel()}`;
     if (setPreview(header, "", footer, items)) {
       void showPage(listPage(header, items, footer));
@@ -7784,6 +8051,7 @@ function setupPhone(): void {
   phoneRelayClose.addEventListener("click", () => closePhoneRelay());
   phoneBatchSend.addEventListener("click", () => void sendBatchAnswers());
   phoneQuestionType.addEventListener("click", () => focusPhoneAnswerMode());
+  sessionFilterReset.addEventListener("click", () => resetHiddenSections());
   byId<HTMLButtonElement>("sim-up").addEventListener("click", () => simulate("up"));
   byId<HTMLButtonElement>("sim-down").addEventListener("click", () => simulate("down"));
   byId<HTMLButtonElement>("sim-click").addEventListener("click", () => simulate("click"));
@@ -7818,6 +8086,7 @@ function setupPhone(): void {
       toggleGlassesExpanded(false);
     }
   });
+  renderSessionFilter();
   syncPhoneSession();
 }
 
@@ -8017,6 +8286,7 @@ async function loadReplyModels(): Promise<void> {
 
 async function refreshCurrent(): Promise<void> {
   if (!client) return;
+  void refreshPhoneSessions();
   if (state.screen === "chat" && state.sessionRef) {
     await loadChat(false);
     await loadQuestion(state.sessionRef);
