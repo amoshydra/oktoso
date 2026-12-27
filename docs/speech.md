@@ -140,6 +140,10 @@ instead of translating it.
   before the first segment, the hub falls back to the stripped reply and marks
   `summaryFailed`; if it fails later, the received segments are kept. Passing
   `refresh: true` bypasses the prepared-text cache and retries the formatter.
+  The spoken formatter is told not to narrate punctuation or code symbols by
+  name and not to repeat itself. The streaming formatter transport also stops
+  a repeated word or phrase loop at a bounded prefix and cancels the upstream
+  stream, so a looping formatter cannot produce endless spoken text or audio.
 - `POST /api/v1/speech` accepts either the original `{ text, summarize }`, or
   `{ "preparedId": "...", "chunk": 0 }`. The id path reuses the prepared text,
   so an Always pass is not generated twice. `chunk` is zero-based; omit it to

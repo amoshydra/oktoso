@@ -48,6 +48,8 @@ export function buildSpeechSummaryPrompt(
     "Keep the original order and meaning. If the reply is already plain conversational prose, keep it nearly verbatim.",
     "Turn headings, lists, links, and inline code into natural spoken sentences. Read link labels, not URLs.",
     "Use code blocks and tables as context. Describe what they do or show, including their key inputs, outputs, and values; do not read punctuation or every line verbatim.",
+    "Never spell punctuation or code symbols as words (for example: curly brace, slash, underscore, colon, quote, backtick, or bracket). Read inline JSON or code only for its meaningful fields and values, or describe it briefly; do not narrate braces or punctuation.",
+    "Never repeat the same word or phrase. Produce one finite spoken version with a clear ending.",
     "Language reminder: " + languageReminder(reply),
     "",
     reply

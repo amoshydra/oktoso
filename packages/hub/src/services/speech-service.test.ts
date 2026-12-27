@@ -401,6 +401,64 @@ describe("SpeechService", () => {
     );
   });
 
+  it("stops a formatter stream that loops on repeated words", async () => {
+    const settings = await enabledSettings();
+    await settings.update({
+      speech: {
+        summarize: true,
+        alwaysSummarize: true,
+        formatter: {
+          baseUrl: "https://summary.example/v1",
+          model: "small-model",
+        },
+      },
+    });
+    let aborted = false;
+    const frame = (text: string) =>
+      `data: ${JSON.stringify({
+        choices: [{ delta: { content: text } }],
+      })}\n\n`;
+    const fetchImpl = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      init?.signal?.addEventListener("abort", () => {
+        aborted = true;
+      });
+      const body =
+        frame("The deployment status is green and the next line is") +
+        frame(" " + "curly brace ".repeat(200)) +
+        "data: [DONE]\n\n";
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(body));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as typeof fetch;
+    const events = [];
+    for await (const event of new SpeechService(
+      settings,
+      logger,
+      fetchImpl,
+    ).prepareStream({
+      text: "A long reply.",
+      summarize: true,
+    })) {
+      events.push(event);
+    }
+    const preview = events.at(-1);
+    expect(preview?.type).toBe("done");
+    if (preview?.type !== "done") return;
+    const text = preview.preview.text;
+    expect(text.length).toBeLessThan(200);
+    expect((text.match(/curly brace/gi) ?? []).length).toBe(2);
+    expect(aborted).toBe(true);
+  });
+
   it("falls back when the formatter stream fails before the first segment", async () => {
     const settings = await enabledSettings();
     await settings.update({

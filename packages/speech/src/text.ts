@@ -389,3 +389,9 @@ export async function prepareSpeech(
   notes.spokenChars = text.length;
   return { text, segments, notes };
 }
+
+export {
+  findRunawayRepetition,
+  trimRunawayRepetition,
+  type RunawayRepetition,
+} from "./repetition";

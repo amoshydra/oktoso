@@ -2,9 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   buildSpeechSummaryPrompt,
   createSpeechStreamSegmenter,
+  findRunawayRepetition,
   prepareSpeech,
   SPEECH_FORMATTER_SYSTEM_PROMPT,
   stripMarkdownForSpeech,
+  trimRunawayRepetition,
   type SpeechSummarizer,
   type SpeechSummaryRequest,
   type SpeechTextDocument,
@@ -1139,6 +1141,7 @@ export class SpeechService {
     if (!config || !config.baseUrl.trim() || !config.model.trim()) {
       return;
     }
+    const controller = new AbortController();
     const timeout = AbortSignal.timeout(
       Math.min(
         Math.max(config.timeoutMs, SUMMARY_MIN_TIMEOUT_MS),
@@ -1146,8 +1149,8 @@ export class SpeechService {
       ),
     );
     const signal = options.signal
-      ? AbortSignal.any([options.signal, timeout])
-      : timeout;
+      ? AbortSignal.any([options.signal, controller.signal, timeout])
+      : AbortSignal.any([controller.signal, timeout]);
     const response = await this.fetchImpl(
       `${trimSlash(config.baseUrl)}/chat/completions`,
       {
@@ -1190,6 +1193,8 @@ export class SpeechService {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let output = "";
+      let emitted = 0;
       try {
         for (;;) {
           const { value, done } = await reader.read();
@@ -1217,9 +1222,27 @@ export class SpeechService {
                 choices?: Array<{ delta?: { content?: unknown } }>;
               }).choices?.[0]?.delta?.content,
             );
-            if (text) yield text;
+            if (!text) continue;
+            output += text;
+            const repetition = findRunawayRepetition(output);
+            if (repetition) {
+              const safeEnd = Math.max(
+                emitted,
+                Math.min(repetition.safeEnd, output.length),
+              );
+              const safe = output.slice(emitted, safeEnd);
+              if (safe) yield safe;
+              emitted = safeEnd;
+              controller.abort();
+              await reader.cancel().catch(() => undefined);
+              return;
+            }
+            yield text;
+            emitted = output.length;
           }
         }
+        const tail = trimRunawayRepetition(output).slice(emitted);
+        if (tail) yield tail;
       } finally {
         await reader.cancel().catch(() => undefined);
       }

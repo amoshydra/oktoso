@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { buildSpeechSummaryPrompt } from "./prompt";
 import {
   chunkSpeech,
+  findRunawayRepetition,
   prepareSpeech,
   stripMarkdownForSpeech,
+  trimRunawayRepetition,
 } from "./text";
 
 describe("stripMarkdownForSpeech", () => {
@@ -277,5 +279,29 @@ describe("buildSpeechSummaryPrompt", () => {
     expect(prompt).toContain("The build passed.");
     expect(prompt).toContain("rm -rf");
     expect(prompt).toContain("Full reply");
+  });
+});
+
+describe("runaway formatter repetition", () => {
+  it("trims a looping spoken punctuation tail", () => {
+    const looping =
+      "The deployment status is green and the next line is " +
+      Array(200).fill("curly brace").join(" ");
+    expect(findRunawayRepetition(looping)).toBeDefined();
+    const trimmed = trimRunawayRepetition(looping);
+    expect(trimmed).toContain("The deployment status is green and the next line is");
+    expect((trimmed.match(/curly brace/gi) ?? []).length).toBe(2);
+  });
+
+  it("leaves a short repeated phrase alone", () => {
+    const text = "Use curly brace curly brace for an empty object.";
+    expect(findRunawayRepetition(text)).toBeUndefined();
+    expect(trimRunawayRepetition(text)).toBe(text);
+  });
+
+  it("trims a single-word loop", () => {
+    expect(trimRunawayRepetition("Wait no no no no no no no")).toBe(
+      "Wait no",
+    );
   });
 });
