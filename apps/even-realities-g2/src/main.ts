@@ -4525,8 +4525,11 @@ async function loadChat(quiet: boolean): Promise<void> {
     const anchor = quiet
       ? [...state.chatMessages].reverse().find((message) => !message.id.startsWith("local:"))
       : undefined;
+    // Include the anchor on quiet refreshes: completion snapshots can be
+    // partial (v2 session events omit tool parts) and session.updated is the
+    // authoritative full-message refresh.
     const loaded = anchor
-      ? await loadMessagesAfter(ref, anchor.id, anchor.streaming === true)
+      ? await loadMessagesAfter(ref, anchor.id, true)
       : await loadGlassTranscript(ref);
     const messages = compactChatMessages(loaded);
     if (sequence !== chatLoadSequence || state.sessionRef !== ref) return;

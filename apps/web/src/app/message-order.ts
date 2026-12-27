@@ -1,4 +1,4 @@
-import type { Message, MessageDeltaData } from "@amoshydra/oktoso-contracts";
+import type { Message, MessageDeltaData, MessagePart } from "@amoshydra/oktoso-contracts";
 import { applyMessageDelta } from "@amoshydra/oktoso-client";
 import { isOptimisticMessage, reconcileOptimistic } from "./optimistic";
 
@@ -84,6 +84,36 @@ export function mergeMessageUpdates(
   }
 
   return order.map((id) => byId.get(id)!);
+}
+
+/**
+ * Apply live event upserts without letting a prose-only live completion
+ * snapshot erase activity parts that arrived through a provider snapshot
+ * refresh. The following session.updated refresh remains authoritative.
+ */
+export function mergeLiveMessageUpdates(
+  current: readonly Message[],
+  updates: readonly Message[],
+): Message[] {
+  if (updates.length === 0) return [...current];
+  const existingById = new Map(current.map((message) => [message.id, message]));
+  const isActivity = (part: MessagePart) =>
+    part.type === "tool" || part.type === "shell" || part.type === "compaction";
+  const safeUpdates = updates.map((update) => {
+    const existing = existingById.get(update.id);
+    if (!existing) return update;
+    if (update.parts.length >= existing.parts.length) return update;
+    if (!existing.parts.some(isActivity)) return update;
+    if (update.parts.some(isActivity)) return update;
+    const next: Message = {
+      ...existing,
+      ...update,
+      parts: existing.parts,
+    };
+    if (update.streaming !== true) delete next.streaming;
+    return next;
+  });
+  return mergeMessageUpdates(current, safeUpdates);
 }
 
 /** Apply streaming deltas in event order without reordering the transcript. */

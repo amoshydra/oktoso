@@ -4,6 +4,7 @@ import {
   applyMessageDeltas,
   mergeHydratedPage,
   mergeLatestPage,
+  mergeLiveMessageUpdates,
   mergeMessageUpdates,
 } from "./message-order";
 
@@ -233,6 +234,64 @@ describe("mergeMessageUpdates", () => {
   it("returns the current transcript when there are no updates", () => {
     const current = [message("a", "user", NOW)];
     expect(mergeMessageUpdates(current, [])).toEqual(current);
+  });
+});
+
+describe("mergeLiveMessageUpdates", () => {
+  it("keeps shell and tool parts when a live completion snapshot omits them", () => {
+    const existing: Message = {
+      ...message("assistant", "assistant", NOW, "Final answer"),
+      streaming: true,
+      parts: [
+        { type: "reasoning", text: "Think" },
+        { type: "text", text: "Final answer" },
+        {
+          type: "shell",
+          id: "sh_1",
+          command: "pnpm test",
+          status: "completed",
+          background: true,
+          output: "ok",
+        },
+      ],
+    };
+    const completion = message("assistant", "assistant", NOW, "Final answer");
+    const merged = mergeLiveMessageUpdates([existing], [completion]);
+    expect(merged[0]?.parts).toEqual(existing.parts);
+    expect(merged[0]?.streaming).toBeUndefined();
+  });
+
+  it("accepts authoritative updates that still carry activity parts", () => {
+    const existing: Message = {
+      ...message("assistant", "assistant", NOW, "Old"),
+      streaming: true,
+      parts: [
+        { type: "text", text: "Old" },
+        {
+          type: "shell",
+          id: "sh_1",
+          command: "pnpm test",
+          status: "running",
+          background: true,
+        },
+      ],
+    };
+    const complete = {
+      ...message("assistant", "assistant", NOW, "New"),
+      parts: [
+        { type: "text" as const, text: "New" },
+        {
+          type: "shell" as const,
+          id: "sh_1",
+          command: "pnpm test",
+          status: "completed",
+          background: true,
+          output: "ok",
+        },
+      ],
+    };
+    const merged = mergeLiveMessageUpdates([existing], [complete]);
+    expect(merged[0]?.parts).toEqual(complete.parts);
   });
 });
 

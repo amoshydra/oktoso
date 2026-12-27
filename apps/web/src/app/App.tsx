@@ -99,6 +99,7 @@ import {
   applyMessageDeltas,
   mergeHydratedPage,
   mergeLatestPage,
+  mergeLiveMessageUpdates,
   mergeMessageUpdates,
 } from "./message-order";
 import {
@@ -2582,6 +2583,7 @@ function SessionDetail(props: {
     replace: false,
     full: false,
     rebase: false,
+    includeLast: false,
     history: false,
   });
   const refreshSeq = useRef(0);
@@ -3473,6 +3475,7 @@ function SessionDetail(props: {
       replace = false,
       full = false,
       rebase = false,
+      includeLastAnchor = false,
     ) => {
       // With a live transcript, ask only for messages after the newest one we
       // already hold. Rebase fetches the fresh latest page and drops cached
@@ -3485,9 +3488,10 @@ function SessionDetail(props: {
           const message = list[index]!;
           if (!isOptimisticMessage(message)) {
             anchor = message.id;
-            // Providers that only announce a streaming update through
-            // session.updated still need the open message's latest snapshot.
-            includeLast = message.streaming === true;
+            // A live completion snapshot can be partial (for example v2
+            // session events carry no tool parts); session.updated refreshes
+            // must include the anchor so the authoritative message replaces it.
+            includeLast = includeLastAnchor || message.streaming === true;
             break;
           }
         }
@@ -5563,6 +5567,7 @@ function SessionDetail(props: {
     let replaceTranscript = false;
     let fullRefresh = false;
     let rebaseTranscript = false;
+    let includeLastRefresh = false;
     for (const event of fresh) {
       if (event.type === "resync") {
         needsRefresh = true;
@@ -5590,6 +5595,7 @@ function SessionDetail(props: {
       }
       if (event.type === "session.updated") {
         needsRefresh = true;
+        includeLastRefresh = true;
         const eventType =
           event.data && typeof event.data === "object" && "eventType" in event.data
             ? (event.data as { eventType?: unknown }).eventType
@@ -5606,7 +5612,7 @@ function SessionDetail(props: {
 
     if (upserts.length > 0) {
       setMessages((current) =>
-        boundTranscript(mergeMessageUpdates(current, upserts)),
+        boundTranscript(mergeLiveMessageUpdates(current, upserts)),
       );
     }
     if (deltas.length > 0) {
@@ -5627,6 +5633,7 @@ function SessionDetail(props: {
       pending.replace ||= replaceTranscript;
       pending.full ||= fullRefresh;
       pending.rebase ||= rebaseTranscript;
+      pending.includeLast ||= includeLastRefresh;
       pending.history ||= needsHistory;
       // Keep the first timer armed. Resetting it on every event lets a steady
       // stream postpone the refresh until it stops.
@@ -5638,6 +5645,7 @@ function SessionDetail(props: {
             replace: false,
             full: false,
             rebase: false,
+            includeLast: false,
             history: false,
           };
           void refreshLatest(
@@ -5645,6 +5653,7 @@ function SessionDetail(props: {
             nextRefresh.replace,
             nextRefresh.full,
             nextRefresh.rebase,
+            nextRefresh.includeLast,
           )
             .then((next) => {
               if (
