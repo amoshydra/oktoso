@@ -648,28 +648,30 @@ GET /api/v1/sessions/desktop-opencode%3Ases_123/question
         "context": "Branch: fix/auth-race",
         "kind": "boolean",
         "choices": [
-          { "id": "msg_42:q0:c0", "label": "Yes", "text": "Yes", "kind": "boolean", "source": "heuristic" },
-          { "id": "msg_42:q0:c1", "label": "No", "text": "No", "kind": "boolean", "source": "heuristic" }
+          { "id": "msg_42:q0:c0", "label": "Yes", "text": "Yes", "kind": "boolean", "source": "explicit" },
+          { "id": "msg_42:q0:c1", "label": "No", "text": "No", "kind": "boolean", "source": "explicit" }
         ],
         "allowsFreeText": true,
         "allowsVoice": false,
         "multiSelect": false,
         "risk": "normal",
         "confidence": "high",
-        "source": "heuristic"
+        "source": "explicit"
       }
     ]
   }
 }
 ```
 
-`data` is `null` when there is no pending question. The question is derived from
-the latest completed assistant message; no provider-side question API is needed.
-A provider-native question attention item is returned as `attentionID` so the
-phone card can expose the formal form. The glass answer flow still renders the
-parsed question's choices and free-form/voice rows; its answer is mapped onto
-the provider form reply instead of queueing a text prompt. Multiple questions
-return `null` until the phone batch flow exists.
+`data` is `null` when there is no pending question. A pending question exists
+only when the provider itself exposes one: a running `question` tool call in
+the transcript, or a provider-native question form in attention. The hub reads
+those structured fields directly; assistant prose ending in a question is never
+parsed into a prompt. A provider-native form includes its `attentionID` so the
+phone can expose the formal form. The glass answer flow renders the provider's
+choices and free-form/voice rows, and its answer is mapped onto the provider
+form reply instead of queueing a text prompt. Multiple fields map to one
+question each for the glass batch flow.
 
 ### Send
 

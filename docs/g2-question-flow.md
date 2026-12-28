@@ -1390,20 +1390,22 @@ GET /api/v1/sessions/:ref/question
 }
 ```
 
-`data` is `null` when there is no pending question. A running provider `question`
-tool part is mapped to the same chat prompt as a text question, so the glass can
-show `? Answer` and answer from chat. The Inbox form remains available for the
-same provider request. Provider **form** questions carry `attentionID`, but the
-glass keeps the normal answer rows (choices, `Speak answer`, free text on the
-phone) instead of replacing them with an Inbox redirect. Tapping an Inbox
-question row opens this `ANSWER` screen directly, and a choice sends in one tap.
-The answer carries the question revision; the hub submits it through the
-provider form reply, mapping an option or free-form text to the form fields. The
-attention detail, if reached, leads with `Answer in chat` and opens the same
-screen; the phone form remains at hand for complex fields. A late
-`attention.created`/`updated` event for the open session reloads the question
-prompt, so a form that appears after the question first loaded attaches its
-`attentionID` without waiting for another message event.
+`data` is `null` when there is no pending question. Only provider-native
+questions populate the prompt: a running provider `question` tool part is
+mapped from its structured input, and a provider question form is mapped from
+its attention item fields. Assistant prose is never parsed. Both appear as
+`? Answer` in the chat and the answer screen sends through the normal answer
+contract. Provider **form** questions carry `attentionID`, and their fields
+become the batch questions; the glass keeps the normal answer rows (choices,
+`Speak answer`, free text on the phone). Tapping an Inbox question row opens
+this `ANSWER` screen directly, and a choice sends in one tap. The answer carries
+the question revision; the hub submits it through the provider form reply,
+mapping an option or free-form text to the form fields. The attention detail, if
+reached, leads with `Answer in chat` and opens the same screen; the phone form
+remains at hand for complex fields. A late `attention.created`/`updated` event
+for the open session reloads the question prompt, so a form that appears after
+the question first loaded attaches its `attentionID` without waiting for
+another message event.
 
 **Do not put this on `reply-options`.** Reply options are a generation endpoint;
 the chat read path must not depend on the reply model, and generating a handful
@@ -1414,17 +1416,14 @@ the glass still reads `/question`.
 
 The service:
 
-- fetches the last 6 messages (`order=desc`);
-- prefers a running `question` tool part, even while the message is streaming;
-- otherwise requires the latest message to be assistant, completed, and
-  text-bearing;
-- caches text questions by `ref:messageId:textHash` for 30 s and tool questions
-  by `ref:tool:messageId:revision`;
+- checks provider-native question forms from attention first; their fields,
+  options, and attention id become the prompt with no transcript scan;
+- otherwise fetches the last 6 messages (`order=desc`);
+- finds a running `question` tool part, even while the message is streaming;
+- caches attention-form prompts by `ref:attention:messageId:revision` and tool
+  prompts by `ref:tool:messageId:revision` for 30 s;
 - caches discovery summaries for 15 s and reports provider failures separately;
-- exposes a pure `parseQuestion(messages)` for unit tests;
-- returns `null` for no question, a streaming text-only message, or a user
-  message after the assistant;
-- returns every question in the latest text message, not just the first.
+- returns `null` for no question; assistant prose is never parsed.
 
 Consider a short-lived shared message snapshot cache in `SessionService` so the
 glass's parallel `messages` and `question` fetches do not hit the provider twice.
@@ -1922,15 +1921,15 @@ The attention screen keeps `Allow once` / `Deny`.
 - Add `AnswerChoice`, `PendingQuestion`, `QuestionPrompt` to
   `packages/contracts`; register in `openapi.ts`. Keep `AnswerRow` in the G2
   client because it is a render concern, not a hub contract.
-- Add `QuestionService` with pure `parseQuestion(messages)`.
+- Add `QuestionService` for provider-native `question` tools and question forms;
+  do not parse assistant prose.
 - Add `GET /api/v1/sessions/:ref/question`.
 - Add unit fixtures from §6 and Appendix B.
 - No UI changes.
 
-**Acceptance:** fixtures pass; endpoint returns `null` for no question, streaming,
-user-latest, quoted/courtesy, and provider-native question; endpoint returns the
-expected choices for explicit lists/yes-no; p95 under 800 ms on LAN with a warm
-provider.
+**Acceptance:** provider-native tool and form fixtures pass; endpoint returns
+`null` for prose-only turns and when no provider question exists; p95 under
+800 ms on LAN with a warm provider.
 
 ### Slice 1 — choice answer on glass
 
@@ -2137,10 +2136,11 @@ activation, double-tap timing, scroll feel, refresh latency, and glyph coverage.
 
 ---
 
-## Appendix B — Parser fixtures
+## Appendix B — Parser fixtures (historical)
 
-These are acceptance tests for `parseQuestion`; `kind`/choices are the expected
-result, not a UI assertion.
+These fixtures covered the removed assistant-text question parser. The parser
+and its prose heuristics no longer exist; questions come only from provider
+`question` tools and provider-native question forms.
 
 | # | Latest assistant text (abridged) | Expected |
 |---:|---|---|

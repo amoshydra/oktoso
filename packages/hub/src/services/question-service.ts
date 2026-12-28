@@ -1,19 +1,30 @@
 import { createHash } from "node:crypto";
 import type {
   AnswerChoice,
+  AttentionPage,
+  AttentionType,
   Message,
   PendingQuestionSummary,
   QuestionPrompt,
 } from "@amoshydra/oktoso-contracts";
 import type { SessionService } from "./session-service";
-import { parseQuestion } from "./question-parser";
+import { attentionQuestionPrompt } from "./native-question";
 import { isDestructiveText, isSensitiveText } from "../lib/destructive";
 import { findToolQuestions, type ToolQuestion } from "./tool-question";
+
+export interface QuestionAttentionSource {
+  list(query: {
+    type?: AttentionType;
+    sessionRef?: string;
+  }): Promise<AttentionPage>;
+}
 
 export interface QuestionServiceOptions {
   ttlMs?: number;
   summaryTtlMs?: number;
   now?: () => number;
+  /** Provider-native question forms; prose text is never parsed as a question. */
+  attention?: QuestionAttentionSource;
 }
 
 interface CacheEntry {
@@ -120,6 +131,7 @@ export class QuestionService {
   private readonly ttlMs: number;
   private readonly summaryTtlMs: number;
   private readonly now: () => number;
+  private readonly attention?: QuestionAttentionSource;
 
   constructor(
     private readonly sessions: SessionService,
@@ -128,9 +140,36 @@ export class QuestionService {
     this.ttlMs = options.ttlMs ?? 30_000;
     this.summaryTtlMs = options.summaryTtlMs ?? 15_000;
     this.now = options.now ?? Date.now;
+    this.attention = options.attention;
   }
 
   async get(ref: string): Promise<QuestionPrompt | null> {
+    // A provider-native question form is authoritative and needs no
+    // transcript scan: its fields, choices, and attention id are explicit.
+    if (this.attention) {
+      const attentionPage = await this.attention.list({
+        sessionRef: ref,
+        type: "question",
+      });
+      for (const item of attentionPage.data) {
+        const prompt = attentionQuestionPrompt(item, this.now());
+        if (!prompt) continue;
+        const key = `${ref}:attention:${prompt.messageId}:${prompt.revision}`;
+        const cached = this.cache.get(key);
+        if (cached && cached.expiresAt > this.now()) {
+          this.rememberSummary(ref, cached.value);
+          return cached.value;
+        }
+        this.cache.set(key, {
+          value: prompt,
+          expiresAt: this.now() + this.ttlMs,
+        });
+        this.trimCache();
+        this.rememberSummary(ref, prompt);
+        return prompt;
+      }
+    }
+
     const page = await this.sessions.messages(ref, {
       limit: 6,
       order: "desc",
@@ -142,65 +181,36 @@ export class QuestionService {
     }
 
     const match = findToolQuestions(page.data);
-    if (match) {
-      const toolValue = toolQuestionPrompt(
-        match.message,
-        match.questions,
-        ref,
-        this.now(),
-      );
-      const key = `${ref}:tool:${toolValue.messageId}:${toolValue.revision}`;
-      const cached = this.cache.get(key);
-      if (cached && cached.expiresAt > this.now()) {
-        this.rememberSummary(ref, cached.value);
-        return cached.value;
-      }
-      this.cache.set(key, {
-        value: toolValue,
-        expiresAt: this.now() + this.ttlMs,
-      });
-      if (this.cache.size > 100) {
-        const oldest = this.cache.keys().next().value;
-        if (oldest) this.cache.delete(oldest);
-      }
-      this.rememberSummary(ref, toolValue);
-      return toolValue;
-    }
-
-    if (latest.streaming === true) {
+    if (!match) {
       this.rememberSummary(ref, null);
       return null;
     }
-
-    const text = latest.parts
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n");
-    const hash = createHash("sha256")
-      .update(text)
-      .digest("hex")
-      .slice(0, 8);
-    const key = `${ref}:${latest.id}:${hash}`;
+    const toolValue = toolQuestionPrompt(
+      match.message,
+      match.questions,
+      ref,
+      this.now(),
+    );
+    const key = `${ref}:tool:${toolValue.messageId}:${toolValue.revision}`;
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > this.now()) {
       this.rememberSummary(ref, cached.value);
       return cached.value;
     }
-
-    const value = parseQuestion(page.data, {
-      sessionRef: ref,
-      now: this.now(),
-    });
     this.cache.set(key, {
-      value,
+      value: toolValue,
       expiresAt: this.now() + this.ttlMs,
     });
+    this.trimCache();
+    this.rememberSummary(ref, toolValue);
+    return toolValue;
+  }
+
+  private trimCache(): void {
     if (this.cache.size > 100) {
       const oldest = this.cache.keys().next().value;
       if (oldest) this.cache.delete(oldest);
     }
-    this.rememberSummary(ref, value);
-    return value;
   }
 
   /**

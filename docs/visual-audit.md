@@ -5328,6 +5328,56 @@ unit suite passes at 1,734 tests, and `ui:review` captured Overview, Inbox,
 Sessions, Search, Providers, and Settings at 1440, 1024, 390, and 320px in
 both themes with 48 clean captures and no horizontal overflow or page errors.
 
+## Provider-native questions only (2026-12-28)
+
+**Problem.** The hub inferred pending questions from the latest assistant
+message's prose and exposed them through `/api/v1/questions` and
+`/api/v1/sessions/:ref/question`. The web client rendered that synthetic
+question as a blocking inline card. A prose follow-up such as a trailing
+“Also: did you hear…” could be misread as a question with choices borrowed from
+an unrelated earlier list, and submitting an answer sent the invented label as
+a normal user message because no provider question existed.
+
+**Fix.** The prose question parser and its tests were removed. A pending
+question now exists only when the provider exposes a structured question: a
+running `question` tool call in the transcript, or a provider-native question
+form in attention. `QuestionService` checks provider-native attention forms
+first (fields, options, and `attentionID` become the prompt) and otherwise
+reads a running `question` tool call; assistant text is never parsed. The form
+mapping lives in `native-question.ts` and preserves field labels, option
+descriptions, boolean Yes/No choices, free text, destructive confirmation, and
+the stable attention id/revision used for answer validation. Reply
+suggestions receive the same provider-native `QuestionService` prompt through
+an optional lookup, so G2 answer suggestions keep working for native forms and
+tool questions. The `/question` route is a thin delegate to the service.
+
+**G2 flow review.** Native `question` tools and provider attention forms both
+continue to appear through `/api/v1/questions` and `/api/v1/sessions/:ref/question`
+with an `attentionID` for forms; the G2 answer path maps answers back through
+`formFieldsForSend` and the provider form reply. G2 unit and e2e coverage was
+updated so sessions with only assistant prose no longer show `? Answer`, while
+sessions with a mocked or real provider-native question keep the answer screen,
+failure row, retry flow, phone form, batch answers, and glass marker. No
+question-parser or prose fixtures remain.
+
+**Files.** `packages/hub/src/services/native-question.ts` and its tests,
+`packages/hub/src/services/question-service.ts` and its tests,
+`packages/hub/src/services/reply-service.ts`,
+`packages/hub/src/services/question-parser.ts` and its tests (removed),
+`packages/hub/src/http/routes/questions.ts`, `packages/hub/src/app.ts`,
+`packages/hub/src/main.ts`, `packages/hub/src/app.test.ts`,
+`tests/e2e/g2.e2e.ts`, `docs/design.md`, `docs/ui-ia.md`,
+`docs/glass-ux.md`, `docs/g2-question-flow.md`,
+`docs/code-structure.md`, and this document.
+
+**Verification.** The full unit suite passes (1,726 tests), including native
+question mapping, prose rejection, form answer validation, stale-resolve
+conflicts, batch answers, free-form form replies, and native reply-suggestion
+lookup. G2 e2e passes all 40 tests including phone question/answer,
+failure/retry flow, action-row stripping, voice/reply, and provider-native
+question markers. The web question e2e cases (pending question form, answered
+question cards, question draft restore) pass, and typecheck passes.
+
 ## Running activity durations (2026-12-28)
 
 **Problem.** A running shell or tool tile computed its duration fallback once

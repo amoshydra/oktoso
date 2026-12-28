@@ -205,7 +205,8 @@ oktoso/
           send-job.ts
           attention-service.ts
           question-service.ts
-          question-parser.ts
+          native-question.ts
+          tool-question.ts
           read-service.ts
           options-service.ts
           search-service.ts

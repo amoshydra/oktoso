@@ -353,6 +353,88 @@ async function tapRowMatching(pattern: RegExp): Promise<void> {
   await listTap(index);
 }
 
+async function mockNoPendingQuestion(target: Page): Promise<void> {
+  await target.route("**/api/v1/questions**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [], failed: [] }),
+    });
+  });
+  await target.route("**/api/v1/sessions/*/question", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: null }),
+    });
+  });
+}
+
+async function mockPendingQuestion(
+  target: Page,
+  ref: string,
+  text: string,
+): Promise<void> {
+  const messageId = `msg_e2e_q_${ref.split(":").at(-1)}`;
+  const revision = `${messageId}:1`;
+  const summary = {
+    sessionRef: ref,
+    messageId,
+    revision,
+    askedAt: 1,
+    questionCount: 1,
+    text,
+  };
+  const prompt = {
+    sessionRef: ref,
+    messageId,
+    revision,
+    askedAt: 1,
+    generatedAt: 1,
+    questions: [
+      {
+        id: `${messageId}:q0`,
+        text,
+        kind: "freeform",
+        choices: [],
+        allowsFreeText: true,
+        allowsVoice: false,
+        multiSelect: false,
+        risk: "normal",
+        confidence: "high",
+        source: "explicit",
+      },
+    ],
+  };
+  await target.route("**/api/v1/questions**", async (route) => {
+    const refs = new URL(route.request().url())
+      .searchParams.getAll("ref")
+      .flatMap((value) => value.split(","))
+      .map((value) => value.trim());
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: refs.includes(ref) ? [summary] : [],
+        failed: [],
+      }),
+    });
+  });
+  await target.route("**/api/v1/sessions/*/question", async (route) => {
+    const segments = new URL(route.request().url()).pathname.split("/");
+    const requested = decodeURIComponent(segments[4] ?? "");
+    if (requested !== ref) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: prompt }),
+    });
+  });
+}
+
 async function openSession(title: RegExp): Promise<void> {
   await listTap(1);
   await previewMatches(/RECENT/);
@@ -1315,7 +1397,8 @@ describe("G2 hosted app", () => {
   });
 
   it("dictates, reviews, and sends a voice reply", async () => {
-    // This session has no pending question, so the chat tap opens replies.
+    // No provider-native pending question: the chat tap opens replies.
+    await mockNoPendingQuestion(requirePage());
     await openSession(/Refactor session index/);
     await previewMatches(/Tap reply/);
     await textTap();
@@ -1372,6 +1455,7 @@ describe("G2 hosted app", () => {
   });
 
   it("keeps the voice transcript editable on the phone by default", async () => {
+    await mockNoPendingQuestion(requirePage());
     await openSession(/Refactor session index/);
     await previewMatches(/Tap reply/);
     await textTap();
@@ -1861,8 +1945,14 @@ describe("G2 hosted app", () => {
   });
 
   it("opens the answer screen before a stale turn failure", async () => {
-    // The Rust session ends in an error and a question. The question wins the
-    // tap; the failure stays reachable from the answer screen.
+    // The Rust session has a provider-native question and an error. The
+    // question wins the tap; the failure stays reachable from the answer
+    // screen.
+    await mockPendingQuestion(
+      requirePage(),
+      "desktop-opencode:ses_rust",
+      "What should I name the replacement branch?",
+    );
     await openAncientSession(/Port hub to Rust/);
     await previewMatches(/\? Answer/);
     await textTap();
@@ -1909,6 +1999,11 @@ describe("G2 hosted app", () => {
         body: JSON.stringify({ accepted: true }),
       });
     });
+    await mockPendingQuestion(
+      requirePage(),
+      "desktop-opencode:ses_rust",
+      "What should I name the replacement branch?",
+    );
     await openAncientSession(/Port hub to Rust/);
     await previewMatches(/\? Answer/);
     await textTap();
@@ -1926,6 +2021,11 @@ describe("G2 hosted app", () => {
   it("keeps action rows stripped after the cursor moves", async () => {
     // A cursor move only rewrites the body; it must mirror the host rows, not
     // the preview labels, or the action chevron comes back as `› ›`.
+    await mockPendingQuestion(
+      requirePage(),
+      "desktop-opencode:ses_rust",
+      "What should I name the replacement branch?",
+    );
     await openAncientSession(/Port hub to Rust/);
     await previewMatches(/\? Answer/);
     await textTap();

@@ -779,7 +779,14 @@ async function main(): Promise<void> {
       maxContextMessages: config.assistant.maxContextMessages,
       allowWrite: config.assistant.allowWrite,
     });
-    const replies = new ReplyService(assistantSettings, sessions, logger);
+    const questions = new QuestionService(sessions, { attention });
+    const replies = new ReplyService(
+      assistantSettings,
+      sessions,
+      logger,
+      {},
+      questions,
+    );
     const replyFeedback = new ReplyFeedbackStore({
       filePath: join(resolve(config.dataDir), "reply-feedback.jsonl"),
     });
@@ -793,7 +800,6 @@ async function main(): Promise<void> {
     await localData.prune();
     const transcription = new TranscriptionService(assistantSettings, logger);
     const speech = new SpeechService(assistantSettings, logger);
-    const questions = new QuestionService(sessions);
     const idempotency = new IdempotencyService(store);
     const actions = new SessionActions(
       sessions,

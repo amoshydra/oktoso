@@ -209,7 +209,7 @@ export function createApp(deps: AppDependencies): Hono<AppEnv> {
     deps.attention,
   );
   registerReplyAuditRoutes(app, deps.replies, deps.replyFeedback);
-  registerQuestionRoutes(app, deps.questions, deps.attention);
+  registerQuestionRoutes(app, deps.questions);
   registerDraftRoutes(app, deps.drafts);
   registerSettingsRoutes(app, deps.settings);
   if (deps.transcripts) {

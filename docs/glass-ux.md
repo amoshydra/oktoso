@@ -141,11 +141,12 @@ does not expose.
 
 ## Question reply
 
-When the latest completed assistant message ends in a question, or its latest
-`question` tool call is still running, the chat footer adds `? Answer`. Tapping
+When a provider-native `question` tool call is still running, or a provider
+question form is pending in attention, the chat footer adds `? Answer`. Tapping
 the chat opens `ANSWER` instead of the reply menu. Provider-native questions use
-the same answer screen as text questions; the Inbox form remains the formal
-alternative for complex fields.
+the same answer screen; the Inbox form remains the formal alternative for
+complex fields. Assistant prose that happens to end in a question is not parsed
+and does not create a pending question.
 
 - One event-capturing container owns input. The footer is a hint, never a
   button. The G2 page builder accepts only one capture container, and a text tap

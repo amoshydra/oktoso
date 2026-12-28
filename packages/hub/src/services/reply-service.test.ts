@@ -259,6 +259,72 @@ describe("ReplyService gate", () => {
     ]);
   });
 
+  it("uses a provider-native form question from the question lookup", async () => {
+    const data = [textMessage("m1", "user", "Do it")];
+    const fetchMock = vi.fn(async () =>
+      completion(JSON.stringify({ answers: ["Claude Sonnet."] })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const lookup = {
+      get: vi.fn(async () => ({
+        sessionRef: "desktop-opencode:ses_1",
+        messageId: "desktop-opencode:form:ses_1:frm_1",
+        revision: "rev_form",
+        askedAt: now,
+        generatedAt: now,
+        attentionID: "desktop-opencode:form:ses_1:frm_1",
+        questions: [
+          {
+            id: "desktop-opencode:form:ses_1:frm_1:q0",
+            text: "Which model should the next turn use?",
+            kind: "choice" as const,
+            choices: [
+              {
+                id: "c0",
+                label: "Claude Sonnet",
+                text: "Claude Sonnet",
+                kind: "choice" as const,
+                source: "explicit" as const,
+              },
+              {
+                id: "c1",
+                label: "DeepSeek",
+                text: "DeepSeek",
+                kind: "choice" as const,
+                source: "explicit" as const,
+              },
+            ],
+            allowsFreeText: true,
+            allowsVoice: false,
+            multiSelect: false,
+            risk: "normal" as const,
+            confidence: "high" as const,
+            source: "explicit" as const,
+          },
+        ],
+      })),
+    };
+    const service = new ReplyService(
+      settings(),
+      sessions(data),
+      logger,
+      {},
+      lookup,
+    );
+    const result = await service.list(
+      "desktop-opencode:ses_1",
+      "answer",
+      "g2",
+    );
+
+    expect(lookup.get).toHaveBeenCalledWith("desktop-opencode:ses_1");
+    expect(result.mode).toBe("answer");
+    expect(result.data.map((option) => option.text)).toEqual(["Claude Sonnet."]);
+    expect(requestBody(fetchMock).messages[1]?.content).toContain(
+      "Which model should the next turn use?",
+    );
+  });
+
   it("answers the named question of a batch instead of the first one", async () => {
     const data = [
       textMessage("m1", "user", "Ship the release"),

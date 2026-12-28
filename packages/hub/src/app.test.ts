@@ -137,7 +137,8 @@ async function createTestApp(options: {
   const attention = new AttentionService(registry, sessions, store, eventBus, logger);
   const drafts = new DraftService(store);
   const settings = new AssistantSettingsService(store, createSecretBox("test-token"));
-  const replies = new ReplyService(settings, sessions, logger);
+  const questions = new QuestionService(sessions, { attention });
+  const replies = new ReplyService(settings, sessions, logger, {}, questions);
   const replyFeedback = new ReplyFeedbackStore({
     filePath: join(await tempRoot(), "reply-feedback.jsonl"),
   });
@@ -153,7 +154,6 @@ async function createTestApp(options: {
     options.transcriptionFetch,
   );
   const speech = new SpeechService(settings, logger, options.speechFetch);
-  const questions = new QuestionService(sessions);
   const idempotency = new IdempotencyService(store);
   const actions = new SessionActions(sessions, questions, idempotency, attention);
   const handoffs = options.handoffs
@@ -1519,36 +1519,46 @@ describe("hub app", () => {
     expect(shells[1]).toMatchObject({ command: "pnpm dev", status: "running" });
   });
 
-  it("returns a pending question from the latest assistant message", async () => {
+  it("returns only provider-native pending questions", async () => {
     const { app } = await createTestApp();
     const headers = { Authorization: `Bearer ${token}` };
 
-    const response = await app.request(
+    const prose = await app.request(
       "/api/v1/sessions/desktop-opencode%3Ases_auth/question",
       { headers },
     );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
+    expect(prose.status).toBe(200);
+    expect(await prose.json()).toEqual({ data: null });
+
+    const form = await app.request(
+      "/api/v1/sessions/desktop-opencode%3Ases_index/question",
+      { headers },
+    );
+    expect(form.status).toBe(200);
+    expect(await form.json()).toMatchObject({
       data: {
-        sessionRef: "desktop-opencode:ses_auth",
+        sessionRef: "desktop-opencode:ses_index",
+        attentionID: "desktop-opencode:form:ses_index:frm_1",
         questions: [
           {
+            text: "Which model should the next turn use?",
+            kind: "choice",
+            choices: [
+              { text: "Claude Sonnet" },
+              { text: "DeepSeek V4.1 Flash" },
+            ],
+          },
+          {
+            text: "Remember this choice",
             kind: "boolean",
             choices: [{ text: "Yes" }, { text: "No" }],
           },
         ],
       },
     });
-
-    const none = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_index/question",
-      { headers },
-    );
-    expect(none.status).toBe(200);
-    expect(await none.json()).toEqual({ data: null });
   });
 
-  it("returns pending question summaries for cheap discovery", async () => {
+  it("returns provider-native pending question summaries for discovery", async () => {
     const { app } = await createTestApp();
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -1562,15 +1572,17 @@ describe("hub app", () => {
         sessionRef: string;
         questionCount: number;
         text: string;
+        attentionID?: string;
       }>;
       failed: string[];
     };
     expect(body.failed).toEqual([]);
     expect(body.data).toHaveLength(1);
     expect(body.data[0]).toMatchObject({
-      sessionRef: "desktop-opencode:ses_auth",
-      questionCount: 1,
-      text: "Should I continue with the double-refresh case?",
+      sessionRef: "desktop-opencode:ses_index",
+      questionCount: 2,
+      text: "Which model should the next turn use?",
+      attentionID: "desktop-opencode:form:ses_index:frm_1",
     });
 
     const missing = await app.request("/api/v1/questions", { headers });
@@ -1585,7 +1597,7 @@ describe("hub app", () => {
     };
 
     const questionResponse = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/question",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/question",
       { headers },
     );
     const questionBody = (await questionResponse.json()) as {
@@ -1600,16 +1612,16 @@ describe("hub app", () => {
       questionId: prompt.questions[0]!.id,
       messageId: prompt.messageId,
       revision: prompt.revision,
-      source: "boolean" as const,
+      source: "choice" as const,
     };
 
     const stale = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/messages",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/messages",
       {
         method: "POST",
         headers,
         body: JSON.stringify({
-          text: "Yes",
+          text: "Claude Sonnet",
           answer: { ...answer, revision: "stale-revision" },
         }),
       },
@@ -1623,16 +1635,16 @@ describe("hub app", () => {
     });
 
     const beforeResponse = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/messages?order=asc",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/messages?order=asc",
       { headers },
     );
     const before = (await beforeResponse.json()) as { data: unknown[] };
 
     const send = () =>
-      app.request("/api/v1/sessions/desktop-opencode%3Ases_auth/messages", {
+      app.request("/api/v1/sessions/desktop-opencode%3Ases_index/messages", {
         method: "POST",
         headers: { ...headers, "Idempotency-Key": "answer-1" },
-        body: JSON.stringify({ text: "Yes", answer }),
+        body: JSON.stringify({ text: "Claude Sonnet", answer }),
       });
 
     const first = await send();
@@ -1643,18 +1655,18 @@ describe("hub app", () => {
     expect(await second.json()).toEqual(firstBody);
 
     const afterResponse = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/messages?order=asc",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/messages?order=asc",
       { headers },
     );
     const after = (await afterResponse.json()) as { data: unknown[] };
-    expect(after.data.length).toBe(before.data.length + 2);
+    expect(after.data).toEqual(before.data);
 
     const resolved = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/messages",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/messages",
       {
         method: "POST",
         headers: { ...headers, "Idempotency-Key": "answer-2" },
-        body: JSON.stringify({ text: "Yes", answer }),
+        body: JSON.stringify({ text: "Claude Sonnet", answer }),
       },
     );
     expect(resolved.status).toBe(409);
@@ -2324,7 +2336,7 @@ describe("hub app", () => {
     const headers = { Authorization: `Bearer ${token}` };
 
     const pending = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/question",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/question",
       { headers },
     );
     const body = (await pending.json()) as {
@@ -2333,13 +2345,13 @@ describe("hub app", () => {
     const questionId = body.data.questions[0]!.id;
 
     const scoped = await app.request(
-      `/api/v1/sessions/desktop-opencode%3Ases_auth/reply-options?mode=answer&questionId=${encodeURIComponent(questionId)}`,
+      `/api/v1/sessions/desktop-opencode%3Ases_index/reply-options?mode=answer&questionId=${encodeURIComponent(questionId)}`,
       { headers },
     );
     expect(scoped.status).toBe(200);
 
     const unknown = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/reply-options?mode=answer&questionId=missing",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/reply-options?mode=answer&questionId=missing",
       { headers },
     );
     expect(unknown.status).toBe(400);
@@ -2351,7 +2363,7 @@ describe("hub app", () => {
     });
 
     const blank = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/reply-options?mode=answer&questionId=",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/reply-options?mode=answer&questionId=",
       { headers },
     );
     expect(blank.status).toBe(400);
@@ -3184,7 +3196,9 @@ describe("hub app", () => {
     ).json()) as {
       data: { questions: Array<{ id: string }>; attentionID?: string } | null;
     };
-    expect(attentionBefore.data).toBeNull();
+    expect(attentionBefore.data).toMatchObject({
+      attentionID: "desktop-opencode:form:ses_index:frm_1",
+    });
 
     const response = await app.request(`${path}/messages`, {
       method: "POST",
@@ -3269,7 +3283,7 @@ describe("hub app", () => {
     };
 
     const questionResponse = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/question",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/question",
       { headers },
     );
     const questionBody = (await questionResponse.json()) as {
@@ -3281,12 +3295,12 @@ describe("hub app", () => {
     };
     const prompt = questionBody.data;
     const response = await app.request(
-      "/api/v1/sessions/desktop-opencode%3Ases_auth/messages",
+      "/api/v1/sessions/desktop-opencode%3Ases_index/messages",
       {
         method: "POST",
         headers,
         body: JSON.stringify({
-          text: "1. Yes",
+          text: "1. Claude Sonnet\n2. Yes",
           answers: prompt.questions.map((question) => ({
             questionId: question.id,
             messageId: prompt.messageId,

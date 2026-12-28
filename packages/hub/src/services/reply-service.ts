@@ -23,7 +23,6 @@ import type {
 } from "@amoshydra/oktoso-contracts";
 import type { Logger } from "../lib/logger";
 import type { AssistantSettingsService } from "./assistant-settings";
-import { parseQuestion } from "./question-parser";
 import { extractToolQuestion, findCancelledQuestion } from "./tool-question";
 import type { SessionService } from "./session-service";
 
@@ -362,7 +361,25 @@ export class ReplyService {
     private readonly sessions: SessionService,
     private readonly logger: Logger,
     private readonly features: ReplyFeatures = {},
+    private readonly questionLookup?: {
+      get(ref: string): Promise<QuestionPrompt | null>;
+    },
   ) {}
+
+  /** Read the provider-native pending question without inferring one from prose. */
+  private async lookupQuestion(
+    ref: string,
+  ): Promise<QuestionPrompt | undefined> {
+    if (!this.questionLookup) return undefined;
+    try {
+      return (await this.questionLookup.get(ref)) ?? undefined;
+    } catch (error) {
+      this.logger.warn("Pending question lookup failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  }
 
   /**
    * The newest 40 messages for the moment, plus the most recent user turn even
@@ -439,12 +456,16 @@ export class ReplyService {
       await this.loadContext(ref);
     const config = replyConfigForSurface(this.settings.config(), surface);
     const session = this.sessions.cachedSession?.(ref);
+    const nativePrompt =
+      mode === "answer" && questionOverride
+        ? undefined
+        : await this.lookupQuestion(ref);
     const derived =
+      questionFromPrompt(nativePrompt) ??
       extractToolQuestion(latest.data) ??
       // A cancelled question can be answered in prose, not through the tool,
       // so it only informs reply/choices; the answer surface stays strict.
-      (mode === "answer" ? undefined : findCancelledQuestion(latest.data)) ??
-      questionFromPrompt(parseQuestion(latest.data, { sessionRef: ref }));
+      (mode === "answer" ? undefined : findCancelledQuestion(latest.data));
     // The glass answers one question of a batch at a time. Its reply-options
     // call names that question, and only answer candidates may target it;
     // reply/choices stay anchored to the first pending question.
@@ -614,10 +635,11 @@ export class ReplyService {
       await this.loadContext(ref);
     const config = replyConfigForSurface(this.settings.config(), surface);
     const session = this.sessions.cachedSession?.(ref);
+    const nativePrompt = await this.lookupQuestion(ref);
     const question =
+      questionFromPrompt(nativePrompt) ??
       extractToolQuestion(latest.data) ??
-      (mode === "answer" ? undefined : findCancelledQuestion(latest.data)) ??
-      questionFromPrompt(parseQuestion(latest.data, { sessionRef: ref }));
+      (mode === "answer" ? undefined : findCancelledQuestion(latest.data));
     const momentContext = buildMomentContext({
       messages,
       session,
@@ -2795,7 +2817,7 @@ function parseJsonValue(raw: string): unknown {
 }
 
 function questionFromPrompt(
-  prompt: QuestionPrompt | null,
+  prompt: QuestionPrompt | null | undefined,
 ): ReplyAuditQuestion | undefined {
   const first = prompt?.questions[0];
   return first ? replyAuditQuestion(first) : undefined;
