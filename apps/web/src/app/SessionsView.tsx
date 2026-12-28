@@ -1582,7 +1582,8 @@ export function NewSessionDialog(props: {
         openerRef.current = null;
         if (opener?.isConnected) opener.focus();
       }}
-      onCancel={() => {
+      onCancel={(event) => {
+        event.preventDefault();
         props.onClose();
       }}
       onClick={(event) => {

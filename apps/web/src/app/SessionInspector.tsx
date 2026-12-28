@@ -7,15 +7,11 @@ import {
   type ReactNode,
   type UIEvent,
 } from "react";
-import { trapTabKey } from "./focus";
+import { hasOpenModalDialog, trapTabKey } from "./focus";
 import { Icon } from "./Icon";
 import type { InspectorTab } from "./router";
 
 const TABS: readonly InspectorTab[] = ["details", "artifacts"];
-
-function isNestedModalOpen(): boolean {
-  return Boolean(document.querySelector("dialog[open], .composer-sheet"));
-}
 
 /**
  * The single right-slot Inspector for a session.
@@ -41,7 +37,7 @@ export function SessionInspector(props: {
     () => new Set([props.tab]),
   );
   const previousOverlay = useRef(overlay);
-  const asideRef = useRef<HTMLElement | null>(null);
+  const asideRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const detailsTabRef = useRef<HTMLButtonElement | null>(null);
   const artifactsTabRef = useRef<HTMLButtonElement | null>(null);
@@ -62,6 +58,33 @@ export function SessionInspector(props: {
     const onChange = () => setOverlay(media.matches);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  useLayoutEffect(() => {
+    const dialog = asideRef.current;
+    if (!dialog) return;
+    if (overlay) {
+      if (!dialog.matches(":modal")) {
+        if (dialog.open) dialog.close();
+        dialog.showModal();
+      }
+      return;
+    }
+    if (dialog.matches(":modal")) dialog.close();
+    if (!dialog.open) dialog.setAttribute("open", "");
+  }, [overlay]);
+
+  useLayoutEffect(() => {
+    const dialog = asideRef.current;
+    const opener = openerRef.current;
+    return () => {
+      if (!dialog?.open) return;
+      const wasModal = dialog.matches(":modal");
+      dialog.close();
+      if (wasModal && opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -116,6 +139,8 @@ export function SessionInspector(props: {
       )
         ? opener
         : null;
+    const dialog = asideRef.current;
+    if (dialog?.matches(":modal")) dialog.close();
     onCloseRef.current();
     const target =
       focusableOpener ??
@@ -123,20 +148,25 @@ export function SessionInspector(props: {
     target?.focus({ preventScroll: true });
   };
 
+  const cancelInlineForm = (): boolean => {
+    const inlineForm = asideRef.current?.querySelector<HTMLFormElement>(
+      ".session-rename-form, .session-move-form",
+    );
+    if (!inlineForm) return false;
+    const cancel = Array.from(
+      inlineForm.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
+    ).find((button) => !button.disabled);
+    cancel?.click();
+    return true;
+  };
+
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
-        if (isNestedModalOpen()) return;
-        const inlineForm = asideRef.current?.querySelector<HTMLFormElement>(
-          ".session-rename-form, .session-move-form",
-        );
-        if (inlineForm) {
+        if (hasOpenModalDialog(asideRef.current)) return;
+        if (cancelInlineForm()) {
           event.preventDefault();
-          const cancel = Array.from(
-            inlineForm.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-          ).find((button) => !button.disabled);
-          cancel?.click();
           return;
         }
         event.preventDefault();
@@ -144,7 +174,7 @@ export function SessionInspector(props: {
         return;
       }
       if (event.key === "Tab" && overlay) {
-        if (isNestedModalOpen()) return;
+        if (hasOpenModalDialog(asideRef.current)) return;
         trapTabKey(event, asideRef.current);
       }
     };
@@ -185,19 +215,22 @@ export function SessionInspector(props: {
   };
 
   return (
-    <>
-      <div
-        className="session-inspector-scrim"
-        aria-hidden="true"
-        onClick={closePanel}
-      />
-      <aside
+      <dialog
         className="session-inspector"
         id="session-inspector"
         aria-labelledby="session-inspector-title"
         {...(overlay ? { role: "dialog", "aria-modal": true } : {})}
         ref={asideRef}
         onScrollCapture={rememberScroll}
+        onCancel={(event) => {
+          if (!overlay) return;
+          if (hasOpenModalDialog(asideRef.current)) return;
+          event.preventDefault();
+          if (!cancelInlineForm()) closePanel();
+        }}
+        onClick={(event) => {
+          if (overlay && event.target === asideRef.current) closePanel();
+        }}
       >
         <header className="session-inspector-head">
           <div className="session-inspector-head-main">
@@ -280,7 +313,6 @@ export function SessionInspector(props: {
             ? props.artifacts
             : null}
         </section>
-      </aside>
-    </>
+      </dialog>
   );
 }

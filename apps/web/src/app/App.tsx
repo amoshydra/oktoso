@@ -67,6 +67,8 @@ import {
   type StagedAttachment,
 } from "./attachment-draft";
 import { AssistantDock } from "./AssistantDock";
+import { ComposerContextSheet } from "./ComposerContextSheet";
+import { hasOpenModalDialog } from "./focus";
 import { BrandMark } from "./BrandMark";
 import { copyTextToClipboard, pastedFiles } from "./clipboard";
 import {
@@ -82,7 +84,6 @@ import {
 import { downloadAttachment, saveBlob } from "./download";
 import { FilePreview } from "./FilePreview";
 import { originLabel } from "./session-context";
-import { trapTabKey } from "./focus";
 import { Icon, type IconName } from "./Icon";
 import { Markdown } from "./Markdown";
 import { TicketMedia } from "./TicketMedia";
@@ -2512,10 +2513,10 @@ function SessionDetail(props: {
   useEffect(() => {
     if (!historyConfirmOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cancelHistoryConfirm();
-      }
+      if (event.key !== "Escape") return;
+      if (hasOpenModalDialog()) return;
+      event.preventDefault();
+      cancelHistoryConfirm();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -2651,9 +2652,6 @@ function SessionDetail(props: {
     undefined,
   );
   const [contextOpen, setContextOpen] = useState(false);
-  const contextChipRef = useRef<HTMLButtonElement | null>(null);
-  const contextSheetRef = useRef<HTMLElement | null>(null);
-  const contextCloseRef = useRef<HTMLButtonElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [narrow, setNarrow] = useState(() =>
     window.matchMedia("(max-width: 360px)").matches,
@@ -2959,7 +2957,7 @@ function SessionDetail(props: {
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || hasOpenModalDialog()) return;
       setToolsOpen(false);
       toolsToggleRef.current?.focus();
     };
@@ -3010,32 +3008,6 @@ function SessionDetail(props: {
       scroller.scrollTop = scroller.scrollHeight;
     }
   }, [draft, stepPanelOpen]);
-
-  useEffect(() => {
-    if (!contextOpen) return;
-    const previous = contextChipRef.current;
-    contextCloseRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setContextOpen(false);
-        return;
-      }
-      trapTabKey(event, contextSheetRef.current);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    const mq = window.matchMedia("(min-width: 761px)");
-    const onMediaChange = () => {
-      if (mq.matches) setContextOpen(false);
-    };
-    mq.addEventListener("change", onMediaChange);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      mq.removeEventListener("change", onMediaChange);
-      previous?.focus();
-    };
-  }, [contextOpen]);
 
   const suggestPrefetchKey = useCallback(() => {
     const last = messages.at(-1);
@@ -7630,7 +7602,6 @@ function SessionDetail(props: {
                 <div className={`chat-composer-bar ${running ? "running" : ""}`}>
                   {showSelection ? (
                     <button
-                      ref={contextChipRef}
                       className={`composer-context-chip ${selectionError ? "error" : ""}`}
                       type="button"
                       aria-haspopup="dialog"
@@ -8032,6 +8003,7 @@ function SessionDetail(props: {
           path={previewPath}
           client={props.client}
           resource={resource}
+          backedByRoute={Boolean(props.previewPath)}
           onClose={() => {
             setPreviewPath(undefined);
             props.onPreviewClose?.();
@@ -8040,55 +8012,17 @@ function SessionDetail(props: {
         />
       ) : null}
 
-      {contextOpen && showSelection ? (
-        <>
-          <div
-            className="composer-sheet-scrim"
-            aria-hidden="true"
-            onClick={() => setContextOpen(false)}
-          />
-          <section
-            ref={contextSheetRef}
-            className="composer-sheet"
-            id="composer-context-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="composer-context-title"
-          >
-            <header className="composer-sheet-head">
-              <h2 className="composer-sheet-title" id="composer-context-title">
-                Model &amp; agent
-              </h2>
-              <button
-                ref={contextCloseRef}
-                className="icon-btn"
-                type="button"
-                aria-label="Close model and agent"
-                onClick={() => setContextOpen(false)}
-              >
-                <Icon name="x" size={16} />
-              </button>
-            </header>
-            <div className="composer-sheet-body">
-              {renderSelection("sheet")}
-            </div>
-            <footer className="composer-sheet-foot">
-              <span className="composer-sheet-note">
-                {running
-                  ? "Applies from the next model call."
-                  : "Applies to this session."}
-              </span>
-              <button
-                className="btn small"
-                type="button"
-                onClick={() => setContextOpen(false)}
-              >
-                Done
-              </button>
-            </footer>
-          </section>
-        </>
-      ) : null}
+      <ComposerContextSheet
+        open={contextOpen && showSelection}
+        note={
+          running
+            ? "Applies from the next model call."
+            : "Applies to this session."
+        }
+        onClose={() => setContextOpen(false)}
+      >
+        {renderSelection("sheet")}
+      </ComposerContextSheet>
     </div>
   );
 }

@@ -2,6 +2,18 @@ const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), video[controls], audio[controls], [tabindex]:not([tabindex="-1"])';
 
 /**
+ * True when a modal `<dialog>` is open, optionally ignoring `owner`.
+ *
+ * Escape shortcuts outside the top layer use this so closing a nested viewer
+ * does not also dismiss the inline surface or dock behind it.
+ */
+export function hasOpenModalDialog(except?: Element | null): boolean {
+  return Array.from(
+    document.querySelectorAll<HTMLDialogElement>("dialog[open]"),
+  ).some((dialog) => dialog !== except && dialog.matches(":modal"));
+}
+
+/**
  * Keep Tab inside a modal surface. If focus has escaped the surface, the next
  * Tab re-enters it instead of walking the page behind the scrim.
  */

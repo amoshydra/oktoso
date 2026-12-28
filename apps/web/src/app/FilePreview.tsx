@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HubError, type HubClient } from "@amoshydra/oktoso-client";
 import { Markdown } from "./Markdown";
 import { TicketMedia } from "./TicketMedia";
+import { useDialogBack } from "./dialog-history";
 import { Icon } from "./Icon";
 import {
   isTextPreview,
@@ -26,6 +27,8 @@ export function FilePreview(props: {
   client: HubClient;
   resource: ResourceContext;
   onClose: () => void;
+  /** The router already owns this preview through its URL query. */
+  backedByRoute?: boolean;
   onPreviewFile?: (path: string) => void;
 }) {
   const [state, setState] = useState<
@@ -38,6 +41,7 @@ export function FilePreview(props: {
   const previewRef = useRef<HTMLDialogElement | null>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
+  useDialogBack(!props.backedByRoute, () => onClose.current());
 
   const sessionRef = props.resource.sessionRef;
   const name = props.path.split(/[\\/]/).filter(Boolean).at(-1) ?? props.path;
@@ -46,17 +50,24 @@ export function FilePreview(props: {
       ? state.kind
       : previewKind(props.path);
 
+  const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = previewRef.current;
     if (!dialog) return;
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
+      const previous = previousFocus.current;
+      previousFocus.current = null;
+      if (previous?.isConnected) previous.focus();
     };
   }, []);
 
   useEffect(() => {
-    const previous = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof Element) {
@@ -76,9 +87,6 @@ export function FilePreview(props: {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
     };
   }, []);
 

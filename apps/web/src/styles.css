@@ -134,13 +134,28 @@
   margin-top: var(--space-3);
 }
 
+.qr-scan-overlay:not([open]) {
+  display: none;
+}
+
 .qr-scan-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
   place-items: center;
   padding: var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.qr-scan-overlay::backdrop {
   background: rgb(0 0 0 / 72%);
 }
 
@@ -2171,7 +2186,8 @@
   grid-column: span 2;
 }
 
-.attention-field input,
+.attention-field
+  input:not([type="radio"]):not([type="checkbox"]),
 .attention-field select,
 .attention-field textarea {
   width: 100%;
@@ -2189,7 +2205,8 @@
   resize: vertical;
 }
 
-.attention-field input:focus,
+.attention-field
+  input:not([type="radio"]):not([type="checkbox"]):focus,
 .attention-field select:focus,
 .attention-field textarea:focus {
   border-color: var(--accent);
@@ -2200,16 +2217,6 @@
   padding: 0;
   color: var(--muted);
   font-size: var(--text-xs);
-}
-
-.attention-multi {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.attention-multi .attention-check {
-  min-height: 28px;
 }
 
 .attention-choice-field {
@@ -2231,7 +2238,8 @@
   color: var(--text);
   font-size: var(--text-base);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .attention-choices {
@@ -2263,11 +2271,15 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.attention-choice input[type="radio"] {
+.attention-choice input[type="radio"],
+.attention-choice input[type="checkbox"] {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   accent-color: var(--accent);
 }
 
@@ -5110,28 +5122,32 @@ html[data-design="prism"] .sessions-panel > .panel-head {
   }
 }
 
-.composer-sheet-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: #0000006b;
+.composer-sheet:not([open]) {
+  display: none;
 }
 
 .composer-sheet {
   position: fixed;
-  bottom: 0;
-  left: 50%;
+  inset: auto auto 0 50%;
   z-index: 61;
   display: flex;
   flex-direction: column;
   width: min(480px, 100%);
+  max-width: none;
   max-height: min(80vh, 620px);
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--surface);
+  color: var(--text);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   transform: translateX(-50%);
+}
+
+.composer-sheet::backdrop {
+  background: #0000006b;
 }
 
 .composer-sheet-head {
@@ -9472,14 +9488,15 @@ button.lineage-group-header:active {
 
   .session-inspector {
     position: relative;
+    inset: auto;
     width: auto;
     height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
     border-left: 1px solid var(--border);
     box-shadow: none;
-  }
-
-  .session-inspector-scrim {
-    display: none;
   }
 }
 
@@ -9489,9 +9506,16 @@ button.lineage-group-header:active {
     top: 54px;
     right: 0;
     bottom: 0;
+    left: auto;
     z-index: 46;
     width: min(360px, 100%);
+    max-height: none;
+    height: auto;
     box-shadow: var(--shadow-lg);
+  }
+
+  .session-inspector::backdrop {
+    background: rgb(0 0 0 / 42%);
   }
 }
 
@@ -13143,21 +13167,25 @@ html[data-design="prism"] .overview-needs-open {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.session-inspector:not([open]) {
+  display: none;
+}
+
 .session-inspector {
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
+  max-width: none;
+  max-height: none;
+  border: 0;
   border-left: 1px solid var(--border);
+  border-radius: 0;
   background: var(--sidebar);
-}
-
-.session-inspector-scrim {
-  position: fixed;
-  z-index: 45;
-  inset: 54px 0 0 64px;
-  background: rgb(0 0 0 / 42%);
+  color: var(--text);
 }
 
 .session-inspector-head {
@@ -13837,13 +13865,10 @@ html[data-theme="light"] .artifact-preview-sheet [data-op="edit"] {
     bottom: 0;
     width: auto;
     max-height: 86dvh;
+    height: auto;
     border-top: 1px solid var(--border);
     border-left: 0;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-
-  .session-inspector-scrim {
-    inset: 52px 0 0 0;
   }
 
   .session-inspector-tab {

@@ -29,6 +29,7 @@ import {
   type ActivityItem,
 } from "./activity-model";
 import { FilePreview } from "./FilePreview";
+import { hasOpenModalDialog } from "./focus";
 import { Icon } from "./Icon";
 import { Markdown } from "./Markdown";
 import {
@@ -258,6 +259,9 @@ export function AssistantDock({
       if (event.key !== "Escape") return;
       // The preview sheet owns Escape while it is open.
       if (previewPath) return;
+      // A native modal dialog (preview, viewer, reader) owns Escape; global
+      // assistant's own dialog receives a native cancel request instead.
+      if (hasOpenModalDialog()) return;
       if (modelOpen) {
         setModelOpen(false);
         return;

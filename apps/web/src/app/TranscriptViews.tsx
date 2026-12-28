@@ -27,9 +27,13 @@ import { removeTranscriptCache } from "./transcript-cache";
 import { removePersistedTranscript } from "./persisted-transcript";
 import { selectShellOutput } from "./shell-output";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
+import { loadProxyImageSource } from "./image-loading";
 import { useNow } from "./use-now";
 import { useThrottledStreamText } from "./use-throttled-stream-text";
-import { itemsFromChatSteps } from "./activity-model";
+import {
+  flattenActivity,
+  itemsFromChatSteps,
+} from "./activity-model";
 import {
   pauseSpeech,
   playSpeech,
@@ -1197,6 +1201,18 @@ function stepSubtitle(step: ActivityStep): string {
   }
 }
 
+interface ActivityGalleryImage {
+  /** Stable across live metric ticks so loaded sources stay cached. */
+  key: string;
+  stepKey: string;
+  imageIndex: number;
+  name: string;
+  /** Already-resolved URL/form expected by AttachmentImage. */
+  url: string;
+  viaProxy: boolean;
+  providerID?: string;
+}
+
 /**
  * The chat's adapter for the shared activity grid.
  *
@@ -1238,6 +1254,32 @@ function ActivityTilesImpl(props: {
     [props.steps, props.subagentStatus, props.resource.providerID, now],
   );
   const items = useMemo(() => itemsFromChatSteps(resolved), [resolved]);
+  const gallery = useMemo<ActivityGalleryImage[]>(() => {
+    const entries: ActivityGalleryImage[] = [];
+    for (const { item } of flattenActivity(items)) {
+      const step = item.data;
+      if (!step || step.part.type !== "tool") continue;
+      collectToolImages(step.part.output).forEach((image, imageIndex) => {
+        const resolvedImage = resolveSessionResource(
+          image.url,
+          props.resource,
+          "image",
+        );
+        entries.push({
+          key: `${step.key}:${imageIndex}`,
+          stepKey: step.key,
+          imageIndex,
+          name: image.name,
+          url: resolvedImage.url ?? image.url,
+          viaProxy: resolvedImage.attachment,
+          ...(props.resource.providerID
+            ? { providerID: props.resource.providerID }
+            : {}),
+        });
+      });
+    }
+    return entries;
+  }, [items, props.resource]);
 
   return (
     <ActivityGrid
@@ -1266,6 +1308,7 @@ function ActivityTilesImpl(props: {
           total={total}
           client={props.client}
           resource={props.resource}
+          gallery={gallery}
           streaming={props.streaming === true}
           {...(props.onPreviewFile
             ? { onPreviewFile: props.onPreviewFile }
@@ -1290,6 +1333,7 @@ function StepPanel(props: {
   total: number;
   client: HubClient;
   resource: ResourceContext;
+  gallery?: ActivityGalleryImage[];
   streaming?: boolean;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
@@ -1298,6 +1342,111 @@ function StepPanel(props: {
   onNext: () => void;
 }) {
   const ref = useRef<HTMLElement | null>(null);
+  const gallery = props.gallery ?? [];
+  const galleryRef = useRef(gallery);
+  galleryRef.current = gallery;
+  const gallerySources = useRef(new Map<string, string>());
+  const galleryPending = useRef(new Map<string, Promise<string>>());
+  const galleryOpenToken = useRef(0);
+
+  function loadGallerySource(entry: ActivityGalleryImage): Promise<string> {
+    const cached = gallerySources.current.get(entry.key);
+    if (cached) return Promise.resolve(cached);
+    if (!entry.viaProxy) {
+      gallerySources.current.set(entry.key, entry.url);
+      return Promise.resolve(entry.url);
+    }
+    const pending = galleryPending.current.get(entry.key);
+    if (pending) return pending;
+    const request = loadProxyImageSource(
+      entry.url,
+      props.client,
+      entry.providerID,
+    )
+      .then((source) => {
+        gallerySources.current.set(entry.key, source);
+        return source;
+      })
+      .finally(() => {
+        galleryPending.current.delete(entry.key);
+      });
+    galleryPending.current.set(entry.key, request);
+    void request.catch(() => undefined);
+    return request;
+  }
+
+  function prefetchGalleryImage(index: number) {
+    const entry = galleryRef.current[index];
+    if (entry) void loadGallerySource(entry).catch(() => undefined);
+  }
+
+  function showGalleryImage(index: number, source: string) {
+    const entries = galleryRef.current;
+    const entry = entries[index];
+    if (!entry) return;
+    gallerySources.current.set(entry.key, source);
+    prefetchGalleryImage(index - 1);
+    prefetchGalleryImage(index + 1);
+    const navigation =
+      entries.length > 1
+        ? {
+            index,
+            total: entries.length,
+            ...(index > 0
+              ? { onPrev: () => navigateGallery(index - 1) }
+              : {}),
+            ...(index < entries.length - 1
+              ? { onNext: () => navigateGallery(index + 1) }
+              : {}),
+          }
+        : undefined;
+    openViewer({
+      kind: "image",
+      title: entry.name,
+      src: source,
+      alt: entry.name,
+      ...(navigation ? { navigation } : {}),
+    });
+  }
+
+  function navigateGallery(index: number) {
+    const entries = galleryRef.current;
+    const entry = entries[index];
+    if (!entry) return;
+    const token = ++galleryOpenToken.current;
+    const known = gallerySources.current.get(entry.key);
+    if (known) {
+      showGalleryImage(index, known);
+      return;
+    }
+    if (!entry.viaProxy) {
+      showGalleryImage(index, entry.url);
+      return;
+    }
+    void loadGallerySource(entry)
+      .then((source) => {
+        if (token !== galleryOpenToken.current) return;
+        showGalleryImage(index, source);
+      })
+      .catch(() => undefined);
+  }
+
+  function openGalleryImage(
+    stepKey: string,
+    imageIndex: number,
+    name: string,
+    source: string,
+  ) {
+    galleryOpenToken.current += 1;
+    const index = galleryRef.current.findIndex(
+      (entry) => entry.stepKey === stepKey && entry.imageIndex === imageIndex,
+    );
+    if (index < 0) {
+      openViewer({ kind: "image", title: name, src: source, alt: name });
+      return;
+    }
+    showGalleryImage(index, source);
+  }
 
   useEffect(() => {
     // Let the transcript finish its own anchoring pass, then bring the step
@@ -1365,6 +1514,7 @@ function StepPanel(props: {
           streaming={props.streaming === true}
           onPreviewFile={props.onPreviewFile}
           onOpenSession={props.onOpenSession}
+          onOpenGalleryImage={openGalleryImage}
         />
       </div>
       <footer className="activity-step-foot">
@@ -1416,6 +1566,7 @@ function StepOutputImages(props: {
   output: unknown;
   client: HubClient;
   resource: ResourceContext;
+  onOpenImage?: (index: number, name: string, source: string) => void;
 }) {
   const images = collectToolImages(props.output);
   if (images.length === 0) return null;
@@ -1438,6 +1589,12 @@ function StepOutputImages(props: {
               url={resolved.url ?? image.url}
               viaProxy={resolved.attachment}
               name={image.name}
+              {...(props.onOpenImage
+                ? {
+                    onOpen: (source: string) =>
+                      props.onOpenImage?.(index, image.name, source),
+                  }
+                : {})}
             />
             <figcaption>
               <span className="message-file-name">{image.name}</span>
@@ -1456,6 +1613,12 @@ function StepBody(props: {
   streaming?: boolean;
   onPreviewFile?: (path: string) => void;
   onOpenSession?: (ref: string) => void;
+  onOpenGalleryImage?: (
+    stepKey: string,
+    imageIndex: number,
+    name: string,
+    source: string,
+  ) => void;
 }) {
   const { step } = props;
   const part = step.part;
@@ -1585,6 +1748,17 @@ function StepBody(props: {
             output={part.output}
             client={props.client}
             resource={props.resource}
+            onOpenImage={
+              props.onOpenGalleryImage
+                ? (imageIndex, name, source) =>
+                    props.onOpenGalleryImage?.(
+                      props.step.key,
+                      imageIndex,
+                      name,
+                      source,
+                    )
+                : undefined
+            }
           />
           {outputText ? (
             <StepBlock label="Content">
@@ -1699,6 +1873,17 @@ function StepBody(props: {
         output={part.output}
         client={props.client}
         resource={props.resource}
+        onOpenImage={
+          props.onOpenGalleryImage
+            ? (imageIndex, name, source) =>
+                props.onOpenGalleryImage?.(
+                  props.step.key,
+                  imageIndex,
+                  name,
+                  source,
+                )
+            : undefined
+        }
       />
       {part.output !== undefined ? (
         <StepBlock label="Output">
@@ -3408,6 +3593,7 @@ export function AttachmentImage(props: {
   url: string;
   viaProxy: boolean;
   name: string;
+  onOpen?: (source: string) => void;
 }) {
   const [source, setSource] = useState<string | undefined>(
     props.viaProxy ? undefined : props.url,
@@ -3461,6 +3647,10 @@ export function AttachmentImage(props: {
     );
   }
   const open = () => {
+    if (props.onOpen) {
+      props.onOpen(source);
+      return;
+    }
     openViewer({
       kind: "image",
       title: props.name,

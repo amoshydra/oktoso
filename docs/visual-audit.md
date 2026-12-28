@@ -3869,7 +3869,7 @@ polite notice; a hub refusal stays in that notice instead of a toast. The
 transcript then paints the same live `Compacting context…` row the provider
 emits for an automatic compaction, so no second compaction surface was added.
 
-**Verification.** Typecheck and the full unit suite pass. Provider conformance
+**Verification.** Typecheck and the full unit suite passes at 1,742 tests. Provider conformance
 covers the capability/method pairing, the hub service tests already cover the
 idle queue and the running-session conflict, and the chat e2e opens Details,
 presses `Compact context`, and waits for `Compaction queued.`. The brand
@@ -4832,7 +4832,7 @@ recent roots, old-only folders returning no rows, recent-first relevance,
 old attention/running/unread visibility, recent child activity for an old
 parent, and no open-row insertion. The synthetic Playwright check confirmed
 the rendered rows and `+N`/`Less` behavior on both the Sessions page and chat
-sidebar with no page errors. Typecheck and the full unit suite pass.
+sidebar with no page errors. Typecheck and the full unit suite passes at 1,742 tests.
 
 
 ## Connection status placement (2026-12-19)
@@ -5428,3 +5428,122 @@ layout, color, type, spacing, or copy token was added.
 **Verification.** Unit coverage covers pending steer filtering, delivery-id
 deduplication, optimistic-row suppression, reload visibility, and time-ordered
 merging. Typecheck and the web test suite pass.
+
+## Multi-select question form readability (2026-12-28)
+
+**Problem.** A provider `multiselect` question rendered through the bare
+checkbox branch instead of the choice-row grammar used by `select` fields:
+the long question description sat below all options in 11px faint helper text,
+option descriptions were dropped, the field did not span the card width, and
+`custom: true` had no free-text row. A form whose question explains the state
+and asks what to do next was effectively unreadable in chat.
+
+**Fix.** `select` and `multiselect` now share one choice-field renderer. The
+field title is the 10px uppercase label, the provider description is the full
+14px/500 question above the choices, and the hint switches between
+`Select one answer` and `Select one or more answers`. Option rows show radio
+or checkbox controls, the label, the provider description at 12px/1.5, and the
+numbered index; selected rows use the existing accent border and inset. The
+`Type your own answer…` row renders a checkbox for multiselect and keeps the
+typed value alongside selected option values. Question, textarea, and number
+fields also place their description above the control in the same 14px/500
+style. No new type, spacing, radius, or color token was added, and native
+controls keep their accessible names and 16px mobile input text.
+
+Synthetic tool-question prompts preserve `multiSelect` as a multiselect field,
+and their answer builder accepts an array of selected values.
+
+**Files.** `apps/web/src/app/InboxView.tsx`, `apps/web/src/styles.css`,
+`apps/web/src/app/question-prompt.ts` and its tests,
+`tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`, and this document.
+
+**Verification.** Unit tests cover multiselect prompt projection and joined
+multi-selection answers. The chat e2e test renders a provider-native
+multiselect question at 390×844 and asserts the full question text is visible
+(not clamped) above the choices, all option descriptions and the multi-select
+hint render, option and custom checkboxes are present, and submitting sends
+the selected option values plus custom text in one field array. Typecheck and
+the full unit suite passes at 1,742 tests.
+
+## Modal surfaces and Back (2026-12-29)
+
+**Problem.** Several modal-like surfaces did not respond to the browser or
+Android Back action as a dismissal. The model/agent sheet and the pairing QR
+scanner were hand-rolled overlays; their scrims intercepted pointers but Back
+still navigated the page behind them. Native `<dialog>` viewers handled the
+platform close request, but browsers that report Back as history navigation
+still moved the route instead of closing the top dialog. A few native dialogs
+also captured their opener after `showModal()` had already moved focus, so
+closing them did not reliably return focus to the control that opened them.
+
+**Fix.** Every modal surface now uses a native `<dialog>` opened with
+`showModal()`: the model/agent bottom sheet, QR scanner, Inspector overlay, and
+the existing viewer/reader/preview/live-work/move/archive/new-session/provider/
+assistant dialogs. `ComposerContextSheet` and `SessionInspector` replace the
+hand-rolled scrims with native backdrops; the Inspector stays a plain open
+column at 1320px and above and becomes a modal drawer or bottom sheet below it.
+
+Local dialogs that are not already URL- or history-state-addressed register a
+same-URL history sentinel through `useDialogBack`. Back pops the sentinel and
+closes the topmost dialog without leaving the screen; nested layers unwind one
+per Back, and closing with a button, Escape, backdrop, or native cancel removes
+the sentinel so the next Back leaves the screen normally. The history provider
+ignores modal-only popstate entries, keeping the route key and scroll intact.
+Route-backed overlays keep their existing history entries: Inspector, `?preview=`,
+new session, provider editor, and assistant.
+
+Focus is captured before `showModal()` and restored after the dialog closes.
+Escape guards now ignore underlying inline surfaces when a modal dialog is open,
+so closing a viewer or reader does not also collapse an activity step panel,
+dock, or the mobile context sheet. No type, spacing, radius, or color token was
+added.
+
+**Files.** `apps/web/src/app/dialog-history.ts` (new),
+`apps/web/src/app/ComposerContextSheet.tsx` (new), `App.tsx`, `SessionInspector.tsx`,
+`LoginView.tsx`, `MediaViewer.tsx`, `PayloadReader.tsx`, `FilePreview.tsx`,
+`SessionArtifacts.tsx`, `LiveWorkStatus.tsx`, `WorkspaceRecovery.tsx`,
+`SessionsView.tsx`, `AssistantDock.tsx`, `ActivityTiles.tsx`, `focus.ts`,
+`history.tsx`, `apps/web/src/styles.css`, `docs/ui-ia.md`, and this document.
+
+**Verification.** The chat e2e adds Back coverage for the model sheet, full
+output, subagent stop, viewer, artifact snapshot, overlay Inspector, nested
+file preview/viewer, payload reader, move/archive dialogs, provider dialog, and
+checks that nested layers close one at a time while focus returns to the opener
+and the route stays put. The assistant e2e covers Back closing a preview sheet
+without closing the dock and closing the global assistant dialog from the
+Overview. The accessibility e2e covers the QR overlay's native modal state,
+Back dismissal, camera stop, and focus return. The full e2e suite passes: 150
+chat, 11 assistant, 20 accessibility, and 40 G2 tests. Unit tests pass (1,742),
+typecheck passes, and `ui:review` captured the changed routes at 1440, 1024,
+390, and 320px in dark and light with no horizontal overflow or page errors.
+The model/agent sheet and QR scanner were also checked at 390px in the live
+app; both use the native backdrop and keep their previous sheet geometry.
+
+## Agent activity image traversal (2026-12-29)
+
+**Problem.** Opening an image inside an expanded agent activity step passed a
+single image to the shared viewer, so Left/Right still panned the image instead
+of moving through the activity's images. The Artifacts gallery already had
+viewer-backed Previous/Next controls, but activity images had no sequence.
+
+**Fix.** The activity adapter now builds an ordered gallery from every tool
+output image in the open activity group, using the same flattened step order as
+the tile grid. Each image in a step opens the shared viewer with sequence
+navigation; Left/Right and the existing edge Previous/Next buttons move across
+the group. Neighbor sources are prefetched through the shared image cache and
+adapter, and the current image source is reused immediately. The viewer hint
+reports `← → switch images`; boundary buttons are omitted at the first and last
+image, and a group with one image keeps the original arrow-key panning. Other
+viewer callers (Artifacts gallery, message images, diagrams, tables) are
+unchanged.
+
+**Files.** `apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/image-loading.ts`, `apps/web/src/app/MediaViewer.tsx`,
+`apps/web/src/app/viewer-store.ts`, `tests/e2e/chat.e2e.ts`,
+`docs/ui-ia.md`, and this document.
+
+**Verification.** The chat e2e fixture renders two image-reading steps in one
+activity group, expands the grid, opens the first image, asserts the hint and
+edge buttons, moves to the second image with ArrowRight, returns with
+ArrowLeft, and moves forward again with the Next image button. Typecheck, unit
+tests (1,742), and the full chat e2e suite (150 tests) pass.

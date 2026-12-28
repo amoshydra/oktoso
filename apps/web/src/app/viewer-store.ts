@@ -11,6 +11,13 @@ export interface ViewerArtifactNav {
   onLocate?: () => void;
 }
 
+export interface ViewerImageNavigation {
+  index: number;
+  total: number;
+  onPrev?: () => void;
+  onNext?: () => void;
+}
+
 export interface ViewerRequest {
   /** Changes on every open so the surface resets its pan and zoom. */
   id: number;
@@ -25,6 +32,8 @@ export interface ViewerRequest {
   html?: string;
   /** Session artifact navigation and context, when opened from the artifacts panel. */
   artifact?: ViewerArtifactNav;
+  /** Image sequence navigation when opened from an activity image group. */
+  navigation?: ViewerImageNavigation;
 }
 
 let current: ViewerRequest | null = null;

@@ -785,7 +785,7 @@ function AttentionFieldInput(props: {
       </label>
     );
   }
-  if (field.type === "select") {
+  if (field.type === "select" || field.type === "multiselect") {
     return (
       <AttentionChoiceField
         field={field}
@@ -795,41 +795,13 @@ function AttentionFieldInput(props: {
       />
     );
   }
-  if (field.type === "multiselect") {
-    const selected = Array.isArray(props.value)
-      ? (props.value as string[])
-      : [];
-    return (
-      <fieldset className="attention-field attention-multi">
-        <legend>{field.label}</legend>
-        {(field.options ?? []).map((option) => (
-          <label className="attention-check" key={option.value}>
-            <input
-              type="checkbox"
-              checked={selected.includes(option.value)}
-              onChange={(event) => {
-                const checked = (event.currentTarget as HTMLInputElement)
-                  .checked;
-                props.onValue(
-                  checked
-                    ? [...selected, option.value]
-                    : selected.filter((value) => value !== option.value),
-                );
-              }}
-            />
-            <span>{option.label}</span>
-          </label>
-        ))}
-        {field.description ? (
-          <small className="attention-help">{field.description}</small>
-        ) : null}
-      </fieldset>
-    );
-  }
   if (field.type === "textarea") {
     return (
       <label className="attention-field attention-field-wide">
-        <span>{field.label}</span>
+        <span className="attention-field-title">{field.label}</span>
+        {field.description ? (
+          <p className="attention-question">{field.description}</p>
+        ) : null}
         <textarea
           rows={3}
           value={typeof props.value === "string" ? props.value : ""}
@@ -839,9 +811,6 @@ function AttentionFieldInput(props: {
             props.onValue((event.currentTarget as HTMLTextAreaElement).value)
           }
         />
-        {field.description ? (
-          <small className="attention-help">{field.description}</small>
-        ) : null}
       </label>
     );
   }
@@ -849,7 +818,10 @@ function AttentionFieldInput(props: {
     <label
       className={`attention-field ${field.type === "number" ? "" : "attention-field-wide"}`}
     >
-      <span>{field.label}</span>
+      <span className="attention-field-title">{field.label}</span>
+      {field.description ? (
+        <p className="attention-question">{field.description}</p>
+      ) : null}
       <input
         type={field.type === "number" ? "number" : "text"}
         value={
@@ -870,9 +842,6 @@ function AttentionFieldInput(props: {
           );
         }}
       />
-      {field.description ? (
-        <small className="attention-help">{field.description}</small>
-      ) : null}
     </label>
   );
 }
@@ -884,15 +853,67 @@ function AttentionChoiceField(props: {
   onValue: (value: unknown) => void;
 }) {
   const { field } = props;
+  const multiple = field.type === "multiselect";
   const options = field.options ?? [];
+  const optionValues = new Set(options.map((option) => option.value));
+  const selectedValues = Array.isArray(props.value)
+    ? props.value.filter((item): item is string => typeof item === "string")
+    : [];
   const selected = typeof props.value === "string" ? props.value : "";
-  const customValue =
-    selected !== "" && !options.some((option) => option.value === selected);
-  const [customMode, setCustomMode] = useState(customValue);
+  const customValue = multiple
+    ? (selectedValues.find((value) => !optionValues.has(value)) ?? "")
+    : selected !== "" && !optionValues.has(selected)
+      ? selected
+      : "";
+  const selectedOptions = multiple
+    ? selectedValues.filter((value) => optionValues.has(value))
+    : [];
+  const [customMode, setCustomMode] = useState(Boolean(customValue));
 
   useEffect(() => {
     if (customValue) setCustomMode(true);
   }, [customValue]);
+
+  const setCustomModeValue = (enabled: boolean) => {
+    setCustomMode(enabled);
+    if (multiple) {
+      props.onValue(
+        enabled
+          ? [...selectedOptions, ...(customValue ? [customValue] : [])]
+          : selectedOptions,
+      );
+      return;
+    }
+    if (enabled) {
+      if (options.some((option) => option.value === selected)) {
+        props.onValue("");
+      }
+    } else {
+      props.onValue("");
+    }
+  };
+
+  const toggleOption = (optionValue: string, checked: boolean) => {
+    if (multiple) {
+      const next = checked
+        ? [...new Set([...selectedOptions, optionValue])]
+        : selectedOptions.filter((value) => value !== optionValue);
+      props.onValue(
+        customMode && customValue ? [...next, customValue] : next,
+      );
+      return;
+    }
+    setCustomMode(false);
+    props.onValue(optionValue);
+  };
+
+  const setCustomValue = (value: string) => {
+    if (multiple) {
+      props.onValue([...selectedOptions, ...(value ? [value] : [])]);
+      return;
+    }
+    props.onValue(value);
+  };
 
   const name = `attention-${props.attentionID}-${field.id}`;
   return (
@@ -901,24 +922,27 @@ function AttentionChoiceField(props: {
       {field.description ? (
         <p className="attention-question">{field.description}</p>
       ) : null}
-      <span className="attention-help">Select one answer</span>
+      <span className="attention-help">
+        {multiple ? "Select one or more answers" : "Select one answer"}
+      </span>
       <div className="attention-choices">
         {options.map((option, index) => {
-          const checked = !customMode && selected === option.value;
+          const checked = multiple
+            ? selectedOptions.includes(option.value)
+            : !customMode && selected === option.value;
           return (
             <label
               className={`attention-choice ${checked ? "selected" : ""}`}
               key={option.value}
             >
               <input
-                type="radio"
-                name={name}
+                type={multiple ? "checkbox" : "radio"}
+                name={multiple ? undefined : name}
                 checked={checked}
                 aria-required={field.required || undefined}
-                onChange={() => {
-                  setCustomMode(false);
-                  props.onValue(option.value);
-                }}
+                onChange={(event) =>
+                  toggleOption(option.value, event.currentTarget.checked)
+                }
               />
               <span className="attention-choice-copy">
                 <span className="attention-choice-label">{option.label}</span>
@@ -939,16 +963,13 @@ function AttentionChoiceField(props: {
             className={`attention-choice ${customMode ? "selected" : ""}`}
           >
             <input
-              type="radio"
-              name={name}
+              type={multiple ? "checkbox" : "radio"}
+              name={multiple ? undefined : name}
               checked={customMode}
               aria-required={field.required || undefined}
-              onChange={() => {
-                setCustomMode(true);
-                if (options.some((option) => option.value === selected)) {
-                  props.onValue("");
-                }
-              }}
+              onChange={(event) =>
+                setCustomModeValue(event.currentTarget.checked)
+              }
             />
             <span className="attention-choice-copy">
               <span className="attention-choice-label">
@@ -958,12 +979,10 @@ function AttentionChoiceField(props: {
                 <input
                   className="attention-choice-input"
                   type="text"
-                  value={selected}
+                  value={customValue}
                   placeholder="Type your answer"
                   aria-label={`Your answer for ${field.label}`}
-                  onChange={(event) =>
-                    props.onValue(event.currentTarget.value)
-                  }
+                  onChange={(event) => setCustomValue(event.currentTarget.value)}
                 />
               ) : null}
             </span>

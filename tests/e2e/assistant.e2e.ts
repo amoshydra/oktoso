@@ -504,6 +504,15 @@ describe("session assistant", () => {
     await page!.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     await page!.locator("#session-assistant").waitFor({ state: "visible" });
+
+    // Back closes the sheet and keeps the assistant thread and session URL.
+    const chatUrl = page!.url();
+    await mention.click();
+    await sheet.waitFor({ timeout: 15_000 });
+    await page!.goBack();
+    await sheet.waitFor({ state: "detached", timeout: 5_000 });
+    expect(page!.url()).toBe(chatUrl);
+    await page!.locator("#session-assistant").waitFor({ state: "visible" });
   });
 
   it("dates the provider compaction behind the answer", async () => {
@@ -570,6 +579,13 @@ describe("session assistant", () => {
     expect(
       await page!.locator(".assistant-turn.assistant .assistant-turn-meta").last().innerText(),
     ).toContain("session as of");
+
+    await page!.goBack();
+    await expect
+      .poll(() => page!.locator("#assistant-input").count(), { timeout: 10_000 })
+      .toBe(0);
+    await page!.locator(".overview-grid").waitFor({ timeout: 10_000 });
+    expect(new URL(page!.url()).pathname).toBe("/");
   });
 
   it("proposes a reply, sends it only after confirmation, and records it", async () => {

@@ -36,7 +36,7 @@ export function questionPromptAttention(prompt: QuestionPrompt): Attention {
     return {
       id: question.id,
       label: multiple ? (context ?? `Question ${index + 1}`) : "Your answer",
-      type: "select",
+      type: question.multiSelect ? "multiselect" : "select",
       required: true,
       ...(text ? { description: text } : {}),
       options: question.choices.map((choice) => ({
@@ -81,10 +81,29 @@ export function questionPromptAnswerInput(
   const texts: string[] = [];
   for (const question of prompt.questions) {
     const raw = fields[question.id];
-    const value = typeof raw === "string" ? raw.trim() : "";
-    if (!value) return undefined;
-    const choice = question.choices.find((candidate) => candidate.id === value);
-    texts.push(choice ? choice.text || choice.label : value);
+    const selected = Array.isArray(raw)
+      ? raw
+          .filter((value): value is string => typeof value === "string")
+          .map((value) => value.trim())
+          .filter(Boolean)
+      : typeof raw === "string"
+        ? raw.trim()
+          ? [raw.trim()]
+          : []
+        : [];
+    if (selected.length === 0) return undefined;
+    const picked = selected.map((value) =>
+      question.choices.find((candidate) => candidate.id === value),
+    );
+    const textsForQuestion = picked.map((choice, index) =>
+      choice ? choice.text || choice.label : selected[index]!,
+    );
+    texts.push(
+      question.multiSelect
+        ? textsForQuestion.join(", ")
+        : textsForQuestion[0]!,
+    );
+    const choice = selected.length === 1 ? picked[0] : undefined;
     answers.push({
       questionId: question.id,
       messageId: prompt.messageId,

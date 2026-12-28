@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { copyTextToClipboard } from "./clipboard";
+import { useDialogBack } from "./dialog-history";
 import { Icon } from "./Icon";
 import { closePayload, usePayloadRequest, type PayloadRequest } from "./payload-store";
 import { READER_LIMIT } from "./payload";
@@ -25,6 +26,7 @@ const EXTENSIONS: Record<string, string> = {
 
 export function PayloadReader() {
   const request = usePayloadRequest();
+  useDialogBack(Boolean(request), closePayload);
   if (!request) return null;
   return createPortal(<ReaderSheet key={request.id} request={request} />, document.body);
 }
@@ -32,16 +34,24 @@ export function PayloadReader() {
 function ReaderSheet({ request }: { request: PayloadRequest }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const readable = request.text.length <= READER_LIMIT;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    dialog.showModal();
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (!dialog.open) dialog.showModal();
     closeRef.current?.focus();
     return () => {
       if (dialog.open) dialog.close();
+      const previous = previousFocus.current;
+      previousFocus.current = null;
+      if (previous?.isConnected) previous.focus();
     };
   }, []);
 

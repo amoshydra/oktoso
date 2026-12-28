@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { useDialogBack } from "./dialog-history";
 import { Icon } from "./Icon";
 
 const MISSING_COPY =
@@ -86,6 +87,8 @@ export function MoveSessionDialog(props: {
   const [activeIndex, setActiveIndex] = useState(0);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+
+  useDialogBack(open, onClose);
 
   const workspaceDirectories = useMemo(
     () => session.workspace?.directories ?? [],
@@ -478,6 +481,8 @@ export function ArchiveSessionDialog(props: {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  useDialogBack(open, onClose);
 
   useEffect(() => {
     if (!open) return;

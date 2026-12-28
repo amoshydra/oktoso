@@ -537,6 +537,50 @@ describe("session live work", () => {
     await dialog.waitFor({ state: "hidden", timeout: 5_000 });
   });
 
+  it("closes the full-output dialog on Back", async () => {
+    await openSession("Refactor session index");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    await panel.getByRole("button", { name: "Full output" }).click();
+    const dialog = page!.getByRole("dialog", { name: "Full output" });
+    await dialog.waitFor({ timeout: 10_000 });
+    const chatUrl = page!.url();
+
+    await page!.goBack();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(page!.url()).toBe(chatUrl);
+    await expect(
+      panel.locator(".live-work-command-text").textContent(),
+    ).resolves.toBe("pnpm dev");
+  });
+
+  it("closes the subagent stop confirmation on Back", async () => {
+    await openSession("Fix auth race in gateway");
+    const line = page!.locator(".live-work-line");
+    await line.waitFor({ timeout: 15_000 });
+    await line.click();
+    const panel = page!.locator("#live-work-panel");
+    await panel.waitFor({ timeout: 10_000 });
+    await panel.getByRole("button", { name: /Next/ }).click();
+    await expect(panel.locator(".live-work-kind").textContent()).resolves.toBe(
+      "Subagent",
+    );
+    await panel.getByRole("button", { name: "Stop", exact: true }).click();
+    const stop = page!.getByRole("dialog", { name: "Stop subagent?" });
+    await stop.waitFor({ timeout: 10_000 });
+    const chatUrl = page!.url();
+
+    await page!.goBack();
+    await stop.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(page!.url()).toBe(chatUrl);
+    await expect(panel.locator(".live-work-kind").textContent()).resolves.toBe(
+      "Subagent",
+    );
+  });
+
   it("fits the full-output dialog and tails new output", async () => {
     await openSession("Refactor session index");
     const line = page!.locator(".live-work-line");
@@ -697,8 +741,20 @@ describe("session live work", () => {
       );
     }
 
+    await page!.goBack();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(page!.url()).toContain("/sessions/");
+
+    // Closing with the control removes the same history entry.
+    await more.click();
+    await dialog.waitFor({ timeout: 10_000 });
     await dialog.getByRole("button", { name: "Close links" }).click();
     await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    await page!.waitForTimeout(100);
+    await page!.goBack();
+    await page!.getByRole("button", { name: "New session" }).waitFor({
+      timeout: 10_000,
+    });
     await page!.setViewportSize({ width: 1280, height: 720 });
   });
 
@@ -2050,8 +2106,9 @@ describe("session artifacts", () => {
       await expect(
         preview.locator(".activity-diff-line.add").innerText(),
       ).resolves.toContain("rotateOnce");
-      await page!.keyboard.press("Escape");
+      await page!.goBack();
       await preview.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toContain("/sessions/");
 
       // A native dialog's backdrop is part of the dialog; clicking outside
       // the sheet closes it without reaching the panel behind it.
@@ -2103,6 +2160,61 @@ describe("session artifacts", () => {
       await page!
         .locator('.activity-tile[data-located="true"]')
         .waitFor({ state: "visible", timeout: 5_000 });
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
+  it("closes the viewer, snapshot sheet, and overlay Inspector one layer per Back", async () => {
+    const messagesRoute = await installArtifactFixture(Date.now());
+    try {
+      await page!.setViewportSize({ width: 390, height: 844 });
+      await openSession("Fix auth race in gateway");
+      await page!.getByRole("button", { name: /^Inspector/ }).click();
+      const inspector = page!.locator("#session-inspector");
+      await inspector.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() =>
+          inspector.evaluate(
+            (node) =>
+              node instanceof HTMLDialogElement && node.matches(":modal"),
+          ),
+        )
+        .toBe(true);
+      await inspector.getByRole("tab", { name: /^Artifacts/ }).click();
+      const panel = page!.locator("#session-artifacts");
+      const thumb = panel.locator(".artifact-thumb").first();
+      await thumb.waitFor({ timeout: 10_000 });
+      const inspectedChat = page!.url();
+      expect(inspectedChat).toContain("inspector=artifacts");
+
+      await thumb.click();
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+      await page!.goBack();
+      await viewer.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toBe(inspectedChat);
+      await inspector.waitFor({ timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.classList.contains("artifact-thumb")),
+          ),
+        )
+        .toBe(true);
+
+      await panel.locator(".artifact-file").filter({ hasText: "auth.ts" }).click();
+      const sheet = page!.locator(".artifact-preview-sheet");
+      await sheet.waitFor({ timeout: 10_000 });
+      await page!.goBack();
+      await sheet.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toBe(inspectedChat);
+      await inspector.waitFor({ timeout: 5_000 });
+
+      await page!.goBack();
+      await inspector.waitFor({ state: "hidden", timeout: 5_000 });
+      expect(page!.url()).not.toContain("inspector");
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
     } finally {
       await page!.unroute(messagesRoute);
     }
@@ -2595,20 +2707,22 @@ describe("single-door Inspector", () => {
     const style = await page!.evaluate(() => {
       const sheet = document.getElementById("session-inspector")!;
       const tab = sheet.querySelector<HTMLElement>("[role=tab]")!;
-      const scrim = document.querySelector<HTMLElement>(
-        ".session-inspector-scrim",
-      )!;
+      const rect = sheet.getBoundingClientRect();
       return {
+        modal: sheet instanceof HTMLDialogElement && sheet.matches(":modal"),
         tabHeight: Math.round(tab.getBoundingClientRect().height),
         borderLeft: getComputedStyle(sheet).borderLeftWidth,
-        scrimLeft: Math.round(scrim.getBoundingClientRect().left),
-        scrimTop: Math.round(scrim.getBoundingClientRect().top),
+        left: Math.round(rect.left),
+        width: Math.round(rect.width),
+        bottom: Math.round(rect.bottom),
       };
     });
+    expect(style.modal).toBe(true);
     expect(style.tabHeight).toBeGreaterThanOrEqual(44);
     expect(style.borderLeft).toBe("0px");
-    expect(style.scrimLeft).toBe(0);
-    expect(style.scrimTop).toBeLessThan(80);
+    expect(style.left).toBe(0);
+    expect(style.width).toBe(390);
+    expect(style.bottom).toBe(844);
   });
 
   it("keeps overlay history clean across Back, Forward, and close", async () => {
@@ -3241,6 +3355,124 @@ describe("answered questions", () => {
 });
 
 describe("pending tool questions", () => {
+  it("renders a multi-select provider question with full text, option details, and custom answers", async () => {
+    if (!page) throw new Error("The E2E page is not ready");
+    const questionText =
+      "Current state is healthy: robot running flashed build, Wi-Fi up, audio ready, decode_ret=0, DND off. Branch feat/stock-tone-parity is ahead of main. What should we do next?";
+    const attentionItem = {
+      id: "desktop-opencode:form:ses_auth:frm_multiselect",
+      sessionRef: "desktop-opencode:ses_auth",
+      type: "question",
+      priority: "blocking",
+      title: "Robot follow-up",
+      summary: "Questions · 1 field needs an answer",
+      createdAt: Date.now() - 60_000,
+      actions: [
+        { id: "answer", label: "Submit answer", style: "primary" },
+        { id: "dismiss", label: "Cancel request", style: "danger" },
+      ],
+      fields: [
+        {
+          id: "q0",
+          label: "Next step",
+          required: true,
+          description: questionText,
+          type: "multiselect",
+          custom: true,
+          options: [
+            {
+              value: "dock",
+              label: "Implement dock/popup FSM (Recommended)",
+              description:
+                "Make robot clips trigger automatically: hotplug detection, poses, sequences, and mount prompts.",
+            },
+            {
+              value: "merge",
+              label: "Merge branch to main first",
+              description:
+                "Merge the verified branch and tag the audio build.",
+            },
+          ],
+        },
+      ],
+    };
+    const attentionRoute = /\/api\/v1\/attention(?:\?|$)/;
+    const answerRoute = "**/api/v1/attention/*/actions/answer";
+    let posted: { fields?: Record<string, unknown> } | undefined;
+    await page.route(attentionRoute, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: [attentionItem] }),
+      });
+    });
+    await page.route(answerRoute, async (route) => {
+      posted = route.request().postDataJSON() as {
+        fields?: Record<string, unknown>;
+      };
+      await route.fulfill({ status: 204, body: "" });
+    });
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openSession("Fix auth race in gateway");
+      const card = page
+        .locator(".chat-inline-attention .attention-card")
+        .filter({ hasText: questionText });
+      await card.waitFor({ timeout: 15_000 });
+      const geometry = await card.evaluate((element) => {
+        const question = element.querySelector(".attention-question");
+        const firstChoice = element.querySelector(".attention-choice");
+        const questionRect = question?.getBoundingClientRect();
+        const choiceRect = firstChoice?.getBoundingClientRect();
+        return {
+          questionText: question?.textContent ?? "",
+          questionLines: question
+            ? Math.round(
+                (questionRect?.height ?? 0) /
+                  Number.parseFloat(getComputedStyle(question).lineHeight),
+              )
+            : 0,
+          questionBottom: Math.round(questionRect?.bottom ?? 0),
+          firstChoiceTop: Math.round(choiceRect?.top ?? 0),
+          descriptions: element.querySelectorAll(".attention-choice-desc")
+            .length,
+          choices: element.querySelectorAll(".attention-choice").length,
+          checkboxes: element.querySelectorAll(
+            '.attention-choice input[type="checkbox"]',
+          ).length,
+          help: element.querySelector(".attention-help")?.textContent ?? "",
+        };
+      });
+      expect(geometry.questionText).toBe(questionText);
+      expect(geometry.questionLines).toBeGreaterThan(2);
+      expect(geometry.questionBottom).toBeLessThanOrEqual(geometry.firstChoiceTop);
+      expect(geometry.descriptions).toBe(2);
+      expect(geometry.help).toContain("one or more");
+      expect(geometry.choices).toBe(3);
+      expect(geometry.checkboxes).toBe(3);
+
+      const option = card
+        .locator(".attention-choice")
+        .filter({ hasText: "Implement dock/popup FSM" })
+        .locator('input[type="checkbox"]');
+      await option.check();
+      const custom = card
+        .locator(".attention-choice")
+        .filter({ hasText: "Type your own answer" });
+      await custom.locator('input[type="checkbox"]').check();
+      await card
+        .getByRole("textbox", { name: "Your answer for Next step" })
+        .fill("Ship a small hotfix instead.");
+      await card.getByRole("button", { name: "Submit answer" }).click();
+      await expect.poll(() => posted?.fields).toEqual({
+        q0: ["dock", "Ship a small hotfix instead."],
+      });
+    } finally {
+      await page.unroute(attentionRoute);
+      await page.unroute(answerRoute);
+    }
+  });
+
   it("renders a pending question tool as an inline form and sends answers", async () => {
     if (!page) throw new Error("The E2E page is not ready");
     const current = page;
@@ -3680,6 +3912,17 @@ describe("large payload rendering", () => {
         "const value = 1;",
       );
       await reader.getByRole("button", { name: "Close reader" }).click();
+      await reader.waitFor({ state: "detached", timeout: 5_000 });
+
+      // Reopen and close with Back: the chat underneath stays in place.
+      await stub.getByRole("button", { name: "Open" }).click();
+      const reopened = page!.locator("dialog.payload-reader");
+      await reopened.waitFor({ timeout: 10_000 });
+      const chatUrl = page!.url();
+      await page!.goBack();
+      await reopened.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toBe(chatUrl);
+      await page!.locator(".chat-composer textarea").waitFor({ timeout: 5_000 });
     } finally {
       await page!.unroute(messagesRoute);
     }
@@ -3873,6 +4116,71 @@ describe("inline markdown media", () => {
       await page!.unroute(messagesRoute);
     }
   });
+
+  it("closes a file preview and its nested viewer one layer per Back", async () => {
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_markdown_image_link",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: Date.now(),
+        parts: [
+          {
+            type: "text",
+            text: "Open the [chart](plots/chart.png) before sending.",
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      await openSession("Fix auth race in gateway");
+      const chatUrl = page!.url();
+      const link = page!
+        .locator('a[data-session-path="plots/chart.png"]')
+        .last();
+      await link.click();
+      const sheet = page!.locator(".file-preview");
+      await sheet.waitFor({ timeout: 10_000 });
+      const image = sheet.locator(".file-preview-image");
+      await image.waitFor({ timeout: 10_000 });
+      await image.click();
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+
+      await page!.goBack();
+      await viewer.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toBe(chatUrl);
+      await sheet.waitFor({ timeout: 5_000 });
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            Boolean(document.activeElement?.classList.contains("file-preview-image")),
+          ),
+        )
+        .toBe(true);
+
+      await page!.goBack();
+      await sheet.waitFor({ state: "detached", timeout: 5_000 });
+      expect(page!.url()).toBe(chatUrl);
+      await expect
+        .poll(() =>
+          page!.evaluate(() =>
+            document.activeElement?.getAttribute("data-session-path"),
+          ),
+        )
+        .toBe("plots/chart.png");
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
 });
 
 describe("session search", () => {
@@ -3917,6 +4225,14 @@ describe("missing workspace", () => {
       const archiveDialog = page.locator(".archive-session-dialog");
       await archiveDialog.waitFor({ timeout: 10_000 });
       expect(await archiveDialog.textContent()).toContain("Archive session");
+      const workspaceUrl = page.url();
+      await page.goBack();
+      await archiveDialog.waitFor({ state: "hidden", timeout: 5_000 });
+      expect(page.url()).toBe(workspaceUrl);
+      expect(await banner.textContent()).toContain("Workspace unavailable");
+
+      await banner.getByRole("button", { name: "Archive", exact: true }).click();
+      await archiveDialog.waitFor({ timeout: 10_000 });
       await archiveDialog
         .getByRole("button", { name: "Archive session" })
         .click();
@@ -4039,7 +4355,10 @@ describe("missing workspace", () => {
           document.documentElement.clientWidth,
       ),
     ).toBe(0);
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    const moveUrl = page.url();
+    await page.goBack();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(page.url()).toBe(moveUrl);
 
     await page.setViewportSize({ width: 320, height: 700 });
     expect(
@@ -4411,6 +4730,44 @@ describe("navigation history", () => {
 
     await page.goForward();
     await page.getByRole("heading", { name: "New session" }).waitFor();
+  });
+
+  it("closes the model context sheet on Back without leaving the chat", async () => {
+    await page!.setViewportSize({ width: 390, height: 844 });
+    await openSession("Fix auth race in gateway");
+    const chatPath = currentPath();
+    const chip = page!.getByRole("button", { name: /Model and agent/ });
+    const sheet = page!.locator("#composer-context-sheet");
+
+    await chip.click();
+    await sheet.waitFor({ timeout: 3_000 });
+    expect(
+      await sheet.evaluate(
+        (node) => node instanceof HTMLDialogElement && node.matches(":modal"),
+      ),
+    ).toBe(true);
+    await page!.goBack();
+    await sheet.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(currentPath()).toBe(chatPath);
+    await expect
+      .poll(() =>
+        page!.evaluate(() =>
+          document.activeElement?.classList.contains("composer-context-chip"),
+        ),
+      )
+      .toBe(true);
+
+    // Closing with Done unwinds the sentinel instead of leaving a back trap.
+    await chip.click();
+    await sheet.waitFor({ timeout: 3_000 });
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "hidden", timeout: 5_000 });
+    await page!.waitForTimeout(100);
+    expect(currentPath()).toBe(chatPath);
+    await page!.goBack();
+    await page!.getByRole("button", { name: "New session" }).waitFor({
+      timeout: 10_000,
+    });
   });
 
   it("updates the search URL without adding a history step per keystroke", async () => {
@@ -5903,6 +6260,24 @@ describe("overview triage", () => {
 });
 
 describe("provider state", () => {
+  it("closes the provider dialog on Back without leaving Providers", async () => {
+    await page!.goto(`${BASE_URL}/providers`);
+    await page!.locator(".provider-row").first().waitFor({ timeout: 15_000 });
+    await page!
+      .locator(".provider-row")
+      .first()
+      .getByRole("button", { name: "Edit" })
+      .click();
+    const dialog = page!.locator("dialog.provider-dialog[open]");
+    await dialog.waitFor({ timeout: 5_000 });
+    expect(new URL(page!.url()).search).toContain("edit=");
+
+    await page!.goBack();
+    await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+    expect(new URL(page!.url()).pathname).toBe("/providers");
+    expect(new URL(page!.url()).search).toBe("");
+  });
+
   it("disables from the row, never probes a disabled provider, and edits above the fold", async () => {
     await page!.setViewportSize({ width: 390, height: 844 });
     await page!.goto(`${BASE_URL}/providers`);
@@ -6180,7 +6555,7 @@ describe("message search", () => {
 
     await page!.goto(`${BASE_URL}/search?q=refresh&scope=messages`);
     await page!
-      .getByText("Message search needs the transcript cache.")
+      .getByText("Message search needs the transcript cache enabled.")
       .waitFor({ timeout: 10_000 });
   });
 
@@ -9228,6 +9603,112 @@ describe("activity mini thumbnails", () => {
       await expect
         .poll(() => expandedActivity.locator(".activity-step").count())
         .toBe(1);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
+  it("traverses images across the open agent activity with arrows and buttons", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_activity_image_nav",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [
+          {
+            type: "tool",
+            id: "call_e2e_nav_first",
+            name: "read",
+            status: "completed",
+            input: { path: "assets/first.png" },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: "assets/first.png",
+                mimeType: "image/png",
+                url: ARTIFACT_PNG,
+              },
+            ],
+            startedAt: now - 2_000,
+            completedAt: now - 1_000,
+          },
+          {
+            type: "tool",
+            id: "call_e2e_nav_second",
+            name: "read",
+            status: "completed",
+            input: { path: "assets/second.png" },
+            output: [
+              { type: "text", text: "Image read successfully" },
+              {
+                type: "file",
+                name: "assets/second.png",
+                mimeType: "image/png",
+                url: ARTIFACT_PNG,
+              },
+            ],
+            startedAt: now - 1_000,
+            completedAt: now - 500,
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      await page!.setViewportSize({ width: 1440, height: 900 });
+      await openSession("Fix auth race in gateway");
+      const activity = page!
+        .locator(".agent-activity")
+        .filter({ has: page!.locator(".activity-dot.is-image") })
+        .first();
+      await activity.waitFor({ timeout: 15_000 });
+      await activity.locator(".agent-activity-toggle").click();
+      const expanded = page!
+        .locator(".agent-activity.expanded")
+        .filter({ has: page!.locator(".activity-tile.is-image-step") })
+        .first();
+      await expanded.locator(".activity-tile.is-image-step").first().click();
+      const step = expanded.locator(".activity-step");
+      await step.waitFor({ timeout: 10_000 });
+      await step.locator(".activity-step-images img.media-openable").first().click();
+
+      const viewer = page!.locator(".media-viewer");
+      await viewer.waitFor({ timeout: 10_000 });
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "assets/first.png",
+      );
+      await expect(viewer.locator(".media-viewer-hint").innerText()).resolves.toContain(
+        "← → switch images",
+      );
+      await expect(viewer.getByRole("button", { name: "Previous image" }).count()).resolves.toBe(0);
+      await expect(viewer.getByRole("button", { name: "Next image" }).count()).resolves.toBe(1);
+
+      await page!.keyboard.press("ArrowRight");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "assets/second.png",
+      );
+      await expect(viewer.getByRole("button", { name: "Previous image" }).count()).resolves.toBe(1);
+      await expect(viewer.getByRole("button", { name: "Next image" }).count()).resolves.toBe(0);
+
+      await page!.keyboard.press("ArrowLeft");
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "assets/first.png",
+      );
+      await viewer.getByRole("button", { name: "Next image" }).click();
+      await expect(viewer.locator(".media-viewer-title").innerText()).resolves.toBe(
+        "assets/second.png",
+      );
     } finally {
       await page!.unroute(messagesRoute);
     }

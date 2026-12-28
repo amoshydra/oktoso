@@ -115,6 +115,49 @@ export function useNearViewport(root?: RefObject<HTMLElement | null>): {
   return { nodeRef, near };
 }
 
+const pendingProxyLoads = new Map<string, Promise<string>>();
+
+/**
+ * Load a resolved provider attachment or media URL into a displayable source.
+ * Shares the image cache and fetch budget with lazy thumbnails.
+ */
+export function loadProxyImageSource(
+  url: string,
+  client: HubClient,
+  providerID?: string,
+): Promise<string> {
+  const isMedia = url.startsWith("/api/v1/media/");
+  if (!isMedia && !providerID) {
+    return Promise.reject(new Error("No provider for this image."));
+  }
+  const cacheKey = isMedia ? `media:${url}` : `attachment:${providerID}:${url}`;
+  const cached = cachedSource(cacheKey);
+  if (cached) return Promise.resolve(cached);
+  const pending = pendingProxyLoads.get(cacheKey);
+  if (pending) return pending;
+  const request = new Promise<string>((resolvePromise, rejectPromise) => {
+    enqueueImageFetch(async () => {
+      try {
+        const blob = isMedia
+          ? await client.media(url)
+          : await client.attachment(providerID!, url);
+        resolvePromise(storeSource(cacheKey, blob));
+      } catch (error) {
+        rejectPromise(error);
+      }
+    });
+  });
+  pendingProxyLoads.set(cacheKey, request);
+  void request
+    .finally(() => {
+      if (pendingProxyLoads.get(cacheKey) === request) {
+        pendingProxyLoads.delete(cacheKey);
+      }
+    })
+    .catch(() => undefined);
+  return request;
+}
+
 /**
  * Resolve an image URL to a displayable source once its tile is near view.
  *

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -119,16 +120,52 @@ export function bootstrapBrowserHistory(): void {
   }
 }
 
+function sameLocation(
+  left: HistoryLocation,
+  right: HistoryLocation,
+): boolean {
+  if (
+    left.key !== right.key ||
+    left.index !== right.index ||
+    left.href !== right.href
+  ) {
+    return false;
+  }
+  if (!left.assistant || !right.assistant) {
+    return !left.assistant && !right.assistant;
+  }
+  const a = left.assistant.scope;
+  const b = right.assistant.scope;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "session" && b.kind === "session") {
+    if (a.sessionRef !== b.sessionRef) return false;
+  } else if (a.kind === "project" && b.kind === "project") {
+    if (a.project !== b.project) return false;
+  }
+  return (
+    left.assistant.title === right.assistant.title &&
+    left.assistant.project === right.assistant.project
+  );
+}
+
 export function HistoryProvider(props: { children: ReactNode }) {
   const [location, setLocation] = useState<HistoryLocation>(initialLocation);
   const [navigationType, setNavigationType] =
     useState<NavigationType>("initial");
+  const locationRef = useRef(location);
+  locationRef.current = location;
 
   useEffect(() => {
     const onPopState = () => {
+      const next = readLocation();
+      // A dialog sentinel shares the current entry's key, URL, and assistant.
+      // Pushing and popping it is not an app navigation: keep the route state
+      // and scroll positions untouched.
+      if (sameLocation(locationRef.current, next)) return;
+      locationRef.current = next;
       // Capture the old entry before React swaps the rendered route.
       saveActiveScrolls();
-      setLocation(readLocation());
+      setLocation(next);
       setNavigationType("pop");
     };
     const onPageShow = (event: PageTransitionEvent) => {

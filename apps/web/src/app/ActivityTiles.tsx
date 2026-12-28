@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import type { HubClient } from "@amoshydra/oktoso-client";
+import { hasOpenModalDialog } from "./focus";
 import { Icon } from "./Icon";
 import { useLazyImageSource, useNearViewport } from "./image-loading";
 import type { ResourceContext } from "./urls";
@@ -301,7 +302,8 @@ export function ActivityTiles<T>(props: ActivityTilesProps<T>) {
   useEffect(() => {
     if (openId === undefined) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpenId(undefined);
+      if (event.key !== "Escape" || hasOpenModalDialog()) return;
+      setOpenId(undefined);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

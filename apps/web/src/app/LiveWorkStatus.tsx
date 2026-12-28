@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Shell } from "@amoshydra/oktoso-contracts";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { copyTextToClipboard } from "./clipboard";
+import { useDialogBack } from "./dialog-history";
 import { Icon } from "./Icon";
 import { formatBytes, formatDuration } from "./metrics";
 import { safeExternalURL } from "./app-helpers";
@@ -120,6 +121,17 @@ export function LiveWorkStatus(props: {
     body.classList.toggle("is-scrollable", scrollable && !atBottom);
   }, []);
 
+  const closeOutput = () => {
+    outputRequest.current += 1;
+    setOutputShell(undefined);
+    setOutputText("");
+    setOutputState("idle");
+  };
+
+  useDialogBack(Boolean(linksShell), () => setLinksShell(undefined));
+  useDialogBack(Boolean(outputShell), closeOutput);
+  useDialogBack(Boolean(stopItem), () => setStopItem(undefined));
+
   useEffect(() => {
     setPinnedSelection(false);
     setSelectedKey(undefined);
@@ -167,17 +179,23 @@ export function LiveWorkStatus(props: {
 
   useEffect(() => {
     const dialog = linksDialog.current;
-    if (linksShell && dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    if (linksShell && !dialog.open) dialog.showModal();
+    if (!linksShell && dialog.open) dialog.close();
   }, [linksShell]);
 
   useEffect(() => {
     const dialog = outputDialog.current;
-    if (outputShell && dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    if (outputShell && !dialog.open) dialog.showModal();
+    if (!outputShell && dialog.open) dialog.close();
   }, [outputShell]);
 
   useEffect(() => {
     const dialog = stopDialog.current;
-    if (stopItem && dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    if (stopItem && !dialog.open) dialog.showModal();
+    if (!stopItem && dialog.open) dialog.close();
   }, [stopItem]);
 
   const selected = useMemo(
@@ -711,12 +729,7 @@ export function LiveWorkStatus(props: {
         className="live-work-dialog live-work-output-dialog"
         ref={outputDialog}
         aria-labelledby="live-work-output-title"
-        onClose={() => {
-          outputRequest.current += 1;
-          setOutputShell(undefined);
-          setOutputText("");
-          setOutputState("idle");
-        }}
+        onClose={closeOutput}
         onClick={(event) => {
           if (event.target === event.currentTarget) outputDialog.current?.close();
         }}

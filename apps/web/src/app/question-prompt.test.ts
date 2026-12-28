@@ -161,6 +161,32 @@ describe("pending tool question prompt", () => {
     });
   });
 
+  it("maps a multi-select choice question and joins selected answers", () => {
+    const multi = prompt({
+      questions: [
+        {
+          ...prompt().questions[0]!,
+          multiSelect: true,
+        },
+      ],
+    });
+    const attention = questionPromptAttention(multi);
+    expect(attention.fields?.[0]?.type).toBe("multiselect");
+    expect(
+      questionPromptAnswerInput(multi, {
+        "msg_one:tool:0": ["msg_one:tool:0:0", "msg_one:tool:0:1"],
+      }),
+    ).toEqual({
+      text: "Fast path, Safe path",
+      answer: {
+        questionId: "msg_one:tool:0",
+        messageId: "msg_one",
+        revision: "rev_one",
+        source: "text",
+      },
+    });
+  });
+
   it("requires an answer for every question", () => {
     expect(questionPromptAnswerInput(prompt(), {})).toBeUndefined();
     const batch = prompt({

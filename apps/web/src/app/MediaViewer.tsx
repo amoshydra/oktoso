@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { useDialogBack } from "./dialog-history";
 import { trapTabKey } from "./focus";
 import {
   closeViewer,
@@ -47,6 +48,7 @@ function localPoint(stage: HTMLElement, clientX: number, clientY: number): Point
  */
 export function MediaViewer() {
   const request = useViewerRequest();
+  useDialogBack(Boolean(request), closeViewer);
   if (!request) return null;
   return createPortal(
     <ViewerSheet key={request.id} request={request} />,
@@ -143,12 +145,20 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
     [clamp, viewport],
   );
 
+  const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = surfaceRef.current;
     if (!dialog) return;
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
+      const previous = previousFocus.current;
+      previousFocus.current = null;
+      if (previous?.isConnected) previous.focus();
     };
   }, []);
 
@@ -176,17 +186,15 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
   }, [request.kind, viewport]);
 
   useEffect(() => {
-    const previous = document.activeElement;
     closeRef.current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
     };
   }, []);
+
+  const navigation = request.artifact ?? request.navigation;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -202,12 +210,12 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         return;
       }
       if (
-        request.artifact &&
+        navigation &&
         (event.key === "ArrowLeft" || event.key === "ArrowRight")
       ) {
         event.preventDefault();
-        if (event.key === "ArrowLeft") request.artifact.onPrev?.();
-        else request.artifact.onNext?.();
+        if (event.key === "ArrowLeft") navigation.onPrev?.();
+        else navigation.onNext?.();
         return;
       }
       const stage = stageRef.current;
@@ -455,12 +463,12 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         </div>
       </header>
       <div className="media-viewer-body">
-        {request.artifact?.onPrev ? (
+        {navigation?.onPrev ? (
           <button
             className="media-viewer-nav prev"
             type="button"
             aria-label="Previous image"
-            onClick={request.artifact.onPrev}
+            onClick={navigation.onPrev}
           >
             <Icon name="chevron-left" size={16} />
           </button>
@@ -504,12 +512,12 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
             )}
           </div>
         </div>
-        {request.artifact?.onNext ? (
+        {navigation?.onNext ? (
           <button
             className="media-viewer-nav next"
             type="button"
             aria-label="Next image"
-            onClick={request.artifact.onNext}
+            onClick={navigation.onNext}
           >
             <Icon name="chevron-right" size={16} />
           </button>
@@ -536,7 +544,7 @@ function ViewerSheet({ request }: { request: ViewerRequest }) {
         </div>
       ) : null}
       <p className="media-viewer-hint" id="media-viewer-hint">
-        {request.artifact?.onPrev || request.artifact?.onNext
+        {navigation?.onPrev || navigation?.onNext
           ? "Drag to pan · Pinch or scroll to zoom · ← → switch images · Double-tap to fit"
           : "Drag to pan · Pinch or scroll to zoom · Double-tap to fit"}
       </p>

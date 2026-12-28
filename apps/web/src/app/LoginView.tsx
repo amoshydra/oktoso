@@ -1,6 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { canScanPairingQr, scanPairingQr } from "@amoshydra/oktoso-client";
 import { BrandMark } from "./BrandMark";
+import { useDialogBack } from "./dialog-history";
 import { trapTabKey } from "./focus";
 import { Icon } from "./Icon";
 
@@ -17,9 +24,25 @@ export function Login(props: {
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string>();
   const scanVideo = useRef<HTMLVideoElement | null>(null);
-  const scanOverlayRef = useRef<HTMLDivElement | null>(null);
+  const scanOverlayRef = useRef<HTMLDialogElement | null>(null);
   const scanCloseRef = useRef<HTMLButtonElement | null>(null);
+  const scanOpenerRef = useRef<HTMLElement | null>(null);
   const canScan = useMemo(() => canScanPairingQr(), []);
+
+  useDialogBack(scanning, () => setScanning(false));
+
+  useLayoutEffect(() => {
+    const dialog = scanOverlayRef.current;
+    if (!scanning || !dialog) return;
+    scanOpenerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [scanning]);
 
   useEffect(() => {
     if (!scanning) return;
@@ -56,7 +79,6 @@ export function Login(props: {
 
   useEffect(() => {
     if (!scanning) return;
-    const opener = document.activeElement;
     scanCloseRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -70,7 +92,9 @@ export function Login(props: {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const opener = scanOpenerRef.current;
+      scanOpenerRef.current = null;
+      if (opener?.isConnected) opener.focus();
     };
   }, [scanning]);
 
@@ -195,12 +219,14 @@ export function Login(props: {
       </div>
 
       {scanning ? (
-        <div
+        <dialog
           className="qr-scan-overlay"
-          role="dialog"
-          aria-modal="true"
           aria-label="Scan pairing QR code"
           ref={scanOverlayRef}
+          onCancel={(event) => {
+            event.preventDefault();
+            setScanning(false);
+          }}
         >
           <div className="qr-scan-panel">
             <h2>Scan pairing QR</h2>
@@ -229,7 +255,7 @@ export function Login(props: {
               Cancel
             </button>
           </div>
-        </div>
+        </dialog>
       ) : null}
     </div>
   );

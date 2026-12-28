@@ -801,6 +801,11 @@ describe("login QR overlay", () => {
 
       const overlay = login.getByRole("dialog", { name: "Scan pairing QR code" });
       await overlay.waitFor({ timeout: 3_000 });
+      await expect(
+        overlay.evaluate(
+          (node) => node instanceof HTMLDialogElement && node.matches(":modal"),
+        ),
+      ).resolves.toBe(true);
       await login.waitForFunction(
         () => document.activeElement?.textContent?.trim() === "Cancel",
       );
@@ -836,6 +841,25 @@ describe("login QR overlay", () => {
 
       await login.keyboard.press("Escape");
       await overlay.waitFor({ state: "hidden", timeout: 3_000 });
+      await login.waitForFunction(
+        () => document.activeElement?.textContent?.trim() === "Scan pairing QR",
+      );
+      await login.waitForFunction(
+        () => (window as unknown as { __qrTrackStopped: boolean }).__qrTrackStopped,
+      );
+
+      // Browser Back closes the overlay too, stops the camera, and leaves the
+      // login screen in place.
+      await login.waitForTimeout(100);
+      await login.evaluate(() => {
+        (window as unknown as { __qrTrackStopped: boolean }).__qrTrackStopped = false;
+      });
+      const loginUrl = login.url();
+      await opener.click();
+      await overlay.waitFor({ timeout: 3_000 });
+      await login.goBack();
+      await overlay.waitFor({ state: "hidden", timeout: 3_000 });
+      expect(login.url()).toBe(loginUrl);
       await login.waitForFunction(
         () => document.activeElement?.textContent?.trim() === "Scan pairing QR",
       );

@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { ActivityDiff } from "./ActivityDiff";
+import { useDialogBack } from "./dialog-history";
 import { Icon, type IconName } from "./Icon";
 import { relativeTime } from "./app-helpers";
 import { trapTabKey } from "./focus";
@@ -190,19 +191,27 @@ function ArtifactPreviewSheet(props: {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
+  useDialogBack(true, () => onCloseRef.current());
   const label = OP_LABEL[artifact.op];
 
+  const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = sheetRef.current;
     if (!dialog) return;
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
+      const previous = previousFocus.current;
+      previousFocus.current = null;
+      if (previous?.isConnected) previous.focus();
     };
   }, []);
 
   useEffect(() => {
-    const previous = document.activeElement;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       // A payload reader opened from this sheet is a native modal dialog above
@@ -224,9 +233,6 @@ function ArtifactPreviewSheet(props: {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
     };
   }, []);
 
