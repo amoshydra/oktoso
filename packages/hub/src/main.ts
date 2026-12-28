@@ -68,6 +68,7 @@ import { NotificationService } from "./services/notification-service";
 import { TranscriptCacheService } from "./services/transcript-cache";
 import { SearchIndexService } from "./services/search-index";
 import { SearchService } from "./services/search-service";
+import { SearchBackfillService } from "./services/search-backfill";
 import { LocalDataService } from "./services/local-data";
 import { AutomationService } from "./services/automation-service";
 import { IdempotencyService } from "./services/idempotency";
@@ -747,6 +748,14 @@ async function main(): Promise<void> {
       cache: transcripts,
       enabled: () => transcripts.enabled,
     });
+    const searchBackfill = new SearchBackfillService({
+      sessions,
+      index: searchIndex,
+      logger,
+      enabled: () => transcripts.enabled,
+      maxSessions: () => store.getState().transcriptCache.maxSessions,
+    });
+    searchBackfill.start();
     attention = new AttentionService(
       registry,
       sessions,
@@ -1023,6 +1032,7 @@ async function main(): Promise<void> {
       logger.info("shutting down", { signal });
       if (attentionRefreshTimer) clearInterval(attentionRefreshTimer);
       if (healthCheckTimer) clearInterval(healthCheckTimer);
+      searchBackfill.stop();
       notifications.stop();
       automation.stop();
       providerEvents?.stop();

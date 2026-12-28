@@ -268,8 +268,9 @@ export function LocalDataSettingsPanel(props: { client: HubClient }) {
             </button>
           </div>
           <p className="form-note">
-            The cache is opt-in and stores message text only. Turning it off or
-            clearing it also deletes the search index.
+            The cache is opt-in and stores message text only. While it is on,
+            the hub also builds a bounded text-only search index for listed
+            sessions. Turning it off or clearing it deletes both.
           </p>
         </div>
 

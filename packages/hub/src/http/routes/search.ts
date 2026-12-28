@@ -16,10 +16,11 @@ export function registerSearchRoutes(
       ...(c.req.query("status") ? { status: c.req.query("status") } : {}),
       ...(c.req.query("cursor") ? { cursor: c.req.query("cursor") } : {}),
       ...(c.req.query("limit") ? { limit: c.req.query("limit") } : {}),
+      ...(c.req.query("deep") ? { deep: c.req.query("deep") } : {}),
     });
     if (!parsed.success) {
       throw badRequest("Invalid search query", { issues: parsed.error.issues });
     }
-    return c.json(await search.search(parsed.data));
+    return c.json(await search.search(parsed.data, c.req.raw.signal));
   });
 }

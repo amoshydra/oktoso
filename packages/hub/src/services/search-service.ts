@@ -32,7 +32,7 @@ export interface SearchServiceOptions {
 export class SearchService {
   constructor(private readonly options: SearchServiceOptions) {}
 
-  async search(query: SearchQuery): Promise<SearchPage> {
+  async search(query: SearchQuery, signal?: AbortSignal): Promise<SearchPage> {
     const limit = query.limit ?? 20;
     const scope = query.scope ?? "all";
     // Dedupe can collapse many message hits into one session row, so rank the
@@ -83,6 +83,26 @@ export class SearchService {
       });
     }
 
+    let deepInfo: { scanned: number; complete: boolean } | undefined;
+    if (query.deep && scope !== "sessions") {
+      const deep = await this.options.sessions.deepSearchMessages({
+        q: query.q,
+        ...(query.provider ? { provider: query.provider } : {}),
+        ...(query.status ? { status: query.status } : {}),
+        ...(signal ? { signal } : {}),
+      });
+      deepInfo = { scanned: deep.scanned, complete: deep.complete };
+      const seen = new Set(
+        rows.map((row) => `${row.ref}#${row.messageID ?? row.createdAt}`),
+      );
+      for (const row of deep.data) {
+        const key = `${row.ref}#${row.messageID ?? row.createdAt}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push(row);
+      }
+    }
+
     rows.sort(
       (left, right) =>
         (right.score ?? 0) - (left.score ?? 0) ||
@@ -98,6 +118,7 @@ export class SearchService {
       cursor: { previous: null, next: null },
       ready: this.options.index.stats().ready,
       enabled: this.options.enabled ? this.options.enabled() : true,
+      ...(deepInfo ? { deep: deepInfo } : {}),
     };
   }
 

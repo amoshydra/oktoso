@@ -31,6 +31,7 @@ interface SearchSnapshot {
   hits: SearchResult[];
   warnings: SessionWarning[];
   indexed: { enabled: boolean; ready: boolean };
+  deep?: { scanned: number; complete: boolean };
 }
 
 export function SearchView(props: {
@@ -55,6 +56,8 @@ export function SearchView(props: {
   const [indexed, setIndexed] = useState(
     () => cached?.indexed ?? { enabled: true, ready: true },
   );
+  const [deep, setDeep] = useState(false);
+  const [deepInfo, setDeepInfo] = useState(cached?.deep);
   const initialQuery = props.query.trim();
   const initialHasRequest =
     props.scope === "messages"
@@ -92,21 +95,23 @@ export function SearchView(props: {
       return;
     }
 
-    const requestKey = searchDataKey({
+    const requestKey = `${searchDataKey({
       query: trimmed,
       provider,
       status,
       scope,
-    });
+    })}${messages && deep ? "|deep" : ""}`;
     const cachedPage = readRouteCache<SearchSnapshot>(requestKey, "search");
     if (cachedPage) {
       setSessions(cachedPage.sessions);
       setHits(cachedPage.hits);
       setWarnings(cachedPage.warnings);
       setIndexed(cachedPage.indexed);
+      setDeepInfo(cachedPage.deep);
       setLoading(false);
       setChecking(true);
     } else {
+      setDeepInfo(undefined);
       setLoading(true);
       setChecking(false);
     }
@@ -126,20 +131,24 @@ export function SearchView(props: {
             scope: "messages",
             ...(provider !== "all" ? { provider } : {}),
             ...(status !== "all" ? { status } : {}),
+            ...(deep ? { deep: true } : {}),
             limit: 50,
           })
           .then((page) => {
             const nextIndexed = { enabled: page.enabled, ready: page.ready };
+            const nextDeep = page.deep;
             done(() => {
               setSessions([]);
               setHits(page.data);
               setWarnings([]);
               setIndexed(nextIndexed);
+              setDeepInfo(nextDeep);
               writeRouteCache<SearchSnapshot>(requestKey, "search", {
                 sessions: [],
                 hits: page.data,
                 warnings: [],
                 indexed: nextIndexed,
+                ...(nextDeep ? { deep: nextDeep } : {}),
               });
             });
           })
@@ -197,6 +206,7 @@ export function SearchView(props: {
     provider,
     status,
     scope,
+    deep,
     hasFilters,
     attempt,
   ]);
@@ -231,6 +241,7 @@ export function SearchView(props: {
 
   const selectScope = (value: SearchScope) => {
     sentQuery.current = draft;
+    if (value !== "messages") setDeep(false);
     props.onNavigate({ query: draft, provider, status, scope: value });
   };
 
@@ -251,20 +262,26 @@ export function SearchView(props: {
 
   const sessionCount = sessions.length;
   const messageCount = hits.length;
+  const deepSuffix =
+    messages && deep && deepInfo
+      ? ` · scanned ${deepInfo.scanned} session${
+          deepInfo.scanned === 1 ? "" : "s"
+        }${deepInfo.complete ? "" : " (partial)"}`
+      : "";
   const resultSummary = loading
     ? messages
       ? "Searching messages…"
       : "Searching sessions…"
     : messages
-      ? `${messageCount} message${messageCount === 1 ? "" : "s"} matched${
-          indexed.ready ? "" : " · index catching up"
+      ? `${messageCount} message${messageCount === 1 ? "" : "s"} matched${deepSuffix}${
+          indexed.ready || deep ? "" : " · index catching up"
         }`
       : `${sessionCount} session${sessionCount === 1 ? "" : "s"} matched`;
 
   const emptyPrompt = messages
     ? indexed.enabled
-      ? "Type a query to search message text in cached transcripts."
-      : "Message search needs the transcript cache. Turn it on in Settings → Local data."
+      ? "Type a query to search indexed message text."
+      : "Message search needs the transcript cache enabled. Turn it on in Settings → Local data."
     : "Type a query or choose a provider or status filter to search sessions across providers.";
 
   return (
@@ -309,6 +326,17 @@ export function SearchView(props: {
           >
             Messages
           </button>
+          {messages ? (
+            <button
+              className={`chip ${deep ? "active" : ""}`}
+              type="button"
+              aria-pressed={deep}
+              title="Also scan recent sessions not in the local index"
+              onClick={() => setDeep((value) => !value)}
+            >
+              Deep search
+            </button>
+          ) : null}
         </div>
 
         <div
@@ -391,17 +419,17 @@ export function SearchView(props: {
         !checking &&
         (messages ? hits : sessions).length === 0 &&
         !error ? (
-        messages && !indexed.enabled ? (
+        messages && !deep && !indexed.enabled ? (
           <div className="empty">{emptyPrompt}</div>
-        ) : messages && !indexed.ready ? (
+        ) : messages && !deep && !indexed.ready ? (
           <div className="empty">
-            The message index is still catching up with the transcript cache.
-            Try again in a moment.
+            The search index is still catching up. Try again in a moment.
           </div>
         ) : (
           <div className="empty">
             No {messages ? "messages" : "sessions"} match{" "}
-            {trimmed ? `“${trimmed}”` : "these filters"}.
+            {trimmed ? `“${trimmed}”` : "these filters"}
+            {messages && deep ? " in the sessions searched" : ""}.
           </div>
         )
       ) : messages && hits.length > 0 ? (
@@ -414,7 +442,9 @@ export function SearchView(props: {
               <h2>Results</h2>
               <p role="status">{resultSummary}</p>
             </div>
-            <span className="mode-badge">Cached transcripts</span>
+            <span className="mode-badge">
+              {deep ? "Deep search" : "Search index"}
+            </span>
           </div>
           <ul className={`search-hits ${loading ? "search-loading" : ""}`}>
             {hits.map((hit) => (

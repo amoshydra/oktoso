@@ -12,6 +12,11 @@ export const zSearchQuery = z.object({
   status: zSessionStatus.optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  /** Also scan unindexed recent sessions on demand (bounded, partial possible). */
+  deep: z
+    .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
+    .transform((value) => value === true || value === "true" || value === "1")
+    .optional(),
 });
 
 /**
@@ -48,6 +53,13 @@ export const zSearchPage = z.object({
   ready: z.boolean(),
   /** False when the transcript cache is off, so nothing is searchable. */
   enabled: z.boolean(),
+  /** Present for a bounded on-demand deep search. */
+  deep: z
+    .object({
+      scanned: z.number().int().nonnegative(),
+      complete: z.boolean(),
+    })
+    .optional(),
 });
 
 export type SearchScope = z.infer<typeof zSearchScope>;

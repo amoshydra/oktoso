@@ -1948,6 +1948,7 @@ registry.registerPath({
       status: z.enum(["running", "idle", "error", "offline"]).optional(),
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(200).optional(),
+      deep: z.boolean().optional(),
     }),
   },
   responses: {

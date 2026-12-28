@@ -8,6 +8,7 @@ import type {
   MessagesQuery,
   ProviderOptions,
   RetryPreview,
+  SearchResult,
   SendDelivery,
   SendInput,
   SendResult,
@@ -39,6 +40,7 @@ import type { Logger } from "../lib/logger";
 import type { StateStore, WorkspaceArchive } from "@amoshydra/oktoso-storage";
 import type { AttachmentStore } from "./attachment-store";
 import { compactMessagePage } from "./message-media";
+import { snippetAround, tokenize } from "./search-index";
 import type { TranscriptCacheService } from "./transcript-cache";
 import type { ProviderRegistry } from "./provider-registry";
 import {
@@ -168,6 +170,8 @@ type CursorValue =
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+/** Bound one provider sync while allowing histories far beyond a single page. */
+const MAX_SYNC_PAGES = 100;
 const MAX_LINEAGE_DEPTH = 25;
 const MAX_LINEAGE_NODES = 100;
 /** Lineage pages the current provider; 20 pages of 200 is the scan cap. */
@@ -250,12 +254,30 @@ export class SessionService {
       await Promise.allSettled(
         adapters.map(async (adapter) => {
           try {
-            const page = await adapter.listSessions(
-              { limit: MAX_LIMIT },
-              syncSignal(this.registry, adapter.id, this.syncTimeoutMs),
-            );
+            const synced: Session[] = [];
+            const seenCursors = new Set<string>();
+            let cursor: string | undefined;
+            let complete = false;
+            for (let pageIndex = 0; pageIndex < MAX_SYNC_PAGES; pageIndex += 1) {
+              const page = await adapter.listSessions(
+                {
+                  limit: MAX_LIMIT,
+                  ...(cursor ? { cursor } : {}),
+                },
+                syncSignal(this.registry, adapter.id, this.syncTimeoutMs),
+              );
+              synced.push(...page.data);
+              const next = page.cursor.next ?? undefined;
+              if (!next) {
+                complete = true;
+                break;
+              }
+              if (seenCursors.has(next)) break;
+              seenCursors.add(next);
+              cursor = next;
+            }
             const refs = new Set<string>();
-            for (const session of page.data) {
+            for (const session of synced) {
               refs.add(session.ref);
               const cached = this.sessions.get(session.ref);
               if (cached && cached.title !== session.title) {
@@ -286,11 +308,13 @@ export class SessionService {
             }
             // The provider is authoritative for its own sessions. Drop cached
             // rows it no longer reports, but never drop rows for a provider
-            // that failed or was skipped.
-            for (const [ref, session] of this.sessions) {
-              if (session.providerID === adapter.id && !refs.has(ref)) {
-                this.sessions.delete(ref);
-                gone.add(ref);
+            // that failed, was skipped, or did not finish paging.
+            if (complete) {
+              for (const [ref, session] of this.sessions) {
+                if (session.providerID === adapter.id && !refs.has(ref)) {
+                  this.sessions.delete(ref);
+                  gone.add(ref);
+                }
               }
             }
             this.synced = true;
@@ -932,6 +956,149 @@ export class SessionService {
     return this.attachments
       ? compactMessagePage(page, this.attachments)
       : page;
+  }
+
+  /**
+   * Read recent text-bearing message data for background search indexing.
+   * Unlike `messages`, this does not write the transcript cache or materialize
+   * embedded media; callers project text parts and discard the rest.
+   */
+  async indexMessages(
+    ref: string,
+    options: { maxPages?: number; maxMessages?: number; signal?: AbortSignal } = {},
+  ): Promise<{ messages: Message[]; complete: boolean }> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    this.assertProviderAvailable(adapter.id);
+    const timeoutSignal = operationSignal(this.registry, adapter.id, 20_000, 5_000);
+    const signal = options.signal
+      ? AbortSignal.any([timeoutSignal, options.signal])
+      : timeoutSignal;
+    const maxPages = Math.max(1, options.maxPages ?? 2);
+    const maxMessages = Math.max(1, options.maxMessages ?? 400);
+    const collected: Message[] = [];
+    let cursor: string | undefined;
+    let complete = false;
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+      const page = await adapter.getMessages(
+        ref,
+        {
+          limit: 200,
+          order: "desc",
+          ...(cursor ? { cursor } : {}),
+        },
+        signal,
+      );
+      collected.push(...page.data);
+      if (collected.length >= maxMessages) break;
+      const next = page.cursor.next ?? undefined;
+      if (!next) {
+        complete = true;
+        break;
+      }
+      if (page.data.length === 0) break;
+      cursor = next;
+    }
+    return {
+      messages: [...collected.slice(0, maxMessages)].reverse(),
+      complete,
+    };
+  }
+
+  /**
+   * Bounded on-demand message search over recent sessions not present in the
+   * local index. Nothing is persisted; callers receive partial results with a
+   * `complete` flag when the session/time budget was exhausted.
+   */
+  async deepSearchMessages(options: {
+    q: string;
+    provider?: string;
+    status?: Session["status"];
+    limit?: number;
+    maxSessions?: number;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  }): Promise<{ data: SearchResult[]; scanned: number; complete: boolean }> {
+    const terms = [...new Set(tokenize(options.q))];
+    if (terms.length === 0) {
+      return { data: [], scanned: 0, complete: true };
+    }
+    const maxSessions = Math.max(1, options.maxSessions ?? 40);
+    const page = await this.list({
+      limit: MAX_LIMIT,
+      ...(options.provider ? { provider: options.provider } : {}),
+      ...(options.status ? { status: options.status } : {}),
+    });
+    let complete = page.cursor.next === null;
+    const candidates = page.data.slice(0, maxSessions);
+    if (page.data.length > candidates.length) complete = false;
+
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000);
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout;
+    const rows: SearchResult[] = [];
+    let scanned = 0;
+    let failed = 0;
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        if (signal.aborted) return;
+        const index = next;
+        next += 1;
+        const session = candidates[index];
+        if (!session) return;
+        try {
+          const result = await this.indexMessages(session.ref, {
+            maxPages: 2,
+            maxMessages: 200,
+            signal,
+          });
+          if (signal.aborted) return;
+          scanned += 1;
+          for (const message of result.messages) {
+            const text = message.parts
+              .flatMap((part) => (part.type === "text" ? [part.text] : []))
+              .join("\n")
+              .trim();
+            if (!text) continue;
+            const lower = text.toLowerCase();
+            if (!terms.every((term) => lower.includes(term))) continue;
+            let occurrences = 0;
+            for (const term of terms) {
+              let from = 0;
+              for (;;) {
+                const found = lower.indexOf(term, from);
+                if (found < 0) break;
+                occurrences += 1;
+                from = found + term.length;
+              }
+            }
+            rows.push({
+              ref: session.ref,
+              title: session.title,
+              providerID: session.providerID,
+              ...(session.project ? { project: session.project } : {}),
+              ...(session.directory ? { directory: session.directory } : {}),
+              updatedAt: session.updatedAt,
+              snippet: snippetAround(text, options.q),
+              match: "message",
+              messageID: message.id,
+              role: message.role,
+              createdAt: message.createdAt,
+              score: occurrences,
+            });
+          }
+        } catch {
+          if (!signal.aborted) failed += 1;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, candidates.length) }, worker));
+    if (signal.aborted || failed > 0 || scanned < candidates.length) {
+      complete = false;
+    }
+    return { data: rows, scanned, complete };
   }
 
   /**

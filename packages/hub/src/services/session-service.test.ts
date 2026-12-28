@@ -40,6 +40,43 @@ function makeRegistry(adapters: ProviderAdapter[]): ProviderRegistry {
 }
 
 
+describe("SessionService.deepSearchMessages", () => {
+  it("scans recent sessions on demand without writing transcript cache", async () => {
+    const session = makeSession({ ref: "test:ses_deep", title: "Deep" });
+    const adapter = {
+      id: "test",
+      listSessions: async () => ({
+        data: [session],
+        cursor: { previous: null, next: null },
+      }),
+      getMessages: async () => ({
+        data: [
+          {
+            id: "m1",
+            sessionRef: session.ref,
+            role: "assistant",
+            createdAt: 10,
+            parts: [
+              { type: "text", text: "the shipped token is here" },
+              { type: "reasoning", text: "hidden token" },
+            ],
+          },
+        ],
+        cursor: { previous: null, next: null },
+      }),
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger);
+
+    const result = await service.deepSearchMessages({ q: "token" });
+
+    expect(result.complete).toBe(true);
+    expect(result.scanned).toBe(1);
+    expect(result.data).toMatchObject([
+      { ref: session.ref, messageID: "m1", match: "message" },
+    ]);
+  });
+});
+
 describe("SessionService.messages after", () => {
   it("returns only messages newer than the anchor", async () => {
     const calls: unknown[] = [];
@@ -1106,6 +1143,45 @@ describe("SessionService create", () => {
 });
 
 describe("SessionService resilience", () => {
+  it("pages through every provider list page instead of truncating at one page", async () => {
+    const first = makeSession({
+      ref: "test:ses_page_1",
+      title: "First page",
+      updatedAt: 300,
+    });
+    const second = makeSession({
+      ref: "test:ses_page_2",
+      title: "Second page",
+      updatedAt: 200,
+    });
+    const calls: Array<string | undefined> = [];
+    const adapter = {
+      id: "test",
+      listSessions: async (query: { cursor?: string }) => {
+        calls.push(query.cursor);
+        return query.cursor === "page-2"
+          ? {
+              data: [second],
+              cursor: { next: null, previous: "page-1" },
+            }
+          : {
+              data: [first],
+              cursor: { next: "page-2", previous: null },
+            };
+      },
+    } as unknown as ProviderAdapter;
+    const sessions = new SessionService(makeRegistry([adapter]), logger);
+
+    await sessions.refresh();
+    const page = await sessions.list({});
+
+    expect(calls).toEqual([undefined, "page-2"]);
+    expect(page.data.map((session) => session.ref)).toEqual([
+      first.ref,
+      second.ref,
+    ]);
+  });
+
   it("returns cached sessions immediately while a stale refresh is slow", async () => {
     const cached = makeSession({
       ref: "test:cached",

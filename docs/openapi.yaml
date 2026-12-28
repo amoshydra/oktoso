@@ -7448,6 +7448,17 @@ components:
           type: boolean
         enabled:
           type: boolean
+        deep:
+          type: object
+          properties:
+            scanned:
+              type: integer
+              minimum: 0
+            complete:
+              type: boolean
+          required:
+            - scanned
+            - complete
       required:
         - data
         - cursor
@@ -12168,6 +12179,11 @@ paths:
             maximum: 200
           required: false
           name: limit
+          in: query
+        - schema:
+            type: boolean
+          required: false
+          name: deep
           in: query
       responses:
         "200":

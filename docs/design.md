@@ -1147,11 +1147,14 @@ Estimate: a 2k to 4k line TypeScript hub becomes a 3k to 6k line Rust hub. The w
 - **Token storage:** the owner token comes from an environment variable or a config file with `0600`. Paired sessions are stateless and expire after 30 days; per-device revocation is later. A keyring is later.
 - **Multi-user:** the first release has one owner token plus paired device sessions. Per-user identity and leases are later.
 - **Attachments:** later. The canonical message model reserves a file part.
-- **Search:** the hub searches its own transcript cache, so it only finds what
-  the cache holds. `/api/v1/search` ranks sessions and messages; nothing is
-  sent to a provider. The score is recomputed from live corpus statistics, so
-  results are returned in one page (limit up to 200) instead of an offset
-  cursor that could skip or repeat rows.
+- **Search:** the hub searches its local index through `/api/v1/search` and
+  ranks sessions and messages. With transcript caching enabled, a bounded
+  background backfill also indexes recent listed sessions text-only, without
+  storing their full transcripts or indexing reasoning and tool payloads.
+  Message scope can opt into a bounded on-demand deep scan of recent sessions
+  through providers without persisting them, returning a partial-coverage
+  marker. One cursor-less page (limit up to 200) avoids an unstable offset over
+  live-scored rows.
 - **Android process death:** the hub must recover from restarts and provider disconnects.
 - **Glasses/VR:** clients share the API, but their input models differ. Design them after the web client works.
 

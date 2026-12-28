@@ -484,7 +484,7 @@ function digest(ref: string): string {
 }
 
 /** Text parts only: no reasoning, tool input, or tool output is persisted. */
-function projectMessages(messages: Message[]): CachedMessage[] {
+export function projectMessages(messages: Message[]): CachedMessage[] {
   const projected: CachedMessage[] = [];
   for (const message of messages) {
     const text = message.parts

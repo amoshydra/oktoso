@@ -890,6 +890,7 @@ export class HubClient {
     if (query.status) params.set("status", query.status);
     if (query.cursor) params.set("cursor", query.cursor);
     if (query.limit !== undefined) params.set("limit", String(query.limit));
+    if (query.deep) params.set("deep", "true");
     return this.request<SearchPage>(`/api/v1/search?${params.toString()}`);
   }
 

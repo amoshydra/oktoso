@@ -82,6 +82,8 @@ interface SessionRecord {
   project: string;
   updatedAt: number;
   docs: number[];
+  /** Indexed from a background search snapshot rather than the transcript cache. */
+  backfilled: boolean;
 }
 
 interface PostingList {
@@ -171,9 +173,27 @@ export class SearchIndexService {
   }
 
   /** Index one session revision, replacing any previous revision. */
-  async update(transcript: CachedTranscript): Promise<void> {
+  async update(
+    transcript: CachedTranscript,
+    options: { source?: "cache" | "backfill" } = {},
+  ): Promise<void> {
+    if (this.enabled && !this.enabled()) return;
+    const existing = this.sessionByRef.get(transcript.ref);
+    const source = options.source ?? "cache";
+    // A backfilled index already holds the same revision; a partial read
+    // through the transcript cache must not shrink it.
+    if (
+      existing &&
+      source === "cache" &&
+      existing.backfilled &&
+      existing.updatedAt === transcript.updatedAt
+    ) {
+      return;
+    }
+    const backfilled =
+      source === "backfill" || existing?.backfilled === true;
     this.removeFromMemory(transcript.ref);
-    this.addSession(transcript);
+    this.addSession(transcript, backfilled);
     if (
       this.deltaDocs >
       Math.max(DELTA_COMPACT_FLOOR, this.docCount * DELTA_COMPACT_RATIO)
@@ -181,6 +201,16 @@ export class SearchIndexService {
       this.compact();
     }
     this.schedulePersist();
+  }
+
+  /** The `updatedAt` revision currently indexed for a session, if any. */
+  indexedRevision(ref: string): number | undefined {
+    return this.sessionByRef.get(ref)?.updatedAt;
+  }
+
+  /** Refs currently present in the index (cache and backfilled). */
+  indexedRefs(): string[] {
+    return [...this.sessionByRef.keys()];
   }
 
   async remove(ref: string): Promise<void> {
@@ -319,6 +349,7 @@ export class SearchIndexService {
     for (const session of [...this.sessions]) {
       if (this.epoch !== epoch) return;
       if (!session || session.docs.length === 0) continue;
+      if (session.backfilled) continue;
       if (!live.has(session.ref)) await this.remove(session.ref);
     }
     for (const transcript of cached) {
@@ -331,7 +362,7 @@ export class SearchIndexService {
       ) {
         continue;
       }
-      await this.update(transcript);
+      await this.update(transcript, { source: "cache" });
     }
     if (this.epoch !== epoch) return;
     this.ready = true;
@@ -347,7 +378,7 @@ export class SearchIndexService {
 
   // --- indexing ---
 
-  private addSession(transcript: CachedTranscript): void {
+  private addSession(transcript: CachedTranscript, backfilled = false): void {
     const session: SessionRecord = {
       slot: this.sessions.length,
       ref: transcript.ref,
@@ -356,6 +387,7 @@ export class SearchIndexService {
       project: transcript.project ?? "",
       updatedAt: transcript.updatedAt,
       docs: [],
+      backfilled,
     };
     this.sessions.push(session);
     this.sessionByRef.set(session.ref, session);
@@ -851,6 +883,7 @@ export class SearchIndexService {
         project: session.project,
         updatedAt: session.updatedAt,
         docs: session.docs,
+        backfilled: session.backfilled,
       })),
       documents: {
         count: this.docCount,
@@ -907,6 +940,7 @@ export class SearchIndexService {
           project: string;
           updatedAt: number;
           docs: number[];
+          backfilled?: boolean;
         }>;
         documents: {
           count: number;
@@ -934,7 +968,16 @@ export class SearchIndexService {
       this.sessions = [];
       this.sessionByRef.clear();
       for (const session of meta.sessions) {
-        const record: SessionRecord = { slot: this.sessions.length, ...session };
+        const record: SessionRecord = {
+          slot: this.sessions.length,
+          ref: session.ref,
+          providerID: session.providerID,
+          title: session.title,
+          project: session.project,
+          updatedAt: session.updatedAt,
+          docs: session.docs,
+          backfilled: session.backfilled === true,
+        };
         this.sessions.push(record);
         this.sessionByRef.set(record.ref, record);
       }

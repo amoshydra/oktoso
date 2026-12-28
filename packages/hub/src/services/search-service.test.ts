@@ -40,7 +40,10 @@ function message(id: string, text: string, at = 1) {
 
 async function setup(
   entries: CachedTranscript[],
-  options: { sessions?: Session[] } = {},
+  options: {
+    sessions?: Session[];
+    deepSearchMessages?: SessionService["deepSearchMessages"];
+  } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "oktoso-search-service-"));
   roots.push(root);
@@ -55,6 +58,9 @@ async function setup(
       peek: (ref: string) => sessions.get(ref),
       statusFor: (ref: string) => sessions.get(ref)?.status,
       isArchived: () => false,
+      deepSearchMessages:
+        options.deepSearchMessages ??
+        (async () => ({ data: [], scanned: 0, complete: true })),
     } as unknown as SessionService,
   });
   return { service, index };
@@ -198,6 +204,42 @@ describe("SearchService", () => {
 
     const byStatus = await service.search({ q: "shared", status: "idle" });
     expect(byStatus.data.map((row) => row.ref)).toEqual(["b:2"]);
+  });
+
+  it("merges bounded deep-search results and reports the scan coverage", async () => {
+    const { service } = await setup(
+      [transcript({ ref: "a:1", messages: [message("m1", "token cached")] })],
+      {
+        sessions: [session({ ref: "b:2", title: "Deep session" })],
+        deepSearchMessages: async () => ({
+          data: [
+            {
+              ref: "b:2",
+              title: "Deep session",
+              providerID: "desktop-opencode",
+              updatedAt: 100,
+              snippet: "…token live…",
+              match: "message",
+              messageID: "m_deep",
+              role: "assistant",
+              createdAt: 20,
+              score: 1,
+            },
+          ],
+          scanned: 1,
+          complete: false,
+        }),
+      },
+    );
+
+    const page = await service.search({
+      q: "token",
+      scope: "messages",
+      deep: true,
+    });
+
+    expect(page.data.map((row) => row.ref).sort()).toEqual(["a:1", "b:2"]);
+    expect(page.deep).toEqual({ scanned: 1, complete: false });
   });
 
   it("returns metadata from the session cache", async () => {
