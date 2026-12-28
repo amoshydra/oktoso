@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   compactionPart,
+  liveActivityStep,
   messageSegments,
+  stepMetric,
   stepStatus,
   stepsFromMessages,
   stepsFromParts,
@@ -231,6 +233,51 @@ describe("stepsFromParts", () => {
       tool("shell", { id: "s1", metadata: { exit: 0 } }),
     ]);
     expect(steps.map((step) => step.kind)).toEqual(["think", "read", "shell"]);
+  });
+});
+
+describe("live duration metrics", () => {
+  it("marks a running duration fallback live and recomputes it", () => {
+    const [step] = stepsFromParts([
+      tool("shell", { status: "running", startedAt: 1_000 }),
+    ]);
+    expect(step?.liveMetric).toBe(true);
+
+    const first = liveActivityStep(step!, 2_500);
+    const later = liveActivityStep(step!, 4_500);
+    expect(first.metric).toBe("1.5 s");
+    expect(first.title).toBe("1,500 ms");
+    expect(later.metric).toBe("3.5 s");
+    expect(later.title).toBe("3,500 ms");
+  });
+
+  it("keeps count metrics static while a step runs", () => {
+    const part = tool("read", {
+      status: "running",
+      startedAt: 1_000,
+      output: "one\ntwo",
+    });
+    expect(stepMetric(part, "read", "running", 4_500)).toEqual({
+      label: "2 ln",
+      title: "2 lines",
+    });
+
+    const [step] = stepsFromParts([part]);
+    expect(step?.liveMetric).toBeUndefined();
+    expect(liveActivityStep(step!, 4_500)).toBe(step);
+  });
+
+  it("stops marking a completed duration as live", () => {
+    const [step] = stepsFromParts([
+      tool("shell", {
+        status: "completed",
+        startedAt: 1_000,
+        completedAt: 4_576,
+      }),
+    ]);
+    expect(step?.metric).toBe("3.6 s");
+    expect(step?.liveMetric).toBeUndefined();
+    expect(liveActivityStep(step!, 9_000)).toBe(step);
   });
 });
 

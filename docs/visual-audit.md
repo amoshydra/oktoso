@@ -5327,3 +5327,28 @@ retries to completion. Typecheck, web build, and targeted tests pass; the full
 unit suite passes at 1,734 tests, and `ui:review` captured Overview, Inbox,
 Sessions, Search, Providers, and Settings at 1440, 1024, 390, and 320px in
 both themes with 48 clean captures and no horizontal overflow or page errors.
+
+## Running activity durations (2026-12-28)
+
+**Problem.** A running shell or tool tile computed its duration fallback once
+when its message parts were first derived. `stepsFromParts` caches by the
+parts object and `ActivityTiles` had no clock, so the displayed metric stayed
+frozen until a provider update or a page refresh recomputed it. Background
+`shell` rows had the same issue because `Date.now()` ran only during render.
+
+**Fix.** Duration-fallback metrics carry `liveMetric`, and
+`liveActivityStep(now)` recomputes only that fallback from the provider's
+`startedAt` without invalidating cached counts, exits, diffs, or completed
+durations. The shared `useNow` hook ticks once a second while a visible
+activity row has a live metric; hidden tabs skip ticks and catch up when they
+become visible again. Running background shell rows use the same clock. No
+visual token, layout, or copy changed.
+
+**Files.** `apps/web/src/app/activity.ts`,
+`apps/web/src/app/activity.test.ts`, `apps/web/src/app/use-now.ts`,
+`apps/web/src/app/TranscriptViews.tsx`, `docs/ui-ia.md`, and this document.
+
+**Verification.** Unit coverage asserts a running shell duration recomputes
+from the supplied clock, count metrics stay static, completed durations stop
+ticking, and background rows import the shared clock. Typecheck and the web
+test suite pass.

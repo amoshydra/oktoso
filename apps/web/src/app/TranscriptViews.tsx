@@ -27,6 +27,7 @@ import { removeTranscriptCache } from "./transcript-cache";
 import { removePersistedTranscript } from "./persisted-transcript";
 import { selectShellOutput } from "./shell-output";
 import { ActivityTiles as ActivityGrid } from "./ActivityTiles";
+import { useNow } from "./use-now";
 import { useThrottledStreamText } from "./use-throttled-stream-text";
 import { itemsFromChatSteps } from "./activity-model";
 import {
@@ -38,6 +39,7 @@ import {
 } from "./speech";
 import {
   compactionPart,
+  liveActivityStep,
   messageSegments,
   shellPart,
   syntheticPart,
@@ -1201,14 +1203,17 @@ function ActivityTilesImpl(props: {
   focusPartId?: string;
   focusToken?: number;
 }) {
+  const hasLiveMetric = props.steps.some((step) => step.liveMetric === true);
+  const now = useNow(hasLiveMetric);
   const resolved = useMemo(
     () =>
       props.steps.map((step) => {
-        if (step.kind !== "subagent" || step.part.type !== "tool") return step;
-        const ref = subagentRef(step.part, props.resource.providerID);
+        const live = liveActivityStep(step, now);
+        if (live.kind !== "subagent" || live.part.type !== "tool") return live;
+        const ref = subagentRef(live.part, props.resource.providerID);
         const status = ref ? props.subagentStatus?.[ref] : undefined;
         return {
-          ...step,
+          ...live,
           status:
             status === "running"
               ? ("running" as const)
@@ -1217,7 +1222,7 @@ function ActivityTilesImpl(props: {
                 : ("completed" as const),
         };
       }),
-    [props.steps, props.subagentStatus, props.resource.providerID],
+    [props.steps, props.subagentStatus, props.resource.providerID, now],
   );
   const items = useMemo(() => itemsFromChatSteps(resolved), [resolved]);
 
@@ -1818,6 +1823,9 @@ function ShellRowImpl(props: {
   }>();
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState<string>();
+  const now = useNow(
+    part?.status === "running" && part.startedAt !== undefined,
+  );
   if (!part) return null;
 
   const running = part.status === "running";
@@ -1831,7 +1839,7 @@ function ShellRowImpl(props: {
   const duration =
     part.startedAt !== undefined
       ? formatDuration(
-          (part.completedAt ?? (running ? Date.now() : part.startedAt)) -
+          (part.completedAt ?? (running ? now : part.startedAt)) -
             part.startedAt,
         )
       : undefined;

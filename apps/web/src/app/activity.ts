@@ -39,6 +39,13 @@ export interface StepImagePreview {
   count: number;
 }
 
+export interface StepMetric {
+  label: string;
+  title: string;
+  /** The label follows the clock while a tool is still running. */
+  live?: boolean;
+}
+
 export interface ActivityStep {
   key: string;
   kind: StepKind;
@@ -53,6 +60,8 @@ export interface ActivityStep {
   startedAt?: number;
   /** Present on running steps; used to keep their duration live. */
   running?: boolean;
+  /** The metric is a duration fallback that changes while the tool runs. */
+  liveMetric?: boolean;
 }
 
 const TOOL_KINDS: Record<string, StepKind> = {
@@ -179,6 +188,7 @@ export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivitySt
       startedAt: part.startedAt,
       ...(status === "running" ? { running: true } : {}),
       ...(metric ? { metric: metric.label, title: metric.title } : {}),
+      ...(metric?.live ? { liveMetric: true } : {}),
       ...(preview ? { preview } : {}),
     });
   }
@@ -190,6 +200,20 @@ export function stepsFromParts(parts: MessagePart[], keyPrefix = ""): ActivitySt
     cachedByPrefix.set(keyPrefix, steps);
   }
   return steps;
+}
+
+/**
+ * Recompute a live duration metric for display without invalidating the step
+ * cache. Called by the activity clock each second while a tool is running.
+ */
+export function liveActivityStep(
+  step: ActivityStep,
+  now = Date.now(),
+): ActivityStep {
+  if (!step.liveMetric || step.part.type !== "tool") return step;
+  const metric = stepMetric(step.part, step.kind, step.status, now);
+  if (!metric) return step;
+  return { ...step, metric: metric.label, title: metric.title };
 }
 
 export type MessageSegment =
@@ -263,9 +287,8 @@ export function stepMetric(
   part: ToolPart,
   kind: StepKind,
   status: StepStatus,
-): { label: string; title: string } | undefined {
-  // Reserved for status-specific metrics ("timed out", "cancelled").
-  void status;
+  now = Date.now(),
+): StepMetric | undefined {
   const metadata = part.metadata ?? {};
 
   switch (kind) {
@@ -280,7 +303,7 @@ export function stepMetric(
       if (exit !== undefined) {
         return { label: formatExit(exit), title: `exit code ${exit}` };
       }
-      return durationMetric(part);
+      return durationMetric(part, status, now);
     }
     case "execute": {
       const calls = Array.isArray(metadata.toolCalls) ? metadata.toolCalls.length : undefined;
@@ -290,11 +313,11 @@ export function stepMetric(
           title: `${calls} tool ${calls === 1 ? "call" : "calls"}`,
         };
       }
-      return durationMetric(part);
+      return durationMetric(part, status, now);
     }
     case "read": {
       const text = toolOutputText(part.output);
-      if (!text) return durationMetric(part);
+      if (!text) return durationMetric(part, status, now);
       const lines = text.split("\n").length;
       return { label: formatLines(lines), title: `${lines.toLocaleString()} lines` };
     }
@@ -304,7 +327,7 @@ export function stepMetric(
         const bytes = new TextEncoder().encode(content).byteLength;
         return { label: formatBytes(bytes), title: `${bytes.toLocaleString()} bytes` };
       }
-      return durationMetric(part);
+      return durationMetric(part, status, now);
     }
     case "edit": {
       const diff = diffStats(metadata);
@@ -314,7 +337,7 @@ export function stepMetric(
           title: `+${diff.adds.toLocaleString()} −${diff.removes.toLocaleString()} lines`,
         };
       }
-      return durationMetric(part);
+      return durationMetric(part, status, now);
     }
     case "search": {
       const matches = numberValue(metadata.matches);
@@ -325,28 +348,36 @@ export function stepMetric(
       if (count !== undefined) {
         return { label: formatFiles(count), title: `${count.toLocaleString()} files` };
       }
-      return durationMetric(part);
+      return durationMetric(part, status, now);
     }
     case "subagent":
       return { label: "launched", title: "child session launched" };
     default:
-      return durationMetric(part);
+      return durationMetric(part, status, now);
   }
 }
 
-export function stepDuration(part: ToolPart): number | undefined {
+export function stepDuration(
+  part: ToolPart,
+  now = Date.now(),
+): number | undefined {
   if (part.startedAt === undefined) return undefined;
-  const end = part.completedAt ?? (stepStatus(part) === "running" ? Date.now() : undefined);
+  const end = part.completedAt ?? (stepStatus(part) === "running" ? now : undefined);
   if (end === undefined || end < part.startedAt) return undefined;
   return end - part.startedAt;
 }
 
-function durationMetric(part: ToolPart): { label: string; title: string } | undefined {
-  const duration = stepDuration(part);
+function durationMetric(
+  part: ToolPart,
+  status: StepStatus,
+  now: number,
+): StepMetric | undefined {
+  const duration = stepDuration(part, now);
   if (duration === undefined) return undefined;
   return {
     label: formatDuration(duration),
     title: `${duration.toLocaleString()} ms`,
+    ...(status === "running" ? { live: true } : {}),
   };
 }
 
