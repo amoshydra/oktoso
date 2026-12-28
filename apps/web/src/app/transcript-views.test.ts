@@ -3,6 +3,7 @@ import type { Message, MessagePart } from "@amoshydra/oktoso-contracts";
 import {
   activityStepsFor,
   groupTranscript,
+  mergePendingMessages,
   mergeQueuedNotices,
 } from "./TranscriptViews";
 
@@ -97,6 +98,42 @@ describe("groupTranscript", () => {
     expect(merged.map((message) => message.id)).toEqual([
       "msg_delivered",
       "msg_queued",
+    ]);
+  });
+
+  it("merges pending steered user rows by time and skips delivered ids", () => {
+    const delivered: Message = {
+      id: "msg_delivered",
+      sessionRef: "provider.test:ses_demo",
+      role: "user",
+      createdAt: 1_000,
+      parts: [{ type: "text", text: "already here" }],
+    };
+    const pending: Message = {
+      id: "msg_pending",
+      sessionRef: "provider.test:ses_demo",
+      role: "user",
+      createdAt: 3_000,
+      parts: [{ type: "text", text: "waiting for step" }],
+    };
+    const later: Message = {
+      id: "msg_later",
+      sessionRef: "provider.test:ses_demo",
+      role: "assistant",
+      createdAt: 4_000,
+      parts: [{ type: "text", text: "reply" }],
+    };
+    const duplicate: Message = {
+      ...pending,
+      parts: [{ type: "text", text: "duplicate" }],
+    };
+
+    const merged = mergePendingMessages([delivered, later], [pending, duplicate]);
+
+    expect(merged.map((message) => message.id)).toEqual([
+      "msg_delivered",
+      "msg_pending",
+      "msg_later",
     ]);
   });
 });

@@ -5402,3 +5402,29 @@ visual token, layout, or copy changed.
 from the supplied clock, count metrics stay static, completed durations stop
 ticking, and background rows import the shared clock. Typecheck and the web
 test suite pass.
+
+## Pending steered prompts (2026-12-28)
+
+**Problem.** A steered prompt sent during a long-running tool step was accepted
+by the provider but held in its inbox until the step finished. The optimistic
+row disappeared on reload or another client, and the inbox's pending steer item
+was ignored because only queued items rendered in the composer summary, so the
+message looked lost for the rest of the step.
+
+**Fix.** Pending `user` inbox items with `delivery: "steer"` now render as
+transcript user rows keyed by the provider message id, sorted at their send
+time. A matching local optimistic row suppresses the inbox copy, a delivered
+message with the same id replaces the pending row, and stale duplicate rows are
+skipped. The transcript uses the existing user-message grammar and no new
+layout, color, type, spacing, or copy token was added.
+
+**Files.** `apps/web/src/app/message-order.ts`,
+`apps/web/src/app/message-order.test.ts`,
+`apps/web/src/app/TranscriptViews.tsx`,
+`apps/web/src/app/transcript-views.test.ts`,
+`apps/web/src/app/App.tsx`, `docs/ui-ia.md`,
+`docs/interaction-contract.md`, and this document.
+
+**Verification.** Unit coverage covers pending steer filtering, delivery-id
+deduplication, optimistic-row suppression, reload visibility, and time-ordered
+merging. Typecheck and the web test suite pass.

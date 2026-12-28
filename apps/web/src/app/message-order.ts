@@ -1,6 +1,79 @@
-import type { Message, MessageDeltaData, MessagePart } from "@amoshydra/oktoso-contracts";
+import type {
+  InboxItem,
+  Message,
+  MessageDeltaData,
+  MessagePart,
+} from "@amoshydra/oktoso-contracts";
 import { applyMessageDelta } from "@amoshydra/oktoso-client";
 import { isOptimisticMessage, reconcileOptimistic } from "./optimistic";
+
+const PENDING_ECHO_WINDOW_MS = 5 * 60_000;
+const PENDING_CLOCK_SKEW_MS = 5_000;
+
+function messageText(message: Message): string {
+  return message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n\n")
+    .trim();
+}
+
+/**
+ * Render accepted-but-not-yet-delivered steered prompts as transcript rows.
+ *
+ * OpenCode keeps steered prompts in the provider inbox until the current tool
+ * step finishes. They carry the provider message id, so a pending row replaces
+ * cleanly when the provider later delivers the same message. Queue items stay
+ * in the composer queue summary; a local optimistic row suppresses its pending
+ * inbox copy so one send never shows twice.
+ */
+export function pendingSteerMessages(
+  sessionRef: string,
+  messages: readonly Message[],
+  inbox: readonly InboxItem[],
+): Message[] {
+  const pending = inbox.filter(
+    (item) =>
+      item.type === "user" &&
+      item.delivery === "steer" &&
+      item.text.trim().length > 0,
+  );
+  if (pending.length === 0) return [];
+  const knownIds = new Set(messages.map((message) => message.id));
+  const localOptimistic = messages.filter(isOptimisticMessage);
+  const matchedLocal = new Set<string>();
+  const rows: Message[] = [];
+  for (const item of pending) {
+    if (knownIds.has(item.id)) continue;
+    const text = item.text.trim();
+    const optimistic = localOptimistic.find(
+      (message) =>
+        !matchedLocal.has(message.id) &&
+        item.createdAt >= message.createdAt - PENDING_CLOCK_SKEW_MS &&
+        item.createdAt - message.createdAt <= PENDING_ECHO_WINDOW_MS &&
+        messageText(message) === text,
+    );
+    if (optimistic) {
+      matchedLocal.add(optimistic.id);
+      continue;
+    }
+    rows.push({
+      id: item.id,
+      sessionRef,
+      role: "user",
+      createdAt: item.createdAt,
+      parts: [{ type: "text", text: item.text }],
+      metadata: {
+        optimistic: {
+          status: "sent",
+          text: item.text,
+          attachmentIDs: [],
+          idempotencyKey: item.id,
+        },
+      },
+    });
+  }
+  return rows;
+}
 
 /**
  * Merge the latest hub page into a loaded transcript.

@@ -101,6 +101,7 @@ import {
   mergeLatestPage,
   mergeLiveMessageUpdates,
   mergeMessageUpdates,
+  pendingSteerMessages,
 } from "./message-order";
 import {
   useBackTo,
@@ -312,7 +313,7 @@ import {
   groupTranscript,
   HandoffCard,
   mergeHandoffs,
-  mergeQueuedNotices,
+  mergePendingMessages,
   SessionDetails,
   TranscriptSkeleton,
   type HandoffAutoStatus,
@@ -2689,6 +2690,10 @@ function SessionDetail(props: {
       ),
     [inbox],
   );
+  const pendingSteer = useMemo(
+    () => pendingSteerMessages(props.sessionRef, messages, inbox),
+    [messages, inbox, props.sessionRef],
+  );
 
   const refreshInbox = useCallback(async () => {
     if (!inboxSupported) {
@@ -4655,6 +4660,7 @@ function SessionDetail(props: {
               : message,
           ),
         );
+        void refreshInbox();
       }
       setSession((current) => (current ? { ...current, status: "running" } : current));
       setHistoryNotice(undefined);
@@ -5422,7 +5428,7 @@ function SessionDetail(props: {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [loading, messages, stepPanelOpen, updateScrollState]);
+  }, [loading, messages, pendingSteer.length, stepPanelOpen, updateScrollState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -5959,12 +5965,16 @@ function SessionDetail(props: {
       })),
     [queuedNotices, props.sessionRef],
   );
+  const pendingInboxMessages = useMemo(
+    () => [...queuedNoticeMessages, ...pendingSteer],
+    [queuedNoticeMessages, pendingSteer],
+  );
   const transcriptItems = useMemo(
     () =>
       groupTranscript(
-        mergeQueuedNotices(transcriptMessages, queuedNoticeMessages),
+        mergePendingMessages(transcriptMessages, pendingInboxMessages),
       ),
-    [transcriptMessages, queuedNoticeMessages],
+    [transcriptMessages, pendingInboxMessages],
   );
   const [derivationsTracker] = useState(() =>
     createTranscriptDerivationsTracker(),

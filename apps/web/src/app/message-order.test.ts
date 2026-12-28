@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Message } from "@amoshydra/oktoso-contracts";
+import type { InboxItem, Message } from "@amoshydra/oktoso-contracts";
 import {
   applyMessageDeltas,
   mergeHydratedPage,
   mergeLatestPage,
   mergeLiveMessageUpdates,
   mergeMessageUpdates,
+  pendingSteerMessages,
 } from "./message-order";
 
 const NOW = 1_800_000_000_000;
@@ -28,6 +29,80 @@ function message(
 function ids(messages: readonly Message[]): string[] {
   return messages.map((entry) => entry.id);
 }
+
+function inboxItem(over: Partial<InboxItem> = {}): InboxItem {
+  return {
+    id: "msg_pending",
+    type: "user",
+    delivery: "steer",
+    text: "Follow up",
+    createdAt: NOW,
+    ...over,
+  };
+}
+
+function optimisticMessage(text: string, createdAt: number): Message {
+  return {
+    ...message("local:1", "user", createdAt, text),
+    metadata: {
+      optimistic: {
+        status: "sent",
+        text,
+        attachmentIDs: [],
+        idempotencyKey: "key-1",
+      },
+    },
+  };
+}
+
+describe("pendingSteerMessages", () => {
+  it("renders pending steered prompts and ignores queue, synthetic, and empty items", () => {
+    const rows = pendingSteerMessages("openwebui:chat_1", [], [
+      inboxItem(),
+      inboxItem({ id: "msg_queue", delivery: "queue" }),
+      inboxItem({ id: "msg_synthetic", type: "synthetic" }),
+      inboxItem({ id: "msg_empty", text: "   " }),
+    ]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "msg_pending",
+      role: "user",
+      createdAt: NOW,
+      parts: [{ type: "text", text: "Follow up" }],
+    });
+    expect(rows[0]?.metadata).toMatchObject({
+      optimistic: { status: "sent", text: "Follow up" },
+    });
+  });
+
+  it("skips ids already present in the provider transcript", () => {
+    expect(
+      pendingSteerMessages(
+        "openwebui:chat_1",
+        [message("msg_pending", "user", NOW, "Follow up")],
+        [inboxItem()],
+      ),
+    ).toEqual([]);
+  });
+
+  it("suppresses the inbox copy while the local optimistic row exists", () => {
+    expect(
+      pendingSteerMessages(
+        "openwebui:chat_1",
+        [optimisticMessage("Follow up", NOW - 500)],
+        [inboxItem()],
+      ),
+    ).toEqual([]);
+  });
+
+  it("shows the pending row again after a reload drops the local optimistic row", () => {
+    const rows = pendingSteerMessages("openwebui:chat_1", [], [
+      inboxItem(),
+    ]);
+    expect(rows.map((entry) => entry.id)).toEqual(["msg_pending"]);
+  });
+});
 
 describe("mergeLatestPage", () => {
   it("keeps the provider order for same-timestamp prompt and reply", () => {

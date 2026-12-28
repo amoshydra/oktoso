@@ -639,6 +639,11 @@ Assistant retrieval (internal to the hub; no public route)
   default: it lands at the next safe step boundary, lets running tools finish,
   and is kept in the transcript. Queue waits for an idle boundary and is not in
   the provider transcript until delivered.
+- While a steered prompt is still pending in the provider inbox, the transcript
+  renders it as its user row, keyed by the provider message id. Reloads and
+  other clients keep seeing it from the inbox; when the provider delivers the
+  same id, the transcript row replaces it without duplication, and a matching
+  local optimistic row suppresses the inbox copy meanwhile.
 - OpenCode advertises both `steer` and `queue`. Send always means steer while a
   steer-capable turn runs; the buttons carry the state and no shortcut hint is
   printed. Queue is a separate quiet action beside Send: it applies to the

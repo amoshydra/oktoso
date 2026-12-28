@@ -403,18 +403,31 @@ export function transcriptItemAt(item: TranscriptItem): number {
  * they stay in the action area. Date separators are rebuilt so a receipt on a
  * day with no provider message still gets one.
  */
+/** Merge pending inbox rows into the transcript by time, skipping delivered ids. */
+export function mergePendingMessages(
+  messages: readonly Message[],
+  pending: readonly Message[],
+): Message[] {
+  if (pending.length === 0) return [...messages];
+  const known = new Set(messages.map((message) => message.id));
+  const fresh: Message[] = [];
+  for (const entry of pending) {
+    if (known.has(entry.id)) continue;
+    known.add(entry.id);
+    fresh.push(entry);
+  }
+  if (fresh.length === 0) return [...messages];
+  return [...messages, ...fresh].sort(
+    (left, right) => left.createdAt - right.createdAt,
+  );
+}
+
 /** Merge pending synthetic inbox notices into the transcript by time. */
 export function mergeQueuedNotices(
   messages: readonly Message[],
   notices: readonly Message[],
 ): Message[] {
-  if (notices.length === 0) return [...messages];
-  const known = new Set(messages.map((message) => message.id));
-  const fresh = notices.filter((notice) => !known.has(notice.id));
-  if (fresh.length === 0) return [...messages];
-  return [...messages, ...fresh].sort(
-    (left, right) => left.createdAt - right.createdAt,
-  );
+  return mergePendingMessages(messages, notices);
 }
 
 export function mergeHandoffs(
