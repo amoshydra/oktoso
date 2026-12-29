@@ -1571,6 +1571,61 @@ describe("chat sending", () => {
   });
 });
 
+describe("chat dates", () => {
+  it("shows the calendar date on message timestamps and day separators", async () => {
+    const now = Date.now();
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_date_visible",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: now,
+        completedAt: now,
+        parts: [{ type: "text", text: "Date visibility check" }],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      await openSession("Fix auth race in gateway");
+      const row = page!
+        .locator(".chat-message", { hasText: "Date visibility check" })
+        .last();
+      await row.waitFor({ timeout: 15_000 });
+      const expected = await page!.evaluate((at) => ({
+        message: new Date(at).toLocaleString([], {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+        day: new Date(at).toLocaleDateString([], {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }),
+      }), now);
+      await expect(
+        row.locator(".chat-message-role time").innerText(),
+      ).resolves.toBe(expected.message);
+      await expect
+        .poll(async () => {
+          const labels = await page!
+            .locator(".chat-date-separator time")
+            .allTextContents();
+          return labels.includes(`Today · ${expected.day}`);
+        })
+        .toBe(true);
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+});
+
 describe("chat undo and redo", () => {
   it("undoes the latest turn, shows changed files, and restores it", async () => {
     await clearSessionHistory();

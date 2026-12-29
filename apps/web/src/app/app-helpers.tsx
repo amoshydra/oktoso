@@ -497,19 +497,19 @@ export function formatDateTime(at: number): string {
   });
 }
 
-export function dateLabel(at: number): string {
+export function dateLabel(at: number, now = new Date()): string {
   const date = new Date(at);
-  const now = new Date();
   const startOfDay = (value: Date) =>
     new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return date.toLocaleDateString([], {
+  const absolute = date.toLocaleDateString([], {
     month: "short",
     day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+    year: "numeric",
   });
+  if (days === 0) return `Today · ${absolute}`;
+  if (days === 1) return `Yesterday · ${absolute}`;
+  return absolute;
 }
 
 export function formatTokenSummary(

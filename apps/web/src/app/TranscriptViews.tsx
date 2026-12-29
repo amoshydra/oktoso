@@ -847,7 +847,7 @@ function TranscriptMessageImpl(props: {
       <div className="chat-message-role">
         <span>{message.role === "user" ? "You" : "Agent"}</span>
         <time dateTime={new Date(message.createdAt).toISOString()}>
-          {formatTime(message.createdAt)}
+          {formatDateTime(message.createdAt)}
         </time>
         {message.streaming ? (
           <span className="streaming-label">streaming</span>
@@ -2262,7 +2262,9 @@ export function TranscriptSkeleton() {
 function DateSeparatorImpl(props: { at: number }) {
   return (
     <div className="chat-date-separator">
-      <span>{dateLabel(props.at)}</span>
+      <time dateTime={new Date(props.at).toISOString()}>
+        {dateLabel(props.at)}
+      </time>
     </div>
   );
 }

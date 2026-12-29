@@ -5512,7 +5512,7 @@ checks that nested layers close one at a time while focus returns to the opener
 and the route stays put. The assistant e2e covers Back closing a preview sheet
 without closing the dock and closing the global assistant dialog from the
 Overview. The accessibility e2e covers the QR overlay's native modal state,
-Back dismissal, camera stop, and focus return. The full e2e suite passes: 150
+Back dismissal, camera stop, and focus return. The full e2e suite passes: 151
 chat, 11 assistant, 20 accessibility, and 40 G2 tests. Unit tests pass (1,742),
 typecheck passes, and `ui:review` captured the changed routes at 1440, 1024,
 390, and 320px in dark and light with no horizontal overflow or page errors.
@@ -5547,3 +5547,31 @@ activity group, expands the grid, opens the first image, asserts the hint and
 edge buttons, moves to the second image with ArrowRight, returns with
 ArrowLeft, and moves forward again with the Next image button. Typecheck, unit
 tests (1,742), and the full chat e2e suite (150 tests) pass.
+
+## Session chat dates (2026-12-29)
+
+**Problem.** The transcript auto-scrolls to the latest message, leaving its
+single date separator off-screen in longer sessions. Visible messages showed
+only `HH:MM`, so a reader could not tell which calendar date a message came
+from without scrolling to the top. Date separators were also low-contrast and
+relative-only (`Today`/`Yesterday`), hiding the actual date.
+
+**Fix.** Every message role line now renders its local calendar date and time
+via the existing `formatDateTime` formatter (`Dec 29, 2026, 2:32 AM`), keeping
+the hour/minute precision and `<time>` semantics. Date separators render their
+explicit calendar date as well: `Today · Dec 29, 2026`,
+`Yesterday · Dec 28, 2026`, or `Nov 18, 2025`, inside a `<time>` element, with
+the existing muted metadata color instead of faint. The deep-linked focus bar
+uses the same date-and-time label. No type role, spacing, radius, route, or
+layout structure changed.
+
+**Files.** `apps/web/src/app/app-helpers.tsx`, `app-helpers.test.ts`,
+`apps/web/src/app/TranscriptViews.tsx`, `apps/web/src/app/App.tsx`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`, and this
+document.
+
+**Verification.** Unit tests cover the relative-plus-absolute day labels and
+year inclusion. The chat e2e injects a fresh message and asserts its role line
+shows the full localized date and time while the day separator reads
+`Today · <calendar date>`. Typecheck passes, the full unit suite passes at
+1,744 tests, and the full chat e2e suite passes at 151 tests.

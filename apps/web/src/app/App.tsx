@@ -254,7 +254,6 @@ import {
   credentialScopes,
   Detail,
   formatDateTime,
-  formatTime,
   formatUptime,
   inputText,
   microphoneErrorMessage,
@@ -6712,7 +6711,7 @@ function SessionDetail(props: {
                 >
                   <span className="chat-focus-text" role="status">
                     {focusedMessage
-                      ? `Focused ${focusedMessage.role === "user" ? "message" : "agent message"} · ${formatTime(focusedMessage.createdAt)}`
+                      ? `Focused ${focusedMessage.role === "user" ? "message" : "agent message"} · ${formatDateTime(focusedMessage.createdAt)}`
                       : messageLookup === "loading"
                         ? "Loading message…"
                         : "Message is outside the loaded transcript."}
