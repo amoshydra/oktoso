@@ -1174,6 +1174,9 @@ export class AutomationService {
 
   private async acquire(key: string): Promise<boolean> {
     const now = this.now();
+    if ((this.store.getState().automationLeases[key] ?? 0) > now) {
+      return false;
+    }
     let acquired = false;
     await this.store.update((state) => {
       for (const [lease, expiresAt] of Object.entries(

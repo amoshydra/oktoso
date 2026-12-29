@@ -1491,6 +1491,34 @@ describe("HandoffService read-only sources and transcript scan", () => {
     expect(store.getState().handoffScans).toHaveLength(1);
   });
 
+  it("marks transcript scans as non-recording so they never write cache/index files", async () => {
+    const { service, messages } = setup(
+      undefined,
+      undefined,
+      () => "hnd_scan_options",
+      () => 5_000,
+      [readOnlySource],
+    );
+    messages.mockResolvedValue({
+      data: [],
+      cursor: { next: null, previous: null },
+    });
+
+    await service.scanSession(readOnlySource.ref);
+    expect(messages).toHaveBeenLastCalledWith(
+      readOnlySource.ref,
+      { limit: 10, order: "desc" },
+      { recordTranscript: false },
+    );
+
+    await service.captureInBandReplyOnIdle(readOnlySource.ref);
+    expect(messages).toHaveBeenLastCalledWith(
+      readOnlySource.ref,
+      { limit: 5, order: "desc" },
+      { recordTranscript: false },
+    );
+  });
+
   it("does not resurface a cancelled proposal after a restart-style rescan", async () => {
     const { service, messages, store } = setup(
       undefined,

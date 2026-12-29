@@ -5,7 +5,8 @@ import type { Logger } from "../lib/logger";
 export interface EventBusOptions {
   bufferSize?: number;
   heartbeatMs?: number;
-  persistMs?: number;
+  /** How many future sequence numbers one durable reservation covers. */
+  seqBlockSize?: number;
   now?: () => number;
 }
 
@@ -19,20 +20,22 @@ export interface ReplayResult {
 
 /**
  * Monotonic in-process event log. The replay buffer is intentionally
- * memory-only and bounded. The sequence is checkpointed on a short timer
- * instead of rewriting the full state document for every provider delta.
+ * memory-only and bounded. Each boot starts at the durable high-water mark
+ * persisted in hub state, and publishes reserve a future sequence block before
+ * issuing beyond the previous mark. A crash therefore skips unused numbers
+ * instead of reissuing old ones, and normal provider deltas do not rewrite
+ * the full state document.
  */
 export class EventBus {
+  private static readonly DEFAULT_SEQ_BLOCK = 4_096;
   private seq = 0;
-  private persistedSeq = 0;
+  private reservedSeq = 0;
   private readonly buffer: HubEvent[] = [];
   private readonly listeners = new Set<Listener>();
   private queue: Promise<void> = Promise.resolve();
-  private persistTimer?: ReturnType<typeof setTimeout>;
-  private persisting?: Promise<void>;
   private readonly bufferSize: number;
   private readonly heartbeatMs: number;
-  private readonly persistMs: number;
+  private readonly seqBlockSize: number;
   private readonly now: () => number;
 
   constructor(
@@ -42,17 +45,22 @@ export class EventBus {
   ) {
     this.bufferSize = options.bufferSize ?? 500;
     this.heartbeatMs = options.heartbeatMs ?? 15_000;
-    this.persistMs = options.persistMs ?? 1_000;
+    this.seqBlockSize = options.seqBlockSize ?? EventBus.DEFAULT_SEQ_BLOCK;
     this.now = options.now ?? Date.now;
   }
 
   async init(): Promise<void> {
     this.seq = this.store.getState().lastSeq;
-    this.persistedSeq = this.seq;
+    this.reservedSeq = this.seq;
   }
 
   get lastSeq(): number {
     return this.seq;
+  }
+
+  /** Durable high-water mark; always >= lastSeq after a successful publish. */
+  get durableSeq(): number {
+    return this.reservedSeq;
   }
 
   get subscriberCount(): number {
@@ -78,7 +86,15 @@ export class EventBus {
   ): Promise<HubEvent> {
     let result!: HubEvent;
     const run = this.queue.then(async () => {
-      const seq = this.seq + 1;
+      const nextSeq = this.seq + 1;
+      if (nextSeq > this.reservedSeq) {
+        const reserved = nextSeq + this.seqBlockSize - 1;
+        await this.store.update((state) => {
+          state.lastSeq = reserved;
+        });
+        this.reservedSeq = reserved;
+      }
+      const seq = nextSeq;
       const event: HubEvent = {
         seq,
         type,
@@ -102,7 +118,6 @@ export class EventBus {
           });
         }
       }
-      this.schedulePersist();
     });
     this.queue = run.then(
       () => undefined,
@@ -115,64 +130,9 @@ export class EventBus {
     return run.then(() => result);
   }
 
-  /**
-   * Persist the latest sequence immediately. Shutdown awaits this so a clean
-   * stop keeps the cursor without paying a full state write per event.
-   */
+  /** Wait for queued publishes so shutdown can close storage safely. */
   async flush(): Promise<void> {
     await this.queue;
-    for (;;) {
-      if (this.persistTimer) {
-        clearTimeout(this.persistTimer);
-        this.persistTimer = undefined;
-      }
-      if (this.persisting) {
-        await this.persisting.catch(() => undefined);
-        continue;
-      }
-      if (this.seq <= this.persistedSeq) return;
-      try {
-        await this.persistNow();
-      } catch (error) {
-        if (this.persistTimer) {
-          clearTimeout(this.persistTimer);
-          this.persistTimer = undefined;
-        }
-        throw error;
-      }
-    }
-  }
-
-  private schedulePersist(): void {
-    if (this.persistTimer || this.persisting) return;
-    const timer = setTimeout(() => {
-      this.persistTimer = undefined;
-      void this.persistNow().catch((error) => {
-        this.logger.error("Event sequence persist failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-    }, this.persistMs);
-    timer.unref?.();
-    this.persistTimer = timer;
-  }
-
-  private persistNow(): Promise<void> {
-    if (this.persisting) return this.persisting;
-    const target = this.seq;
-    if (target <= this.persistedSeq) return Promise.resolve();
-    let run!: Promise<void>;
-    run = this.store
-      .setLastSeq(target)
-      .then(() => {
-        this.persistedSeq = Math.max(this.persistedSeq, target);
-      })
-      .finally(() => {
-        if (this.persisting === run) this.persisting = undefined;
-        if (this.seq > this.persistedSeq) this.schedulePersist();
-      });
-    this.persisting = run;
-    return run;
   }
 
   replay(after: number): ReplayResult {

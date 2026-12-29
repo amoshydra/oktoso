@@ -567,10 +567,11 @@ export class HandoffService {
   ): Promise<Handoff | undefined> {
     if (typeof this.options.sessions.messages !== "function") return undefined;
 
-    const page = await this.options.sessions.messages(sessionRef, {
-      limit: 5,
-      order: "desc",
-    });
+    const page = await this.options.sessions.messages(
+      sessionRef,
+      { limit: 5, order: "desc" },
+      { recordTranscript: false },
+    );
     for (const message of page.data) {
       if (message.role !== "assistant" || message.streaming) continue;
       const text = message.parts
@@ -631,10 +632,11 @@ export class HandoffService {
 
   private async reconcileSession(sessionRef: string): Promise<Handoff[]> {
     if (typeof this.options.sessions.messages !== "function") return [];
-    const page = await this.options.sessions.messages(sessionRef, {
-      limit: 10,
-      order: "desc",
-    });
+    const page = await this.options.sessions.messages(
+      sessionRef,
+      { limit: 10, order: "desc" },
+      { recordTranscript: false },
+    );
     if (page.data.length === 0) return [];
     const messages = [...page.data].sort(
       (left, right) =>

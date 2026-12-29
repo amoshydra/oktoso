@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   Attention,
   CreateSessionInput,
@@ -208,6 +208,20 @@ async function publish(bus: EventBus, item: Attention): Promise<void> {
 }
 
 describe("automation policy", () => {
+  it("does not rewrite state when an automation lease is still active", async () => {
+    const clock = { now };
+    const { store, service } = await setup({ clock });
+    const acquire = (
+      service as unknown as { acquire(key: string): Promise<boolean> }
+    ).acquire.bind(service);
+
+    expect(await acquire("lease:key")).toBe(true);
+    const updates = vi.spyOn(store, "update");
+    expect(await acquire("lease:key")).toBe(false);
+    expect(updates).not.toHaveBeenCalled();
+    service.stop();
+  });
+
   it("accepts a normal boolean question", () => {
     expect(isLowRiskQuestion(question())).toBe(true);
     expect(pickSafeChoice(question(), { kind: "answer", choice: "first-safe" }))

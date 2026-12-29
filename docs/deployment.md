@@ -141,10 +141,10 @@ oktoso restore --from ./oktoso-backup --force
 
 - A backup is a directory with `manifest.json` plus a `data/` copy. Every file
   is hashed; restore refuses a snapshot whose bytes do not match.
-- Included: hub state (`state.json` and its event-sequence checkpoint
-  `state.json.seq`) with drafts, read markers, automation approvals and allowed
-  shapes; notification subscriptions and VAPID keys; transcripts and the search
-  index; reply feedback.
+- Included: hub state (`state.json`) and the draft sidecar (`drafts.json`) with
+  read markers, automation approvals and allowed shapes; notification
+  subscriptions and VAPID keys; transcripts and the search index; reply
+  feedback.
 - The manifest records the data directory's name, not its absolute path, so a
   snapshot does not leak the operator's home layout.
 - Symlinks and special files are refused rather than silently skipped; a
@@ -182,7 +182,7 @@ Everything the hub keeps on its own disk, and nothing a provider owns.
 |---|---|---|---|
 | Transcript cache | `dataDir/transcripts` + `dataDir/search` | Message text read from a provider, and its index | 7 days, max 500 sessions |
 | Reply feedback | `dataDir/reply-feedback.jsonl` | Ratings on generated reply options | 30 days |
-| Drafts | hub state (`state.json`) | Unsent composer text | Never |
+| Drafts | hub sidecar (`drafts.json`) | Unsent composer text | Never |
 | Read markers | hub state (`state.json`) | Per-session read position | 30 days |
 
 `GET /api/v1/settings/local-data` reports counts and retention; `PUT` sets

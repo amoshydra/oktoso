@@ -54,6 +54,22 @@ This page is the rules, not a report. Numbers go stale; the shape does not.
    and older-page fetches request only the remaining allowance, so the in-memory
    message/step/artifact working set stays bounded too.
 
+## Persistence budget
+
+- Provider stream events never rewrite `state.json`. `EventBus` reserves a
+  block of future sequence numbers durably before issuing beyond the previous
+  mark; crashes skip unused numbers and clients resync instead of reusing old
+  sequence numbers.
+- Draft typing pauses update only the small `drafts.json` sidecar.
+- The transcript-cache index write is debounced. Search-index snapshots use a
+  trailing 30-second debounce, and shutdown flushes both.
+- Background handoff and search scans read transcripts with
+  `recordTranscript: false`, so discovery work does not write cache or search
+  files.
+- `GET /metrics` exposes `oktoso_state_updates_total`,
+  `oktoso_state_write_bytes_total`, `oktoso_state_last_write_bytes`,
+  `oktoso_state_draft_updates_total`, and `oktoso_event_seq_durable`.
+
 ## Wire budget
 
 Latency on a poor or satellite link is dominated by round trips, not only

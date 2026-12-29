@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryStateStore } from "@amoshydra/oktoso-storage";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalDataService } from "./local-data";
 import { ReplyFeedbackStore } from "./reply-feedback-store";
 import type { TranscriptCacheService } from "./transcript-cache";
@@ -159,5 +159,21 @@ describe("LocalDataService", () => {
     const view = await service.updateRetention({ draftsDays: 7 });
     expect(view.retention.draftsDays).toBe(7);
     expect(view.drafts).toBe(1);
+  });
+
+  it("does not rewrite state when retention finds nothing expired", async () => {
+    const now = 100 * DAY;
+    const { service, store } = await setup({ now: () => now });
+    await store.update((state) => {
+      state.drafts["a:1"] = { text: "draft", updatedAt: now };
+      state.readMarkers["a:1"] = { readAt: now, updatedAt: now };
+    });
+    const fullUpdates = vi.spyOn(store, "update");
+    const draftUpdates = vi.spyOn(store, "updateDrafts");
+
+    await service.prune();
+
+    expect(fullUpdates).not.toHaveBeenCalled();
+    expect(draftUpdates).not.toHaveBeenCalled();
   });
 });

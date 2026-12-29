@@ -499,7 +499,9 @@ Attention IDs must be stable and URL-safe. Keep the native request ID in the pay
 
 `EventBus` assigns a monotonic sequence, appends to a bounded ring buffer, and fans out to authenticated SSE clients.
 
-- Persist the last sequence number.
+- Reserve future sequence blocks durably before a publish needs them, so normal
+  stream events do not rewrite the full state document and a crash skips
+  unused numbers instead of reissuing old ones.
 - Keep the replay buffer in memory only.
 - If a client's `after` cursor is older than the buffer, emit `resync` and let the client refetch snapshots.
 - Heartbeat with a comment every 15 seconds.
@@ -560,9 +562,12 @@ JSON implementation:
 - Load and validate on startup.
 - Store with `0600`; data directory with `0700`.
 - Keep a schema version and explicit migrations.
-- Checkpoint the event sequence separately (`state.json.seq`) and coalesce
-  checkpoints in `EventBus`, so streamed deltas do not rewrite the full state
-  document on every event. The next regular state write folds the sequence in.
+- Store drafts in a small `drafts.json` sidecar and update them through the
+  draft namespace, so typing pauses never rewrite the full state document. The
+  JSON adapter strips the duplicate drafts field when writing `state.json`.
+- Reserve future event sequence blocks in `state.json` before a publish needs
+  them, so streamed deltas do not rewrite the full state per event. A crash
+  restarts above every previously issued sequence number and clients `resync`.
 - Use `MemoryStateStore` in tests.
 
 SQLite is an optional adapter behind the same interface when `node:sqlite` is available. Do not add a native SQLite dependency.

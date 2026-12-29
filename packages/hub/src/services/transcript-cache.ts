@@ -95,7 +95,9 @@ export class TranscriptCacheService {
   private ready = false;
   private epoch = 0;
   private readonly chains = new Map<string, Promise<void>>();
+  private persisting: Promise<void> = Promise.resolve();
   private persistTimer?: NodeJS.Timeout;
+  private persistDirty = false;
   private search?: SearchIndexService;
 
   constructor(options: TranscriptCacheOptions) {
@@ -242,10 +244,10 @@ export class TranscriptCacheService {
   /** Resolves when every queued write has settled. Tests and shutdown use it. */
   async whenIdle(): Promise<void> {
     await Promise.allSettled([...this.chains.values()]);
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = undefined;
+    if (this.persistTimer || this.persistDirty) {
       await this.persist();
+    } else {
+      await this.persisting;
     }
   }
 
@@ -255,6 +257,7 @@ export class TranscriptCacheService {
       clearTimeout(this.persistTimer);
       this.persistTimer = undefined;
     }
+    this.persistDirty = false;
     await Promise.allSettled([...this.chains.values()]);
     this.index = { version: 1, entries: {} };
     const names = await readdir(this.root).catch(() => [] as string[]);
@@ -286,13 +289,16 @@ export class TranscriptCacheService {
     if (
       existing &&
       sameRevision &&
-      messages.length === existing.messages.length &&
+      sameMessages(existing.messages, messages) &&
       complete === existing.complete &&
       (existing.title ?? "") === (session.title ?? "") &&
       (existing.project ?? "") === (session.project ?? "")
     ) {
       // Nothing new: keep the stored copy and refresh its use time.
-      if (entry) entry.lastUsedAt = this.now();
+      if (entry) {
+        entry.lastUsedAt = this.now();
+        this.schedulePersist();
+      }
       return;
     }
 
@@ -321,7 +327,7 @@ export class TranscriptCacheService {
       complete,
     };
     await this.enforceLimits();
-    await this.persist();
+    this.schedulePersist();
     await this.search?.update(stored);
   }
 
@@ -392,14 +398,14 @@ export class TranscriptCacheService {
       entry.bytes = bytes;
       entry.messageCount = stored.messages.length;
     }
-    await this.persist();
+    this.schedulePersist();
     await this.search?.update(stored);
   }
 
   private async remove(ref: string): Promise<void> {
     delete this.index.entries[ref];
     await unlink(this.pathFor(ref)).catch(() => undefined);
-    await this.persist();
+    this.schedulePersist();
     await this.search?.remove(ref);
   }
 
@@ -452,22 +458,34 @@ export class TranscriptCacheService {
   }
 
   private schedulePersist(): void {
-    if (this.persistTimer) return;
-    this.persistTimer = setTimeout(() => {
+    this.persistDirty = true;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    const timer = setTimeout(() => {
       this.persistTimer = undefined;
+      if (!this.persistDirty) return;
       void this.persist();
     }, PERSIST_DEBOUNCE_MS);
-    this.persistTimer.unref?.();
+    timer.unref?.();
+    this.persistTimer = timer;
   }
 
   private async persist(): Promise<void> {
-    try {
-      await writeJsonAtomic(this.indexPath, this.index);
-    } catch (error) {
-      this.logger.error("Unable to persist the transcript cache index", {
-        error: error instanceof Error ? error.message : String(error),
-      });
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = undefined;
     }
+    this.persistDirty = false;
+    const run = this.persisting.then(async () => {
+      try {
+        await writeJsonAtomic(this.indexPath, this.index);
+      } catch (error) {
+        this.logger.error("Unable to persist the transcript cache index", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+    this.persisting = run;
+    await run;
   }
 
   private get indexPath(): string {
@@ -518,6 +536,26 @@ function mergeMessages(
     if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt;
     return left.id.localeCompare(right.id);
   });
+}
+
+function sameMessages(
+  existing: CachedMessage[],
+  incoming: CachedMessage[],
+): boolean {
+  if (existing.length !== incoming.length) return false;
+  for (let index = 0; index < existing.length; index += 1) {
+    const left = existing[index]!;
+    const right = incoming[index]!;
+    if (
+      left.id !== right.id ||
+      left.role !== right.role ||
+      left.createdAt !== right.createdAt ||
+      left.text !== right.text
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Drops the oldest messages until the whole stored object fits the cap. */

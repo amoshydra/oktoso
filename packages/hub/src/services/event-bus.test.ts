@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryStateStore } from "@amoshydra/oktoso-storage";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { JsonStateStore, MemoryStateStore } from "@amoshydra/oktoso-storage";
 import { EventBus } from "./event-bus";
 import { createLogger } from "../lib/logger";
 
@@ -15,48 +18,77 @@ describe("EventBus", () => {
     await bus.publish("session.updated", { title: "two" }, { sessionRef: "b" });
 
     expect(bus.lastSeq).toBe(2);
+    expect(bus.durableSeq).toBeGreaterThanOrEqual(2);
     expect(bus.replay(0)).toMatchObject({
       gap: false,
       events: [{ seq: 1 }, { seq: 2 }],
     });
     expect(bus.replay(1).events).toHaveLength(1);
-    expect(store.getState().lastSeq).toBe(0);
-    await bus.flush();
-    expect(store.getState().lastSeq).toBe(2);
+    expect(store.getState().lastSeq).toBe(bus.durableSeq);
   });
 
-  it("coalesces sequence persistence instead of rewriting state per event", async () => {
+  it("reserves sequence blocks instead of rewriting state per event", async () => {
     const store = new MemoryStateStore();
     const updates = vi.spyOn(store, "update");
-    const sequenceWrites = vi.spyOn(store, "setLastSeq");
-    const bus = new EventBus(store, logger, { persistMs: 60_000 });
+    const bus = new EventBus(store, logger, { seqBlockSize: 64 });
     await bus.init();
 
     await Promise.all(
-      Array.from({ length: 20 }, () => bus.publish("message.delta", {})),
+      Array.from({ length: 100 }, () => bus.publish("message.delta", {})),
     );
 
-    expect(updates).not.toHaveBeenCalled();
-    expect(sequenceWrites).not.toHaveBeenCalled();
-    await bus.flush();
-    expect(sequenceWrites).toHaveBeenCalledTimes(1);
-    expect(sequenceWrites).toHaveBeenCalledWith(20);
-    expect(store.getState().lastSeq).toBe(20);
+    // 100 events fit in two 64-wide reservations, not 100 full writes.
+    expect(updates).toHaveBeenCalledTimes(2);
+    expect(bus.lastSeq).toBe(100);
+    expect(bus.durableSeq).toBeGreaterThanOrEqual(100);
+    expect(store.getState().lastSeq).toBe(bus.durableSeq);
   });
 
-  it("checkpoints the sequence on the coalesce timer", async () => {
-    vi.useFakeTimers();
-    try {
-      const store = new MemoryStateStore();
-      const bus = new EventBus(store, logger, { persistMs: 1_000 });
-      await bus.init();
+  it("does not reuse sequences across restarts or rollback to older state", async () => {
+    const store = new MemoryStateStore();
+    const first = new EventBus(store, logger, { seqBlockSize: 4 });
+    await first.init();
+    await first.publish("error", {});
+    await first.publish("error", {});
+    await first.publish("error", {});
+    expect(first.lastSeq).toBe(3);
+    expect(store.getState().lastSeq).toBe(4);
 
-      await bus.publish("provider.status", {});
-      expect(store.getState().lastSeq).toBe(0);
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(store.getState().lastSeq).toBe(1);
+    // Simulate a crashed restart: only the durable high-water mark survived.
+    const second = new EventBus(store, logger, { seqBlockSize: 4 });
+    await second.init();
+    expect(second.lastSeq).toBe(4);
+    const next = await second.publish("error", {});
+    expect(next.seq).toBe(5);
+    expect(second.replay(3).gap).toBe(true);
+  });
+
+  it("persists a reservation before issuing events so a crash cannot reuse sequences", async () => {
+    const root = await mkdtemp(join(tmpdir(), "oktoso-event-bus-"));
+    try {
+      const filePath = join(root, "state.json");
+      const firstStore = await JsonStateStore.open({ filePath });
+      const first = new EventBus(firstStore, logger, { seqBlockSize: 4 });
+      await first.init();
+      expect((await first.publish("error", {})).seq).toBe(1);
+      await firstStore.close();
+
+      const persisted = JSON.parse(
+        await readFile(filePath, "utf8"),
+      ) as { lastSeq: number };
+      expect(persisted.lastSeq).toBe(4);
+
+      const restartedStore = await JsonStateStore.open({ filePath });
+      const restarted = new EventBus(restartedStore, logger, {
+        seqBlockSize: 4,
+      });
+      await restarted.init();
+      expect(restarted.lastSeq).toBe(4);
+      expect((await restarted.publish("error", {})).seq).toBe(5);
+      expect(restarted.replay(1).gap).toBe(true);
+      await restartedStore.close();
     } finally {
-      vi.useRealTimers();
+      await rm(root, { recursive: true, force: true });
     }
   });
 
@@ -75,16 +107,17 @@ describe("EventBus", () => {
 
   it("preserves the sequence across bus restarts", async () => {
     const store = new MemoryStateStore();
-    const first = new EventBus(store, logger);
+    const first = new EventBus(store, logger, { seqBlockSize: 16 });
     await first.init();
     await first.publish("session.read", {});
     await first.flush();
+    const firstSeq = first.lastSeq;
 
-    const second = new EventBus(store, logger);
+    const second = new EventBus(store, logger, { seqBlockSize: 16 });
     await second.init();
-    expect(second.lastSeq).toBe(1);
+    expect(second.lastSeq).toBeGreaterThanOrEqual(firstSeq);
     const event = await second.publish("session.read", {});
-    expect(event.seq).toBe(2);
+    expect(event.seq).toBeGreaterThan(firstSeq);
     await second.flush();
   });
 

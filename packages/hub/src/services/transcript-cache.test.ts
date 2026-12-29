@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Message, MessagePage, Session } from "@amoshydra/oktoso-contracts";
 import { MemoryStateStore } from "@amoshydra/oktoso-storage";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLogger } from "../lib/logger";
 import { TranscriptCacheService } from "./transcript-cache";
 
@@ -446,6 +446,42 @@ describe("TranscriptCacheService", () => {
     expect(after.entries["test:fresh"]?.lastUsedAt).toBe(
       before.entries["test:fresh"]?.lastUsedAt,
     );
+  });
+
+  it("coalesces index writes instead of rewriting per transcript", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, directory } = await setup({ enabled: true });
+      const indexPath = join(directory, "index.json");
+      const before = JSON.parse(await readFile(indexPath, "utf8")) as {
+        entries: Record<string, unknown>;
+      };
+
+      await service.record(
+        session({ ref: "test:ses_a", nativeID: "ses_a" }),
+        page([message("m1", 1)]),
+      );
+      await service.record(
+        session({ ref: "test:ses_b", nativeID: "ses_b" }),
+        page([message("m2", 2)]),
+      );
+
+      const pending = JSON.parse(await readFile(indexPath, "utf8")) as {
+        entries: Record<string, unknown>;
+      };
+      expect(pending.entries).toEqual(before.entries);
+
+      await service.whenIdle();
+      const flushed = JSON.parse(await readFile(indexPath, "utf8")) as {
+        entries: Record<string, unknown>;
+      };
+      expect(Object.keys(flushed.entries).sort()).toEqual([
+        "test:ses_a",
+        "test:ses_b",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports the bytes it actually writes", async () => {

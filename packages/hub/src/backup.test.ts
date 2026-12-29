@@ -44,6 +44,36 @@ function sha256(value: string): string {
 }
 
 describe("createBackup", () => {
+  it("includes the draft sidecar in backups and restores", async () => {
+    const base = await root();
+    const dataDir = join(base, "data");
+    await mkdir(dataDir, { recursive: true, mode: 0o700 });
+    await writeFile(join(dataDir, "state.json"), '{"schemaVersion":1}\n', {
+      mode: 0o600,
+    });
+    await writeFile(
+      join(dataDir, "drafts.json"),
+      '{"a:1":{"text":"keep me","updatedAt":1}}\n',
+      { mode: 0o600 },
+    );
+    const out = join(base, "snapshot");
+    const manifest = await createBackup({
+      dataDir,
+      outDir: out,
+      version: "0.2.1",
+    });
+    expect(manifest.files.map((file) => file.path).sort()).toEqual([
+      "drafts.json",
+      "state.json",
+    ]);
+
+    const target = join(base, "restored");
+    await restoreBackup({ fromDir: out, dataDir: target });
+    expect(await readFile(join(target, "drafts.json"), "utf8")).toContain(
+      "keep me",
+    );
+  });
+
   it("copies state and transcripts, skipping uploads and temp files", async () => {
     const base = await root();
     const dataDir = join(base, "data");

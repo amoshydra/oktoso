@@ -1029,6 +1029,7 @@ async function main(): Promise<void> {
     let server: ReturnType<typeof serve> | undefined;
     let attentionRefreshTimer: ReturnType<typeof setInterval> | undefined;
     let healthCheckTimer: ReturnType<typeof setInterval> | undefined;
+    let localDataPruneTimer: ReturnType<typeof setInterval> | undefined;
     let shuttingDown = false;
 
     const shutdown = async (signal: string): Promise<void> => {
@@ -1038,6 +1039,7 @@ async function main(): Promise<void> {
       logger.info("shutting down", { signal });
       if (attentionRefreshTimer) clearInterval(attentionRefreshTimer);
       if (healthCheckTimer) clearInterval(healthCheckTimer);
+      if (localDataPruneTimer) clearInterval(localDataPruneTimer);
       searchBackfill.stop();
       notifications.stop();
       automation.stop();
@@ -1046,6 +1048,16 @@ async function main(): Promise<void> {
       server?.close();
       await eventBus.flush().catch((error) => {
         logger.warn("event sequence flush failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+      await transcripts.whenIdle().catch((error) => {
+        logger.warn("transcript cache flush failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+      await searchIndex.whenIdle().catch((error) => {
+        logger.warn("search index flush failed", {
           error: error instanceof Error ? error.message : String(error),
         });
       });
@@ -1218,6 +1230,15 @@ async function main(): Promise<void> {
         });
       });
     }, 15_000);
+
+    localDataPruneTimer = setInterval(() => {
+      void localData.prune().catch((error) => {
+        logger.warn("background local data prune failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }, 60 * 60 * 1_000);
+    localDataPruneTimer.unref?.();
 
     if (config.healthCheckIntervalMs > 0) {
       healthCheckTimer = setInterval(() => {

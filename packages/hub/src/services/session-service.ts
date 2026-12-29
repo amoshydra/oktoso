@@ -2113,15 +2113,18 @@ export class SessionService {
     const readAt = this.now();
     const updatedAt = session?.updatedAt ?? readAt;
     if (this.store) {
-      await this.store.update((state) => {
-        // A slow read call must not replace a newer marker with the older
-        // snapshot it captured before the provider answered. The app may
-        // re-read the session after a run settles while an earlier mark-read
-        // request is still in flight.
-        const current = state.readMarkers[ref];
-        if (current && current.updatedAt > updatedAt) return;
-        state.readMarkers[ref] = { readAt, updatedAt };
-      });
+      const current = this.store.getState().readMarkers[ref];
+      if (!current || current.updatedAt < updatedAt) {
+        await this.store.update((state) => {
+          // A slow read call must not replace a newer marker with the older
+          // snapshot it captured before the provider answered. The app may
+          // re-read the session after a run settles while an earlier mark-read
+          // request is still in flight.
+          const latest = state.readMarkers[ref];
+          if (latest && latest.updatedAt > updatedAt) return;
+          state.readMarkers[ref] = { readAt, updatedAt };
+        });
+      }
     }
     if (session) this.sessions.set(ref, { ...session, unread: false });
   }

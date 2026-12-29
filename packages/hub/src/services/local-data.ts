@@ -61,17 +61,24 @@ export class LocalDataService {
       await this.options.feedback.clear();
       return this.view();
     }
+    if (store === "drafts") {
+      await this.options.store.updateDrafts((drafts) => {
+        for (const key of Object.keys(drafts)) delete drafts[key];
+      });
+      return this.view();
+    }
     await this.options.store.update((state) => {
-      if (store === "drafts") state.drafts = {};
-      else state.readMarkers = {};
+      state.readMarkers = {};
     });
     return this.view();
   }
 
   /** Clears every local store, including the cache and its search index. */
   async clearAll(): Promise<LocalDataView> {
+    await this.options.store.updateDrafts((drafts) => {
+      for (const key of Object.keys(drafts)) delete drafts[key];
+    });
     await this.options.store.update((state) => {
-      state.drafts = {};
       state.readMarkers = {};
       state.sessionArchives = {};
     });
@@ -86,21 +93,32 @@ export class LocalDataService {
       this.options.store.getState().localRetention;
     const now = this.now();
 
-    if (draftsDays > 0 || markersDays > 0) {
-      await this.options.store.update((state) => {
-        if (draftsDays > 0) {
-          for (const [ref, draft] of Object.entries(state.drafts)) {
-            if (draft.updatedAt < now - draftsDays * DAY_MS) delete state.drafts[ref];
+    if (draftsDays > 0) {
+      const cutoff = now - draftsDays * DAY_MS;
+      const expired = Object.values(this.options.store.getState().drafts).some(
+        (draft) => draft.updatedAt < cutoff,
+      );
+      if (expired) {
+        await this.options.store.updateDrafts((drafts) => {
+          for (const [ref, draft] of Object.entries(drafts)) {
+            if (draft.updatedAt < cutoff) delete drafts[ref];
           }
-        }
-        if (markersDays > 0) {
+        });
+      }
+    }
+
+    if (markersDays > 0) {
+      const cutoff = now - markersDays * DAY_MS;
+      const expired = Object.values(this.options.store.getState().readMarkers).some(
+        (marker) => marker.readAt < cutoff,
+      );
+      if (expired) {
+        await this.options.store.update((state) => {
           for (const [ref, marker] of Object.entries(state.readMarkers)) {
-            if (marker.readAt < now - markersDays * DAY_MS) {
-              delete state.readMarkers[ref];
-            }
+            if (marker.readAt < cutoff) delete state.readMarkers[ref];
           }
-        }
-      });
+        });
+      }
     }
 
     if (feedbackDays > 0) {

@@ -875,6 +875,39 @@ describe("SessionService read markers", () => {  it("keeps a session read across
     expect((await sessions.list({})).data[0]?.unread).toBe(true);
   });
 
+  it("skips a full state write when the read marker already covers the revision", async () => {
+    const session: Session = {
+      ref: "test:ses_repeat_read",
+      providerID: "test",
+      nativeID: "ses_repeat_read",
+      title: "Repeat read",
+      status: "idle",
+      unread: true,
+      updatedAt: 100,
+      createdAt: 50,
+    };
+    const adapter = {
+      id: "test",
+      listSessions: async () => ({
+        data: [{ ...session }],
+        cursor: { next: null, previous: null },
+      }),
+      getSession: async () => ({ ...session }),
+      markRead: async () => undefined,
+    } as unknown as ProviderAdapter;
+    const store = new MemoryStateStore();
+    const sessions = new SessionService(makeRegistry([adapter]), logger, {
+      store,
+      ttlMs: 60_000,
+    });
+
+    await sessions.refresh();
+    await sessions.markRead(session.ref);
+    const updates = vi.spyOn(store, "update");
+    await sessions.markRead(session.ref);
+    expect(updates).not.toHaveBeenCalled();
+  });
+
   it("does not lower a read marker when an older snapshot finishes later", async () => {
     const session: Session = {
       ref: "test:ses_slow_read",

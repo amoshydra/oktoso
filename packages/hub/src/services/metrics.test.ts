@@ -89,6 +89,7 @@ async function metrics(): Promise<string> {
     } as unknown as SessionService,
     eventBus: {
       lastSeq: 7,
+      durableSeq: 9,
       bufferLength: 3,
       subscriberCount: 2,
     } as unknown as EventBus,
@@ -108,8 +109,14 @@ describe("renderMetrics", () => {
     expect(text).toContain('oktoso_provider_up{provider="we\\"ird",type="openwebui"} 0');
     expect(text).toContain("oktoso_sessions_cached 2");
     expect(text).toContain("oktoso_event_seq 7");
+    expect(text).toContain("oktoso_event_seq_durable 9");
     expect(text).toContain("oktoso_event_buffer 3");
     expect(text).toContain("oktoso_sse_clients 2");
+    expect(text).toContain("oktoso_state_updates_total 1");
+    expect(text).toContain("oktoso_state_write_bytes_total 0");
+    expect(text).toContain("oktoso_state_last_write_bytes 0");
+    expect(text).toContain("oktoso_state_draft_updates_total 0");
+    expect(text).toContain("oktoso_state_draft_write_bytes_total 0");
     expect(text).toContain('oktoso_notification_deliveries_recent{status="sent"} 1');
     expect(text).toContain('oktoso_notification_deliveries_recent{status="failed"} 1');
     expect(text).toContain('oktoso_automation_runs_recent{decision="acted"} 1');

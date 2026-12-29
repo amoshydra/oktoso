@@ -105,6 +105,10 @@ export const zHandoffScan = z.object({
   at: z.number().int().nonnegative(),
 });
 
+export const zDrafts = z.record(z.string(), zDraftState);
+
+export type DraftsState = z.infer<typeof zDrafts>;
+
 export const zHubState = z.object({
   schemaVersion: z.literal(1),
   lastSeq: z.number().int().nonnegative(),
@@ -113,7 +117,7 @@ export const zHubState = z.object({
   /** Hub-owned session archive: hidden from lists, provider session intact. */
   sessionArchives: z.record(z.string(), zSessionArchive).default({}),
   attention: z.record(z.string(), zAttentionState),
-  drafts: z.record(z.string(), zDraftState),
+  drafts: zDrafts,
   idempotency: z.record(z.string(), zIdempotencyState),
   settings: zAssistantConfig.default(DEFAULT_ASSISTANT_CONFIG),
   notificationSubscriptions: z
@@ -196,15 +200,29 @@ export function createInitialState(): HubState {
   };
 }
 
+export interface StateStoreStats {
+  /** Successful full state document rewrites. */
+  updates: number;
+  /** UTF-8 bytes written by those full state rewrites. */
+  writeBytes: number;
+  /** Size of the most recent full state document write. */
+  lastWriteBytes: number;
+  /** Successful draft sidecar rewrites. */
+  draftUpdates: number;
+  draftWriteBytes: number;
+}
+
 export interface StateStore {
   readonly kind: "memory" | "json";
   getState(): HubState;
   update(mutator: (state: HubState) => void | Promise<void>): Promise<HubState>;
   /**
-   * Advance the durable event sequence without a full state rewrite. Event
-   * streams can emit many deltas per second; only the monotonic cursor needs
-   * to survive a restart, and a missed tail is safe because clients resync.
+   * Update drafts in their own small namespace. Typing pauses must not
+   * clone, validate, and rewrite the whole state document.
    */
-  setLastSeq(seq: number): Promise<void>;
+  updateDrafts(
+    mutator: (drafts: DraftsState) => void | Promise<void>,
+  ): Promise<DraftsState>;
+  stats(): StateStoreStats;
   close(): Promise<void>;
 }

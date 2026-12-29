@@ -26,17 +26,21 @@ export class DraftService {
   }
 
   async save(ref: string, text: string): Promise<Draft> {
+    const existing = this.store.getState().drafts[ref];
+    if (existing && existing.text === text) {
+      return { sessionRef: ref, text, updatedAt: existing.updatedAt };
+    }
     const updatedAt = this.now();
-    await this.store.update((state) => {
-      state.drafts[ref] = { text, updatedAt };
+    await this.store.updateDrafts((drafts) => {
+      drafts[ref] = { text, updatedAt };
     });
     return { sessionRef: ref, text, updatedAt };
   }
 
   async delete(ref: string): Promise<void> {
     if (!this.store.getState().drafts[ref]) return;
-    await this.store.update((state) => {
-      delete state.drafts[ref];
+    await this.store.updateDrafts((drafts) => {
+      delete drafts[ref];
     });
   }
 }

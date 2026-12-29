@@ -12,6 +12,8 @@ const SNIPPET_WINDOW = 160;
 /** Compact once the delta layer outgrows this share of the sealed index. */
 const DELTA_COMPACT_RATIO = 0.2;
 const DELTA_COMPACT_FLOOR = 64;
+/** Trailing debounce: bursts of session revisions cost one snapshot, not many. */
+const PERSIST_DEBOUNCE_MS = 30_000;
 
 const FIELD_BODY = 1;
 const FIELD_TITLE = 2;
@@ -137,6 +139,7 @@ export class SearchIndexService {
   private sealed = true;
   private ready = false;
   private persistTimer?: NodeJS.Timeout;
+  private persistDirty = false;
   /** Bumped by clear(); an in-flight write from an older epoch must not land. */
   private epoch = 0;
   /** Snapshot counter, written into every file so a torn set is rejected. */
@@ -225,6 +228,7 @@ export class SearchIndexService {
       clearTimeout(this.persistTimer);
       this.persistTimer = undefined;
     }
+    this.persistDirty = false;
     await this.writing.catch(() => undefined);
     this.terms = [];
     this.termToID.clear();
@@ -369,10 +373,10 @@ export class SearchIndexService {
   }
 
   async whenIdle(): Promise<void> {
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = undefined;
+    if (this.persistTimer || this.persistDirty) {
       await this.persist();
+    } else {
+      await this.writing;
     }
   }
 
@@ -845,15 +849,23 @@ export class SearchIndexService {
   // --- persistence ---
 
   private schedulePersist(): void {
-    if (this.persistTimer) return;
-    this.persistTimer = setTimeout(() => {
+    this.persistDirty = true;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    const timer = setTimeout(() => {
       this.persistTimer = undefined;
+      if (!this.persistDirty) return;
       void this.persist();
-    }, 1_000);
-    this.persistTimer.unref?.();
+    }, PERSIST_DEBOUNCE_MS);
+    timer.unref?.();
+    this.persistTimer = timer;
   }
 
   private async persist(): Promise<void> {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = undefined;
+    }
+    this.persistDirty = false;
     const run = this.writing.then(() => this.writeSnapshot());
     this.writing = run.catch(() => undefined);
     await run;

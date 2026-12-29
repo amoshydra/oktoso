@@ -30,6 +30,10 @@ describe("JsonStateStore", () => {
         updatedAt: 10,
       };
     });
+    const stats = store.stats();
+    expect(stats.updates).toBe(1);
+    expect(stats.writeBytes).toBeGreaterThan(0);
+    expect(stats.lastWriteBytes).toBe(stats.writeBytes);
     await store.close();
 
     const reopened = await JsonStateStore.open({ filePath });
@@ -64,27 +68,92 @@ describe("JsonStateStore", () => {
     await store.close();
   });
 
-  it("checkpoints the event sequence without rewriting state.json", async () => {
+  it("keeps drafts in a sidecar without rewriting state.json per save", async () => {
     const root = await tempRoot();
     const filePath = join(root, "state.json");
+    const draftsPath = join(root, "drafts.json");
     const store = await JsonStateStore.open({ filePath });
-    await store.update((state) => {
-      state.readMarkers["s1"] = { readAt: 1, updatedAt: 1 };
-    });
     const before = await readFile(filePath, "utf8");
 
-    await store.setLastSeq(42);
+    await store.updateDrafts((drafts) => {
+      drafts["a:1"] = { text: "first draft", updatedAt: 1 };
+    });
+    await store.updateDrafts((drafts) => {
+      drafts["a:1"] = { text: "second draft", updatedAt: 2 };
+    });
 
-    expect(store.getState().lastSeq).toBe(42);
     expect(await readFile(filePath, "utf8")).toBe(before);
-    const seqFile = `${filePath}.seq`;
-    expect((await stat(seqFile)).mode & 0o777).toBe(0o600);
+    expect(store.getState().drafts["a:1"]?.text).toBe("second draft");
+    expect(JSON.parse(await readFile(draftsPath, "utf8"))).toMatchObject({
+      "a:1": { text: "second draft", updatedAt: 2 },
+    });
+    expect((await stat(draftsPath)).mode & 0o777).toBe(0o600);
+    expect(store.stats().draftUpdates).toBe(2);
+    expect(store.stats().updates).toBe(0);
+
+    // A normal update still excludes draft text from state.json.
+    await store.update((state) => {
+      state.readMarkers["a:1"] = { readAt: 3, updatedAt: 3 };
+    });
+    const onDisk = JSON.parse(await readFile(filePath, "utf8")) as {
+      drafts: Record<string, unknown>;
+    };
+    expect(onDisk.drafts).toEqual({});
+    expect(await store.update((state) => {
+      state.readMarkers["a:1"]!.readAt = 4;
+    }).then(() => store.getState().drafts["a:1"]?.text)).toBe("second draft");
     await store.close();
 
     const reopened = await JsonStateStore.open({ filePath });
-    expect(reopened.getState().lastSeq).toBe(42);
-    expect(reopened.getState().readMarkers["s1"]?.readAt).toBe(1);
+    expect(reopened.getState().drafts["a:1"]?.text).toBe("second draft");
+    expect(reopened.getState().readMarkers["a:1"]?.readAt).toBe(4);
     await reopened.close();
+  });
+
+  it("skips a draft write when the draft text did not change", async () => {
+    const store = await JsonStateStore.open({
+      filePath: join(await tempRoot(), "state.json"),
+    });
+    await store.updateDrafts((drafts) => {
+      drafts["a:1"] = { text: "same", updatedAt: 1 };
+    });
+    const before = store.stats().draftUpdates;
+    await store.updateDrafts((drafts) => {
+      drafts["a:1"] = { text: "same", updatedAt: 1 };
+    });
+    expect(store.stats().draftUpdates).toBe(before);
+    await store.close();
+  });
+
+  it("migrates legacy drafts and sequence checkpoint into sidecars", async () => {
+    const root = await tempRoot();
+    const filePath = join(root, "state.json");
+    await writeFile(
+      filePath,
+      JSON.stringify({
+        lastSeq: 3,
+        readMarkers: {},
+        drafts: { "a:1": { text: "legacy draft", updatedAt: 1 } },
+      }),
+      "utf8",
+    );
+    await writeFile(`${filePath}.seq`, "10\n", "utf8");
+
+    const store = await JsonStateStore.open({ filePath });
+    expect(store.getState().lastSeq).toBe(10);
+    expect(store.getState().drafts["a:1"]?.text).toBe("legacy draft");
+    const draftsDisk = JSON.parse(
+      await readFile(join(root, "drafts.json"), "utf8"),
+    ) as Record<string, { text: string }>;
+    expect(draftsDisk["a:1"]?.text).toBe("legacy draft");
+    const stateDisk = JSON.parse(await readFile(filePath, "utf8")) as {
+      drafts: Record<string, unknown>;
+      lastSeq: number;
+    };
+    expect(stateDisk.drafts).toEqual({});
+    expect(stateDisk.lastSeq).toBe(10);
+    await expect(stat(`${filePath}.seq`)).rejects.toThrow();
+    await store.close();
   });
 
   it("ignores a malformed sequence checkpoint and keeps state.json", async () => {

@@ -69,6 +69,10 @@ export function renderMetrics(sources: MetricsSources): string {
   emit("# TYPE oktoso_event_seq gauge");
   emit(`oktoso_event_seq ${sources.eventBus.lastSeq}`);
 
+  emit("# HELP oktoso_event_seq_durable Durable event sequence high-water mark.");
+  emit("# TYPE oktoso_event_seq_durable gauge");
+  emit(`oktoso_event_seq_durable ${sources.eventBus.durableSeq}`);
+
   emit("# HELP oktoso_event_buffer Events retained for replay.");
   emit("# TYPE oktoso_event_buffer gauge");
   emit(`oktoso_event_buffer ${sources.eventBus.bufferLength}`);
@@ -76,6 +80,27 @@ export function renderMetrics(sources: MetricsSources): string {
   emit("# HELP oktoso_sse_clients Connected event-stream subscribers.");
   emit("# TYPE oktoso_sse_clients gauge");
   emit(`oktoso_sse_clients ${sources.eventBus.subscriberCount}`);
+
+  const storeStats = sources.store.stats();
+  emit("# HELP oktoso_state_updates_total Full hub-state rewrites completed by this process.");
+  emit("# TYPE oktoso_state_updates_total counter");
+  emit(`oktoso_state_updates_total ${storeStats.updates}`);
+
+  emit("# HELP oktoso_state_write_bytes_total Bytes written by full hub-state rewrites.");
+  emit("# TYPE oktoso_state_write_bytes_total counter");
+  emit(`oktoso_state_write_bytes_total ${storeStats.writeBytes}`);
+
+  emit("# HELP oktoso_state_last_write_bytes Size of the latest full hub-state write.");
+  emit("# TYPE oktoso_state_last_write_bytes gauge");
+  emit(`oktoso_state_last_write_bytes ${storeStats.lastWriteBytes}`);
+
+  emit("# HELP oktoso_state_draft_updates_total Draft sidecar rewrites completed by this process.");
+  emit("# TYPE oktoso_state_draft_updates_total counter");
+  emit(`oktoso_state_draft_updates_total ${storeStats.draftUpdates}`);
+
+  emit("# HELP oktoso_state_draft_write_bytes_total Bytes written by draft sidecar rewrites.");
+  emit("# TYPE oktoso_state_draft_write_bytes_total counter");
+  emit(`oktoso_state_draft_write_bytes_total ${storeStats.draftWriteBytes}`);
 
   emit("# HELP oktoso_notification_deliveries_recent Delivery outcomes in the bounded log.");
   emit("# TYPE oktoso_notification_deliveries_recent gauge");

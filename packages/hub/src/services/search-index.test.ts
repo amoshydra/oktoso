@@ -396,6 +396,47 @@ describe("SearchIndexService", () => {
     expect(reloaded.search("alpha")).toEqual([]);
   });
 
+  it("debounces full snapshots while sessions change rapidly", async () => {
+    const directory = await root();
+    const index = new SearchIndexService({ root: directory, logger });
+    await index.init([]);
+    const metaPath = join(directory, "meta.json");
+    const initial = JSON.parse(await readFile(metaPath, "utf8")) as {
+      generation: number;
+    };
+
+    await index.update(
+      transcript({
+        ref: "a:1",
+        title: "Alpha",
+        updatedAt: 1,
+        messages: [message("m1", "gamma body")],
+      }),
+    );
+    await index.update(
+      transcript({
+        ref: "b:2",
+        title: "Beta",
+        updatedAt: 1,
+        messages: [message("m2", "beta body")],
+      }),
+    );
+
+    const pending = JSON.parse(await readFile(metaPath, "utf8")) as {
+      generation: number;
+    };
+    expect(pending.generation).toBe(initial.generation);
+
+    await index.whenIdle();
+    const flushed = JSON.parse(await readFile(metaPath, "utf8")) as {
+      generation: number;
+      sessions: unknown[];
+    };
+    expect(flushed.generation).toBe(initial.generation + 1);
+    expect(flushed.sessions).toHaveLength(2);
+    expect(index.search("gamma")).toHaveLength(1);
+  });
+
   it("leaves nothing when cleared while a write is pending", async () => {
     const directory = await root();
     const index = new SearchIndexService({ root: directory, logger });
