@@ -200,5 +200,11 @@ export interface StateStore {
   readonly kind: "memory" | "json";
   getState(): HubState;
   update(mutator: (state: HubState) => void | Promise<void>): Promise<HubState>;
+  /**
+   * Advance the durable event sequence without a full state rewrite. Event
+   * streams can emit many deltas per second; only the monotonic cursor needs
+   * to survive a restart, and a missed tail is safe because clients resync.
+   */
+  setLastSeq(seq: number): Promise<void>;
   close(): Promise<void>;
 }

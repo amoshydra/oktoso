@@ -141,9 +141,10 @@ oktoso restore --from ./oktoso-backup --force
 
 - A backup is a directory with `manifest.json` plus a `data/` copy. Every file
   is hashed; restore refuses a snapshot whose bytes do not match.
-- Included: hub state (`state.json`) with drafts, read markers, automation
-  approvals and allowed shapes; notification subscriptions and VAPID keys;
-  transcripts and the search index; reply feedback.
+- Included: hub state (`state.json` and its event-sequence checkpoint
+  `state.json.seq`) with drafts, read markers, automation approvals and allowed
+  shapes; notification subscriptions and VAPID keys; transcripts and the search
+  index; reply feedback.
 - The manifest records the data directory's name, not its absolute path, so a
   snapshot does not leak the operator's home layout.
 - Symlinks and special files are refused rather than silently skipped; a

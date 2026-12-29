@@ -36,6 +36,20 @@ export class MemoryStateStore implements StateStore {
     return result;
   }
 
+  async setLastSeq(seq: number): Promise<void> {
+    if (!Number.isInteger(seq) || seq < 0) {
+      throw new RangeError("lastSeq must be a non-negative integer");
+    }
+    const next = this.queue.then(() => {
+      this.state.lastSeq = Math.max(this.state.lastSeq, seq);
+    });
+    this.queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    await next;
+  }
+
   async close(): Promise<void> {
     await this.queue;
   }

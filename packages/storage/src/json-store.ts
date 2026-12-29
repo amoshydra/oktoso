@@ -16,6 +16,7 @@ export interface JsonStateStoreOptions {
 export class JsonStateStore implements StateStore {
   readonly kind = "json";
   private state: HubState;
+  private readonly seqFilePath: string;
   private queue: Promise<void> = Promise.resolve();
 
   private constructor(
@@ -24,6 +25,7 @@ export class JsonStateStore implements StateStore {
     state: HubState,
   ) {
     this.state = state;
+    this.seqFilePath = `${filePath}.seq`;
   }
 
   static async open(options: JsonStateStoreOptions): Promise<JsonStateStore> {
@@ -44,6 +46,11 @@ export class JsonStateStore implements StateStore {
       }
       state = createInitialState();
       await writeJsonAtomic(options.filePath, state, mode);
+    }
+
+    const persistedSeq = await readPersistedSeq(`${options.filePath}.seq`);
+    if (persistedSeq !== undefined && persistedSeq > state.lastSeq) {
+      state.lastSeq = persistedSeq;
     }
 
     return new JsonStateStore(options.filePath, mode, state);
@@ -73,9 +80,47 @@ export class JsonStateStore implements StateStore {
     return result;
   }
 
+  async setLastSeq(seq: number): Promise<void> {
+    if (!Number.isInteger(seq) || seq < 0) {
+      throw new RangeError("lastSeq must be a non-negative integer");
+    }
+    const next = this.queue.then(async () => {
+      if (seq <= this.state.lastSeq) return;
+      // Streaming can advance the event sequence many times a second. A tiny
+      // checkpoint avoids cloning, validating, and rewriting the whole state
+      // document for every delta. The next normal update still folds the
+      // sequence into state.json.
+      await writeJsonAtomic(this.seqFilePath, seq, this.mode);
+      this.state.lastSeq = seq;
+    });
+    this.queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    await next;
+  }
+
   async close(): Promise<void> {
     await this.queue;
   }
+}
+
+async function readPersistedSeq(filePath: string): Promise<number | undefined> {
+  try {
+    const raw = await readFile(filePath, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      typeof parsed === "number" &&
+      Number.isInteger(parsed) &&
+      parsed >= 0
+    ) {
+      return parsed;
+    }
+  } catch {
+    // A missing or damaged checkpoint only costs a resync after restart; it
+    // must not block the hub from opening its main state.
+  }
+  return undefined;
 }
 
 function migrate(raw: unknown): HubState {

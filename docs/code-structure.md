@@ -560,6 +560,9 @@ JSON implementation:
 - Load and validate on startup.
 - Store with `0600`; data directory with `0700`.
 - Keep a schema version and explicit migrations.
+- Checkpoint the event sequence separately (`state.json.seq`) and coalesce
+  checkpoints in `EventBus`, so streamed deltas do not rewrite the full state
+  document on every event. The next regular state write folds the sequence in.
 - Use `MemoryStateStore` in tests.
 
 SQLite is an optional adapter behind the same interface when `node:sqlite` is available. Do not add a native SQLite dependency.

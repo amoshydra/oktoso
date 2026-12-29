@@ -1044,6 +1044,11 @@ async function main(): Promise<void> {
       providerEvents?.stop();
       unsubscribeUi();
       server?.close();
+      await eventBus.flush().catch((error) => {
+        logger.warn("event sequence flush failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       await store.close();
       await logFile?.close();
       process.exit(0);

@@ -64,6 +64,44 @@ describe("JsonStateStore", () => {
     await store.close();
   });
 
+  it("checkpoints the event sequence without rewriting state.json", async () => {
+    const root = await tempRoot();
+    const filePath = join(root, "state.json");
+    const store = await JsonStateStore.open({ filePath });
+    await store.update((state) => {
+      state.readMarkers["s1"] = { readAt: 1, updatedAt: 1 };
+    });
+    const before = await readFile(filePath, "utf8");
+
+    await store.setLastSeq(42);
+
+    expect(store.getState().lastSeq).toBe(42);
+    expect(await readFile(filePath, "utf8")).toBe(before);
+    const seqFile = `${filePath}.seq`;
+    expect((await stat(seqFile)).mode & 0o777).toBe(0o600);
+    await store.close();
+
+    const reopened = await JsonStateStore.open({ filePath });
+    expect(reopened.getState().lastSeq).toBe(42);
+    expect(reopened.getState().readMarkers["s1"]?.readAt).toBe(1);
+    await reopened.close();
+  });
+
+  it("ignores a malformed sequence checkpoint and keeps state.json", async () => {
+    const root = await tempRoot();
+    const filePath = join(root, "state.json");
+    await writeFile(
+      filePath,
+      JSON.stringify({ lastSeq: 3, readMarkers: {} }),
+      "utf8",
+    );
+    await writeFile(`${filePath}.seq`, "{not json", "utf8");
+
+    const store = await JsonStateStore.open({ filePath });
+    expect(store.getState().lastSeq).toBe(3);
+    await store.close();
+  });
+
   it("refuses unsupported schema versions", async () => {
     const root = await tempRoot();
     const filePath = join(root, "state.json");
