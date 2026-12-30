@@ -32,6 +32,7 @@ import {
   zDraftInput,
   zDraftResponse,
   zError,
+  zFileResolution,
   zHealth,
   zHubEvent,
   zInboxDeliveryInput,
@@ -144,6 +145,7 @@ extendZodWithOpenApi(z);
 const registry = new OpenAPIRegistry();
 
 const ErrorSchema = registry.register("Error", zError);
+const FileResolutionSchema = registry.register("FileResolution", zFileResolution);
 const CursorSchema = registry.register("Cursor", zCursor);
 const HealthSchema = registry.register("Health", zHealth);
 const AuthKindSchema = registry.register("AuthKind", zAuthKind);
@@ -1325,6 +1327,40 @@ registry.registerPath({
     },
     404: errorResponse("Session not found"),
     501: errorResponse("Provider does not expose files"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/sessions/{ref}/files/resolve",
+  tags: ["sessions"],
+  summary: "Resolve a short session file mention",
+  description:
+    "Resolves a relative filename or trailing path against recorded write/edit/read artifacts and provider file search. Exact paths win; a unique basename/suffix match resolves directly; multiple matches return sorted candidates for the picker. Traversal and absolute mentions return not_found.",
+  request: {
+    params,
+    query: z.object({
+      path: z
+        .string()
+        .min(1)
+        .openapi({ description: "Session-relative filename or path mention" }),
+      limit: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .openapi({ description: "Maximum candidates returned" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "File resolution result",
+      content: json(z.object({ data: FileResolutionSchema })),
+    },
+    400: errorResponse("Invalid file resolution query"),
+    404: errorResponse("Session not found"),
+    502: errorResponse("Provider failure"),
   },
 });
 

@@ -3,6 +3,14 @@ import type { Message, MessagePart } from "./messages";
 /** Tools whose input path names a concrete file the session touched. */
 const ARTIFACT_TOOLS = new Set(["write", "edit", "read"]);
 
+export type ArtifactOperation = "read" | "write" | "edit";
+
+export interface ArtifactReference {
+  path: string;
+  operation: ArtifactOperation;
+  at: number;
+}
+
 function pathValue(input: unknown): string | undefined {
   if (!input || typeof input !== "object") return undefined;
   const record = input as Record<string, unknown>;
@@ -76,4 +84,34 @@ export function artifactPathsFromMessages(
     }
   }
   return [...paths];
+}
+
+/**
+ * Absolute artifact paths with the operation and time that last named them.
+ * Used to explain and order candidates when a file mention is ambiguous.
+ */
+export function artifactReferencesFromMessages(
+  messages: readonly Message[],
+  directory: string | undefined,
+): ArtifactReference[] {
+  const references: ArtifactReference[] = [];
+  for (const message of messages) {
+    for (const part of message.parts) {
+      if (part.type !== "tool") continue;
+      const operation = part.name.toLowerCase();
+      if (operation !== "read" && operation !== "write" && operation !== "edit") {
+        continue;
+      }
+      const raw = artifactPathFromToolPart(part);
+      if (!raw) continue;
+      const absolute = resolveArtifactPath(directory, raw);
+      if (!absolute) continue;
+      references.push({
+        path: absolute,
+        operation,
+        at: part.completedAt ?? part.startedAt ?? message.createdAt,
+      });
+    }
+  }
+  return references;
 }

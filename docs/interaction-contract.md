@@ -441,6 +441,21 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   older than the newest 200 cached rows still joins the family. `truncated` is
   true when the scan, ancestor depth, or node count cap stops the walk.
 
+`GET /api/v1/sessions/{ref}/files/resolve?path=`
+
+- Resolves a short relative file mention before the preview reads it. Exact
+  recorded artifact paths and exact provider-relative paths win; a unique
+  basename or trailing-path match resolves directly; multiple matches return
+  sorted candidates with source (`artifact` or `search`) and operation metadata
+  (`read`, `write`, `edit`), capped by `limit` (default 20, max 50, `truncated`
+  when more exist). Recorded tool artifacts preserve the latest operation and
+  timestamp. Providers with `findFiles` (OpenCode `GET /api/fs/find` scoped by
+  `location[directory]`) add files that were never tool artifacts; their
+  relative paths are normalized under the session directory. Absolute mentions,
+  traversal, NUL bytes, and overlong values return `not_found`; resolution does
+  not trust them as paths. The browser falls back to the raw relative path when
+  resolution returns `not_found`.
+
 `GET /api/v1/sessions/{ref}/files?path=`
 
 - Reads a file the session may preview. The scope is the session directory,

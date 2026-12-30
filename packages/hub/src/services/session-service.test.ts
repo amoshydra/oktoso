@@ -416,6 +416,192 @@ describe("SessionService file roots", () => {
   });
 });
 
+describe("SessionService.resolveFile", () => {
+  const session = makeSession({
+    ref: "test:ses_resolve",
+    providerID: "test",
+    title: "Resolve",
+    directory: "/home/me/project",
+  });
+
+  function setup(options: {
+    messages?: {
+      data: Array<{
+        id: string;
+        sessionRef: string;
+        role: "assistant";
+        createdAt: number;
+        parts: Array<Record<string, unknown>>;
+      }>;
+      cursor: { next: null; previous: null };
+    };
+    findFiles?: ReturnType<typeof vi.fn>;
+  } = {}) {
+    const findFiles =
+      options.findFiles ?? vi.fn(async () => [] as string[]);
+    const adapter = {
+      id: "test",
+      capabilities: { files: true },
+      getSession: async () => ({ ...session }),
+      getMessages: async () =>
+        options.messages ?? {
+          data: [],
+          cursor: { next: null, previous: null },
+        },
+      listSessions: async () => ({
+        data: [],
+        cursor: { next: null, previous: null },
+      }),
+      fileRoots: async () => ["/home/me/project"],
+      findFiles,
+    } as unknown as ProviderAdapter;
+    const service = new SessionService(makeRegistry([adapter]), logger);
+    return { service, findFiles };
+  }
+
+  function messageWith(
+    parts: Array<Record<string, unknown>>,
+  ): {
+    data: Array<{
+      id: string;
+      sessionRef: string;
+      role: "assistant";
+      createdAt: number;
+      parts: Array<Record<string, unknown>>;
+    }>;
+    cursor: { next: null; previous: null };
+  } {
+    return {
+      data: [
+        {
+          id: "msg_resolve",
+          sessionRef: session.ref,
+          role: "assistant",
+          createdAt: 1,
+          parts,
+        },
+      ],
+      cursor: { next: null, previous: null },
+    };
+  }
+
+  it("resolves a unique provider search match", async () => {
+    const findFiles = vi.fn(async () => ["src/unique.ts"]);
+    const { service } = setup({ findFiles });
+
+    await expect(service.resolveFile(session.ref, "unique.ts")).resolves.toEqual({
+      status: "resolved",
+      path: "src/unique.ts",
+      source: "search",
+    });
+    expect(findFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ref: session.ref,
+        directory: "/home/me/project",
+        query: "unique.ts",
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("prefers an exact relative path over other matches", async () => {
+    const findFiles = vi.fn(async () => ["auth.ts", "src/auth.ts"]);
+    const { service } = setup({ findFiles });
+
+    await expect(service.resolveFile(session.ref, "auth.ts")).resolves.toEqual({
+      status: "resolved",
+      path: "auth.ts",
+      source: "search",
+    });
+  });
+
+  it("returns sorted ambiguous candidates with artifact metadata", async () => {
+    const { service } = setup({
+      messages: messageWith([
+        {
+          type: "tool",
+          id: "tool_edit",
+          name: "edit",
+          status: "completed",
+          input: { path: "src/status.ts" },
+          completedAt: 200,
+        },
+      ]),
+      findFiles: vi.fn(async () => ["tests/status.ts", "src/status.ts"]),
+    });
+
+    await expect(service.resolveFile(session.ref, "status.ts")).resolves.toEqual({
+      status: "ambiguous",
+      candidates: [
+        {
+          path: "src/status.ts",
+          source: "artifact",
+          operation: "edit",
+        },
+        {
+          path: "tests/status.ts",
+          source: "search",
+        },
+      ],
+    });
+  });
+
+  it("resolves a recorded artifact outside the session directory", async () => {
+    const { service } = setup({
+      messages: messageWith([
+        {
+          type: "tool",
+          id: "tool_write",
+          name: "write",
+          status: "completed",
+          input: { path: "/tmp/records/proto.png" },
+          completedAt: 300,
+        },
+      ]),
+    });
+
+    await expect(service.resolveFile(session.ref, "proto.png")).resolves.toEqual({
+      status: "resolved",
+      path: "/tmp/records/proto.png",
+      source: "artifact",
+    });
+  });
+
+  it("returns not_found for traversal and absolute mentions", async () => {
+    const findFiles = vi.fn(async () => []);
+    const { service } = setup({ findFiles });
+
+    await expect(
+      service.resolveFile(session.ref, "../etc/passwd"),
+    ).resolves.toEqual({ status: "not_found" });
+    await expect(
+      service.resolveFile(session.ref, "/etc/passwd"),
+    ).resolves.toEqual({ status: "not_found" });
+    expect(findFiles).not.toHaveBeenCalled();
+  });
+
+  it("caps ambiguous candidates and reports truncation", async () => {
+    const { service } = setup({
+      findFiles: vi.fn(async () => [
+        "a/status.ts",
+        "b/status.ts",
+        "c/status.ts",
+      ]),
+    });
+
+    await expect(
+      service.resolveFile(session.ref, "status.ts", { limit: 2 }),
+    ).resolves.toEqual({
+      status: "ambiguous",
+      candidates: [
+        { path: "a/status.ts", source: "search" },
+        { path: "b/status.ts", source: "search" },
+      ],
+      truncated: true,
+    });
+  });
+});
+
 describe("SessionService session cache", () => {
   it("drops a cached session when the provider returns not found", async () => {
     const session = makeSession({

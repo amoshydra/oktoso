@@ -156,6 +156,49 @@ describe("OpenCodeAdapter.readFile", () => {
   });
 });
 
+describe("OpenCodeAdapter.findFiles", () => {
+  it("forwards the location, query, type, and limit and normalizes results", async () => {
+    let seen: URL | undefined;
+    const server = createServer((request, response) => {
+      seen = new URL(request.url ?? "/", "http://localhost");
+      json(response, 200, {
+        location: { directory: "/tmp/project" },
+        data: [
+          { path: "src/status.ts", type: "file" },
+          { path: "/tmp/project/tests/status.ts", type: "file" },
+          { path: "../escape.ts", type: "file" },
+          { path: "/outside/secret.ts", type: "file" },
+        ],
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const paths = await adapter.findFiles(
+      {
+        ref: "desktop-opencode:ses_test",
+        directory: "/tmp/project",
+        query: "status.ts",
+        limit: 25,
+      },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(paths).toEqual(["src/status.ts", "tests/status.ts"]);
+    expect(seen?.pathname).toBe("/api/fs/find");
+    expect(seen?.searchParams.get("location[directory]")).toBe("/tmp/project");
+    expect(seen?.searchParams.get("query")).toBe("status.ts");
+    expect(seen?.searchParams.get("type")).toBe("file");
+    expect(seen?.searchParams.get("limit")).toBe("25");
+  });
+});
+
 describe("OpenCodeAdapter.openFile", () => {
   it("forwards a seek upstream and keeps the provider's content range", async () => {
     let seen: string | undefined;

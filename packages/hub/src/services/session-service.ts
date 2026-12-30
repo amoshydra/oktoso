@@ -22,7 +22,14 @@ import type {
   SessionSelectionInput,
   SessionWarning,
 } from "@amoshydra/oktoso-contracts";
-import { artifactPathsFromMessages, resolveArtifactPath } from "@amoshydra/oktoso-contracts";
+import {
+  artifactReferencesFromMessages,
+  resolveArtifactPath,
+  type ArtifactOperation,
+  type ArtifactReference,
+  type FileMatch,
+  type FileResolution,
+} from "@amoshydra/oktoso-contracts";
 import { posix } from "node:path";
 import {
   ProviderError,
@@ -198,7 +205,7 @@ export class SessionService {
   >();
   private readonly artifactCache = new Map<
     string,
-    { at: number; paths: Set<string> }
+    { at: number; paths: Set<string>; references: ArtifactReference[] }
   >();
   private lastSyncAt = 0;
   private synced = false;
@@ -1255,11 +1262,211 @@ export class SessionService {
     return value;
   }
 
+  /**
+   * Resolve a short file mention to a previewable path.
+   *
+   * Exact artifact and provider paths win; otherwise a unique basename/suffix
+   * match resolves directly and multiple matches return the sorted candidates
+   * for the picker. Provider search failures fall back to recorded artifacts.
+   */
+  async resolveFile(
+    ref: string,
+    path: string,
+    options: { limit?: number } = {},
+  ): Promise<FileResolution> {
+    const adapter = this.adapterForRef(ref);
+    if (!adapter) throw notFound("Session not found");
+    this.assertProviderAvailable(adapter.id);
+    if (!adapter.capabilities.files) return { status: "not_found" };
+
+    const raw = path.trim();
+    if (
+      !raw ||
+      raw.length > 1024 ||
+      raw.includes("\0") ||
+      raw.startsWith("/") ||
+      /^[a-zA-Z]:\//.test(raw)
+    ) {
+      return { status: "not_found" };
+    }
+    const mention = normalizeFileMention(raw);
+    if (!mention) return { status: "not_found" };
+
+    const session = await this.requireSession(ref);
+    const directory = session.directory?.replace(/\/+$/, "");
+    const limit = Math.max(1, Math.min(options.limit ?? 20, 50));
+    const findFiles = adapter.findFiles?.bind(adapter);
+    const searchTask: Promise<string[]> =
+      findFiles && directory
+        ? (async () => {
+            const signal = operationSignal(this.registry, adapter.id, 15_000, 5_000);
+            try {
+              const primary = await findFiles(
+                {
+                  ref,
+                  directory,
+                  query: mention.includes("/")
+                    ? mention
+                    : baseNameOfPath(mention),
+                  limit: 100,
+                },
+                signal,
+              );
+              if (primary.length > 0 || !mention.includes("/")) return primary;
+              return await findFiles(
+                {
+                  ref,
+                  directory,
+                  query: baseNameOfPath(mention),
+                  limit: 100,
+                },
+                signal,
+              );
+            } catch {
+              return [];
+            }
+          })()
+        : Promise.resolve([]);
+
+    const [references, searchPaths] = await Promise.all([
+      this.artifactReferences(ref).catch(() => [] as ArtifactReference[]),
+      searchTask,
+    ]);
+
+    const artifacts = new Map<
+      string,
+      { operation?: ArtifactOperation; at: number }
+    >();
+    for (const reference of references) {
+      const current = artifacts.get(reference.path);
+      if (!current || reference.at >= current.at) {
+        artifacts.set(reference.path, {
+          operation: reference.operation,
+          at: reference.at,
+        });
+      }
+    }
+
+    const candidates = new Map<
+      string,
+      FileMatch & { at?: number; artifact: boolean }
+    >();
+    const addCandidate = (
+      absolute: string,
+      source: FileMatch["source"],
+      operation?: ArtifactOperation,
+      at?: number,
+    ): void => {
+      const existing = candidates.get(absolute);
+      if (
+        existing &&
+        (existing.artifact || source !== "artifact")
+      ) {
+        if (source === "artifact" && !existing.artifact) {
+          // Replace a search hit with the recorded artifact metadata.
+        } else {
+          return;
+        }
+      }
+      candidates.set(absolute, {
+        path: displayFileCandidatePath(session.directory, absolute),
+        source,
+        ...(operation ? { operation } : {}),
+        ...(at !== undefined ? { at } : {}),
+        artifact: source === "artifact",
+      });
+    };
+
+    const exactAbsolute = resolveArtifactPath(session.directory, mention);
+    for (const [absolute, info] of artifacts) {
+      const display = displayFileCandidatePath(session.directory, absolute);
+      if (
+        absolute === exactAbsolute ||
+        filePathMatchesMention(display, mention) ||
+        filePathMatchesMention(absolute, mention)
+      ) {
+        addCandidate(absolute, "artifact", info.operation, info.at);
+      }
+    }
+
+    let exactSearchAbsolute: string | undefined;
+    for (const searchPath of searchPaths) {
+      const relative = normalizeFileMention(searchPath);
+      if (!relative || !directory) continue;
+      if (!filePathMatchesMention(relative, mention)) continue;
+      const absolute = posix.normalize(`${directory}/${relative}`);
+      if (absolute !== directory && !absolute.startsWith(`${directory}/`)) {
+        continue;
+      }
+      if (relative === mention) exactSearchAbsolute = absolute;
+      addCandidate(absolute, "search");
+    }
+
+    const exactArtifactAbsolute =
+      exactAbsolute && artifacts.has(exactAbsolute)
+        ? exactAbsolute
+        : undefined;
+    const exactPath = exactArtifactAbsolute ?? exactSearchAbsolute;
+    if (exactPath) {
+      const candidate = candidates.get(exactPath);
+      if (candidate) {
+        return {
+          status: "resolved",
+          path: candidate.path,
+          source: candidate.source,
+        };
+      }
+      return {
+        status: "resolved",
+        path: displayFileCandidatePath(session.directory, exactPath),
+        source: exactArtifactAbsolute ? "artifact" : "search",
+      };
+    }
+
+    if (candidates.size === 0) return { status: "not_found" };
+    const sorted = [...candidates.values()].sort((left, right) => {
+      const leftInside = !left.path.startsWith("/");
+      const rightInside = !right.path.startsWith("/");
+      if (leftInside !== rightInside) return leftInside ? -1 : 1;
+      if (left.artifact !== right.artifact) return left.artifact ? -1 : 1;
+      const time = (right.at ?? 0) - (left.at ?? 0);
+      if (time !== 0) return time;
+      return (
+        left.path.length - right.path.length ||
+        left.path.localeCompare(right.path)
+      );
+    });
+    if (sorted.length === 1) {
+      const only = sorted[0]!;
+      return { status: "resolved", path: only.path, source: only.source };
+    }
+    const visible = sorted.slice(0, limit).map((candidate) => ({
+      path: candidate.path,
+      source: candidate.source,
+      ...(candidate.operation ? { operation: candidate.operation } : {}),
+    }));
+    return {
+      status: "ambiguous",
+      candidates: visible,
+      ...(sorted.length > limit ? { truncated: true } : {}),
+    };
+  }
+
   /** Exact paths from write/edit/read tool parts. Cached for a minute. */
   private async artifactPaths(ref: string): Promise<Set<string>> {
     const cached = this.artifactCache.get(ref);
     if (cached && this.now() - cached.at < FILE_ARTIFACT_TTL_MS) {
       return cached.paths;
+    }
+    await this.artifactReferences(ref);
+    return this.artifactCache.get(ref)?.paths ?? new Set<string>();
+  }
+
+  /** Recorded artifact references with their operation and latest timestamp. */
+  private async artifactReferences(ref: string): Promise<ArtifactReference[]> {
+    const cached = this.artifactCache.get(ref);
+    if (cached && this.now() - cached.at < FILE_ARTIFACT_TTL_MS) {
+      return cached.references;
     }
 
     const adapter = this.adapterForRef(ref);
@@ -1284,12 +1491,16 @@ export class SessionService {
       if (!cursor) break;
     }
 
-    const paths = new Set(
-      artifactPathsFromMessages(messages, session.directory),
+    const references = artifactReferencesFromMessages(
+      messages,
+      session.directory,
     );
-    this.cacheArtifacts(ref, paths);
-    return paths;
+    const paths = new Set(references.map((reference) => reference.path));
+    this.cacheArtifacts(ref, references, paths);
+    return references;
   }
+
+  /** Exact paths from write/edit/read tool parts. Cached for a minute. */
 
   /**
    * Resolve a requested path to the provider root and relative path.
@@ -1384,11 +1595,19 @@ export class SessionService {
     this.rootCache.set(ref, { at: this.now(), roots });
   }
 
-  private cacheArtifacts(ref: string, paths: Set<string>): void {
+  private cacheArtifacts(
+    ref: string,
+    references: ArtifactReference[],
+    paths: Set<string>,
+  ): void {
     if (this.artifactCache.size >= MAX_FILE_ACCESS_ENTRIES) {
       this.artifactCache.clear();
     }
-    this.artifactCache.set(ref, { at: this.now(), paths });
+    this.artifactCache.set(ref, {
+      at: this.now(),
+      references,
+      paths,
+    });
   }
 
   private async fileRequest(
@@ -2239,4 +2458,43 @@ function absoluteRoot(value: string): string | undefined {
 function addAbsoluteRoot(roots: Set<string>, value: string): void {
   const root = absoluteRoot(value);
   if (root) roots.add(root);
+}
+
+function normalizeFileMention(value: string): string | undefined {
+  const slashed = value.trim().replace(/\\/g, "/");
+  if (
+    !slashed ||
+    slashed.startsWith("/") ||
+    /^[a-zA-Z]:\//.test(slashed)
+  ) {
+    return undefined;
+  }
+  const segments = slashed
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== ".");
+  if (segments.length === 0 || segments.some((segment) => segment === "..")) {
+    return undefined;
+  }
+  return segments.join("/");
+}
+
+function baseNameOfPath(value: string): string {
+  return value.split("/").filter(Boolean).at(-1) ?? value;
+}
+
+function filePathMatchesMention(candidate: string, mention: string): boolean {
+  const left = candidate.toLowerCase();
+  const right = mention.toLowerCase();
+  return left === right || left.endsWith(`/${right}`);
+}
+
+function displayFileCandidatePath(
+  directory: string | undefined,
+  absolute: string,
+): string {
+  const root = directory?.trim().replace(/\/+$/, "");
+  if (root && absolute.startsWith(`${root}/`)) {
+    return absolute.slice(root.length + 1);
+  }
+  return absolute;
 }

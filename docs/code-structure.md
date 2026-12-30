@@ -499,6 +499,8 @@ Attention IDs must be stable and URL-safe. Keep the native request ID in the pay
 
 `EventBus` assigns a monotonic sequence, appends to a bounded ring buffer, and fans out to authenticated SSE clients.
 
+- `GET /api/v1/sessions/:ref/files/resolve?path=…` resolves short mentions against recorded artifacts and the provider's file find endpoint (`findFiles`, OpenCode `/api/fs/find`); exact paths win, unique suffix matches open, and multiple matches return sorted candidates.
+
 - Reserve future sequence blocks durably before a publish needs them, so normal
   stream events do not rewrite the full state document and a crash skips
   unused numbers instead of reissuing old ones.
@@ -703,6 +705,7 @@ Keep the existing `/api/v1` contract and add:
 | `POST` | `/api/v1/sessions/{ref}/selection` | Change the session model, model variant, or agent |
 | `GET` | `/api/v1/attachments?provider=&url=` | Authenticated binary proxy for provider-hosted images and files |
 | `GET` | `/api/v1/sessions/:ref/files?path=` | Authenticated read of a file inside the session directory, jailed and provider-resolved |
+| `GET` | `/api/v1/sessions/:ref/files/resolve?path=&limit=` | Resolve a short relative file mention against recorded artifacts and provider file search |
 | `GET` | `/api/v1/shells?provider=&status=` | Running provider shells across session directories, with output previews and links |
 | `GET` | `/api/v1/shells/{id}/output?cursor=&limit=&sessionRef=` | Page one shell's captured output by absolute byte cursor |
 | `GET` | `/api/v1/diagnostics` | Authenticated operational state |

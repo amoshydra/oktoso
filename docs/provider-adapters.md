@@ -43,6 +43,7 @@ allowed — a provider may implement a method the hub does not advertise yet.
 | `directory` | — (gates the new-session working-directory field) |
 | `permissions` | `listAttention`, `actOnAttention` |
 | `forms` | `actOnAttention` (question fields) |
+| `files` | `readFile`, `openFile`, `fileRoots`, optional `findFiles` (short mention resolution) |
 
 `steer`, `queue`, `stream`, `attachments`, `attach`, `files`, `search`, and
 `workspace` describe behavior inside existing methods or UI affordances rather

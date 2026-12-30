@@ -57,6 +57,67 @@ components:
             - retryable
       required:
         - error
+    FileResolution:
+      oneOf:
+        - type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - resolved
+            path:
+              type: string
+              minLength: 1
+            source:
+              type: string
+              enum:
+                - artifact
+                - search
+          required:
+            - status
+            - path
+            - source
+        - type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - ambiguous
+            candidates:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                    minLength: 1
+                  source:
+                    type: string
+                    enum:
+                      - artifact
+                      - search
+                  operation:
+                    type: string
+                    enum:
+                      - read
+                      - write
+                      - edit
+                required:
+                  - path
+                  - source
+            truncated:
+              type: boolean
+          required:
+            - status
+            - candidates
+        - type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - not_found
+          required:
+            - status
     Cursor:
       type: object
       properties:
@@ -11003,6 +11064,65 @@ paths:
                 $ref: "#/components/schemas/Error"
         "501":
           description: Provider does not expose files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/sessions/{ref}/files/resolve:
+    get:
+      tags:
+        - sessions
+      summary: Resolve a short session file mention
+      description: Resolves a relative filename or trailing path against recorded write/edit/read artifacts and provider file search. Exact paths win; a unique basename/suffix match resolves directly; multiple matches return sorted candidates for the picker. Traversal and absolute mentions return not_found.
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: ref
+          in: path
+        - schema:
+            type: string
+            minLength: 1
+            description: Session-relative filename or path mention
+          required: true
+          description: Session-relative filename or path mention
+          name: path
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            description: Maximum candidates returned
+          required: false
+          description: Maximum candidates returned
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: File resolution result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/FileResolution"
+                required:
+                  - data
+        "400":
+          description: Invalid file resolution query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Provider failure
           content:
             application/json:
               schema:

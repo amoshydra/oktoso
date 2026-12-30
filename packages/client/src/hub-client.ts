@@ -33,6 +33,7 @@ import type {
   ErrorResponse,
   CreateSessionInput,
   Draft,
+  FileResolution,
   Handoff,
   HandoffCreate,
   HandoffPolicy,
@@ -480,6 +481,25 @@ export class HubClient {
   async fileRoots(ref: string): Promise<string[]> {
     const response = await this.request<{ data: string[] }>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/files/roots`,
+    );
+    return response.data;
+  }
+
+  /**
+   * Resolve a short file mention to a previewable path.
+   *
+   * The hub checks recorded artifacts and the provider's file search before
+   * asking the browser to guess a nested path.
+   */
+  async resolveSessionFile(
+    ref: string,
+    path: string,
+    options: { limit?: number } = {},
+  ): Promise<FileResolution> {
+    const params = new URLSearchParams({ path });
+    if (options.limit !== undefined) params.set("limit", String(options.limit));
+    const response = await this.request<{ data: FileResolution }>(
+      `/api/v1/sessions/${encodeURIComponent(ref)}/files/resolve?${params.toString()}`,
     );
     return response.data;
   }

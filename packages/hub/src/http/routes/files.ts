@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
+import { z } from "zod";
 import type { Context, Hono } from "hono";
 import type { ProviderResourceOpen } from "@amoshydra/oktoso-providers";
 import type { SessionService } from "../../services/session-service";
@@ -18,6 +19,11 @@ import {
 const MAX_PATH_LENGTH = 1024;
 const TICKET_TTL_MS = 10 * 60 * 1_000;
 const MAX_TICKETS = 100;
+
+const zResolveFileQuery = z.object({
+  path: z.string().min(1).max(MAX_PATH_LENGTH),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
 
 interface PreviewTicket {
   ref: string;
@@ -142,6 +148,22 @@ export function registerFileRoutes(
 
   app.get("/api/v1/sessions/:ref/files/roots", async (c) => {
     return c.json({ data: await sessions.fileRoots(c.req.param("ref")) });
+  });
+
+  app.get("/api/v1/sessions/:ref/files/resolve", async (c) => {
+    const parsed = zResolveFileQuery.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw badRequest("Invalid file resolution query", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json({
+      data: await sessions.resolveFile(
+        c.req.param("ref"),
+        parsed.data.path,
+        parsed.data.limit === undefined ? {} : { limit: parsed.data.limit },
+      ),
+    });
   });
 
   app.get("/api/v1/sessions/:ref/files", async (c) => {

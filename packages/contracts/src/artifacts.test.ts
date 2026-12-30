@@ -3,6 +3,7 @@ import type { Message, MessagePart } from "./messages";
 import {
   artifactPathFromToolPart,
   artifactPathsFromMessages,
+  artifactReferencesFromMessages,
   resolveArtifactPath,
 } from "./artifacts";
 
@@ -73,6 +74,48 @@ describe("resolveArtifactPath", () => {
 
   it("requires a directory for a relative path", () => {
     expect(resolveArtifactPath(undefined, "notes/a.md")).toBeUndefined();
+  });
+});
+
+describe("artifactReferencesFromMessages", () => {
+  it("records the last operation and time for each touched file", () => {
+    const references = artifactReferencesFromMessages(
+      [
+        {
+          ...message([
+            {
+              type: "tool",
+              id: "tool_read",
+              name: "read",
+              status: "completed",
+              input: { path: "notes/a.md" },
+              completedAt: 10,
+            },
+            {
+              type: "tool",
+              id: "tool_edit",
+              name: "edit",
+              status: "completed",
+              input: { filePath: "src/a.ts" },
+              completedAt: 20,
+            },
+            {
+              type: "tool",
+              id: "tool_shell",
+              name: "shell",
+              status: "completed",
+              input: { path: "/etc/passwd" },
+            },
+          ]),
+          createdAt: 1,
+        },
+      ],
+      "/home/me/project",
+    );
+    expect(references).toEqual([
+      { path: "/home/me/project/notes/a.md", operation: "read", at: 10 },
+      { path: "/home/me/project/src/a.ts", operation: "edit", at: 20 },
+    ]);
   });
 });
 

@@ -30,6 +30,7 @@ import { shellLinksFromText } from "@amoshydra/oktoso-contracts";
 import type {
   ProviderAdapter,
   ProviderFileRequest,
+  ProviderFileSearchRequest,
   ProviderInboxItem,
   ProviderResource,
   ProviderResourceOpen,
@@ -1639,6 +1640,58 @@ export class OpenCodeAdapter implements ProviderAdapter {
     }
     if (!("stream" in opened)) return opened;
     return { ...opened, filename: opened.filename ?? path.split("/").at(-1) };
+  }
+
+  /**
+   * Find files under a session's working directory by filename or path.
+   *
+   * OpenCode scopes `/api/fs/find` with the same location directory as file
+   * reads and returns paths relative to it.
+   */
+  async findFiles(
+    input: ProviderFileSearchRequest,
+    signal: AbortSignal,
+  ): Promise<string[]> {
+    const directory = (
+      input.directory ?? (await this.getSession(input.ref, signal)).directory
+    )?.trim();
+    const query = input.query.trim();
+    if (!directory || !query) return [];
+    const response = await this.request<{
+      data?: Array<{ path?: unknown }>;
+    }>(
+      "/api/fs/find",
+      {
+        "location[directory]": directory,
+        query,
+        type: "file",
+        limit: String(input.limit ?? 50),
+      },
+      signal,
+    );
+    const root = directory.replace(/\\/g, "/").replace(/\/+$/, "");
+    const paths = new Set<string>();
+    for (const entry of response.data ?? []) {
+      const raw =
+        typeof entry?.path === "string"
+          ? entry.path.trim().replace(/\\/g, "/")
+          : "";
+      if (!raw) continue;
+      let relative = raw;
+      if (relative.startsWith("/")) {
+        if (!root) relative = relative.slice(1);
+        else if (relative === root) continue;
+        else if (relative.startsWith(`${root}/`)) {
+          relative = relative.slice(root.length + 1);
+        } else continue;
+      }
+      try {
+        paths.add(normalizeSessionPath(relative));
+      } catch {
+        // Ignore entries outside the session scope.
+      }
+    }
+    return [...paths];
   }
 
   private async fileURL(

@@ -4172,6 +4172,98 @@ describe("inline markdown media", () => {
     }
   });
 
+  it("resolves short file mentions and offers a picker for ambiguous names", async () => {
+    const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
+    await page!.route(messagesRoute, async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = (await response.json()) as { data: unknown[] };
+      body.data.unshift({
+        id: "msg_e2e_short_file_mentions",
+        sessionRef: "desktop-opencode:ses_auth",
+        role: "assistant",
+        createdAt: Date.now(),
+        parts: [
+          {
+            type: "text",
+            text: "Open `plan.md` and `status.ts`.",
+          },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    try {
+      await openSession("Fix auth race in gateway");
+      const planMention = page!
+        .locator('.file-mention[data-file-path="plan.md"]')
+        .last();
+      await planMention.waitFor({ timeout: 15_000 });
+      await planMention.click();
+      const sheet = page!.locator(".file-preview");
+      await sheet.waitFor({ timeout: 10_000 });
+      expect(await sheet.locator(".file-preview-title").innerText()).toBe(
+        "plan.md",
+      );
+      await expect
+        .poll(() =>
+          sheet
+            .locator(".file-preview-body")
+            .getByRole("heading", { name: "Plan" })
+            .count(),
+        )
+        .toBe(1);
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      const statusMention = page!
+        .locator('.file-mention[data-file-path="status.ts"]')
+        .last();
+      await statusMention.waitFor({ timeout: 15_000 });
+      await page!.setViewportSize({ width: 390, height: 844 });
+      await statusMention.click();
+      await sheet.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("Which file?");
+      const options = sheet.locator(".file-match-option");
+      await expect.poll(() => options.count()).toBe(2);
+      expect(
+        await page!.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect((await options.nth(0).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(
+        44,
+      );
+      expect(
+        await options.nth(0).locator(".file-match-name").innerText(),
+      ).toBe("status.ts");
+      expect(
+        await options.nth(0).locator(".file-match-dir").innerText(),
+      ).toBe("src");
+      expect(
+        await options.nth(1).locator(".file-match-dir").innerText(),
+      ).toBe("tests");
+      await options.nth(1).click();
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("status.ts");
+      expect(await sheet.locator(".file-preview-path").innerText()).toBe(
+        "tests/status.ts",
+      );
+      await expect
+        .poll(() => sheet.locator(".file-preview-body").innerText())
+        .toContain("tests");
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+    } finally {
+      await page!.unroute(messagesRoute);
+    }
+  });
+
   it("closes a file preview and its nested viewer one layer per Back", async () => {
     const messagesRoute = /\/api\/v1\/sessions\/.+\/messages\?/;
     await page!.route(messagesRoute, async (route) => {

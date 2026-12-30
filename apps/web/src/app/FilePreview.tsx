@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FileMatch } from "@amoshydra/oktoso-contracts";
 import { HubError, type HubClient } from "@amoshydra/oktoso-client";
+import { FileMatchPicker } from "./FileMatchPicker";
 import { Markdown } from "./Markdown";
 import { TicketMedia } from "./TicketMedia";
 import { useDialogBack } from "./dialog-history";
@@ -33,10 +35,16 @@ export function FilePreview(props: {
 }) {
   const [state, setState] = useState<
     | { status: "loading" }
+    | {
+        status: "picker";
+        candidates: FileMatch[];
+        truncated?: boolean;
+      }
     | { status: "text"; text: string; kind: PreviewKind }
     | { status: "media"; url: string; kind: PreviewKind }
     | { status: "error"; message: string }
   >({ status: "loading" });
+  const [activePath, setActivePath] = useState<string>();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const previewRef = useRef<HTMLDialogElement | null>(null);
   const onClose = useRef(props.onClose);
@@ -44,11 +52,18 @@ export function FilePreview(props: {
   useDialogBack(!props.backedByRoute, () => onClose.current());
 
   const sessionRef = props.resource.sessionRef;
-  const name = props.path.split(/[\\/]/).filter(Boolean).at(-1) ?? props.path;
+  const shownPath = activePath ?? props.path;
+  const name = shownPath.split(/[\\/]/).filter(Boolean).at(-1) ?? shownPath;
   const kind =
     state.status === "text" || state.status === "media"
       ? state.kind
       : previewKind(props.path);
+  const mediaSheet =
+    state.status === "picker"
+      ? false
+      : kind === "text" || kind === "markdown"
+        ? false
+        : true;
 
   const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -93,20 +108,56 @@ export function FilePreview(props: {
   useEffect(() => {
     if (!sessionRef) return;
     let cancelled = false;
+    const raw = props.path;
+    setActivePath(undefined);
+    setState({ status: "loading" });
+    if (raw.startsWith("/")) {
+      setActivePath(raw);
+      return;
+    }
+    void props.client
+      .resolveSessionFile(sessionRef, raw)
+      .then((resolution) => {
+        if (cancelled) return;
+        if (resolution.status === "resolved") {
+          setActivePath(resolution.path);
+        } else if (resolution.status === "ambiguous") {
+          setState({
+            status: "picker",
+            candidates: resolution.candidates,
+            ...(resolution.truncated ? { truncated: true } : {}),
+          });
+        } else {
+          // Whatever existed before this resolver still tries the raw path.
+          setActivePath(raw);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setActivePath(raw);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.client, props.path, sessionRef]);
+
+  useEffect(() => {
+    if (!sessionRef || !activePath) return;
+    let cancelled = false;
     let objectURL: string | undefined;
     setState({ status: "loading" });
+    const path = activePath;
 
     // HTML needs a URL rooted in the session directory so its relative assets
     // (maps, styles, scripts) resolve. A ticket does that without the token.
     const loadFrame = async () => {
-      const ticket = await props.client.previewTicket(sessionRef, props.path);
+      const ticket = await props.client.previewTicket(sessionRef, path);
       if (!cancelled) {
         setState({ status: "media", url: ticket.url, kind: "html" });
       }
     };
 
     const load = async () => {
-      const guessed = previewKind(props.path);
+      const guessed = previewKind(path);
       if (guessed === "html") {
         await loadFrame();
         return;
@@ -115,16 +166,16 @@ export function FilePreview(props: {
       // media element cannot carry the bearer token, and a 100 MB blob is
       // worse than a ranged URL.
       if (guessed === "video" || guessed === "audio") {
-        const ticket = await props.client.previewTicket(sessionRef, props.path);
+        const ticket = await props.client.previewTicket(sessionRef, path);
         if (!cancelled) {
           setState({ status: "media", url: ticket.url, kind: guessed });
         }
         return;
       }
 
-      const blob = await props.client.sessionFile(sessionRef, props.path);
+      const blob = await props.client.sessionFile(sessionRef, path);
       if (cancelled) return;
-      const resolved = previewKind(props.path, blob.type);
+      const resolved = previewKind(path, blob.type);
       if (resolved === "html") {
         await loadFrame();
         return;
@@ -143,7 +194,7 @@ export function FilePreview(props: {
       const typed =
         blob.type && blob.type !== "application/octet-stream"
           ? blob
-          : new Blob([blob], { type: previewMimeType(props.path) });
+          : new Blob([blob], { type: previewMimeType(path) });
       objectURL = URL.createObjectURL(typed);
       setState({ status: "media", url: objectURL, kind: resolved });
     };
@@ -157,11 +208,11 @@ export function FilePreview(props: {
       cancelled = true;
       if (objectURL) URL.revokeObjectURL(objectURL);
     };
-  }, [props.client, props.path, sessionRef]);
+  }, [activePath, props.client, sessionRef]);
 
   return (
     <dialog
-      className={`file-preview ${kind === "text" || kind === "markdown" ? "" : "file-preview-media"}`.trim()}
+      className={`file-preview ${mediaSheet ? "file-preview-media" : ""}`.trim()}
       aria-labelledby="file-preview-title"
       ref={previewRef}
       onCancel={(event) => {
@@ -175,9 +226,9 @@ export function FilePreview(props: {
         <header className="file-preview-head">
           <div className="file-preview-titles">
             <h2 className="file-preview-title" id="file-preview-title">
-              {name}
+              {state.status === "picker" ? "Which file?" : name}
             </h2>
-            <span className="file-preview-path">{props.path}</span>
+            <span className="file-preview-path">{shownPath}</span>
           </div>
           <button
             className="icon-btn"
@@ -192,6 +243,17 @@ export function FilePreview(props: {
         <div className="file-preview-body">
           {state.status === "loading" ? (
             <div className="empty">Loading…</div>
+          ) : state.status === "picker" ? (
+            <FileMatchPicker
+              query={props.path}
+              candidates={state.candidates}
+              {...(state.truncated ? { truncated: true } : {})}
+              onPick={(path) => {
+                setState({ status: "loading" });
+                setActivePath(path);
+                requestAnimationFrame(() => closeRef.current?.focus());
+              }}
+            />
           ) : state.status === "error" ? (
             <div className="alert" role="alert">
               {state.message}
@@ -240,7 +302,7 @@ export function FilePreview(props: {
               <TicketMedia
                 client={props.client}
                 sessionRef={sessionRef}
-                path={props.path}
+                path={shownPath}
                 kind="video"
                 className="file-preview-video"
                 initialSrc={state.url}
@@ -259,7 +321,7 @@ export function FilePreview(props: {
               <TicketMedia
                 client={props.client}
                 sessionRef={sessionRef}
-                path={props.path}
+                path={shownPath}
                 kind="audio"
                 className="file-preview-audio"
                 initialSrc={state.url}

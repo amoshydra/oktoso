@@ -520,6 +520,41 @@ describe("HubClient.attachment", () => {
 });
 
 describe("HubClient.sessionFile", () => {
+  it("resolves a short file mention through the hub", async () => {
+    let captured = "";
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      captured = String(input);
+      return new Response(
+        JSON.stringify({
+          data: {
+            status: "ambiguous",
+            candidates: [
+              { path: "src/status.ts", source: "search" },
+              { path: "tests/status.ts", source: "search" },
+            ],
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const hub = new HubClient({
+      baseUrl: "http://hub",
+      token: "owner-token",
+      fetchImpl,
+    });
+
+    const result = await hub.resolveSessionFile(
+      "desktop-opencode:ses_auth",
+      "status.ts",
+      { limit: 10 },
+    );
+
+    expect(captured).toBe(
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/files/resolve?path=status.ts&limit=10",
+    );
+    expect(result.status).toBe("ambiguous");
+  });
+
   it("reads a session file with the token", async () => {
     let captured: { url: string; init: RequestInit | undefined } | undefined;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {

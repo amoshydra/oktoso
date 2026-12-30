@@ -673,6 +673,82 @@ describe("hub app", () => {
     expect(response.status).toBe(400);
   });
 
+  it("resolves a bare filename through provider search", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?path=${encodeURIComponent("plan.md")}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: {
+        status: "resolved",
+        path: "notes/plan.md",
+        source: "artifact",
+      },
+    });
+  });
+
+  it("prefers an exact root file over a nested same-name match", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?path=${encodeURIComponent("auth.ts")}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: {
+        status: "resolved",
+        path: "auth.ts",
+        source: "artifact",
+      },
+    });
+  });
+
+  it("returns sorted candidates for an ambiguous filename", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?path=${encodeURIComponent("status.ts")}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: {
+        status: "ambiguous",
+        candidates: [
+          { path: "src/status.ts", source: "search" },
+          { path: "tests/status.ts", source: "search" },
+        ],
+      },
+    });
+  });
+
+  it("rejects an invalid file resolution query", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?limit=0`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("requires hub auth for session file resolution", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?path=plan.md`,
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("reports session files as unsupported for providers without them", async () => {
     const { app } = await createTestApp({ openwebui: true });
     const ref = encodeURIComponent("fake-openwebui:chat_1");

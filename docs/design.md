@@ -313,6 +313,7 @@ Endpoints:
 | Clear revert | `DELETE /api/session/{sessionID}/revert` |
 | Move session | `POST /api/session/{sessionID}/move` with `{ directory }` |
 | Read file | `GET /api/fs/read/{path}?location[directory]={session directory}` |
+| Find files | `GET /api/fs/find?location[directory]={session directory}&query={query}&type=file&limit={n}` |
 
 Capabilities: `list`, `read`, `send`, `create`, `stream`, `interrupt`, `permissions`, `forms`, `attachments`, `files`, `rename`, `move`. No search across messages.
 
@@ -506,6 +507,7 @@ GET    /api/v1/shells/:id/output?cursor=&limit=&sessionRef=
 GET    /api/v1/attachments?provider=&url=
 GET    /api/v1/sessions/:ref/files?path=
 GET    /api/v1/sessions/:ref/files/roots
+GET    /api/v1/sessions/:ref/files/resolve?path=&limit=
 GET    /api/v1/events?after=
 GET    /api/v1/search?q=&scope=&provider=&status=&cursor=
 GET    /api/v1/sessions/:ref/lineage
@@ -534,6 +536,16 @@ inline with a sandbox CSP; unknown types download.
 for the session so the client can decide which mentions are clickable. It is
 derived from provider metadata and the host-only config; it is not a
 client-editable list.
+
+`GET /api/v1/sessions/:ref/files/resolve?path=&limit=` resolves a short relative
+file mention before the preview opens. Exact recorded artifact paths and exact
+provider-relative paths win; a unique basename or trailing-path match resolves
+directly; multiple matches return sorted candidates with source/operation
+metadata for the picker. OpenCode adds untracked files through
+`GET /api/fs/find?location[directory]=…&query=…&type=file`, while recorded
+write/edit/read artifacts supply operation and timestamp context. Absolute
+mentions and traversal return `not_found`; the client falls back to the raw
+relative path only when resolution finds nothing.
 
 `files.previewRoots` in the hub config is the explicit operator escape hatch for
 scratch directories such as `/tmp/opencode`. It stays in the host config file

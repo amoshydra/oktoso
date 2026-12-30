@@ -5548,6 +5548,52 @@ edge buttons, moves to the second image with ArrowRight, returns with
 ArrowLeft, and moves forward again with the Next image button. Typecheck, unit
 tests (1,742), and the full chat e2e suite (150 tests) pass.
 
+## Short file mention resolution (2026-12-31)
+
+**Problem.** Agents often name a file without its full path (`App.tsx`,
+`status.ts`, `src/auth.ts`). The preview treated every mention as a path
+relative to the session directory, so a nested file failed with a 404.
+
+**Fix.** The hub now resolves relative mentions before the preview reads them.
+Response order is exact relative path (recorded artifact or provider find
+match), unique basename/trailing-path match, then sorted candidates. Recorded
+`read`/`write`/`edit` artifacts contribute operation context and recency;
+OpenCode's `/api/fs/find` supplies files the agent did not touch. Multiple
+candidates open one native modal picker inside the file preview sheet: title
+`Which file?`, objective match count, basename plus mono directory path, source
+label (`Edited in this session`, `Read in this session`, or `Found in
+project`), 44px mobile rows, arrow-key/Home/End movement, and a path filter
+once more than eight candidates exist. Selection replaces the preview path and
+loads the file; truncation says how many sorted matches are shown. Traversal
+and absolute mentions return `not_found`. The picker introduces no route, sheet
+grammar, type role, spacing step, radius, or colour token; it reuses the file
+preview surface and existing 11px mono metadata.
+
+**Files.** `packages/contracts/src/files.ts`, `packages/contracts/src/artifacts.ts`,
+`packages/contracts/src/openapi.ts`, `docs/openapi.yaml`,
+`packages/providers/src/types.ts`, `packages/providers/src/sdk.ts`,
+`packages/providers/src/opencode/adapter.ts`, `packages/testing/src/fake-providers.ts`,
+`packages/hub/src/services/session-service.ts`, `packages/hub/src/http/routes/files.ts`,
+`packages/client/src/hub-client.ts`, `apps/web/src/app/FileMatchPicker.tsx`,
+`apps/web/src/app/FilePreview.tsx`, `apps/web/src/styles.css`,
+`packages/hub/src/app.test.ts`, `packages/hub/src/services/session-service.test.ts`,
+`packages/contracts/src/artifacts.test.ts`,
+`packages/providers/src/opencode/adapter.test.ts`,
+`packages/client/src/hub-client.test.ts`, `tests/e2e/chat.e2e.ts`,
+`docs/ui-ia.md`, and this document.
+
+**Verification.** Unit tests cover artifact operation/timestamp extraction,
+OpenCode find request/normalization, exact-root priority, sorted ambiguity and
+artifact metadata, outside-root artifacts, traversal rejection, truncation,
+the hub route, and the client method. The chat e2e injects `plan.md` and
+`status.ts` mentions, verifies the unique mention opens directly, the ambiguous
+mention opens the picker, and choosing `tests/status.ts` loads its content; at
+390px the rows remain at least 44px and the document has no horizontal
+overflow. `ui:review` captured Overview, Inbox, Sessions, New session, Search,
+Providers, and Settings at 1440, 1024, 390, and 320px in dark and light: 56
+captures clean with no overflow or page errors. `brand:check` passes after
+`brand:screens` refreshed the changed stylesheet manifest.
+
 ## Session chat dates (2026-12-29)
 
 **Problem.** The transcript auto-scrolls to the latest message, leaving its

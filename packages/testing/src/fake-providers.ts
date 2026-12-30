@@ -486,6 +486,18 @@ const FAKE_FILES: Record<string, { type: string; body: string | Buffer }> = {
     type: "text/plain",
     body: "export const token = 'fake';\n",
   },
+  "/home/me/oktoso/src/auth.ts": {
+    type: "text/plain",
+    body: "export const nestedToken = 'fake';\n",
+  },
+  "/home/me/oktoso/src/status.ts": {
+    type: "text/plain",
+    body: "export const status = 'src';\n",
+  },
+  "/home/me/oktoso/tests/status.ts": {
+    type: "text/plain",
+    body: "export const status = 'tests';\n",
+  },
   "/home/me/oktoso/plots/chart.png": {
     type: "image/png",
     body: FAKE_PNG,
@@ -1567,6 +1579,32 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     OPENCODE_MESSAGES[session.id] = [];
     broadcastEvent("session.created", { sessionID: session.id });
     sendJson(response, 200, { data: session });
+    return;
+  }
+  if (path === "/api/fs/find") {
+    const directory = (url.searchParams.get("location[directory]") ?? "")
+      .replace(/\/+$/, "");
+    const query = (url.searchParams.get("query") ?? "").trim().toLowerCase();
+    if (!directory || !query) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify({ _tag: "InvalidRequestError" }));
+      return;
+    }
+    const limit = Math.max(
+      1,
+      Math.min(Number(url.searchParams.get("limit") ?? "50") || 50, 100),
+    );
+    const data = Object.keys(FAKE_FILES)
+      .filter((key) => key.startsWith(`${directory}/`))
+      .map((key) => key.slice(directory.length + 1))
+      .filter((relative) => relative.toLowerCase().includes(query))
+      .sort()
+      .slice(0, limit)
+      .map((relative) => ({ path: relative, type: "file" }));
+    sendJson(response, 200, {
+      location: { directory },
+      data,
+    });
     return;
   }
   if (path.startsWith("/api/fs/read/")) {

@@ -15,6 +15,7 @@ export type {
   ProviderAttachment,
   ProviderEvent,
   ProviderFileRequest,
+  ProviderFileSearchRequest,
   ProviderInboxItem,
   ProviderResource,
   ProviderResourceOpen,

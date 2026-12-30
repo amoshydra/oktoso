@@ -140,6 +140,14 @@ export interface ProviderFileRequest {
   range?: string;
 }
 
+/** A filename/path search scoped to a session working directory. */
+export interface ProviderFileSearchRequest {
+  ref: string;
+  directory?: string;
+  query: string;
+  limit?: number;
+}
+
 export interface ProviderSendInput extends SendInput {
   files?: ProviderAttachment[];
   /**
@@ -327,6 +335,11 @@ export interface ProviderAdapter {
   ): Promise<ProviderResource>;
   /** Provider roots a session may preview, including project worktrees. */
   fileRoots?(ref: string, signal: AbortSignal): Promise<string[]>;
+  /** Paths relative to the search directory whose filename matches the query. */
+  findFiles?(
+    input: ProviderFileSearchRequest,
+    signal: AbortSignal,
+  ): Promise<string[]>;
   /** Streaming file path; falls back to `readFile` when absent. */
   openFile?(
     input: ProviderFileRequest,
