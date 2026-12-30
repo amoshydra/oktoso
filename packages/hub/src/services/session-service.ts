@@ -184,9 +184,10 @@ const MAX_LINEAGE_NODES = 100;
 /** Lineage pages the current provider; 20 pages of 200 is the scan cap. */
 const MAX_LINEAGE_SCAN_PAGES = 20;
 const FILE_ROOT_TTL_MS = 60_000;
-const FILE_ARTIFACT_TTL_MS = 15_000;
+const FILE_ARTIFACT_TTL_MS = 30_000;
 const MAX_FILE_ACCESS_ENTRIES = 100;
 const MAX_ARTIFACT_PAGES = 10;
+const FILE_SEARCH_WARN_INTERVAL_MS = 60_000;
 
 export class SessionService {
   private readonly sessions = new Map<string, Session>();
@@ -207,6 +208,16 @@ export class SessionService {
     string,
     { at: number; paths: Set<string>; references: ArtifactReference[] }
   >();
+  private readonly artifactToolSignatures = new Map<string, string>();
+  private readonly fileSearchWarnedAt = new Map<string, number>();
+  private readonly fileResolutionCounters = {
+    searches: 0,
+    searchFailures: 0,
+    artifactFetches: 0,
+    resolved: 0,
+    ambiguous: 0,
+    notFound: 0,
+  };
   private lastSyncAt = 0;
   private synced = false;
   private refreshing?: Promise<void>;
@@ -236,6 +247,18 @@ export class SessionService {
 
   get lastSync(): number {
     return this.lastSyncAt;
+  }
+
+  /** Runtime counters for the short file mention resolver. */
+  fileResolutionStats(): {
+    searches: number;
+    searchFailures: number;
+    artifactFetches: number;
+    resolved: number;
+    ambiguous: number;
+    notFound: number;
+  } {
+    return { ...this.fileResolutionCounters };
   }
 
   cached(): Session[] {
@@ -338,6 +361,7 @@ export class SessionService {
         for (const ref of gone) {
           this.rootCache.delete(ref);
           this.artifactCache.delete(ref);
+          this.artifactToolSignatures.delete(ref);
           void this.transcripts?.forget(ref).catch(() => undefined);
         }
         if (this.store) {
@@ -852,6 +876,7 @@ export class SessionService {
     this.evictSession(ref);
     this.rootCache.delete(ref);
     this.artifactCache.delete(ref);
+    this.artifactToolSignatures.delete(ref);
     await this.transcripts?.forget(ref).catch(() => undefined);
     if (this.store) {
       await this.store.update((state) => {
@@ -918,6 +943,7 @@ export class SessionService {
     this.sessions.set(session.ref, session);
     this.rootCache.delete(ref);
     this.artifactCache.delete(ref);
+    this.artifactToolSignatures.delete(ref);
     return session;
   }
 
@@ -948,6 +974,16 @@ export class SessionService {
     const page = query.after
       ? await this.messagesAfter(adapter, ref, query, signal)
       : await adapter.getMessages(ref, query, signal);
+    // A transcript read that carries new or changed tool parts invalidates the
+    // artifact cache without making every streaming refresh refetch it.
+    const signature = toolPartSignature(page.data);
+    if (signature && this.artifactToolSignatures.get(ref) !== signature) {
+      this.artifactCache.delete(ref);
+      if (this.artifactToolSignatures.size >= MAX_FILE_ACCESS_ENTRIES) {
+        this.artifactToolSignatures.clear();
+      }
+      this.artifactToolSignatures.set(ref, signature);
+    }
     // Write-through only. A cache failure must never fail a transcript read,
     // and the provider response is what the client sees.
     const session = this.sessions.get(ref);
@@ -1265,14 +1301,30 @@ export class SessionService {
   /**
    * Resolve a short file mention to a previewable path.
    *
-   * Exact artifact and provider paths win; otherwise a unique basename/suffix
-   * match resolves directly and multiple matches return the sorted candidates
-   * for the picker. Provider search failures fall back to recorded artifacts.
+   * Provider paths and recorded artifacts resolve exact and unique suffix
+   * matches; multiple matches return sorted candidates for the picker.
+   * Provider file search runs first and cached artifacts avoid a transcript
+   * fetch unless the search is unavailable, empty, or ambiguous.
    */
   async resolveFile(
     ref: string,
     path: string,
-    options: { limit?: number } = {},
+    options: { limit?: number; filter?: string } = {},
+  ): Promise<FileResolution> {
+    const result = await this.resolveFileInternal(ref, path, options);
+    if (result.status === "resolved") this.fileResolutionCounters.resolved += 1;
+    else if (result.status === "ambiguous") {
+      this.fileResolutionCounters.ambiguous += 1;
+    } else {
+      this.fileResolutionCounters.notFound += 1;
+    }
+    return result;
+  }
+
+  private async resolveFileInternal(
+    ref: string,
+    path: string,
+    options: { limit?: number; filter?: string },
   ): Promise<FileResolution> {
     const adapter = this.adapterForRef(ref);
     if (!adapter) throw notFound("Session not found");
@@ -1295,49 +1347,65 @@ export class SessionService {
     const session = await this.requireSession(ref);
     const directory = session.directory?.replace(/\/+$/, "");
     const limit = Math.max(1, Math.min(options.limit ?? 20, 50));
-    const findFiles = adapter.findFiles?.bind(adapter);
-    const searchTask: Promise<string[]> =
-      findFiles && directory
-        ? (async () => {
-            const signal = operationSignal(this.registry, adapter.id, 15_000, 5_000);
-            try {
-              const primary = await findFiles(
-                {
-                  ref,
-                  directory,
-                  query: mention.includes("/")
-                    ? mention
-                    : baseNameOfPath(mention),
-                  limit: 100,
-                },
-                signal,
-              );
-              if (primary.length > 0 || !mention.includes("/")) return primary;
-              return await findFiles(
-                {
-                  ref,
-                  directory,
-                  query: baseNameOfPath(mention),
-                  limit: 100,
-                },
-                signal,
-              );
-            } catch {
-              return [];
-            }
-          })()
-        : Promise.resolve([]);
+    const filter = options.filter?.trim().toLowerCase() ?? "";
 
-    const [references, searchPaths] = await Promise.all([
-      this.artifactReferences(ref).catch(() => [] as ArtifactReference[]),
-      searchTask,
-    ]);
+    const findFiles = adapter.findFiles?.bind(adapter);
+    let searchPaths: string[] | undefined;
+    if (findFiles && directory) {
+      const signal = operationSignal(this.registry, adapter.id, 15_000, 5_000);
+      this.fileResolutionCounters.searches += 1;
+      try {
+        const query = mention.includes("/") ? mention : baseNameOfPath(mention);
+        let paths = await findFiles(
+          { ref, directory, query, limit: 100 },
+          signal,
+        );
+        if (paths.length === 0 && mention.includes("/")) {
+          paths = await findFiles(
+            {
+              ref,
+              directory,
+              query: baseNameOfPath(mention),
+              limit: 100,
+            },
+            signal,
+          );
+        }
+        searchPaths = paths;
+      } catch (error) {
+        this.fileResolutionCounters.searchFailures += 1;
+        this.warnFileSearchFailure(adapter.id, error);
+      }
+    }
+
+    const matchedSearch = (searchPaths ?? [])
+      .map((value) => normalizeFileMention(value))
+      .filter(
+        (value): value is string =>
+          value !== undefined &&
+          filePathMatchesMention(value, mention),
+      );
+    const exactSearchPresent = matchedSearch.some((value) => value === mention);
+
+    let references = this.cachedArtifactReferences(ref);
+    if (
+      references === undefined &&
+      !exactSearchPresent &&
+      (searchPaths === undefined ||
+        matchedSearch.length === 0 ||
+        matchedSearch.length > 1)
+    ) {
+      references = await this.artifactReferences(ref).catch(
+        () => [] as ArtifactReference[],
+      );
+    }
+    const knownReferences = references ?? [];
 
     const artifacts = new Map<
       string,
       { operation?: ArtifactOperation; at: number }
     >();
-    for (const reference of references) {
+    for (const reference of knownReferences) {
       const current = artifacts.get(reference.path);
       if (!current || reference.at >= current.at) {
         artifacts.set(reference.path, {
@@ -1358,10 +1426,7 @@ export class SessionService {
       at?: number,
     ): void => {
       const existing = candidates.get(absolute);
-      if (
-        existing &&
-        (existing.artifact || source !== "artifact")
-      ) {
+      if (existing && (existing.artifact || source !== "artifact")) {
         if (source === "artifact" && !existing.artifact) {
           // Replace a search hit with the recorded artifact metadata.
         } else {
@@ -1390,10 +1455,8 @@ export class SessionService {
     }
 
     let exactSearchAbsolute: string | undefined;
-    for (const searchPath of searchPaths) {
-      const relative = normalizeFileMention(searchPath);
-      if (!relative || !directory) continue;
-      if (!filePathMatchesMention(relative, mention)) continue;
+    for (const relative of matchedSearch) {
+      if (!directory) continue;
       const absolute = posix.normalize(`${directory}/${relative}`);
       if (absolute !== directory && !absolute.startsWith(`${directory}/`)) {
         continue;
@@ -1424,7 +1487,7 @@ export class SessionService {
     }
 
     if (candidates.size === 0) return { status: "not_found" };
-    const sorted = [...candidates.values()].sort((left, right) => {
+    let sorted = [...candidates.values()].sort((left, right) => {
       const leftInside = !left.path.startsWith("/");
       const rightInside = !right.path.startsWith("/");
       if (leftInside !== rightInside) return leftInside ? -1 : 1;
@@ -1436,6 +1499,12 @@ export class SessionService {
         left.path.localeCompare(right.path)
       );
     });
+    if (filter) {
+      sorted = sorted.filter((candidate) =>
+        candidate.path.toLowerCase().includes(filter),
+      );
+    }
+    if (sorted.length === 0) return { status: "not_found" };
     if (sorted.length === 1) {
       const only = sorted[0]!;
       return { status: "resolved", path: only.path, source: only.source };
@@ -1452,7 +1521,17 @@ export class SessionService {
     };
   }
 
-  /** Exact paths from write/edit/read tool parts. Cached for a minute. */
+  /** Fresh recorded artifacts without touching the provider. */
+  private cachedArtifactReferences(
+    ref: string,
+  ): ArtifactReference[] | undefined {
+    const cached = this.artifactCache.get(ref);
+    return cached && this.now() - cached.at < FILE_ARTIFACT_TTL_MS
+      ? cached.references
+      : undefined;
+  }
+
+  /** Exact paths from write/edit/read tool parts. */
   private async artifactPaths(ref: string): Promise<Set<string>> {
     const cached = this.artifactCache.get(ref);
     if (cached && this.now() - cached.at < FILE_ARTIFACT_TTL_MS) {
@@ -1464,10 +1543,8 @@ export class SessionService {
 
   /** Recorded artifact references with their operation and latest timestamp. */
   private async artifactReferences(ref: string): Promise<ArtifactReference[]> {
-    const cached = this.artifactCache.get(ref);
-    if (cached && this.now() - cached.at < FILE_ARTIFACT_TTL_MS) {
-      return cached.references;
-    }
+    const cached = this.cachedArtifactReferences(ref);
+    if (cached) return cached;
 
     const adapter = this.adapterForRef(ref);
     if (!adapter) throw notFound("Session not found");
@@ -1491,16 +1568,38 @@ export class SessionService {
       if (!cursor) break;
     }
 
+    this.fileResolutionCounters.artifactFetches += 1;
     const references = artifactReferencesFromMessages(
       messages,
       session.directory,
     );
     const paths = new Set(references.map((reference) => reference.path));
     this.cacheArtifacts(ref, references, paths);
+    const signature = toolPartSignature(messages);
+    if (signature) {
+      if (this.artifactToolSignatures.size >= MAX_FILE_ACCESS_ENTRIES) {
+        this.artifactToolSignatures.clear();
+      }
+      this.artifactToolSignatures.set(ref, signature);
+    }
     return references;
   }
 
-  /** Exact paths from write/edit/read tool parts. Cached for a minute. */
+  private warnFileSearchFailure(providerID: string, error: unknown): void {
+    const now = this.now();
+    const previous = this.fileSearchWarnedAt.get(providerID);
+    if (previous !== undefined && now - previous < FILE_SEARCH_WARN_INTERVAL_MS) {
+      return;
+    }
+    if (this.fileSearchWarnedAt.size >= MAX_FILE_ACCESS_ENTRIES) {
+      this.fileSearchWarnedAt.clear();
+    }
+    this.fileSearchWarnedAt.set(providerID, now);
+    this.logger.warn("Session file search failed", {
+      providerID,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   /**
    * Resolve a requested path to the provider root and relative path.
@@ -2458,6 +2557,20 @@ function absoluteRoot(value: string): string | undefined {
 function addAbsoluteRoot(roots: Set<string>, value: string): void {
   const root = absoluteRoot(value);
   if (root) roots.add(root);
+}
+
+function toolPartSignature(messages: readonly Message[]): string | undefined {
+  let first: string | undefined;
+  let last: string | undefined;
+  for (const message of messages) {
+    for (const part of message.parts) {
+      if (part.type !== "tool") continue;
+      const key = `${message.id}:${part.id}`;
+      first ??= key;
+      last = key;
+    }
+  }
+  return first ? `${first}|${last}` : undefined;
 }
 
 function normalizeFileMention(value: string): string | undefined {

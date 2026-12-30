@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { HubClient } from "@amoshydra/oktoso-client";
 import { resolveSessionResource, type ResourceContext } from "./urls";
+import { resolveFileMentionPath } from "./file-resolution";
 
 const IMAGE_NEAR_MARGIN = "160px 0px";
 const IMAGE_FETCH_CONCURRENCY = 4;
@@ -222,7 +223,13 @@ export function useLazyImageSource(
         if (mediaURL) {
           blob = await client.media(mediaURL);
         } else if (sessionPath && resource.sessionRef) {
-          blob = await client.sessionFile(resource.sessionRef, sessionPath);
+          const resolvedPath = await resolveFileMentionPath(
+            client,
+            resource.sessionRef,
+            sessionPath,
+            { directory: resource.directory },
+          );
+          blob = await client.sessionFile(resource.sessionRef, resolvedPath);
         } else if (resource.providerID) {
           blob = await client.attachment(
             resource.providerID,
@@ -250,6 +257,7 @@ export function useLazyImageSource(
     resolved.media,
     resolved.sessionPath,
     resolved.url,
+    resource.directory,
     resource.providerID,
     resource.sessionRef,
     url,

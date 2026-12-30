@@ -4189,7 +4189,7 @@ describe("inline markdown media", () => {
         parts: [
           {
             type: "text",
-            text: "Open `plan.md` and `status.ts`.",
+            text: "Open `plan.md`, `status.ts`, and `common.ts`.\n\n![chart](chart.png)",
           },
         ],
       });
@@ -4197,6 +4197,11 @@ describe("inline markdown media", () => {
     });
     try {
       await openSession("Fix auth race in gateway");
+      await expect
+        .poll(() =>
+          page!.locator('img[alt="chart"]').getAttribute("src"),
+        )
+        .toMatch(/^blob:/);
       const planMention = page!
         .locator('.file-mention[data-file-path="plan.md"]')
         .last();
@@ -4257,6 +4262,38 @@ describe("inline markdown media", () => {
       await expect
         .poll(() => sheet.locator(".file-preview-body").innerText())
         .toContain("tests");
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      const commonMention = page!
+        .locator('.file-mention[data-file-path="common.ts"]')
+        .last();
+      await commonMention.click();
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("Which file?");
+      await expect
+        .poll(() => sheet.locator(".file-match-option").count())
+        .toBe(10);
+      const filter = sheet.locator(".file-match-filter");
+      await filter.waitFor({ timeout: 5_000 });
+      await filter.fill("m9/");
+      await expect
+        .poll(() => sheet.locator(".file-match-option").count())
+        .toBe(1);
+      expect(await sheet.locator(".file-match-dir").first().innerText()).toBe(
+        "m9",
+      );
+      await sheet.locator(".file-match-option").first().click();
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("common.ts");
+      expect(await sheet.locator(".file-preview-path").innerText()).toBe(
+        "m9/common.ts",
+      );
+      await expect
+        .poll(() => sheet.locator(".file-preview-body").innerText())
+        .toContain("m9");
       await page!.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
     } finally {

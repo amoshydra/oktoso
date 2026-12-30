@@ -686,7 +686,7 @@ describe("hub app", () => {
       data: {
         status: "resolved",
         path: "notes/plan.md",
-        source: "artifact",
+        source: "search",
       },
     });
   });
@@ -704,7 +704,7 @@ describe("hub app", () => {
       data: {
         status: "resolved",
         path: "auth.ts",
-        source: "artifact",
+        source: "search",
       },
     });
   });
@@ -725,6 +725,24 @@ describe("hub app", () => {
           { path: "src/status.ts", source: "search" },
           { path: "tests/status.ts", source: "search" },
         ],
+      },
+    });
+  });
+
+  it("filters an ambiguous resolution with the filter query", async () => {
+    const { app } = await createTestApp();
+    const ref = encodeURIComponent("desktop-opencode:ses_auth");
+    const response = await app.request(
+      `/api/v1/sessions/${ref}/files/resolve?path=status.ts&filter=tests`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: {
+        status: "resolved",
+        path: "tests/status.ts",
+        source: "search",
       },
     });
   });

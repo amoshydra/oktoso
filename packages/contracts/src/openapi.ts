@@ -1351,6 +1351,11 @@ registry.registerPath({
         .max(50)
         .optional()
         .openapi({ description: "Maximum candidates returned" }),
+      filter: z
+        .string()
+        .max(200)
+        .optional()
+        .openapi({ description: "Case-insensitive path substring filter" }),
     }),
   },
   responses: {

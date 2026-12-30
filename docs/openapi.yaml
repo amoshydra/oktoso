@@ -11097,6 +11097,14 @@ paths:
           description: Maximum candidates returned
           name: limit
           in: query
+        - schema:
+            type: string
+            maxLength: 200
+            description: Case-insensitive path substring filter
+          required: false
+          description: Case-insensitive path substring filter
+          name: filter
+          in: query
       responses:
         "200":
           description: File resolution result

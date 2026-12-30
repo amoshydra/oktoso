@@ -6,6 +6,7 @@ import { Markdown } from "./Markdown";
 import { TicketMedia } from "./TicketMedia";
 import { useDialogBack } from "./dialog-history";
 import { Icon } from "./Icon";
+import { resolveFileMention } from "./file-resolution";
 import {
   isTextPreview,
   previewKind,
@@ -39,12 +40,15 @@ export function FilePreview(props: {
         status: "picker";
         candidates: FileMatch[];
         truncated?: boolean;
+        searching?: boolean;
+        filterable?: boolean;
       }
     | { status: "text"; text: string; kind: PreviewKind }
     | { status: "media"; url: string; kind: PreviewKind }
     | { status: "error"; message: string }
   >({ status: "loading" });
   const [activePath, setActivePath] = useState<string>();
+  const filterRequest = useRef(0);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const previewRef = useRef<HTMLDialogElement | null>(null);
   const onClose = useRef(props.onClose);
@@ -107,6 +111,7 @@ export function FilePreview(props: {
 
   useEffect(() => {
     if (!sessionRef) return;
+    filterRequest.current += 1;
     let cancelled = false;
     const raw = props.path;
     setActivePath(undefined);
@@ -115,8 +120,9 @@ export function FilePreview(props: {
       setActivePath(raw);
       return;
     }
-    void props.client
-      .resolveSessionFile(sessionRef, raw)
+    void resolveFileMention(props.client, sessionRef, raw, {
+      directory: props.resource.directory,
+    })
       .then((resolution) => {
         if (cancelled) return;
         if (resolution.status === "resolved") {
@@ -126,6 +132,9 @@ export function FilePreview(props: {
             status: "picker",
             candidates: resolution.candidates,
             ...(resolution.truncated ? { truncated: true } : {}),
+            filterable:
+              resolution.truncated === true ||
+              resolution.candidates.length > 8,
           });
         } else {
           // Whatever existed before this resolver still tries the raw path.
@@ -138,7 +147,60 @@ export function FilePreview(props: {
     return () => {
       cancelled = true;
     };
-  }, [props.client, props.path, sessionRef]);
+  }, [
+    props.client,
+    props.path,
+    props.resource.directory,
+    sessionRef,
+  ]);
+
+  const filterPicker = (value: string) => {
+    if (!sessionRef) return;
+    const filter = value.trim();
+    const token = ++filterRequest.current;
+    setState((current) =>
+      current.status === "picker" ? { ...current, searching: true } : current,
+    );
+    void resolveFileMention(props.client, sessionRef, props.path, {
+      directory: props.resource.directory,
+      ...(filter ? { filter } : {}),
+    })
+      .then((resolution) => {
+        if (token !== filterRequest.current) return;
+        setState((current) => {
+          if (current.status !== "picker") return current;
+          const base = {
+            status: "picker" as const,
+            searching: false,
+            filterable: current.filterable === true,
+          };
+          if (resolution.status === "resolved") {
+            return {
+              ...base,
+              candidates: [
+                { path: resolution.path, source: resolution.source },
+              ],
+            };
+          }
+          if (resolution.status === "ambiguous") {
+            return {
+              ...base,
+              candidates: resolution.candidates,
+              ...(resolution.truncated ? { truncated: true } : {}),
+            };
+          }
+          return { ...base, candidates: [] };
+        });
+      })
+      .catch(() => {
+        if (token !== filterRequest.current) return;
+        setState((current) =>
+          current.status === "picker"
+            ? { ...current, searching: false }
+            : current,
+        );
+      });
+  };
 
   useEffect(() => {
     if (!sessionRef || !activePath) return;
@@ -248,7 +310,11 @@ export function FilePreview(props: {
               query={props.path}
               candidates={state.candidates}
               {...(state.truncated ? { truncated: true } : {})}
+              {...(state.filterable ? { filterable: true } : {})}
+              {...(state.searching ? { searching: true } : {})}
+              onFilter={filterPicker}
               onPick={(path) => {
+                filterRequest.current += 1;
                 setState({ status: "loading" });
                 setActivePath(path);
                 requestAnimationFrame(() => closeRef.current?.focus());

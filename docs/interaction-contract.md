@@ -448,13 +448,18 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   basename or trailing-path match resolves directly; multiple matches return
   sorted candidates with source (`artifact` or `search`) and operation metadata
   (`read`, `write`, `edit`), capped by `limit` (default 20, max 50, `truncated`
-  when more exist). Recorded tool artifacts preserve the latest operation and
-  timestamp. Providers with `findFiles` (OpenCode `GET /api/fs/find` scoped by
-  `location[directory]`) add files that were never tool artifacts; their
-  relative paths are normalized under the session directory. Absolute mentions,
-  traversal, NUL bytes, and overlong values return `not_found`; resolution does
-  not trust them as paths. The browser falls back to the raw relative path when
-  resolution returns `not_found`.
+  when more exist). An optional `filter` applies a case-insensitive path
+  substring before ranking/limit and supports narrowing truncated pickers.
+  Provider search (`findFiles`, OpenCode `GET /api/fs/find` scoped by
+  `location[directory]`) runs first with a short adapter cache and in-flight
+  dedupe; recorded tool artifacts are fetched lazily only when the cache is cold
+  and search is unavailable, empty, or ambiguous (30-second TTL, invalidated by
+  tool-bearing transcript reads). Absolute mentions, traversal, NUL bytes, and
+  overlong values return `not_found`; resolution does not trust them as paths.
+  The browser caches resolved mentions for 30 seconds keyed by session directory
+  and falls back to the raw relative path when resolution returns `not_found`.
+  `/metrics` exposes resolution outcomes, provider search outcomes, and artifact
+  cache misses.
 
 `GET /api/v1/sessions/{ref}/files?path=`
 

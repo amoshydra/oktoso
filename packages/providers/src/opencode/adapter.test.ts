@@ -157,6 +157,47 @@ describe("OpenCodeAdapter.readFile", () => {
 });
 
 describe("OpenCodeAdapter.findFiles", () => {
+  it("caches and coalesces repeated searches for the same query", async () => {
+    let requests = 0;
+    const server = createServer((request, response) => {
+      requests += 1;
+      const url = new URL(request.url ?? "/", "http://localhost");
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          location: { directory: url.searchParams.get("location[directory]") },
+          data: [{ path: "src/status.ts", type: "file" }],
+        }),
+      );
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+    const input = {
+      ref: "desktop-opencode:ses_test",
+      directory: "/tmp/project",
+      query: "status.ts",
+      limit: 25,
+    };
+    const signal = AbortSignal.timeout(5_000);
+
+    const [first, second] = await Promise.all([
+      adapter.findFiles(input, signal),
+      adapter.findFiles(input, signal),
+    ]);
+    const third = await adapter.findFiles(input, signal);
+
+    expect(first).toEqual(["src/status.ts"]);
+    expect(second).toEqual(["src/status.ts"]);
+    expect(third).toEqual(["src/status.ts"]);
+    expect(requests).toBe(1);
+  });
+
   it("forwards the location, query, type, and limit and normalizes results", async () => {
     let seen: URL | undefined;
     const server = createServer((request, response) => {

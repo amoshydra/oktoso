@@ -494,10 +494,11 @@ export class HubClient {
   async resolveSessionFile(
     ref: string,
     path: string,
-    options: { limit?: number } = {},
+    options: { limit?: number; filter?: string } = {},
   ): Promise<FileResolution> {
     const params = new URLSearchParams({ path });
     if (options.limit !== undefined) params.set("limit", String(options.limit));
+    if (options.filter) params.set("filter", options.filter);
     const response = await this.request<{ data: FileResolution }>(
       `/api/v1/sessions/${encodeURIComponent(ref)}/files/resolve?${params.toString()}`,
     );

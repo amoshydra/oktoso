@@ -86,6 +86,14 @@ async function metrics(): Promise<string> {
     } as unknown as ProviderRegistry,
     sessions: {
       cached: () => [{}, {}],
+      fileResolutionStats: () => ({
+        searches: 5,
+        searchFailures: 1,
+        artifactFetches: 2,
+        resolved: 3,
+        ambiguous: 1,
+        notFound: 1,
+      }),
     } as unknown as SessionService,
     eventBus: {
       lastSeq: 7,
@@ -117,6 +125,12 @@ describe("renderMetrics", () => {
     expect(text).toContain("oktoso_state_last_write_bytes 0");
     expect(text).toContain("oktoso_state_draft_updates_total 0");
     expect(text).toContain("oktoso_state_draft_write_bytes_total 0");
+    expect(text).toContain('oktoso_file_resolution_total{outcome="resolved"} 3');
+    expect(text).toContain('oktoso_file_resolution_total{outcome="ambiguous"} 1');
+    expect(text).toContain('oktoso_file_resolution_total{outcome="not_found"} 1');
+    expect(text).toContain('oktoso_file_search_total{outcome="ok"} 4');
+    expect(text).toContain('oktoso_file_search_total{outcome="failed"} 1');
+    expect(text).toContain("oktoso_file_artifact_fetches_total 2");
     expect(text).toContain('oktoso_notification_deliveries_recent{status="sent"} 1');
     expect(text).toContain('oktoso_notification_deliveries_recent{status="failed"} 1');
     expect(text).toContain('oktoso_automation_runs_recent{decision="acted"} 1');

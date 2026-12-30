@@ -5583,16 +5583,21 @@ preview surface and existing 11px mono metadata.
 `docs/ui-ia.md`, and this document.
 
 **Verification.** Unit tests cover artifact operation/timestamp extraction,
-OpenCode find request/normalization, exact-root priority, sorted ambiguity and
-artifact metadata, outside-root artifacts, traversal rejection, truncation,
-the hub route, and the client method. The chat e2e injects `plan.md` and
-`status.ts` mentions, verifies the unique mention opens directly, the ambiguous
-mention opens the picker, and choosing `tests/status.ts` loads its content; at
-390px the rows remain at least 44px and the document has no horizontal
-overflow. `ui:review` captured Overview, Inbox, Sessions, New session, Search,
-Providers, and Settings at 1440, 1024, 390, and 320px in dark and light: 56
-captures clean with no overflow or page errors. `brand:check` passes after
-`brand:screens` refreshed the changed stylesheet manifest.
+artifact-cache invalidation by tool-bearing transcript reads, OpenCode find
+request/normalization/caching/coalescing, lazy transcript fetch when provider
+search resolves, exact-root priority, sorted ambiguity and artifact metadata,
+filter-before-limit behavior, outside-root artifacts, provider failure
+fallback, traversal rejection, truncation, resolution counters, the hub route,
+and the client method. The chat e2e injects `plan.md`, `status.ts`,
+`common.ts`, and a short inline chart image: the unique mention opens directly,
+the inline image resolves to a blob URL, the ambiguous mention opens the picker,
+choosing `tests/status.ts` loads its content, ten matches expose the filter, and
+typing `m9/` narrows the picker to `m9/common.ts`; at 390px the rows remain at
+least 44px and the document has no horizontal overflow. `ui:review` captured
+Overview, Inbox, Sessions, New session, Search, Providers, and Settings at 1440,
+1024, 390, and 320px in dark and light: 56 captures clean with no overflow or
+page errors. `brand:check` passes after `brand:screens` refreshed the changed
+stylesheet manifest.
 
 ## Session chat dates (2026-12-29)
 

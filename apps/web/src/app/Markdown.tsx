@@ -17,6 +17,7 @@ import {
   subscribeMermaidTheme,
 } from "./mermaid";
 import { previewableFilePath, type ResourceContext } from "./urls";
+import { resolveFileMentionPath } from "./file-resolution";
 import { openViewer } from "./viewer-store";
 
 const codeCopyTimers = new WeakMap<HTMLButtonElement, number>();
@@ -280,21 +281,26 @@ export function Markdown(props: {
         },
         { once: true },
       );
-      void props.client
-        .previewTicket(sessionRef, path)
-        .then((ticket) => {
-          if (!cancelled && element.isConnected) {
-            element.setAttribute("src", ticket.url);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) replaceUnavailableMedia(element);
-        });
+      const setSource = async () => {
+        const resolved = await resolveFileMentionPath(
+          props.client,
+          sessionRef,
+          path,
+          { directory: props.resource.directory },
+        );
+        if (cancelled || !element.isConnected) return;
+        const ticket = await props.client.previewTicket(sessionRef, resolved);
+        if (cancelled || !element.isConnected) return;
+        element.setAttribute("src", ticket.url);
+      };
+      void setSource().catch(() => {
+        if (!cancelled) replaceUnavailableMedia(element);
+      });
     }
     return () => {
       cancelled = true;
     };
-  }, [rendered, props.client, props.resource.sessionRef]);
+  }, [rendered, props.client, props.resource.directory, props.resource.sessionRef]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -308,8 +314,16 @@ export function Markdown(props: {
     for (const image of images) {
       const path = image.dataset.sessionPath;
       if (!path) continue;
-      void props.client
-        .sessionFile(sessionRef, path)
+      const loadImage = async () => {
+        const resolved = await resolveFileMentionPath(
+          props.client,
+          sessionRef,
+          path,
+          { directory: props.resource.directory },
+        );
+        return props.client.sessionFile(sessionRef, resolved);
+      };
+      void loadImage()
         .then((blob) => {
           if (cancelled) return;
           const url = URL.createObjectURL(blob);
@@ -330,7 +344,7 @@ export function Markdown(props: {
       cancelled = true;
       for (const url of created) URL.revokeObjectURL(url);
     };
-  }, [rendered, props.client, props.resource.sessionRef]);
+  }, [rendered, props.client, props.resource.directory, props.resource.sessionRef]);
 
   useEffect(() => {
     const container = containerRef.current;

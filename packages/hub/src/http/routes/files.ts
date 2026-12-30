@@ -23,6 +23,7 @@ const MAX_TICKETS = 100;
 const zResolveFileQuery = z.object({
   path: z.string().min(1).max(MAX_PATH_LENGTH),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  filter: z.string().max(200).optional(),
 });
 
 interface PreviewTicket {
@@ -158,11 +159,10 @@ export function registerFileRoutes(
       });
     }
     return c.json({
-      data: await sessions.resolveFile(
-        c.req.param("ref"),
-        parsed.data.path,
-        parsed.data.limit === undefined ? {} : { limit: parsed.data.limit },
-      ),
+      data: await sessions.resolveFile(c.req.param("ref"), parsed.data.path, {
+        ...(parsed.data.limit === undefined ? {} : { limit: parsed.data.limit }),
+        ...(parsed.data.filter ? { filter: parsed.data.filter } : {}),
+      }),
     });
   });
 

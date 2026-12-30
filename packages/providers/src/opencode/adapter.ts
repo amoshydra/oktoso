@@ -252,6 +252,8 @@ interface OpenCodeShellOutputResponse {
 
 const SHELL_OUTPUT_PREVIEW_BYTES = 8 * 1024;
 const SHELL_LOCATION_CONCURRENCY = 6;
+const FILE_SEARCH_TTL_MS = 15_000;
+const MAX_FILE_SEARCH_CACHE = 50;
 
 const openCodeCapabilities: ProviderCapabilities = {
   list: true,
@@ -298,6 +300,11 @@ export class OpenCodeAdapter implements ProviderAdapter {
     string,
     { at: number; roots: string[] }
   >();
+  private readonly fileSearchCache = new Map<
+    string,
+    { at: number; paths: string[] }
+  >();
+  private readonly fileSearchInFlight = new Map<string, Promise<string[]>>();
 
   constructor(options: OpenCodeAdapterOptions) {
     this.id = options.id;
@@ -1657,41 +1664,64 @@ export class OpenCodeAdapter implements ProviderAdapter {
     )?.trim();
     const query = input.query.trim();
     if (!directory || !query) return [];
-    const response = await this.request<{
-      data?: Array<{ path?: unknown }>;
-    }>(
-      "/api/fs/find",
-      {
-        "location[directory]": directory,
-        query,
-        type: "file",
-        limit: String(input.limit ?? 50),
-      },
-      signal,
-    );
-    const root = directory.replace(/\\/g, "/").replace(/\/+$/, "");
-    const paths = new Set<string>();
-    for (const entry of response.data ?? []) {
-      const raw =
-        typeof entry?.path === "string"
-          ? entry.path.trim().replace(/\\/g, "/")
-          : "";
-      if (!raw) continue;
-      let relative = raw;
-      if (relative.startsWith("/")) {
-        if (!root) relative = relative.slice(1);
-        else if (relative === root) continue;
-        else if (relative.startsWith(`${root}/`)) {
-          relative = relative.slice(root.length + 1);
-        } else continue;
-      }
-      try {
-        paths.add(normalizeSessionPath(relative));
-      } catch {
-        // Ignore entries outside the session scope.
-      }
+    const limit = input.limit ?? 50;
+    const key = `${directory}\0${query.toLowerCase()}\0${limit}`;
+    const cached = this.fileSearchCache.get(key);
+    if (cached && Date.now() - cached.at < FILE_SEARCH_TTL_MS) {
+      return [...cached.paths];
     }
-    return [...paths];
+    const active = this.fileSearchInFlight.get(key);
+    if (active) return active;
+
+    let run!: Promise<string[]>;
+    run = (async () => {
+      const response = await this.request<{
+        data?: Array<{ path?: unknown }>;
+      }>(
+        "/api/fs/find",
+        {
+          "location[directory]": directory,
+          query,
+          type: "file",
+          limit: String(limit),
+        },
+        signal,
+      );
+      const root = directory.replace(/\\/g, "/").replace(/\/+$/, "");
+      const paths = new Set<string>();
+      for (const entry of response.data ?? []) {
+        const raw =
+          typeof entry?.path === "string"
+            ? entry.path.trim().replace(/\\/g, "/")
+            : "";
+        if (!raw) continue;
+        let relative = raw;
+        if (relative.startsWith("/")) {
+          if (!root) relative = relative.slice(1);
+          else if (relative === root) continue;
+          else if (relative.startsWith(`${root}/`)) {
+            relative = relative.slice(root.length + 1);
+          } else continue;
+        }
+        try {
+          paths.add(normalizeSessionPath(relative));
+        } catch {
+          // Ignore entries outside the session scope.
+        }
+      }
+      const value = [...paths];
+      if (this.fileSearchCache.size >= MAX_FILE_SEARCH_CACHE) {
+        this.fileSearchCache.clear();
+      }
+      this.fileSearchCache.set(key, { at: Date.now(), paths: value });
+      return value;
+    })().finally(() => {
+      if (this.fileSearchInFlight.get(key) === run) {
+        this.fileSearchInFlight.delete(key);
+      }
+    });
+    this.fileSearchInFlight.set(key, run);
+    return run.then((paths) => [...paths]);
   }
 
   private async fileURL(

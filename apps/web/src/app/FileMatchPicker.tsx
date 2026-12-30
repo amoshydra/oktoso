@@ -12,22 +12,37 @@ export function FileMatchPicker(props: {
   query: string;
   candidates: FileMatch[];
   truncated?: boolean;
+  /** Keep the filter visible after a filtered response shrinks the list. */
+  filterable?: boolean;
+  searching?: boolean;
+  onFilter?: (filter: string) => void;
   onPick: (path: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const filterRef = useRef<HTMLInputElement | null>(null);
   const firstOptionRef = useRef<HTMLButtonElement | null>(null);
-  const showFilter = props.candidates.length > 8;
+  const onFilterRef = useRef(props.onFilter);
+  onFilterRef.current = props.onFilter;
+  const sentFilter = useRef("");
+  const showFilter = props.filterable ?? props.candidates.length > 8;
   const query = props.query;
 
   useEffect(() => {
     setFilter("");
-  }, [query, props.candidates]);
+  }, [query]);
 
   useEffect(() => {
     if (showFilter) filterRef.current?.focus();
     else firstOptionRef.current?.focus();
   }, [query, showFilter]);
+
+  useEffect(() => {
+    const onFilter = onFilterRef.current;
+    if (!onFilter || filter === sentFilter.current) return;
+    sentFilter.current = filter;
+    const timer = setTimeout(() => onFilter(filter.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [filter]);
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -65,13 +80,21 @@ export function FileMatchPicker(props: {
   };
 
   return (
-    <div className="file-match-picker">
+    <div
+      className="file-match-picker"
+      aria-busy={props.searching === true ? "true" : undefined}
+    >
       <p className="file-match-summary">
         {props.candidates.length === 1
           ? "1 file matches"
           : `${props.candidates.length} files match`}{" "}
         <code>{query}</code>
       </p>
+      {props.searching ? (
+        <p className="file-match-note" role="status">
+          Searching matching paths…
+        </p>
+      ) : null}
       {showFilter ? (
         <input
           ref={filterRef}
@@ -114,7 +137,8 @@ export function FileMatchPicker(props: {
       )}
       {props.truncated ? (
         <p className="file-match-note">
-          Showing the first {props.candidates.length} sorted matches.
+          Showing the first {props.candidates.length} sorted matches. Type to
+          filter more.
         </p>
       ) : null}
     </div>

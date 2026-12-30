@@ -439,15 +439,18 @@ describe("SessionService.resolveFile", () => {
   } = {}) {
     const findFiles =
       options.findFiles ?? vi.fn(async () => [] as string[]);
-    const adapter = {
-      id: "test",
-      capabilities: { files: true },
-      getSession: async () => ({ ...session }),
-      getMessages: async () =>
+    const getMessages = vi.fn(
+      async () =>
         options.messages ?? {
           data: [],
           cursor: { next: null, previous: null },
         },
+    );
+    const adapter = {
+      id: "test",
+      capabilities: { files: true },
+      getSession: async () => ({ ...session }),
+      getMessages,
       listSessions: async () => ({
         data: [],
         cursor: { next: null, previous: null },
@@ -456,7 +459,7 @@ describe("SessionService.resolveFile", () => {
       findFiles,
     } as unknown as ProviderAdapter;
     const service = new SessionService(makeRegistry([adapter]), logger);
-    return { service, findFiles };
+    return { service, findFiles, getMessages };
   }
 
   function messageWith(
@@ -502,6 +505,75 @@ describe("SessionService.resolveFile", () => {
       }),
       expect.any(AbortSignal),
     );
+  });
+
+  it("skips transcript fetching when provider search resolves", async () => {
+    const findFiles = vi.fn(async () => ["src/unique.ts"]);
+    const { service, getMessages } = setup({ findFiles });
+
+    await expect(
+      service.resolveFile(session.ref, "unique.ts"),
+    ).resolves.toMatchObject({ status: "resolved", path: "src/unique.ts" });
+    expect(getMessages).not.toHaveBeenCalled();
+    expect(service.fileResolutionStats()).toMatchObject({
+      searches: 1,
+      searchFailures: 0,
+      artifactFetches: 0,
+      resolved: 1,
+    });
+  });
+
+  it("filters sorted candidates before applying the limit", async () => {
+    const findFiles = vi.fn(async () => [
+      "a/status.ts",
+      "b/status.ts",
+      "c/status.ts",
+    ]);
+    const { service } = setup({ findFiles });
+
+    await expect(
+      service.resolveFile(session.ref, "status.ts", {
+        limit: 2,
+        filter: "c/",
+      }),
+    ).resolves.toEqual({
+      status: "resolved",
+      path: "c/status.ts",
+      source: "search",
+    });
+  });
+
+  it("falls back to recorded artifacts when provider search fails", async () => {
+    const findFiles = vi.fn(async () => {
+      throw new Error("find unavailable");
+    });
+    const { service } = setup({
+      findFiles,
+      messages: messageWith([
+        {
+          type: "tool",
+          id: "tool_edit",
+          name: "edit",
+          status: "completed",
+          input: { path: "src/auth.ts" },
+          completedAt: 100,
+        },
+      ]),
+    });
+
+    await expect(
+      service.resolveFile(session.ref, "auth.ts"),
+    ).resolves.toEqual({
+      status: "resolved",
+      path: "src/auth.ts",
+      source: "artifact",
+    });
+    expect(service.fileResolutionStats()).toMatchObject({
+      searches: 1,
+      searchFailures: 1,
+      artifactFetches: 1,
+      resolved: 1,
+    });
   });
 
   it("prefers an exact relative path over other matches", async () => {

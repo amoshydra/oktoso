@@ -102,6 +102,35 @@ export function renderMetrics(sources: MetricsSources): string {
   emit("# TYPE oktoso_state_draft_write_bytes_total counter");
   emit(`oktoso_state_draft_write_bytes_total ${storeStats.draftWriteBytes}`);
 
+  const fileStats = sources.sessions.fileResolutionStats?.() ?? {
+    searches: 0,
+    searchFailures: 0,
+    artifactFetches: 0,
+    resolved: 0,
+    ambiguous: 0,
+    notFound: 0,
+  };
+  emit("# HELP oktoso_file_resolution_total Short file mention resolution outcomes.");
+  emit("# TYPE oktoso_file_resolution_total counter");
+  for (const [outcome, value] of [
+    ["resolved", fileStats.resolved],
+    ["ambiguous", fileStats.ambiguous],
+    ["not_found", fileStats.notFound],
+  ] as const) {
+    emit(`oktoso_file_resolution_total{outcome="${outcome}"} ${value}`);
+  }
+  emit("# HELP oktoso_file_search_total Provider file search outcomes.");
+  emit("# TYPE oktoso_file_search_total counter");
+  emit(
+    `oktoso_file_search_total{outcome="ok"} ${Math.max(0, fileStats.searches - fileStats.searchFailures)}`,
+  );
+  emit(
+    `oktoso_file_search_total{outcome="failed"} ${fileStats.searchFailures}`,
+  );
+  emit("# HELP oktoso_file_artifact_fetches_total Transcript artifact cache misses.");
+  emit("# TYPE oktoso_file_artifact_fetches_total counter");
+  emit(`oktoso_file_artifact_fetches_total ${fileStats.artifactFetches}`);
+
   emit("# HELP oktoso_notification_deliveries_recent Delivery outcomes in the bounded log.");
   emit("# TYPE oktoso_notification_deliveries_recent gauge");
   const deliveryStatuses = countBy(deliveries.map((delivery) => delivery.status));

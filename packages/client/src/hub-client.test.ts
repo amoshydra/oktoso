@@ -546,11 +546,11 @@ describe("HubClient.sessionFile", () => {
     const result = await hub.resolveSessionFile(
       "desktop-opencode:ses_auth",
       "status.ts",
-      { limit: 10 },
+      { limit: 10, filter: "tests" },
     );
 
     expect(captured).toBe(
-      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/files/resolve?path=status.ts&limit=10",
+      "http://hub/api/v1/sessions/desktop-opencode%3Ases_auth/files/resolve?path=status.ts&limit=10&filter=tests",
     );
     expect(result.status).toBe("ambiguous");
   });

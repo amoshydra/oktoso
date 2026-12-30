@@ -537,15 +537,20 @@ for the session so the client can decide which mentions are clickable. It is
 derived from provider metadata and the host-only config; it is not a
 client-editable list.
 
-`GET /api/v1/sessions/:ref/files/resolve?path=&limit=` resolves a short relative
-file mention before the preview opens. Exact recorded artifact paths and exact
-provider-relative paths win; a unique basename or trailing-path match resolves
-directly; multiple matches return sorted candidates with source/operation
-metadata for the picker. OpenCode adds untracked files through
-`GET /api/fs/find?location[directory]=…&query=…&type=file`, while recorded
-write/edit/read artifacts supply operation and timestamp context. Absolute
-mentions and traversal return `not_found`; the client falls back to the raw
-relative path only when resolution finds nothing.
+`GET /api/v1/sessions/:ref/files/resolve?path=&limit=&filter=` resolves a short
+relative file mention before the preview opens. Exact recorded artifact paths
+and exact provider-relative paths win; a unique basename or trailing-path match
+resolves directly; multiple matches return sorted candidates with source and
+operation metadata for the picker, with optional case-insensitive path filter
+before truncation. OpenCode adds untracked files through
+`GET /api/fs/find?location[directory]=…&query=…&type=file` with a 15-second
+adapter cache and in-flight dedupe; recorded write/edit/read artifacts supply
+operation/timestamp context and are fetched lazily only when search is
+unavailable, empty, or ambiguous (30-second TTL invalidated by tool-bearing
+reads). Absolute mentions and traversal return `not_found`; the client caches
+resolved mentions for 30 seconds and falls back to the raw relative path only
+when resolution finds nothing. Inline Markdown images, video, and audio use the
+same client resolver.
 
 `files.previewRoots` in the hub config is the explicit operator escape hatch for
 scratch directories such as `/tmp/opencode`. It stays in the host config file

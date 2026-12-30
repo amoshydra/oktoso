@@ -519,6 +519,12 @@ const FAKE_FILES: Record<string, { type: string; body: string | Buffer }> = {
     body: FAKE_MP4,
   },
 };
+for (let index = 0; index < 10; index += 1) {
+  FAKE_FILES[`/home/me/oktoso/m${index}/common.ts`] = {
+    type: "text/plain",
+    body: `export const common = 'm${index}';\n`,
+  };
+}
 
 OPENCODE_MESSAGES["ses_child_demo"] = [];
 OPENCODE_MESSAGES["ses_workspace_missing"] = [
