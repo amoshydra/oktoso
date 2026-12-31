@@ -528,9 +528,12 @@ tool artifact; its parent directory becomes the `location[directory]` for that
 one read. Everything else returns `400`. Relative paths remain anchored to the
 session directory. The provider still resolves the path with its own
 credentials, so the hub never reads the provider's disk and the browser never
-learns the provider address. Providers that do not expose files return `501`.
-Images, text (Markdown, text, JSON, HTML), and the common media types render
-inline with a sandbox CSP; unknown types download.
+learns the provider address. A symlink path inside an allowed root resolves
+through the provider to its target; OpenCode retries a root-scoped miss with
+the same absolute path at the host root so symlink targets outside the project
+root can load when the provider can read them. Providers that do not expose
+files return `501`. Images, text (Markdown, text, JSON, HTML), and the common
+media types render inline with a sandbox CSP; unknown types download.
 
 `GET /api/v1/sessions/:ref/files/roots` returns the provider-side preview roots
 for the session so the client can decide which mentions are clickable. It is
@@ -948,7 +951,7 @@ are jailed to the session directory and typed by a safelist, so a provider
 cannot make the hub serve an arbitrary MIME type.
 
 - Documents and images keep a **20 MB** proxy cap.
-- Audio and video get a **256 MB** cap, because a normal 1080p clip is larger
+- Audio and video get a **1 GB** cap, because a normal 1080p clip is larger
   than an attachment.
 - The provider body is streamed, not buffered, and a single `bytes=` range is
   forwarded upstream: a seek asks the provider for that slice instead of

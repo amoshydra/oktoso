@@ -7,7 +7,7 @@ import type {
 
 export const MAX_RESOURCE_BYTES = 20 * 1024 * 1024;
 /** Media is streamed by the browser; an attachment cap does not apply. */
-export const MAX_MEDIA_RESOURCE_BYTES = 256 * 1024 * 1024;
+export const MAX_MEDIA_RESOURCE_BYTES = 1024 * 1024 * 1024;
 /** A stalled body cannot pin a provider socket forever. */
 export const RESOURCE_STREAM_TIMEOUT_MS = 10 * 60 * 1_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);

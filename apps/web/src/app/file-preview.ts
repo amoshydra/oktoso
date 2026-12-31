@@ -119,7 +119,7 @@ const MIME_TYPES: Record<string, string> = {
 const TEXT_MAX_BYTES = 1024 * 1024;
 const HTML_MAX_BYTES = 5 * 1024 * 1024;
 const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
-const MEDIA_MAX_BYTES = 256 * 1024 * 1024;
+const MEDIA_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** Every extension the transcript turns into a preview button. */
 export const PREVIEW_EXTENSIONS = new Set([

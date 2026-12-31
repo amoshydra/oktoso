@@ -477,7 +477,12 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   relative path that escapes the session directory is rejected.
 - The provider resolves the path with its own credentials. OpenCode uses
   `GET /api/fs/read/{path}?location[directory]={root}`. The hub never reads the
-  provider's disk and the browser never learns the provider address.
+  provider's disk and the browser never learns the provider address. A symlink
+  under an allowed root resolves to its target; when OpenCode answers a
+  root-scoped read with `404`, the adapter retries the same absolute path with
+  `location[directory]=/` so a symlink whose target sits outside the project
+  root still loads when the provider can read it. Paths outside all roots and
+  artifacts still return `400`.
 - Inline Markdown images, video, audio, and session-file links use the same
   `/files` and preview-ticket paths, not a direct provider URL. A path outside
   the roots/artifacts is never requested; the image keeps its missing
@@ -489,7 +494,7 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   rather than downloading the clip again. A provider that answers `206` is
   relayed with its own `Content-Range`; one that ignores the range is sliced on
   the fly, and one that declares no size is served whole. The cap is checked
-  against the whole resource (256 MB for media, 20 MB otherwise), not against
+  against the whole resource (1 GB for media, 20 MB otherwise), not against
   the slice, and a body that stalls is dropped after ten minutes.
 - Images, text (Markdown, plain text, JSON, HTML), and media (MP4, WebM, MOV,
   MP3, WAV, OGG, M4A, FLAC) are served inline with a sandbox CSP. Unknown types

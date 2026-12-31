@@ -1610,14 +1610,21 @@ export class OpenCodeAdapter implements ProviderAdapter {
     input: ProviderFileRequest,
     signal: AbortSignal,
   ): Promise<ProviderResource> {
-    const { url, path } = await this.fileURL(input, signal);
-    let resource;
+    const { url, path, directory } = await this.fileURL(input, signal);
+    const options = {
+      ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
+    };
+    let resource: ProviderResource;
     try {
-      resource = await this.readResource(url, signal, {
-        ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
-      });
+      resource = await this.readResource(url, signal, options);
     } catch (error) {
-      throw this.fileError(error, path);
+      const fallback = this.symlinkFallbackURL(error, directory, path);
+      if (!fallback) throw this.fileError(error, path);
+      try {
+        resource = await this.readResource(fallback, signal, options);
+      } catch (fallbackError) {
+        throw this.fileError(fallbackError, path);
+      }
     }
     return {
       ...resource,
@@ -1628,25 +1635,62 @@ export class OpenCodeAdapter implements ProviderAdapter {
   /**
    * Stream a session file, forwarding a seek to the provider.
    *
-   * The browser seeks a video with `Range`; answering it upstream keeps the hub
-   * from downloading a 100 MB clip again for every seek.
+   * The browser seeks a video with `Range`; answering it upstream keeps the
+   * hub from downloading a 100 MB clip again for every seek.
    */
   async openFile(
     input: ProviderFileRequest,
     signal: AbortSignal,
   ): Promise<ProviderResourceOpen> {
-    const { url, path } = await this.fileURL(input, signal);
-    let opened;
+    const { url, path, directory } = await this.fileURL(input, signal);
+    const options = {
+      ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
+      ...(input.range === undefined ? {} : { range: input.range }),
+    };
+    let opened: ProviderResourceOpen;
     try {
-      opened = await this.openResource(url, signal, {
-        ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
-        ...(input.range === undefined ? {} : { range: input.range }),
-      });
+      opened = await this.openResource(url, signal, options);
     } catch (error) {
-      throw this.fileError(error, path);
+      const fallback = this.symlinkFallbackURL(error, directory, path);
+      if (!fallback) throw this.fileError(error, path);
+      try {
+        opened = await this.openResource(fallback, signal, options);
+      } catch (fallbackError) {
+        throw this.fileError(fallbackError, path);
+      }
     }
     if (!("stream" in opened)) return opened;
     return { ...opened, filename: opened.filename ?? path.split("/").at(-1) };
+  }
+
+  /**
+   * OpenCode refuses a symlink whose target resolves outside the scoped
+   * `location[directory]`, reporting it as not found. A path already accepted
+   * by the hub may still point through a symlink, so retry the same absolute
+   * path relative to the provider host root and let OpenCode resolve it.
+   */
+  private symlinkFallbackURL(
+    error: unknown,
+    directory: string,
+    path: string,
+  ): string | undefined {
+    if (
+      directory === "/" ||
+      !(error instanceof ProviderError) ||
+      error.code !== "not_found"
+    ) {
+      return undefined;
+    }
+    const root = directory.replace(/\/+$/, "");
+    const absolute = `${root}/${path}`;
+    const encoded = absolute
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    const url = new URL(`/api/fs/read/${encoded}`, this.baseUrl);
+    url.searchParams.set("location[directory]", "/");
+    return url.toString();
   }
 
   /**
@@ -1727,7 +1771,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
   private async fileURL(
     input: ProviderFileRequest,
     signal: AbortSignal,
-  ): Promise<{ url: string; path: string }> {
+  ): Promise<{ url: string; path: string; directory: string }> {
     const path = normalizeSessionPath(input.path);
     const directory =
       input.directory ?? (await this.getSession(input.ref, signal)).directory;
@@ -1744,7 +1788,7 @@ export class OpenCodeAdapter implements ProviderAdapter {
       .join("/");
     const url = new URL(`/api/fs/read/${encoded}`, this.baseUrl);
     url.searchParams.set("location[directory]", directory);
-    return { url: url.toString(), path };
+    return { url: url.toString(), path, directory };
   }
 
   /**

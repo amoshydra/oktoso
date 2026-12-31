@@ -125,7 +125,7 @@ async function retryServer(
   };
 }
 
-describe("OpenCodeAdapter.readFile", () => {
+describe("OpenCodeAdapter.readFile and openFile", () => {
   it("names the path when a project file is missing", async () => {
     const server = createServer((_request, response) => {
       response.writeHead(404, { "content-type": "application/json" });
@@ -153,6 +153,74 @@ describe("OpenCodeAdapter.readFile", () => {
     ).rejects.toThrow(
       "File not found in this session's working directory: docs/reports/missing.html",
     );
+  });
+
+  it("retries through the provider when a symlink target escapes the root scope", async () => {
+    const requests: Array<{
+      path: string;
+      directory: string | null;
+      range: string | undefined;
+    }> = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      const directory = url.searchParams.get("location[directory]");
+      requests.push({
+        path: url.pathname,
+        directory,
+        range: request.headers.range,
+      });
+      if (directory !== "/") {
+        response.writeHead(404, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            _tag: "FileNotFoundError",
+            path: "references/alias.mp4",
+            message: "File not found",
+          }),
+        );
+        return;
+      }
+      response.writeHead(206, {
+        "content-type": "video/mp4",
+        "content-range": "bytes 0-3/100",
+        "content-length": "4",
+      });
+      response.end("clip");
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const adapter = new OpenCodeAdapter({
+      id: "desktop-opencode",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      password: "test",
+    });
+
+    const opened = await adapter.openFile(
+      {
+        ref: "ses_test",
+        directory: "/tmp/project",
+        path: "references/alias.mp4",
+        range: "bytes=0-3",
+      },
+      AbortSignal.timeout(5_000),
+    );
+
+    expect(requests).toEqual([
+      {
+        path: "/api/fs/read/references/alias.mp4",
+        directory: "/tmp/project",
+        range: "bytes=0-3",
+      },
+      {
+        path: "/api/fs/read/tmp/project/references/alias.mp4",
+        directory: "/",
+        range: "bytes=0-3",
+      },
+    ]);
+    expect(opened.status).toBe(206);
+    if (opened.status === 416) throw new Error("unsatisfiable");
+    expect(await new Response(opened.stream).text()).toBe("clip");
   });
 });
 
