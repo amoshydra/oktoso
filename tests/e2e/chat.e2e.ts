@@ -4132,7 +4132,7 @@ describe("inline markdown media", () => {
         .last();
       await reportLink.waitFor({ timeout: 15_000 });
       expect(await reportLink.getAttribute("href")).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=reports%2Freport.html",
+        "/file?session=desktop-opencode%3Ases_auth&path=reports%2Freport.html",
       );
       await reportLink.click();
       const sheet = page!.locator(".file-preview");
@@ -4211,7 +4211,7 @@ describe("inline markdown media", () => {
       await planMention.waitFor({ timeout: 15_000 });
       expect(await planMention.evaluate((element) => element.tagName)).toBe("A");
       expect(await planMention.getAttribute("href")).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=plan.md",
+        "/file?session=desktop-opencode%3Ases_auth&path=plan.md",
       );
       await planMention.click();
       const sheet = page!.locator(".file-preview");
@@ -4235,7 +4235,7 @@ describe("inline markdown media", () => {
         .last();
       await statusMention.waitFor({ timeout: 15_000 });
       expect(await statusMention.getAttribute("href")).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=status.ts",
+        "/file?session=desktop-opencode%3Ases_auth&path=status.ts",
       );
       await page!.setViewportSize({ width: 390, height: 844 });
       await statusMention.click();
@@ -4249,10 +4249,10 @@ describe("inline markdown media", () => {
         "A",
       );
       expect(await options.nth(0).getAttribute("href")).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=src%2Fstatus.ts",
+        "/file?session=desktop-opencode%3Ases_auth&path=src%2Fstatus.ts",
       );
       expect(await options.nth(1).getAttribute("href")).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=tests%2Fstatus.ts",
+        "/file?session=desktop-opencode%3Ases_auth&path=tests%2Fstatus.ts",
       );
       expect(
         await page!.evaluate(
@@ -4316,32 +4316,39 @@ describe("inline markdown media", () => {
       await page!.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
 
-      // A deep link (middle-click, Ctrl/Alt-click, or context menu) resolves
-      // the same mention and opens the picker in the new tab; each candidate
-      // links directly to its preview.
+      // A deep link (middle-click, Ctrl/Alt-click, or context menu) opens the
+      // shell-free file page; an unresolved mention resolves there and shows
+      // the picker, and each candidate links directly to the standalone file.
       await page!.goto(
-        `${BASE_URL}/sessions/desktop-opencode%3Ases_auth?preview=status.ts`,
+        `${BASE_URL}/file?session=desktop-opencode%3Ases_auth&path=status.ts`,
       );
-      await sheet.waitFor({ timeout: 10_000 });
+      const standalone = page!.locator(".file-view");
+      await standalone.waitFor({ timeout: 10_000 });
       await expect
-        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .poll(() => standalone.locator(".file-preview-title").innerText())
         .toBe("Which file?");
-      const deepOptions = sheet.locator(".file-match-option");
+      expect(await page!.locator(".app-shell, .rail, .topbar, .chat-shell").count()).toBe(0);
+      expect(await standalone.locator("h1").count()).toBe(1);
+      expect(
+        await page!.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      const deepOptions = standalone.locator(".file-match-option");
       await expect.poll(() => deepOptions.count()).toBe(2);
       const deepCandidateHref = await deepOptions.first().getAttribute("href");
       expect(deepCandidateHref).toBe(
-        "/sessions/desktop-opencode%3Ases_auth?preview=src%2Fstatus.ts",
+        "/file?session=desktop-opencode%3Ases_auth&path=src%2Fstatus.ts",
       );
       await page!.goto(`${BASE_URL}${deepCandidateHref}`);
-      await sheet.waitFor({ timeout: 10_000 });
+      await standalone.waitFor({ timeout: 10_000 });
       await expect
-        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .poll(() => standalone.locator(".file-preview-title").innerText())
         .toBe("status.ts");
-      expect(await sheet.locator(".file-preview-path").innerText()).toBe(
+      expect(await standalone.locator(".file-preview-path").innerText()).toBe(
         "src/status.ts",
       );
-      await page!.keyboard.press("Escape");
-      await sheet.waitFor({ state: "detached" });
+      expect(await page!.locator(".app-shell, .rail, .topbar, .chat-shell").count()).toBe(0);
     } finally {
       await page!.unroute(messagesRoute);
     }

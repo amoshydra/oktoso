@@ -32,7 +32,11 @@ export function FilePreview(props: {
   onClose: () => void;
   /** The router already owns this preview through its URL query. */
   backedByRoute?: boolean;
+  /** Render as a shell-free page instead of a modal sheet. */
+  standalone?: boolean;
   onPreviewFile?: (path: string) => void;
+  /** Keep a shareable URL/title in sync with a resolved preview path. */
+  onPathCommit?: (path: string) => void;
 }) {
   const [state, setState] = useState<
     | { status: "loading" }
@@ -53,7 +57,9 @@ export function FilePreview(props: {
   const previewRef = useRef<HTMLDialogElement | null>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
-  useDialogBack(!props.backedByRoute, () => onClose.current());
+  const onPathCommit = useRef(props.onPathCommit);
+  onPathCommit.current = props.onPathCommit;
+  useDialogBack(!props.backedByRoute && !props.standalone, () => onClose.current());
 
   const sessionRef = props.resource.sessionRef;
   const shownPath = activePath ?? props.path;
@@ -72,7 +78,7 @@ export function FilePreview(props: {
   const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const dialog = previewRef.current;
-    if (!dialog) return;
+    if (!dialog || props.standalone) return;
     previousFocus.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -84,9 +90,10 @@ export function FilePreview(props: {
       previousFocus.current = null;
       if (previous?.isConnected) previous.focus();
     };
-  }, []);
+  }, [props.standalone]);
 
   useEffect(() => {
+    if (props.standalone) return;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof Element) {
@@ -107,7 +114,7 @@ export function FilePreview(props: {
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [props.standalone]);
 
   useEffect(() => {
     if (!sessionRef) return;
@@ -127,6 +134,7 @@ export function FilePreview(props: {
         if (cancelled) return;
         if (resolution.status === "resolved") {
           setActivePath(resolution.path);
+          onPathCommit.current?.(resolution.path);
         } else if (resolution.status === "ambiguous") {
           setState({
             status: "picker",
@@ -272,36 +280,29 @@ export function FilePreview(props: {
     };
   }, [activePath, props.client, sessionRef]);
 
-  return (
-    <dialog
-      className={`file-preview ${mediaSheet ? "file-preview-media" : ""}`.trim()}
-      aria-labelledby="file-preview-title"
-      ref={previewRef}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose.current();
-      }}
-      onClick={(event) => {
-        if (event.target === previewRef.current) onClose.current();
-      }}
-    >
+  const TitleTag = props.standalone ? "h1" : "h2";
+  const header = (
         <header className="file-preview-head">
           <div className="file-preview-titles">
-            <h2 className="file-preview-title" id="file-preview-title">
+            <TitleTag className="file-preview-title" id="file-preview-title">
               {state.status === "picker" ? "Which file?" : name}
-            </h2>
+            </TitleTag>
             <span className="file-preview-path">{shownPath}</span>
           </div>
-          <button
-            className="icon-btn"
-            type="button"
-            aria-label="Close preview"
-            ref={closeRef}
-            onClick={props.onClose}
-          >
-            <Icon name="x" size={16} />
-          </button>
+          {props.standalone ? null : (
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label="Close preview"
+              ref={closeRef}
+              onClick={props.onClose}
+            >
+              <Icon name="x" size={16} />
+            </button>
+          )}
         </header>
+  );
+  const body = (
         <div className="file-preview-body">
           {state.status === "loading" ? (
             <div className="empty">Loading…</div>
@@ -319,6 +320,7 @@ export function FilePreview(props: {
                   filterRequest.current += 1;
                   setState({ status: "loading" });
                   setActivePath(path);
+                  onPathCommit.current?.(path);
                   requestAnimationFrame(() => closeRef.current?.focus());
                 }}
               />
@@ -411,6 +413,33 @@ export function FilePreview(props: {
             />
           )}
         </div>
+  );
+  if (props.standalone) {
+    return (
+      <main
+        className={`file-view ${mediaSheet ? "file-preview-media" : ""}`.trim()}
+        aria-labelledby="file-preview-title"
+      >
+        {header}
+        {body}
+      </main>
+    );
+  }
+  return (
+    <dialog
+      className={`file-preview ${mediaSheet ? "file-preview-media" : ""}`.trim()}
+      aria-labelledby="file-preview-title"
+      ref={previewRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose.current();
+      }}
+      onClick={(event) => {
+        if (event.target === previewRef.current) onClose.current();
+      }}
+    >
+      {header}
+      {body}
     </dialog>
   );
 }

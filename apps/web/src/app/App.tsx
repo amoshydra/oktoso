@@ -83,6 +83,7 @@ import {
 } from "./composer-inline";
 import { downloadAttachment, saveBlob } from "./download";
 import { FilePreview } from "./FilePreview";
+import { StandaloneFileView } from "./StandaloneFileView";
 import { originLabel } from "./session-context";
 import { Icon, type IconName } from "./Icon";
 import { Markdown } from "./Markdown";
@@ -663,11 +664,12 @@ export function App() {
   }, [routeKey, navigationType]);
 
   useEffect(() => {
+    if (route.name === "file") return;
     const label = chatOpen
       ? activeSession?.title ?? "Session"
       : VIEW_META[view].label;
     document.title = `${label} · Oktoso`;
-  }, [chatOpen, activeSession?.title, view]);
+  }, [chatOpen, activeSession?.title, route.name, view]);
 
   useEffect(() => () => stopSpeech(), []);
 
@@ -697,7 +699,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        if (routeRef.current.name === "search") return;
+        if (routeRef.current.name === "search" || routeRef.current.name === "file") return;
         navigate({
           name: "search",
           query: "",
@@ -1407,6 +1409,18 @@ export function App() {
           <div className="loading-line" />
         </div>
       </div>
+    );
+  }
+
+  if (route.name === "file" && client) {
+    return (
+      <StandaloneFileView
+        key={route.ref}
+        client={client}
+        sessionRef={route.ref}
+        path={route.path}
+        providers={providers}
+      />
     );
   }
 

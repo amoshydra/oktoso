@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileMatch } from "@amoshydra/oktoso-contracts";
-import { sessionPreviewHref } from "./router";
+import { fileViewHref } from "./router";
 
 /**
  * Candidate picker for a short file mention that matched more than one file.
@@ -121,7 +121,7 @@ export function FileMatchPicker(props: {
                 <a
                   ref={index === 0 ? firstOptionRef : undefined}
                   className="file-match-option"
-                  href={sessionPreviewHref(props.sessionRef, candidate.path)}
+                  href={fileViewHref(props.sessionRef, candidate.path)}
                   onClick={(event) => {
                     if (
                       event.button !== 0 ||

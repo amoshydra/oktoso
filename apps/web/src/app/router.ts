@@ -23,8 +23,7 @@ export type Route =
   | { name: "foundation" }
   | { name: "inbox"; filter: string }
   | { name: "sessions"; newSession?: boolean }
-  | {
-      name: "chat";
+  | { name: "chat";
       ref: string;
       /** Right-slot Inspector tab; absent when the Inspector is closed. */
       inspector?: InspectorTab;
@@ -32,6 +31,11 @@ export type Route =
       attention?: string;
       /** Focus this message in the transcript, e.g. from search or the assistant. */
       message?: string;
+    }
+  | {
+      name: "file";
+      ref: string;
+      path: string;
     }
   | {
       name: "search";
@@ -139,6 +143,21 @@ export function parseRoute(pathname: string, search = ""): Route | null {
       };
     }
 
+    case "file": {
+      if (rest.length !== 0) return null;
+      const ref = params.get("session");
+      const path = params.get("path");
+      if (
+        !ref ||
+        !path ||
+        path.length > 1024 ||
+        path.split(/[\\/]/).includes("..")
+      ) {
+        return null;
+      }
+      return { name: "file", ref, path };
+    }
+
     case "search":
       if (rest.length !== 0) return null;
       return {
@@ -205,6 +224,12 @@ export function routeHref(route: Route): string {
       if (route.message) params.set("message", route.message);
       return withQuery(`/sessions/${encodeURIComponent(route.ref)}`, params);
     }
+    case "file": {
+      const params = new URLSearchParams();
+      params.set("session", route.ref);
+      params.set("path", route.path);
+      return withQuery("/file", params);
+    }
     case "search": {
       const params = new URLSearchParams();
       if (route.query) params.set("q", route.query);
@@ -242,6 +267,11 @@ export function routeHref(route: Route): string {
  */
 export function sessionPreviewHref(ref: string, path: string): string {
   return routeHref({ name: "chat", ref, preview: path });
+}
+
+/** Deep link to the shell-free standalone file view page. */
+export function fileViewHref(ref: string, path: string): string {
+  return routeHref({ name: "file", ref, path });
 }
 
 function withQuery(path: string, params: URLSearchParams): string {

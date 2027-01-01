@@ -15,7 +15,7 @@ import {
   resolveSessionResource,
   type ResourceContext,
 } from "./urls";
-import { sessionPreviewHref } from "./router";
+import { fileViewHref } from "./router";
 
 export { isJsonDocument } from "./payload";
 
@@ -705,7 +705,7 @@ export function renderMarkdown(
 
       const link = document.createElement("a");
       link.className = "file-mention";
-      link.setAttribute("href", sessionPreviewHref(context.sessionRef, path));
+      link.setAttribute("href", fileViewHref(context.sessionRef, path));
       link.dataset.filePath = path;
       link.setAttribute("aria-label", `Preview ${path}`);
       code.replaceWith(link);
@@ -727,7 +727,7 @@ export function renderMarkdown(
         context.previewRoots,
         context.artifactPaths,
       );
-      anchor.setAttribute("href", previewPath ? sessionPreviewHref(context.sessionRef, previewPath) : "#");
+      anchor.setAttribute("href", previewPath ? fileViewHref(context.sessionRef, previewPath) : "#");
       anchor.setAttribute("data-session-path", resolved.sessionPath);
       anchor.setAttribute(
         "data-session-name",

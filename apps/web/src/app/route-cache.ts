@@ -65,6 +65,8 @@ export function routeDataKey(route: Route): string {
       return "/settings";
     case "login":
       return "/login";
+    case "file":
+      return `/file?session=${encodeURIComponent(route.ref)}&path=${encodeURIComponent(route.path)}`;
   }
 }
 

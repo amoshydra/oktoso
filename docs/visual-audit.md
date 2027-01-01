@@ -5608,20 +5608,35 @@ the session preview already had a `?preview=<path>` deep link.
 
 **Fix.** File mentions are now real anchors with a dashed code-span treatment
 and no underline; previewable Markdown session-file links carry their
-`/sessions/<ref>?preview=<path>` href instead of `#`. Plain clicks keep the
-in-place preview sheet; modifier-click, middle-click, and context-menu actions
-use the browser's native link behavior. The short-mention picker renders each
-candidate as a link to that candidate's direct preview; plain click selects in
-the open sheet, while modifier/context actions open the candidate in a new tab.
-A new tab carrying an unresolved short mention runs the normal resolver and
-shows the picker when needed. No new route, panel, token, spacing step, or
-radius was added; the existing `?preview=` route is now the shareable target.
+`/file?session=<ref>&path=<path>` standalone deep-link href instead of `#`.
+Plain clicks keep the in-place preview sheet; modifier-click, middle-click,
+and context-menu actions use the browser's native link behavior. The
+standalone target renders only the file preview or picker with a filename/path
+header and exactly one `h1`, with no rail, topbar, transcript, composer, or
+Inspector; resolving a path or picking a candidate updates its URL and title.
+The short-mention picker renders each candidate as a link to that candidate's
+direct standalone view; plain click selects in the open sheet, while
+modifier/context actions open the candidate in a new shell-free tab. A new tab
+carrying an unresolved short mention runs the normal resolver and shows the
+picker when needed. No new panel or visual token was added; the existing
+`?preview=` route stayed for in-app chat links while `/file` is the standalone
+target.
 
 **Files.** `apps/web/src/app/router.ts`, `router.test.ts`,
-`apps/web/src/app/markdown.ts`, `Markdown.tsx`,
-`apps/web/src/app/FileMatchPicker.tsx`, `FilePreview.tsx`,
-`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`,
-`docs/design.md`, `docs/interaction-contract.md`, and this document.
+`apps/web/src/app/route-cache.ts`, `app-helpers.tsx`, `App.tsx`,
+`StandaloneFileView.tsx`, `FilePreview.tsx`, `markdown.ts`, `Markdown.tsx`,
+`apps/web/src/app/FileMatchPicker.tsx`, `apps/web/src/styles.css`,
+`tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`, `docs/design.md`,
+`docs/interaction-contract.md`, and this document.
+
+**Verification.** Unit tests cover the `/file` route href/parse/rejection and
+existing preview routing. The targeted chat e2e asserts mention, Markdown link,
+and picker candidate hrefs point at `/file`, normal clicks still open the
+in-place sheet, and navigating a mention and candidate deep link renders the
+standalone `.file-view` at 390px with one `h1`, zero shell elements, and no
+horizontal overflow. The assistant mention e2e passes. `ui:review` captured the
+standalone page at 1440, 1024, 390, and 320px in dark and light: 8 captures
+clean with `shell:0`, `h1:1`, `view:1`, no overflow, and no page errors.
 
 ## Session chat dates (2026-12-29)
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fileViewHref,
   isInternalNext,
   parseRoute,
   parseRouteHref,
@@ -334,6 +335,25 @@ describe("routeHref", () => {
     expect(
       parseRouteHref("/sessions/openwebui%3Achat_1?preview=reports%2Freport.html"),
     ).toMatchObject({ name: "chat", preview: "reports/report.html" });
+  });
+
+  it("routes standalone file views from session and path query params", () => {
+    expect(fileViewHref("desktop-opencode:ses_auth", "src/status.ts")).toBe(
+      "/file?session=desktop-opencode%3Ases_auth&path=src%2Fstatus.ts",
+    );
+    expect(
+      parseRoute(
+        "/file",
+        "?session=desktop-opencode%3Ases_auth&path=status.ts",
+      ),
+    ).toEqual({
+      name: "file",
+      ref: "desktop-opencode:ses_auth",
+      path: "status.ts",
+    });
+    expect(parseRoute("/file", "?session=x&path=..%2Fsecret")).toBeNull();
+    expect(parseRoute("/file", "?path=plan.md")).toBeNull();
+    expect(parseRoute("/file/extra", "?session=x&path=plan.md")).toBeNull();
   });
 });
 

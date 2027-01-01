@@ -7128,6 +7128,54 @@ img.media-openable:focus-visible {
   background: rgb(0 0 0 / 48%);
 }
 
+.file-view {
+  display: flex;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.file-view .file-preview-head {
+  flex: none;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg);
+}
+
+.file-view .file-preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6);
+}
+
+.file-view.file-preview-media .file-preview-body {
+  display: grid;
+  place-items: center;
+}
+
+.file-view .file-preview-image {
+  max-height: calc(100dvh - 170px);
+}
+
+.file-view .file-preview-video {
+  max-height: calc(100dvh - 170px);
+}
+
+.file-view .file-preview-frame {
+  height: calc(100dvh - 170px);
+}
+
+.file-view .file-preview-body > .message-markdown,
+.file-view .file-preview-body > pre {
+  max-width: 960px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
 .file-preview-head {
   display: flex;
   align-items: flex-start;
@@ -7226,6 +7274,14 @@ img.media-openable:focus-visible {
     max-height: 82vh;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     transform: none;
+  }
+
+  .file-view .file-preview-head {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .file-view .file-preview-body {
+    padding: var(--space-4);
   }
 }
 

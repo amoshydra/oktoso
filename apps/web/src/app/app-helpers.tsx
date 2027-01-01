@@ -159,6 +159,8 @@ export function viewForRoute(route: Route): View {
       return "sessions";
     case "search":
       return "search";
+    case "file":
+      return "sessions";
     case "providers":
       return "providers";
     case "settings":
