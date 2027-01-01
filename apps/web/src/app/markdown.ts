@@ -15,6 +15,7 @@ import {
   resolveSessionResource,
   type ResourceContext,
 } from "./urls";
+import { sessionPreviewHref } from "./router";
 
 export { isJsonDocument } from "./payload";
 
@@ -702,23 +703,31 @@ export function renderMarkdown(
       );
       if (!path) continue;
 
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "file-mention";
-      button.dataset.filePath = path;
-      button.setAttribute("aria-label", `Preview ${path}`);
-      code.replaceWith(button);
-      button.appendChild(code);
+      const link = document.createElement("a");
+      link.className = "file-mention";
+      link.setAttribute("href", sessionPreviewHref(context.sessionRef, path));
+      link.dataset.filePath = path;
+      link.setAttribute("aria-label", `Preview ${path}`);
+      code.replaceWith(link);
+      link.appendChild(code);
     }
   }
 
-  for (const anchor of template.content.querySelectorAll("a")) {    const resolved = resolveSessionResource(
+  for (const anchor of template.content.querySelectorAll("a")) {
+    if (anchor.classList.contains("file-mention")) continue;
+    const resolved = resolveSessionResource(
       anchor.getAttribute("href") ?? undefined,
       context ?? {},
       "link",
     );
     if (resolved.sessionPath && context?.sessionRef) {
-      anchor.setAttribute("href", "#");
+      const previewPath = previewableFilePath(
+        resolved.sessionPath,
+        context.directory,
+        context.previewRoots,
+        context.artifactPaths,
+      );
+      anchor.setAttribute("href", previewPath ? sessionPreviewHref(context.sessionRef, previewPath) : "#");
       anchor.setAttribute("data-session-path", resolved.sessionPath);
       anchor.setAttribute(
         "data-session-name",

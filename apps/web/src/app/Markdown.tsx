@@ -570,7 +570,6 @@ export function Markdown(props: {
           "a[data-session-path]",
         );
         if (sessionAnchor instanceof HTMLAnchorElement) {
-          event.preventDefault();
           const path = sessionAnchor.dataset.sessionPath;
           const sessionRef = props.resource.sessionRef;
           if (!path || !sessionRef) return;
@@ -584,6 +583,18 @@ export function Markdown(props: {
                 props.resource.artifactPaths,
               )
             : undefined;
+          if (
+            previewPath &&
+            (event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey)
+          ) {
+            // Let the browser follow the real href in a new tab or window.
+            return;
+          }
+          event.preventDefault();
           if (previewPath) {
             props.onPreviewFile?.(previewPath);
             return;
@@ -601,9 +612,19 @@ export function Markdown(props: {
         }
 
         const mention = (event.target as HTMLElement).closest(
-          "button[data-file-path]",
+          "a[data-file-path]",
         );
-        if (mention instanceof HTMLButtonElement) {
+        if (mention instanceof HTMLAnchorElement) {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            // Native anchor behavior opens the preview deep link in a new tab.
+            return;
+          }
           event.preventDefault();
           const path = mention.dataset.filePath;
           if (path) props.onPreviewFile?.(path);

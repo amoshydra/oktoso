@@ -553,7 +553,11 @@ unavailable, empty, or ambiguous (30-second TTL invalidated by tool-bearing
 reads). Absolute mentions and traversal return `not_found`; the client caches
 resolved mentions for 30 seconds and falls back to the raw relative path only
 when resolution finds nothing. Inline Markdown images, video, and audio use the
-same client resolver.
+same client resolver. File mentions, previewable Markdown session-file links,
+and picker candidates expose `sessionPreviewHref(ref, path)` as their anchor
+href (`/sessions/<ref>?preview=<path>`), so native modifier-click and context
+menu open the preview (or the picker for an unresolved short mention) in a new
+tab while plain clicks keep the in-place sheet flow.
 
 `files.previewRoots` in the hub config is the explicit operator escape hatch for
 scratch directories such as `/tmp/opencode`. It stays in the host config file

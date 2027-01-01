@@ -4131,6 +4131,9 @@ describe("inline markdown media", () => {
         .locator('a[data-session-path="reports/report.html"]')
         .last();
       await reportLink.waitFor({ timeout: 15_000 });
+      expect(await reportLink.getAttribute("href")).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=reports%2Freport.html",
+      );
       await reportLink.click();
       const sheet = page!.locator(".file-preview");
       await sheet.waitFor({ timeout: 10_000 });
@@ -4206,6 +4209,10 @@ describe("inline markdown media", () => {
         .locator('.file-mention[data-file-path="plan.md"]')
         .last();
       await planMention.waitFor({ timeout: 15_000 });
+      expect(await planMention.evaluate((element) => element.tagName)).toBe("A");
+      expect(await planMention.getAttribute("href")).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=plan.md",
+      );
       await planMention.click();
       const sheet = page!.locator(".file-preview");
       await sheet.waitFor({ timeout: 10_000 });
@@ -4227,6 +4234,9 @@ describe("inline markdown media", () => {
         .locator('.file-mention[data-file-path="status.ts"]')
         .last();
       await statusMention.waitFor({ timeout: 15_000 });
+      expect(await statusMention.getAttribute("href")).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=status.ts",
+      );
       await page!.setViewportSize({ width: 390, height: 844 });
       await statusMention.click();
       await sheet.waitFor({ timeout: 10_000 });
@@ -4235,6 +4245,15 @@ describe("inline markdown media", () => {
         .toBe("Which file?");
       const options = sheet.locator(".file-match-option");
       await expect.poll(() => options.count()).toBe(2);
+      expect(await options.nth(0).evaluate((element) => element.tagName)).toBe(
+        "A",
+      );
+      expect(await options.nth(0).getAttribute("href")).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=src%2Fstatus.ts",
+      );
+      expect(await options.nth(1).getAttribute("href")).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=tests%2Fstatus.ts",
+      );
       expect(
         await page!.evaluate(
           () => document.documentElement.scrollWidth - window.innerWidth,
@@ -4294,6 +4313,33 @@ describe("inline markdown media", () => {
       await expect
         .poll(() => sheet.locator(".file-preview-body").innerText())
         .toContain("m9");
+      await page!.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      // A deep link (middle-click, Ctrl/Alt-click, or context menu) resolves
+      // the same mention and opens the picker in the new tab; each candidate
+      // links directly to its preview.
+      await page!.goto(
+        `${BASE_URL}/sessions/desktop-opencode%3Ases_auth?preview=status.ts`,
+      );
+      await sheet.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("Which file?");
+      const deepOptions = sheet.locator(".file-match-option");
+      await expect.poll(() => deepOptions.count()).toBe(2);
+      const deepCandidateHref = await deepOptions.first().getAttribute("href");
+      expect(deepCandidateHref).toBe(
+        "/sessions/desktop-opencode%3Ases_auth?preview=src%2Fstatus.ts",
+      );
+      await page!.goto(`${BASE_URL}${deepCandidateHref}`);
+      await sheet.waitFor({ timeout: 10_000 });
+      await expect
+        .poll(() => sheet.locator(".file-preview-title").innerText())
+        .toBe("status.ts");
+      expect(await sheet.locator(".file-preview-path").innerText()).toBe(
+        "src/status.ts",
+      );
       await page!.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
     } finally {

@@ -488,7 +488,12 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   the roots/artifacts is never requested; the image keeps its missing
   placeholder and the link stays plain. A previewable session-file link opens
   the file preview sheet; a link without a preview kind downloads through the
-  route.
+  route. Previewable links and file mentions are real anchors whose `href` is
+  the session `?preview=<path>` deep link. A plain click opens the preview in
+  place; Ctrl/Alt/Shift-click, middle-click, or the browser context menu follows
+  the href in a new tab or window. An unresolved short mention carried in the
+  deep link runs the normal resolver and picker; picker candidates link
+  directly to their resolved preview.
 - The hub streams the provider body instead of buffering it, and forwards a
   single `bytes=` range. Seeking a video asks the provider for that slice
   rather than downloading the clip again. A provider that answers `206` is

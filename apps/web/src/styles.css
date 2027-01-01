@@ -7078,6 +7078,7 @@ img.media-openable:focus-visible {
   background: none;
   color: inherit;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -7286,6 +7287,7 @@ img.media-openable:focus-visible {
   color: var(--text);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 

@@ -4,6 +4,7 @@ import {
   parseRoute,
   parseRouteHref,
   routeHref,
+  sessionPreviewHref,
 } from "./router";
 
 describe("parseRoute", () => {
@@ -327,6 +328,12 @@ describe("routeHref", () => {
     ).toBe(
       "/sessions/openwebui%3Achat_1?preview=reports%2Freport.html",
     );
+    expect(sessionPreviewHref("desktop-opencode:ses_auth", "status.ts")).toBe(
+      "/sessions/desktop-opencode%3Ases_auth?preview=status.ts",
+    );
+    expect(
+      parseRouteHref("/sessions/openwebui%3Achat_1?preview=reports%2Freport.html"),
+    ).toMatchObject({ name: "chat", preview: "reports/report.html" });
   });
 });
 

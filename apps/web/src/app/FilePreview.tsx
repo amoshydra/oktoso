@@ -306,20 +306,27 @@ export function FilePreview(props: {
           {state.status === "loading" ? (
             <div className="empty">Loading…</div>
           ) : state.status === "picker" ? (
-            <FileMatchPicker
-              query={props.path}
-              candidates={state.candidates}
-              {...(state.truncated ? { truncated: true } : {})}
-              {...(state.filterable ? { filterable: true } : {})}
-              {...(state.searching ? { searching: true } : {})}
-              onFilter={filterPicker}
-              onPick={(path) => {
-                filterRequest.current += 1;
-                setState({ status: "loading" });
-                setActivePath(path);
-                requestAnimationFrame(() => closeRef.current?.focus());
-              }}
-            />
+            sessionRef ? (
+              <FileMatchPicker
+                query={props.path}
+                sessionRef={sessionRef}
+                candidates={state.candidates}
+                {...(state.truncated ? { truncated: true } : {})}
+                {...(state.filterable ? { filterable: true } : {})}
+                {...(state.searching ? { searching: true } : {})}
+                onFilter={filterPicker}
+                onPick={(path) => {
+                  filterRequest.current += 1;
+                  setState({ status: "loading" });
+                  setActivePath(path);
+                  requestAnimationFrame(() => closeRef.current?.focus());
+                }}
+              />
+            ) : (
+              <div className="alert" role="alert">
+                This preview needs a session.
+              </div>
+            )
           ) : state.status === "error" ? (
             <div className="alert" role="alert">
               {state.message}

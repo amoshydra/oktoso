@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileMatch } from "@amoshydra/oktoso-contracts";
+import { sessionPreviewHref } from "./router";
 
 /**
  * Candidate picker for a short file mention that matched more than one file.
  *
  * Rendered inside the file preview sheet body. Every candidate is a native
- * button so focus, keyboard activation, and touch stay ordinary; the list caps
- * at the server limit and only shows a filter once eight candidates exist.
+ * link to that candidate's preview deep link, so focus, keyboard activation,
+ * modifier-click, and the browser context menu stay ordinary; a plain click
+ * picks the candidate in the open sheet. The list caps at the server limit and
+ * only shows a filter once eight candidates exist.
  */
 export function FileMatchPicker(props: {
   query: string;
+  sessionRef: string;
   candidates: FileMatch[];
   truncated?: boolean;
   /** Keep the filter visible after a filtered response shrinks the list. */
@@ -20,7 +24,7 @@ export function FileMatchPicker(props: {
 }) {
   const [filter, setFilter] = useState("");
   const filterRef = useRef<HTMLInputElement | null>(null);
-  const firstOptionRef = useRef<HTMLButtonElement | null>(null);
+  const firstOptionRef = useRef<HTMLAnchorElement | null>(null);
   const onFilterRef = useRef(props.onFilter);
   onFilterRef.current = props.onFilter;
   const sentFilter = useRef("");
@@ -61,22 +65,22 @@ export function FileMatchPicker(props: {
     ) {
       return;
     }
-    const buttons = [
-      ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        "button.file-match-option",
+    const options = [
+      ...event.currentTarget.querySelectorAll<HTMLAnchorElement>(
+        "a.file-match-option",
       ),
     ];
-    if (buttons.length === 0) return;
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (options.length === 0) return;
+    const index = options.indexOf(document.activeElement as HTMLAnchorElement);
     if (index < 0) return;
     event.preventDefault();
     let next = index;
-    if (event.key === "ArrowDown") next = (index + 1) % buttons.length;
+    if (event.key === "ArrowDown") next = (index + 1) % options.length;
     else if (event.key === "ArrowUp") {
-      next = (index - 1 + buttons.length) % buttons.length;
+      next = (index - 1 + options.length) % options.length;
     } else if (event.key === "Home") next = 0;
-    else next = buttons.length - 1;
-    buttons[next]?.focus();
+    else next = options.length - 1;
+    options[next]?.focus();
   };
 
   return (
@@ -114,11 +118,23 @@ export function FileMatchPicker(props: {
             const { name, directory } = splitCandidatePath(candidate.path);
             return (
               <li key={candidate.path}>
-                <button
+                <a
                   ref={index === 0 ? firstOptionRef : undefined}
-                  type="button"
                   className="file-match-option"
-                  onClick={() => props.onPick(candidate.path)}
+                  href={sessionPreviewHref(props.sessionRef, candidate.path)}
+                  onClick={(event) => {
+                    if (
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    props.onPick(candidate.path);
+                  }}
                 >
                   <span className="file-match-text">
                     <span className="file-match-name">{name}</span>
@@ -129,7 +145,7 @@ export function FileMatchPicker(props: {
                   <span className="file-match-source">
                     {sourceLabel(candidate)}
                   </span>
-                </button>
+                </a>
               </li>
             );
           })}

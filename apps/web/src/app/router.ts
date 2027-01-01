@@ -236,6 +236,14 @@ export function routeHref(route: Route): string {
   }
 }
 
+/**
+ * Deep link to a session preview, including an unresolved short mention so a
+ * new tab can run the normal resolver or open the candidate picker.
+ */
+export function sessionPreviewHref(ref: string, path: string): string {
+  return routeHref({ name: "chat", ref, preview: path });
+}
+
 function withQuery(path: string, params: URLSearchParams): string {
   const query = params.toString();
   return query ? `${path}?${query}` : path;

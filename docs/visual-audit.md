@@ -5599,6 +5599,30 @@ Overview, Inbox, Sessions, New session, Search, Providers, and Settings at 1440,
 page errors. `brand:check` passes after `brand:screens` refreshed the changed
 stylesheet manifest.
 
+## Open preview links in new tabs (2027-01-01)
+
+**Problem.** File mentions and session-file links were buttons or `#`
+anchors that only ran an in-page click handler. Ctrl/Alt-click, middle-click,
+and the browser context menu could not follow them into a new tab, even though
+the session preview already had a `?preview=<path>` deep link.
+
+**Fix.** File mentions are now real anchors with a dashed code-span treatment
+and no underline; previewable Markdown session-file links carry their
+`/sessions/<ref>?preview=<path>` href instead of `#`. Plain clicks keep the
+in-place preview sheet; modifier-click, middle-click, and context-menu actions
+use the browser's native link behavior. The short-mention picker renders each
+candidate as a link to that candidate's direct preview; plain click selects in
+the open sheet, while modifier/context actions open the candidate in a new tab.
+A new tab carrying an unresolved short mention runs the normal resolver and
+shows the picker when needed. No new route, panel, token, spacing step, or
+radius was added; the existing `?preview=` route is now the shareable target.
+
+**Files.** `apps/web/src/app/router.ts`, `router.test.ts`,
+`apps/web/src/app/markdown.ts`, `Markdown.tsx`,
+`apps/web/src/app/FileMatchPicker.tsx`, `FilePreview.tsx`,
+`apps/web/src/styles.css`, `tests/e2e/chat.e2e.ts`, `docs/ui-ia.md`,
+`docs/design.md`, `docs/interaction-contract.md`, and this document.
+
 ## Session chat dates (2026-12-29)
 
 **Problem.** The transcript auto-scrolls to the latest message, leaving its
