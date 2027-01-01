@@ -489,12 +489,13 @@ constraint, not a product toggle. The Settings screen explains the requirement.
   placeholder and the link stays plain. A previewable session-file link opens
   the file preview sheet; a link without a preview kind downloads through the
   route. Previewable links and file mentions are real anchors whose `href` is
-  the shell-free standalone file-view deep link (`/file?session=<ref>&path=<path>`).
+  the shell-free standalone resolver deep link (`/file?session=<ref>&path=<path>`).
   A plain click opens the preview in place; Ctrl/Alt/Shift-click, middle-click,
   or the browser context menu follows the href in a new tab or window with no
-  app shell. An unresolved short mention carried in the deep link runs the
-  normal resolver and picker; picker candidates link directly to their resolved
-  standalone file view.
+  app shell. That page shows the picker when the mention is unresolved, then
+  redirects to the freshly minted `/preview/<ticket>/<file>` URL for the
+  resolved file (ten-minute in-memory ticket). Picker candidates link directly
+  to their resolved standalone resolver URL.
 - The hub streams the provider body instead of buffering it, and forwards a
   single `bytes=` range. Seeking a video asks the provider for that slice
   rather than downloading the clip again. A provider that answers `206` is

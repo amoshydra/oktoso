@@ -4317,8 +4317,9 @@ describe("inline markdown media", () => {
       await sheet.waitFor({ state: "detached" });
 
       // A deep link (middle-click, Ctrl/Alt-click, or context menu) opens the
-      // shell-free file page; an unresolved mention resolves there and shows
-      // the picker, and each candidate links directly to the standalone file.
+      // shell-free resolver page; an unresolved mention shows the picker there,
+      // and choosing a candidate redirects the tab to the resolved file's
+      // fresh /preview preview-ticket URL.
       await page!.goto(
         `${BASE_URL}/file?session=desktop-opencode%3Ases_auth&path=status.ts`,
       );
@@ -4340,14 +4341,14 @@ describe("inline markdown media", () => {
       expect(deepCandidateHref).toBe(
         "/file?session=desktop-opencode%3Ases_auth&path=src%2Fstatus.ts",
       );
-      await page!.goto(`${BASE_URL}${deepCandidateHref}`);
-      await standalone.waitFor({ timeout: 10_000 });
-      await expect
-        .poll(() => standalone.locator(".file-preview-title").innerText())
-        .toBe("status.ts");
-      expect(await standalone.locator(".file-preview-path").innerText()).toBe(
-        "src/status.ts",
+      await deepOptions.first().click();
+      await page!.waitForURL(/\/preview\/[0-9a-f-]+\/status\.ts$/);
+      expect(await page!.locator(".file-view").count()).toBe(0);
+      expect(await page!.locator("body").innerText()).toContain(
+        "export const status = 'src'",
       );
+      await page!.goto(`${BASE_URL}${deepCandidateHref}`);
+      await page!.waitForURL(/\/preview\/[0-9a-f-]+\/status\.ts$/);
       expect(await page!.locator(".app-shell, .rail, .topbar, .chat-shell").count()).toBe(0);
     } finally {
       await page!.unroute(messagesRoute);

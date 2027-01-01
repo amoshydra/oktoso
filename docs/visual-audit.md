@@ -5611,15 +5611,18 @@ and no underline; previewable Markdown session-file links carry their
 `/file?session=<ref>&path=<path>` standalone deep-link href instead of `#`.
 Plain clicks keep the in-place preview sheet; modifier-click, middle-click,
 and context-menu actions use the browser's native link behavior. The
-standalone target renders only the file preview or picker with a filename/path
-header and exactly one `h1`, with no rail, topbar, transcript, composer, or
-Inspector; resolving a path or picking a candidate updates its URL and title.
-The short-mention picker renders each candidate as a link to that candidate's
-direct standalone view; plain click selects in the open sheet, while
+standalone target is a shell-free resolver page with a filename/path header
+and exactly one `h1` when loading, showing the error, or showing the picker;
+there is no rail, topbar, transcript, composer, or Inspector. Once the path is
+unique or a picker candidate is chosen, it redirects the tab to the freshly
+minted `/preview/<ticket>/<file>` URL so the browser displays the raw file
+directly. The preview ticket keeps its ten-minute in-memory lifetime; the
+stable `/file` URL is the durable entry point. Picker candidates link to
+`/file?...path=<candidate>`; plain click selects in the open sheet, while
 modifier/context actions open the candidate in a new shell-free tab. A new tab
 carrying an unresolved short mention runs the normal resolver and shows the
-picker when needed. No new panel or visual token was added; the existing
-`?preview=` route stayed for in-app chat links while `/file` is the standalone
+picker first. No new panel or visual token was added; the existing `?preview=`
+route stayed for in-app chat links while `/file` is the standalone resolver
 target.
 
 **Files.** `apps/web/src/app/router.ts`, `router.test.ts`,
@@ -5632,11 +5635,16 @@ target.
 **Verification.** Unit tests cover the `/file` route href/parse/rejection and
 existing preview routing. The targeted chat e2e asserts mention, Markdown link,
 and picker candidate hrefs point at `/file`, normal clicks still open the
-in-place sheet, and navigating a mention and candidate deep link renders the
-standalone `.file-view` at 390px with one `h1`, zero shell elements, and no
-horizontal overflow. The assistant mention e2e passes. `ui:review` captured the
-standalone page at 1440, 1024, 390, and 320px in dark and light: 8 captures
-clean with `shell:0`, `h1:1`, `view:1`, no overflow, and no page errors.
+in-place sheet, and navigating an ambiguous mention deep link renders the
+shell-free `.file-view` picker at 390px with one `h1`, zero shell elements, and
+no horizontal overflow; choosing a candidate (and opening a candidate's direct
+`/file` link) redirects the tab to the fresh `/preview/<ticket>/<file>` URL and
+serves the file directly. The assistant mention e2e passes. A live video path
+was verified to redirect from `/file` to its direct `/preview/<ticket>` media
+URL with no app shell. `ui:review` captured the shell-free resolver/picker page
+for an ambiguous mention at 1440, 1024, 390, and 320px in dark and light: 8
+captures clean with `shell:0`, `h1:1`, `view:1`, no overflow, and no page
+errors.
 
 ## Session chat dates (2026-12-29)
 

@@ -1419,7 +1419,6 @@ export function App() {
         client={client}
         sessionRef={route.ref}
         path={route.path}
-        providers={providers}
       />
     );
   }

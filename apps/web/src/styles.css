@@ -7152,30 +7152,6 @@ img.media-openable:focus-visible {
   padding: var(--space-6);
 }
 
-.file-view.file-preview-media .file-preview-body {
-  display: grid;
-  place-items: center;
-}
-
-.file-view .file-preview-image {
-  max-height: calc(100dvh - 170px);
-}
-
-.file-view .file-preview-video {
-  max-height: calc(100dvh - 170px);
-}
-
-.file-view .file-preview-frame {
-  height: calc(100dvh - 170px);
-}
-
-.file-view .file-preview-body > .message-markdown,
-.file-view .file-preview-body > pre {
-  max-width: 960px;
-  margin-right: auto;
-  margin-left: auto;
-}
-
 .file-preview-head {
   display: flex;
   align-items: flex-start;

@@ -556,9 +556,11 @@ when resolution finds nothing. Inline Markdown images, video, and audio use the
 same client resolver. File mentions, previewable Markdown session-file links,
 and picker candidates expose `fileViewHref(ref, path)` as their anchor href
 (`/file?session=<ref>&path=<path>`), so native modifier-click and context menu
-open the preview (or the picker for an unresolved short mention) in a new tab
-as a standalone shell-free file page while plain clicks keep the in-place sheet
-flow. The chat route's `?preview=<path>` link remains supported.
+open the resolver (or the picker for an unresolved short mention) in a new tab
+as a standalone shell-free page that redirects to the fresh
+`/preview/<ticket>/<file>` URL for the resolved file, while plain clicks keep
+the in-place sheet flow. The chat route's `?preview=<path>` link remains
+supported.
 
 `files.previewRoots` in the hub config is the explicit operator escape hatch for
 scratch directories such as `/tmp/opencode`. It stays in the host config file
