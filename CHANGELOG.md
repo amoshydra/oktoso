@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.4.2](https://github.com/amoshydra/oktoso/compare/v0.4.1...v0.4.2) (2027-01-02)
+
+
+### Features
+
+* **chat:** review turn retry before it runs ([9606c3f](https://github.com/amoshydra/oktoso/commit/9606c3f2aabdee98278cee34f8465f29fe22851f))
+* **g2:** add full-screen image viewer with fit-width panning ([586a29b](https://github.com/amoshydra/oktoso/commit/586a29b26fb5b86f7f6538c5fb0516c901d7bf71))
+* **g2:** add generic session section filter ([6f0eae2](https://github.com/amoshydra/oktoso/commit/6f0eae21e71ddb21f6a93324d2258336d6226094))
+* **g2:** align image viewer labels and read state ([bdc7cd9](https://github.com/amoshydra/oktoso/commit/bdc7cd9c996baa2a0f5ea52a20325624ec751e81))
+* **g2:** project glass transcript on the hub ([7d42c0d](https://github.com/amoshydra/oktoso/commit/7d42c0d6fb202dcee43b404672340ae14e19add8))
+* **search:** add index backfill and bounded deep search ([0e9e821](https://github.com/amoshydra/oktoso/commit/0e9e8214ae3605e828db7666b20074416d8cbd59))
+* **speech:** fall back to script-split Kokoro chunks ([a84ce61](https://github.com/amoshydra/oktoso/commit/a84ce61dc16cfff5d07117e7818880c3a5fe24b7))
+* **web:** add attachment upload progress, previews, and bounded images ([a13c24f](https://github.com/amoshydra/oktoso/commit/a13c24f2cf0e59f25286baa573709a258a23221c))
+* **web:** open file previews in new tabs from mentions and pickers ([679a082](https://github.com/amoshydra/oktoso/commit/679a082703b01514c5607ed4b107036b29b317f1))
+* **web:** polish questions, modal Back handling, and activity image navigation ([a49921a](https://github.com/amoshydra/oktoso/commit/a49921a7d9927fa24c4f10dff8ce090683e5e18a))
+* **web:** render synthetic notices in transcripts ([7925901](https://github.com/amoshydra/oktoso/commit/7925901bbd2909167248048a00f71bfb4afd0a93))
+* **web:** resolve short file mentions with search fallback ([3568c21](https://github.com/amoshydra/oktoso/commit/3568c211a2087f0481c41ff84e321e403fcbb9a5))
+* **web:** return queued message to composer with undo ([9d57bcf](https://github.com/amoshydra/oktoso/commit/9d57bcf154f8cd9d1f94a277b6c7e3feca0e31fd))
+
+
+### Bug Fixes
+
+* **chat:** keep activity parts after streaming completion ([0929574](https://github.com/amoshydra/oktoso/commit/09295749b19b3a0c5b239368b1e5660ee19ed8c1))
+* **files:** follow symlink paths and raise media cap ([f25a7be](https://github.com/amoshydra/oktoso/commit/f25a7be061329d65282a662d73450c5c9d9d2e8d))
+* **g2:** align read-aloud indexes with chat rows ([ec2d03a](https://github.com/amoshydra/oktoso/commit/ec2d03a21273d9d177af5e576b97996b49d4fbcf))
+* **g2:** compact Hermes tool output and show synthetic notices ([1462cfc](https://github.com/amoshydra/oktoso/commit/1462cfc6a732cdf312231e4f3a6c176698435c24))
+* **g2:** harden glass transcript projection ([1519ef6](https://github.com/amoshydra/oktoso/commit/1519ef69ab880a740c45f9e7d668dd07569aac2f))
+* **g2:** page past long activity tails for readable chat ([0714be2](https://github.com/amoshydra/oktoso/commit/0714be279db50f656cefb9b50dfd1f0025b54aee))
+* **g2:** show feedback when read-aloud has no reply ([b6db1e2](https://github.com/amoshydra/oktoso/commit/b6db1e2dfd37074f8ac1f5985adcdaab67109b58))
+* **hub:** bound background writes and sequence durability ([42e25fb](https://github.com/amoshydra/oktoso/commit/42e25fbf33a08bdbc4b9110b99e14dc7c9eba9ff))
+* **hub:** coalesce event sequence persistence ([cfc494a](https://github.com/amoshydra/oktoso/commit/cfc494ace676fcbf70b12a26fc06e8bd119b58c6))
+* **hub:** propagate abort and skip cache writes in glass scans ([e986c65](https://github.com/amoshydra/oktoso/commit/e986c6579d14b42f2c5f76adb7943f4c7e16ad0e))
+* **relay:** start a turn for expected automatic replies ([f14df9a](https://github.com/amoshydra/oktoso/commit/f14df9ab2a067b8ee45c41df29986e54f3fd72c0))
+* **speech:** route numeric phrases before CJK text to CJK voice ([962846b](https://github.com/amoshydra/oktoso/commit/962846b28e55ddd1100d3ac08c6b17dfbc953e27))
+* **speech:** stop runaway spoken-version formatter loops ([2d9aade](https://github.com/amoshydra/oktoso/commit/2d9aade11bccb0198c947f60299a03e5eafba359))
+* **web:** keep mobile bottom nav height above safe area ([54d5577](https://github.com/amoshydra/oktoso/commit/54d5577ae849b9137df1087c445b226b24da73c1))
+* **web:** keep transcript frame fixed when opening a step ([02c6504](https://github.com/amoshydra/oktoso/commit/02c65047ede2745654bb62e5628e43486476d27f))
+* **web:** make new-tab file previews standalone ([a4fc3f3](https://github.com/amoshydra/oktoso/commit/a4fc3f365e931806f9ee5aa84b8e9b21f3a177e8))
+* **web:** mark cached sessions read and answer pending questions ([9390edc](https://github.com/amoshydra/oktoso/commit/9390edc2930dfa23ea4425c582fc988481ef0956))
+* **web:** redirect standalone file resolver to preview ticket ([5da715f](https://github.com/amoshydra/oktoso/commit/5da715f323322ff51dad3d0846cebede275548b2))
+* **web:** show pending steer until provider delivers it ([4ab546b](https://github.com/amoshydra/oktoso/commit/4ab546bff0995adb514f6916219a952345db3e95))
+* **web:** show pending steered messages across reloads ([668a6a0](https://github.com/amoshydra/oktoso/commit/668a6a0f5fd2b9d8837492a480f5cbcef345474b))
+* **web:** show the calendar date in session chat ([c62b4a4](https://github.com/amoshydra/oktoso/commit/c62b4a492262f9195a5b9a8bb44b6cd831a5e535))
+* **web:** tick running shell durations ([92b2e0f](https://github.com/amoshydra/oktoso/commit/92b2e0ff95c55f7fa3b48880496ce826bfeba6dc))
+
+
+### Performance Improvements
+
+* **read-aloud:** roll native streams per formatter segment ([f5de034](https://github.com/amoshydra/oktoso/commit/f5de034b83788eb74b6586993a7d26aa868b3713))
+* **web:** cache file resolution and filter large pickers ([1bb9dd6](https://github.com/amoshydra/oktoso/commit/1bb9dd6d1e38526beae1bf133d72fb7943d79e53))
+
 ## [0.4.1](https://github.com/amoshydra/oktoso/compare/v0.4.0...v0.4.1) (2026-12-25)
 
 
