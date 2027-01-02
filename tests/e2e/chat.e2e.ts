@@ -981,6 +981,11 @@ describe("chat sending", () => {
     await page!.locator(".composer-queued-list").waitFor({ timeout: 15_000 });
     await tray.getByRole("button", { name: "Send now" }).click();
     await tray.waitFor({ state: "hidden", timeout: 15_000 });
+    const promoted = page!.locator(".chat-message.user", { hasText: text }).last();
+    await promoted.waitFor({ state: "visible", timeout: 15_000 });
+    await expect
+      .poll(() => promoted.locator(".message-send-state").innerText())
+      .toContain("Steer pending.");
 
     const second = `Queued again ${Date.now()}`;
     await page!.locator(".chat-composer textarea").fill(second);
@@ -992,6 +997,37 @@ describe("chat sending", () => {
     expect(
       await page!.locator(".chat-message.user", { hasText: second }).count(),
     ).toBe(0);
+  });
+
+  it("shows a steered message as pending until OpenCode delivers it", async () => {
+    await openSession("Fix auth race in gateway");
+    await sendPrompt(`Slow steer seed ${Date.now()}`);
+
+    const steerButton = page!.getByRole("button", {
+      name: "Steer the running agent",
+    });
+    await steerButton.waitFor({ state: "visible", timeout: 15_000 });
+
+    const text = `Pending steer ${Date.now()}`;
+    await page!.locator(".chat-composer textarea").fill(text);
+    await steerButton.click();
+
+    const row = page!.locator(".chat-message.user", { hasText: text }).last();
+    await row.waitFor({ state: "visible", timeout: 15_000 });
+    await expect
+      .poll(() => row.locator(".message-send-state").innerText())
+      .toContain("Steer pending.");
+    expect(await page!.locator(".composer-queued").count()).toBe(0);
+
+    // Reload drops the local optimistic row; the provider inbox keeps the
+    // pending steer visible with the same status.
+    await page!.reload();
+    await page!.locator(".chat-composer textarea").waitFor({ timeout: 10_000 });
+    const reloaded = page!.locator(".chat-message.user", { hasText: text }).last();
+    await reloaded.waitFor({ state: "visible", timeout: 10_000 });
+    await expect
+      .poll(() => reloaded.locator(".message-send-state").innerText())
+      .toContain("Steer pending.");
   });
 
   it("opens the mobile model sheet and keeps actions in the tools menu", async () => {

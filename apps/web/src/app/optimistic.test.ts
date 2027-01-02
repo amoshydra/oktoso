@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Attachment, Message } from "@amoshydra/oktoso-contracts";
 import {
+  acceptedOptimisticStatus,
   createOptimisticMessage,
   isOptimisticMessage,
   optimisticSend,
@@ -77,6 +78,33 @@ describe("optimistic sending", () => {
         url: "blob:http://127.0.0.1:5175/preview",
       },
     ]);
+  });
+
+  it("tracks accepted steering separately from sent", () => {
+    const message = createOptimisticMessage({
+      sessionRef: "opencode:ses_a",
+      text: "Steer",
+      attachments: [],
+      idempotencyKey: "key-steer",
+      delivery: "steer",
+    });
+    expect(optimisticSend(message)).toMatchObject({
+      status: "sending",
+      delivery: "steer",
+    });
+    expect(acceptedOptimisticStatus("steer", "steer", true)).toBe("steering");
+    expect(acceptedOptimisticStatus("steer", "steer", false)).toBe("sent");
+    expect(acceptedOptimisticStatus(undefined, "steer", true)).toBe("sent");
+    expect(acceptedOptimisticStatus("queue", "queue", true)).toBe("sent");
+
+    const pending = updateOptimisticStatus(
+      message,
+      acceptedOptimisticStatus("steer", "steer", true),
+    );
+    expect(optimisticSend(pending)).toMatchObject({
+      status: "steering",
+      delivery: "steer",
+    });
   });
 
   it("tracks sent and failed states", () => {

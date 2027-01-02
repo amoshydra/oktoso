@@ -64,10 +64,11 @@ export function pendingSteerMessages(
       parts: [{ type: "text", text: item.text }],
       metadata: {
         optimistic: {
-          status: "sent",
+          status: "steering",
           text: item.text,
           attachmentIDs: [],
           idempotencyKey: item.id,
+          delivery: "steer",
         },
       },
     });

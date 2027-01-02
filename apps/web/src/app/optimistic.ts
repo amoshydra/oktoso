@@ -1,15 +1,27 @@
-import type { Attachment, Message, MessagePart } from "@amoshydra/oktoso-contracts";
+import type {
+  Attachment,
+  Message,
+  MessagePart,
+  SendDelivery,
+} from "@amoshydra/oktoso-contracts";
 import { createID } from "./ids";
 
 export type OptimisticAttachment = Attachment & { previewUrl?: string };
 
-export type OptimisticSendStatus = "sending" | "sent" | "queued" | "failed";
+export type OptimisticSendStatus =
+  | "sending"
+  | "steering"
+  | "sent"
+  | "queued"
+  | "failed";
 
 export interface OptimisticSend {
   status: OptimisticSendStatus;
   text: string;
   attachmentIDs: string[];
   idempotencyKey: string;
+  /** The requested delivery while a turn was running. */
+  delivery?: SendDelivery;
   error?: string;
 }
 
@@ -25,6 +37,7 @@ export function optimisticSend(message: Message): OptimisticSend | undefined {
   const record = value as Record<string, unknown>;
   if (
     (record.status !== "sending" &&
+      record.status !== "steering" &&
       record.status !== "sent" &&
       record.status !== "queued" &&
       record.status !== "failed") ||
@@ -41,6 +54,9 @@ export function optimisticSend(message: Message): OptimisticSend | undefined {
       (id): id is string => typeof id === "string",
     ),
     idempotencyKey: record.idempotencyKey,
+    ...(record.delivery === "steer" || record.delivery === "queue"
+      ? { delivery: record.delivery }
+      : {}),
     ...(typeof record.error === "string" ? { error: record.error } : {}),
   };
 }
@@ -50,6 +66,7 @@ export function createOptimisticMessage(input: {
   text: string;
   attachments: OptimisticAttachment[];
   idempotencyKey: string;
+  delivery?: SendDelivery;
 }): Message {
   const parts: MessagePart[] = [];
   if (input.text) parts.push({ type: "text", text: input.text });
@@ -66,6 +83,7 @@ export function createOptimisticMessage(input: {
     text: input.text,
     attachmentIDs: input.attachments.map((attachment) => attachment.id),
     idempotencyKey: input.idempotencyKey,
+    ...(input.delivery ? { delivery: input.delivery } : {}),
   };
   return {
     id: `${OPTIMISTIC_PREFIX}${createID()}`,
@@ -95,6 +113,23 @@ export function updateOptimisticStatus(
       },
     },
   };
+}
+
+/**
+ * A steered prompt is accepted into the provider inbox before OpenCode
+ * actually runs it. Keep it visibly pending until the provider transcript
+ * echoes the message and reconciles the optimistic row.
+ */
+export function acceptedOptimisticStatus(
+  requested: SendDelivery | undefined,
+  admitted: SendDelivery | undefined,
+  pendingSteerCapable: boolean,
+): OptimisticSendStatus {
+  return pendingSteerCapable &&
+    requested === "steer" &&
+    admitted === "steer"
+    ? "steering"
+    : "sent";
 }
 
 /**

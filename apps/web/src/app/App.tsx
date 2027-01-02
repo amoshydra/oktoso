@@ -188,6 +188,7 @@ import {
   useDraftSlot,
 } from "./use-draft-slot";
 import {
+  acceptedOptimisticStatus,
   createOptimisticMessage,
   isOptimisticMessage,
   optimisticSend,
@@ -2729,7 +2730,12 @@ function SessionDetail(props: {
 
   useEffect(() => {
     if (!inboxSupported) return;
-    if (!running && queuedItems.length === 0 && queuedNotices.length === 0) {
+    if (
+      !running &&
+      queuedItems.length === 0 &&
+      queuedNotices.length === 0 &&
+      pendingSteer.length === 0
+    ) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -2738,6 +2744,7 @@ function SessionDetail(props: {
     return () => window.clearInterval(timer);
   }, [
     inboxSupported,
+    pendingSteer.length,
     queuedItems.length,
     queuedNotices.length,
     refreshInbox,
@@ -3584,7 +3591,7 @@ function SessionDetail(props: {
 
   useEffect(
     () =>
-      subscribeQueueResults(({ idempotencyKey, status, error }) => {
+      subscribeQueueResults(({ idempotencyKey, status, error, delivery }) => {
         setMessages((current) =>
           current.map((message) => {
             const payload = optimisticSend(message);
@@ -3592,7 +3599,14 @@ function SessionDetail(props: {
               return message;
             }
             return status === "sent"
-              ? updateOptimisticStatus(message, "sent")
+              ? updateOptimisticStatus(
+                  message,
+                  acceptedOptimisticStatus(
+                    payload.delivery,
+                    delivery,
+                    inboxSupported,
+                  ),
+                )
               : updateOptimisticStatus(message, "failed", error);
           }),
         );
@@ -3601,9 +3615,10 @@ function SessionDetail(props: {
             () => void refreshLatest(true).catch(() => undefined),
             300,
           );
+          void refreshInbox();
         }
       }),
-    [refreshLatest],
+    [inboxSupported, refreshInbox, refreshLatest],
   );
 
   const loadOlder = useCallback(async () => {
@@ -4569,6 +4584,7 @@ function SessionDetail(props: {
         text,
         attachments: optimisticAttachments,
         idempotencyKey,
+        ...(delivery ? { delivery } : {}),
       });
     } catch (reason) {
       setSendError(promptFailure(reason));
@@ -4623,7 +4639,7 @@ function SessionDetail(props: {
         return;
       }
 
-      await props.client.sendMessage(
+      const result = await props.client.sendMessage(
         props.sessionRef,
         {
           text,
@@ -4640,7 +4656,14 @@ function SessionDetail(props: {
         setMessages((current) =>
           current.map((message) =>
             message.id === created.id
-              ? updateOptimisticStatus(message, "sent")
+              ? updateOptimisticStatus(
+                  message,
+                  acceptedOptimisticStatus(
+                    delivery,
+                    result.delivery,
+                    inboxSupported,
+                  ),
+                )
               : message,
           ),
         );
@@ -4693,22 +4716,33 @@ function SessionDetail(props: {
       ),
     );
     try {
-      await props.client.sendMessage(
+      const result = await props.client.sendMessage(
         props.sessionRef,
         {
           text: payload.text,
           ...(payload.attachmentIDs.length > 0
             ? { attachments: payload.attachmentIDs }
             : {}),
+          ...(payload.delivery ? { delivery: payload.delivery } : {}),
         },
         { idempotencyKey: payload.idempotencyKey },
       );
       setMessages((current) =>
         current.map((item) =>
-          item.id === message.id ? updateOptimisticStatus(item, "sent") : item,
+          item.id === message.id
+            ? updateOptimisticStatus(
+                item,
+                acceptedOptimisticStatus(
+                  payload.delivery,
+                  result.delivery,
+                  inboxSupported,
+                ),
+              )
+            : item,
         ),
       );
       setSession((current) => (current ? { ...current, status: "running" } : current));
+      void refreshInbox();
       if (!draftRef.current.trim()) {
         void props.client.deleteDraft(props.sessionRef).catch(() => undefined);
       }

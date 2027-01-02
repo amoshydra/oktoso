@@ -5403,6 +5403,44 @@ from the supplied clock, count metrics stay static, completed durations stop
 ticking, and background rows import the shared clock. Typecheck and the web
 test suite pass.
 
+## Pending steer status (2027-01-02)
+
+**Problem.** A steer POST is accepted as soon as OpenCode enqueues it in the
+provider inbox, but it does not run until the current step ends. The optimistic
+transcript row switched straight to a normal sent appearance, and the pending
+inbox row was also marked sent, so a busy OpenCode could look as if the steer
+had already been executed. Reloading dropped the optimistic row and exposed the
+same undifferentiated inbox row.
+
+**Fix.** Add an explicit `steering` optimistic state (`Steer pending. Waits for
+the current step to finish.`). After a steer is admitted by a provider with
+inbox-backed pending steers, the optimistic row keeps that status until the
+provider transcript echoes the message and reconciliation removes the
+optimistic copy; the injected pending-steer rows from the provider inbox use
+the same status on reload and other clients. The requested delivery is carried
+through offline-queue replay and retry so restored/retried steers keep the
+pending status, and inbox polling continues while pending steered rows exist
+even when the cached session status is not running. Queued Send now promotion
+lands on the same pending row. No new panel, layout token, colour, or spacing
+step was added; the status line uses the existing muted message-send-state
+grammar and polite status role.
+
+**Files.** `apps/web/src/app/optimistic.ts`,
+`apps/web/src/app/optimistic.test.ts`,
+`apps/web/src/app/message-order.ts`,
+`apps/web/src/app/message-order.test.ts`,
+`apps/web/src/app/send-queue.ts`, `apps/web/src/app/App.tsx`,
+`apps/web/src/app/TranscriptViews.tsx`,
+`packages/testing/src/fake-providers.ts`, `tests/e2e/chat.e2e.ts`,
+`docs/ui-ia.md`, `docs/interaction-contract.md`, and this document.
+
+**Verification.** Unit tests cover accepted steering statuses, optimistic
+delivery metadata, pending inbox row status, and queue replay. The chat e2e
+blocks a running session with a slow turn, sends a steer, and asserts the
+pending status appears immediately, stays out of the queue summary, and remains
+after reload from the provider inbox; the queue promotion e2e asserts Send now
+shows the same pending status.
+
 ## Pending steered prompts (2026-12-28)
 
 **Problem.** A steered prompt sent during a long-running tool step was accepted

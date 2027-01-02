@@ -1031,6 +1031,11 @@ function TranscriptMessageImpl(props: {
           </div>
         </div>
       ) : null}
+      {send?.status === "steering" ? (
+        <div className="message-send-state steering" role="status">
+          <span>Steer pending. Waits for the current step to finish.</span>
+        </div>
+      ) : null}
       {send?.status === "sending" ? (
         <div className="message-send-state" role="status">
           <span>Sending…</span>

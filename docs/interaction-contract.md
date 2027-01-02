@@ -672,10 +672,16 @@ Assistant retrieval (internal to the hub; no public route)
   and is kept in the transcript. Queue waits for an idle boundary and is not in
   the provider transcript until delivered.
 - While a steered prompt is still pending in the provider inbox, the transcript
-  renders it as its user row, keyed by the provider message id. Reloads and
-  other clients keep seeing it from the inbox; when the provider delivers the
-  same id, the transcript row replaces it without duplication, and a matching
-  local optimistic row suppresses the inbox copy meanwhile.
+  renders it as its user row, keyed by the provider message id, with the
+  status line `Steer pending. Waits for the current step to finish.`. The local
+  optimistic row switches to the same pending status after the POST is
+  accepted (when the provider admits a steer request) and only becomes a
+  normal sent row when the provider transcript echoes it and reconciliation
+  replaces the optimistic copy; reloads and other clients keep seeing the
+  pending row from the inbox, and delivery replaces the same provider message
+  id without duplication. Inbox polling continues while pending steered rows
+  exist even if the cached session status is not running. Promoting a queued
+  item with Send now shows the same pending state.
 - OpenCode advertises both `steer` and `queue`. Send always means steer while a
   steer-capable turn runs; the buttons carry the state and no shortcut hint is
   printed. Queue is a separate quiet action beside Send: it applies to the

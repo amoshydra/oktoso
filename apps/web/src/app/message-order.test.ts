@@ -72,7 +72,11 @@ describe("pendingSteerMessages", () => {
       parts: [{ type: "text", text: "Follow up" }],
     });
     expect(rows[0]?.metadata).toMatchObject({
-      optimistic: { status: "sent", text: "Follow up" },
+      optimistic: {
+        status: "steering",
+        text: "Follow up",
+        delivery: "steer",
+      },
     });
   });
 

@@ -26,6 +26,7 @@ export interface QueuedSend {
 export interface QueueResult {
   idempotencyKey: string;
   status: "sent" | "failed";
+  delivery?: SendDelivery;
   error?: string;
 }
 
@@ -95,6 +96,7 @@ export function queuedMessages(sessionRef: string): Message[] {
           text: item.text,
           attachments: item.attachments,
           idempotencyKey: item.idempotencyKey,
+          ...(item.delivery ? { delivery: item.delivery } : {}),
         }),
         "queued",
       );
@@ -151,7 +153,7 @@ export async function flushSendQueue(
       }
 
       try {
-        await client.sendMessage(
+        const result = await client.sendMessage(
           item.sessionRef,
           {
             text: item.text,
@@ -163,7 +165,12 @@ export async function flushSendQueue(
           { idempotencyKey: item.idempotencyKey },
         );
         removeQueued(item.idempotencyKey);
-        notifyResult({ idempotencyKey: item.idempotencyKey, status: "sent" });
+        const admitted = result?.delivery ?? item.delivery;
+        notifyResult({
+          idempotencyKey: item.idempotencyKey,
+          status: "sent",
+          ...(admitted ? { delivery: admitted } : {}),
+        });
       } catch (reason) {
         if (keepQueued(reason)) break;
         removeQueued(item.idempotencyKey);

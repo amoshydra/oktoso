@@ -2048,6 +2048,28 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       sendJson(response, 200, { data: { id: item.id, delivery: "queue" } });
       return;
     }
+    const session = OPENCODE_SESSIONS.find((item) => item.id === sessionID);
+    const busy =
+      session !== undefined &&
+      session.time.busy !== undefined &&
+      (session.time.idle === undefined || session.time.busy > session.time.idle);
+    if (body.delivery === "steer" && busy) {
+      const item: FakeOpenCodeInboxItem = {
+        id: `msg_inb_steer_fake_${Date.now().toString(36)}`,
+        type: "user",
+        delivery: "steer",
+        time: { created: Date.now() },
+        payload: { text },
+      };
+      (OPENCODE_INBOX[sessionID] ??= []).push(item);
+      broadcastEvent("session.inbox.enqueued", {
+        sessionID,
+        inboxID: item.id,
+        item,
+      });
+      sendJson(response, 200, { data: { id: item.id, delivery: "steer" } });
+      return;
+    }
     const files = Array.isArray(body.files)
       ? body.files.map((entry) => {
           const file =
@@ -2084,7 +2106,6 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       model: { id: "claude-sonnet", providerID: "commandcode" },
       content: [{ type: "text", text: replyText }],
     });
-    const session = OPENCODE_SESSIONS.find((item) => item.id === sessionID);
     const slow = text.startsWith("Slow ");
     if (session) {
       session.time.busy = now;
