@@ -5403,6 +5403,30 @@ from the supplied clock, count metrics stay static, completed durations stop
 ticking, and background rows import the shared clock. Typecheck and the web
 test suite pass.
 
+## Queue return to composer (2027-01-02)
+
+**Problem.** Expanding the composer queue and pressing the cross deleted the
+queued message from the provider inbox without preserving its text; if the
+composer already had a draft, bringing a queued message back would also risk
+discarding that draft and breaking browser undo.
+
+**Fix.** The row action is now `Return queued message to composer` (tooltip
+`Return to composer`, same cross glyph). It deletes the provider inbox item,
+then replaces the composer textarea content with the queued text through one
+native `insertText` edit, preserving the browser/system undo stack. A browser
+undo restores the previous composer content as one step; the restored text
+also saves through the existing draft path. If the delete fails, the queue row
+remains and the draft is untouched. No layout, token, icon, or spacing change
+was added; the existing queue drilldown and cross target remain.
+
+**Files.** `apps/web/src/app/App.tsx`, `tests/e2e/chat.e2e.ts`,
+`docs/ui-ia.md`, `docs/interaction-contract.md`, and this document.
+
+**Verification.** The chat e2e queues a follow-up, fills the composer with an
+existing draft, presses the cross, asserts the queued text replaces the draft
+and leaves the queue, then sends `Ctrl+Z` and asserts the previous draft comes
+back with no transcript user row for the queued message.
+
 ## Pending steer status (2027-01-02)
 
 **Problem.** A steer POST is accepted as soon as OpenCode enqueues it in the

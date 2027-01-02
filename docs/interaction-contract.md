@@ -693,7 +693,13 @@ Assistant retrieval (internal to the hub; no public route)
   composer summary (`Queued · N · first message…`, `GET
   /api/v1/sessions/:ref/inbox`) that expands to the list. Each expanded row
   offers **Send now** (`PATCH …/inbox/:id` with `{ delivery: "steer" }`, only
-  while the turn runs) and Remove (`DELETE …/inbox/:id`).
+  while the turn runs) and a cross action (`DELETE …/inbox/:id`,
+  `Return queued message to composer`) that removes the provider inbox item
+  and inserts its text into the composer, replacing any current draft as one
+  native edit step. Browser/system undo (`Ctrl/⌘+Z`) therefore restores the
+  draft that was replaced. The delete runs first; if it fails, the draft stays
+  untouched and the row reports the error. Restored text is persisted through
+  the normal draft path.
 - The summary polls while the turn runs or items are queued, and refreshes on
   session events. A delivered item leaves the summary and arrives through the
   normal transcript. The count change is announced to screen readers.

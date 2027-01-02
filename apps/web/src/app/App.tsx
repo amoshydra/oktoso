@@ -4799,18 +4799,26 @@ function SessionDetail(props: {
     }
   };
 
-  const removeQueued = async (item: InboxItem) => {
+  const returnQueuedToComposer = async (item: InboxItem) => {
     if (inboxBusy) return;
     setInboxBusy(item.id);
     setSendError(undefined);
     try {
       await props.client.deleteInbox(props.sessionRef, item.id);
+      const input = composerInputRef.current;
+      if (input) {
+        // Replace the draft as one native edit so the browser's undo restores
+        // the previous composer content instead of discarding it.
+        applyInlineEdit(0, input.value.length, item.text, item.text.length);
+      } else {
+        updateDraft(item.text);
+      }
       await refreshInbox();
     } catch (reason) {
       setSendError(
         reason instanceof Error
           ? reason.message
-          : "Unable to remove the queued message.",
+          : "Unable to return the queued message to the composer.",
       );
     } finally {
       setInboxBusy(undefined);
@@ -6995,9 +7003,10 @@ function SessionDetail(props: {
                             <button
                               className="composer-queued-remove"
                               type="button"
-                              aria-label="Remove queued message"
+                              aria-label="Return queued message to composer"
+                              title="Return to composer"
                               disabled={inboxBusy === item.id}
-                              onClick={() => void removeQueued(item)}
+                              onClick={() => void returnQueuedToComposer(item)}
                             >
                               <Icon name="x" size={14} />
                             </button>

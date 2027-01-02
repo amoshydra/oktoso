@@ -947,7 +947,7 @@ describe("chat sending", () => {
     );
   });
 
-  it("queues a running follow-up and promotes or removes it", async () => {
+  it("queues a running follow-up and promotes or returns it", async () => {
     await openSession("Refactor session index");
     await sendPrompt(`Slow queue check ${Date.now()}`);
 
@@ -987,13 +987,26 @@ describe("chat sending", () => {
       .poll(() => promoted.locator(".message-send-state").innerText())
       .toContain("Steer pending.");
 
+    const existingDraft = `Draft before queue restore ${Date.now()}`;
     const second = `Queued again ${Date.now()}`;
     await page!.locator(".chat-composer textarea").fill(second);
     await queueAction.click();
     await tray.waitFor({ state: "visible", timeout: 15_000 });
+    await page!.locator(".chat-composer textarea").fill(existingDraft);
     await page!.locator(".composer-queued-summary").click();
-    await tray.getByRole("button", { name: "Remove queued message" }).click();
+    await tray
+      .getByRole("button", { name: "Return queued message to composer" })
+      .click();
     await tray.waitFor({ state: "hidden", timeout: 15_000 });
+    // The cross returns the queued text to the composer, replacing any draft,
+    // and the browser undo restores the replaced draft in one step.
+    expect(
+      await page!.locator(".chat-composer textarea").inputValue(),
+    ).toBe(second);
+    await page!.keyboard.press("Control+z");
+    await expect
+      .poll(() => page!.locator(".chat-composer textarea").inputValue())
+      .toBe(existingDraft);
     expect(
       await page!.locator(".chat-message.user", { hasText: second }).count(),
     ).toBe(0);
